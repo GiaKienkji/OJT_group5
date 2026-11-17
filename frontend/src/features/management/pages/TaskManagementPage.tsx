@@ -72,7 +72,7 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
   const completedCount = tasks.filter(t => t.status === 'completed').length;
 
   return (
-    <div className="p-8 space-y-6 bg-slate-50 min-h-screen">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
@@ -84,7 +84,7 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
 
         <button
           onClick={() => setShowCreateModal(true)}
-          className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-sm"
+          className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-sm"
         >
           <Plus className="w-4 h-4" />
           <span>Giao nhiệm vụ mới</span>
@@ -104,14 +104,14 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
               onClick={() => setStatusFilter(tab.id)}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
                 statusFilter === tab.id
-                  ? 'bg-indigo-600 text-white shadow-xs'
+                  ? 'bg-blue-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
               <span>{tab.label}</span>
               {tab.count !== undefined && tab.count > 0 && (
                 <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                  statusFilter === tab.id ? 'bg-white text-indigo-700' : 'bg-slate-300 text-slate-700'
+                  statusFilter === tab.id ? 'bg-white text-blue-700' : 'bg-slate-300 text-slate-700'
                 }`}>
                   {tab.count}
                 </span>
@@ -151,7 +151,7 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
               >
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100">
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-100">
                       {task.categoryNameVi}
                     </span>
                     <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
@@ -172,7 +172,7 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
                 <div className="pt-3 border-t border-slate-100 space-y-3.5 text-xs">
                   <div className="flex items-center justify-between text-slate-500">
                     <span className="flex items-center gap-1.5 font-medium text-slate-700">
-                      <User className="w-3.5 h-3.5 text-indigo-600" />
+                      <User className="w-3.5 h-3.5 text-blue-600" />
                       <span>{task.assignments[0]?.assigneeName || 'Tổ chuyên môn'}</span>
                     </span>
                     <span className="flex items-center gap-1 text-[11px] text-slate-400 font-mono">
@@ -185,12 +185,12 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
                   <div>
                     <div className="flex justify-between text-[11px] font-semibold text-slate-600 mb-1.5">
                       <span>Tiến độ thực hiện:</span>
-                      <span className="text-indigo-600 font-bold">{progress}%</span>
+                      <span className="text-blue-600 font-bold">{progress}%</span>
                     </div>
                     <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                       <div 
                         className={`h-full rounded-full transition-all duration-300 ${
-                          task.status === 'completed' ? 'bg-emerald-500' : 'bg-indigo-600'
+                          task.status === 'completed' ? 'bg-emerald-500' : 'bg-blue-600'
                         }`}
                         style={{ width: `${progress}%` }}
                       />
@@ -206,7 +206,7 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
                             onClick={() => handleUpdateProgress(task.id, val)}
                             className={`text-[10px] px-2 py-0.5 rounded font-mono transition-colors ${
                               progress === val 
-                                ? 'bg-indigo-600 text-white font-bold' 
+                                ? 'bg-blue-600 text-white font-bold' 
                                 : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
                             }`}
                           >
@@ -258,7 +258,7 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
                   value={taskTitle}
                   onChange={(e) => setTaskTitle(e.target.value)}
                   placeholder="Ví dụ: Rà soát danh sách học sinh giỏi dự thi cấp Cụm..."
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
                 />
               </div>
 
@@ -269,7 +269,7 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
                   value={taskDescription}
                   onChange={(e) => setTaskDescription(e.target.value)}
                   placeholder="Nêu rõ mục tiêu, sản phẩm đầu ra và tiến độ báo cáo..."
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
                 />
               </div>
 
@@ -337,7 +337,7 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold shadow-xs"
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs"
                 >
                   Phân công nhiệm vụ
                 </button>

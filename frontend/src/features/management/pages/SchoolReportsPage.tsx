@@ -74,7 +74,7 @@ export const SchoolReportsPage: React.FC = () => {
   };
 
   return (
-    <div className="p-8 space-y-8 bg-slate-50 min-h-screen">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
@@ -87,7 +87,7 @@ export const SchoolReportsPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             onClick={() => { exportAttendance(); exportGrades(); exportFinance(); }}
-            className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-sm"
+            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-sm"
           >
             <Download className="w-4 h-4" />
             <span>Xuất toàn bộ báo cáo Excel</span>
@@ -126,11 +126,11 @@ export const SchoolReportsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-indigo-600">
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-blue-600">
             <span className="text-slate-400 font-normal">Tuần 12 • Học kỳ I</span>
             <button 
               onClick={exportAttendance}
-              className="flex items-center gap-1 hover:underline text-indigo-600 font-semibold"
+              className="flex items-center gap-1 hover:underline text-blue-600 font-semibold cursor-pointer"
             >
               <FileSpreadsheet className="w-4 h-4" /> 
               <span>Tải file Excel</span>
@@ -167,11 +167,11 @@ export const SchoolReportsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-indigo-600">
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-blue-600">
             <span className="text-slate-400 font-normal">Đợt 1 • Tháng 11</span>
             <button 
               onClick={exportGrades}
-              className="flex items-center gap-1 hover:underline text-indigo-600 font-semibold"
+              className="flex items-center gap-1 hover:underline text-blue-600 font-semibold cursor-pointer"
             >
               <FileSpreadsheet className="w-4 h-4" /> 
               <span>Tải file Excel</span>
@@ -195,24 +195,24 @@ export const SchoolReportsPage: React.FC = () => {
             <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs space-y-1.5 font-medium">
               <div className="flex justify-between text-slate-600">
                 <span>Học phí chính khóa:</span>
-                <span className="font-bold text-indigo-600">95.0%</span>
+                <span className="font-bold text-blue-600">95.0%</span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Lớp nâng cao / CLB:</span>
-                <span className="font-bold text-indigo-600">90.0%</span>
+                <span className="font-bold text-blue-600">90.0%</span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Bảo hiểm Y tế:</span>
-                <span className="font-bold text-indigo-600">92.1%</span>
+                <span className="font-bold text-blue-600">92.1%</span>
               </div>
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-indigo-600">
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-blue-600">
             <span className="text-slate-400 font-normal">Học kỳ I • 2025-2026</span>
             <button 
               onClick={exportFinance}
-              className="flex items-center gap-1 hover:underline text-indigo-600 font-semibold"
+              className="flex items-center gap-1 hover:underline text-blue-600 font-semibold cursor-pointer"
             >
               <FileSpreadsheet className="w-4 h-4" /> 
               <span>Tải file Excel</span>

@@ -61,7 +61,7 @@ export const SchoolConfigPage: React.FC = () => {
   };
 
   return (
-    <div className="p-8 space-y-8 bg-slate-50 min-h-screen">
+    <div className="space-y-6">
       {/* Header */}
       <div>
         <h2 className="text-xl font-bold text-slate-900 tracking-tight">Cấu hình Đơn vị Trường & Niên khóa Làm việc</h2>

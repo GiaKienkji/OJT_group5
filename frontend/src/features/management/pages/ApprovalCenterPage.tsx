@@ -84,7 +84,7 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
   const pendingCount = schoolDataStore.getApprovals({ status: 'pending' }).length;
 
   return (
-    <div className="p-8 space-y-6 bg-slate-50 min-h-screen">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
@@ -117,14 +117,14 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
               onClick={() => setStatusFilter(tab.id)}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
                 statusFilter === tab.id
-                  ? 'bg-indigo-600 text-white shadow-xs'
+                  ? 'bg-blue-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
               <span>{tab.label}</span>
               {tab.count !== undefined && tab.count > 0 && (
                 <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                  statusFilter === tab.id ? 'bg-white text-indigo-700' : 'bg-rose-500 text-white'
+                  statusFilter === tab.id ? 'bg-white text-blue-700' : 'bg-rose-500 text-white'
                 }`}>
                   {tab.count}
                 </span>
@@ -141,7 +141,7 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Tìm theo tiêu đề, người gửi..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
             />
           </div>
 
@@ -177,12 +177,12 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
                   onClick={() => setSelectedRequest(r)}
                   className={`p-4 cursor-pointer transition-all ${
                     isSelected 
-                      ? 'bg-indigo-50/70 border-l-4 border-indigo-600' 
+                      ? 'bg-blue-50/70 border-l-4 border-blue-600' 
                       : 'hover:bg-slate-50'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="font-mono text-[11px] text-indigo-700 font-bold bg-indigo-50 px-2 py-0.5 rounded">
+                    <span className="font-mono text-[11px] text-blue-700 font-bold bg-blue-50 px-2 py-0.5 rounded">
                       {r.requestCode}
                     </span>
                     <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full ${
@@ -215,7 +215,7 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
                 <div>
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="font-mono text-xs font-bold text-indigo-600">{selectedRequest.requestCode}</span>
+                    <span className="font-mono text-xs font-bold text-blue-600">{selectedRequest.requestCode}</span>
                     <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 font-semibold text-slate-600">
                       {selectedRequest.requestTypeNameVi}
                     </span>
@@ -234,7 +234,7 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
                     </button>
                     <button
                       onClick={() => setDecisionModal({ open: true, type: 'approved' })}
-                      className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm"
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm"
                     >
                       <Check className="w-4 h-4" />
                       <span>Phê duyệt</span>

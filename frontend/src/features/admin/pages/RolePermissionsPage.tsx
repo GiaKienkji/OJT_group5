@@ -78,7 +78,7 @@ export const RolePermissionsPage: React.FC<RolePermissionsPageProps> = ({ initia
   const selectedRole = roles.find(r => r.code === selectedRoleCode);
 
   return (
-    <div className="p-8 space-y-6 bg-slate-50 min-h-screen">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
