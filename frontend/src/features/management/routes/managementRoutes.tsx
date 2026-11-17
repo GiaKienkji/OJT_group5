@@ -7,29 +7,35 @@ import { SchoolReportsPage } from '../pages/SchoolReportsPage';
 
 export const ManagementRoutes: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
+  const [targetId, setTargetId] = useState<string | undefined>(undefined);
+
+  const handleNavigate = (tab: string, id?: string) => {
+    setCurrentTab(tab);
+    setTargetId(id);
+  };
 
   const getPageInfo = () => {
     switch (currentTab) {
       case 'approvals':
         return {
-          title: 'Trung tâm Phê duyệt & Ký duyệt Điều hành',
-          subtitle: 'Phê duyệt thời khóa biểu, lịch giảng dạy, đơn xin nghỉ và đề xuất mua sắm, sửa chữa CSVC (MGT-07 → MGT-13, MGT-21, MGT-22)'
+          title: 'Trung tâm Xét duyệt Hồ sơ & Đơn từ',
+          subtitle: 'Xem xét và ký duyệt điện tử các tờ trình xin nghỉ phép, đổi tiết dạy thay, mượn phòng học và đề xuất mua sắm CSVC'
         };
       case 'tasks':
         return {
-          title: 'Giao nhiệm vụ & Theo dõi Tiến độ Nhà trường',
-          subtitle: 'Phân công công việc cho Tổ trưởng chuyên môn và Cơ sở vật chất, xử lý nhiệm vụ quá hạn (MGT-18 → MGT-20)'
+          title: 'Phân công & Giám sát Kế hoạch Nhà trường',
+          subtitle: 'Ban Giám Hiệu giao nhiệm vụ trọng tâm cho các Tổ chuyên môn, Phòng Giáo vụ và Bộ phận Quản trị thiết bị'
         };
       case 'reports':
         return {
-          title: 'Báo cáo Tổng hợp Vận hành & Niên khóa',
-          subtitle: 'Thống kê kết quả đào tạo, chuyên cần, tiến độ vào điểm và tình hình tài chính trường học (MGT-33, MGT-34)'
+          title: 'Báo cáo Hoạt động Toàn trường & Niên khóa',
+          subtitle: 'Thống kê kết quả đào tạo, chuyên cần học sinh, tiến độ vào điểm và tình hình tài chính trường học'
         };
       case 'dashboard':
       default:
         return {
-          title: 'Bảng Điều hành Toàn diện Ban Giám Hiệu',
-          subtitle: 'Giám sát vận hành thời gian thực, quản lý kế hoạch năm học và khuyến nghị điều phối từ AI (MGT-02 → MGT-06, MGT-32)'
+          title: 'Trung tâm Điều hành Ban Giám Hiệu',
+          subtitle: 'Giám sát vận hành thời gian thực, quản lý kế hoạch năm học và các đề xuất cần BGH xem xét ký duyệt'
         };
     }
   };
@@ -39,21 +45,21 @@ export const ManagementRoutes: React.FC = () => {
   const renderContent = () => {
     switch (currentTab) {
       case 'approvals':
-        return <ApprovalCenterPage />;
+        return <ApprovalCenterPage initialRequestId={targetId} />;
       case 'tasks':
-        return <TaskManagementPage />;
+        return <TaskManagementPage initialTaskId={targetId} />;
       case 'reports':
         return <SchoolReportsPage />;
       case 'dashboard':
       default:
-        return <ExecutiveDashboardPage onNavigateTab={(tab) => setCurrentTab(tab)} />;
+        return <ExecutiveDashboardPage onNavigateTab={handleNavigate} />;
     }
   };
 
   return (
     <ManagementLayout
       currentTab={currentTab}
-      onSelectTab={(tab) => setCurrentTab(tab)}
+      onSelectTab={handleNavigate}
       title={title}
       subtitle={subtitle}
     >
@@ -61,4 +67,3 @@ export const ManagementRoutes: React.FC = () => {
     </ManagementLayout>
   );
 };
-

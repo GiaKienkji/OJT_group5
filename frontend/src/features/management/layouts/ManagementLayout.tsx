@@ -4,7 +4,7 @@ import { ManagementHeader } from '../components/ManagementHeader';
 
 interface ManagementLayoutProps {
   currentTab: string;
-  onSelectTab: (tab: string) => void;
+  onSelectTab: (tab: string, targetId?: string) => void;
   title: string;
   subtitle: string;
   pendingCount?: number;
@@ -16,7 +16,6 @@ export const ManagementLayout: React.FC<ManagementLayoutProps> = ({
   onSelectTab,
   title,
   subtitle,
-  pendingCount = 0,
   children
 }) => {
   return (
@@ -24,10 +23,13 @@ export const ManagementLayout: React.FC<ManagementLayoutProps> = ({
       <ManagementSidebar 
         currentTab={currentTab} 
         onSelectTab={onSelectTab} 
-        pendingCount={pendingCount} 
       />
       <div className="flex-1 flex flex-col min-w-0">
-        <ManagementHeader title={title} subtitle={subtitle} />
+        <ManagementHeader 
+          title={title} 
+          subtitle={subtitle} 
+          onNavigateTab={onSelectTab} 
+        />
         <main className="flex-1">
           {children}
         </main>
@@ -35,4 +37,3 @@ export const ManagementLayout: React.FC<ManagementLayoutProps> = ({
     </div>
   );
 };
-

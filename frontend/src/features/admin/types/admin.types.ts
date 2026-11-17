@@ -56,6 +56,7 @@ export interface RoleDetail {
 
 export interface PermissionItem {
   code: string;
+  nameVi?: string;
   description?: string;
   module: string;
 }
@@ -69,6 +70,12 @@ export interface SchoolConfig {
   phone?: string;
   address?: string;
   status: string;
+  principalName?: string;
+  vicePrincipalName?: string;
+  website?: string;
+  totalClasses?: number;
+  totalStudents?: number;
+  totalTeachers?: number;
 }
 
 export interface AcademicYearItem {
@@ -118,6 +125,8 @@ export interface AuditLogItem {
   details?: string;
   ipAddress?: string;
   userFullName?: string;
+  actorName?: string;
+  roleName?: string;
   schoolName?: string;
   createdAt: string;
 }
@@ -141,4 +150,3 @@ export interface SystemHealthStatus {
   totalSchoolsCount: number;
   databaseConnection: string;
 }
-

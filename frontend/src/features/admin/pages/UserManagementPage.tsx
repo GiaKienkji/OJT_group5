@@ -6,24 +6,25 @@ import {
   Unlock, 
   KeyRound, 
   Download, 
-  X,
-  RefreshCw
+  X, 
+  Copy,
+  AlertCircle
 } from 'lucide-react';
-import { adminApi } from '../services/adminApi';
+import { schoolDataStore } from '../../../shared/store/schoolDataStore';
 import { UserItem, CreateUserInput } from '../types/admin.types';
+import { useToast } from '../../../context/ToastContext';
 
 export const UserManagementPage: React.FC = () => {
+  const { showToast } = useToast();
   const [users, setUsers] = useState<UserItem[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [page, setPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [loading, setLoading] = useState(false);
 
   // Modals state
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
+  const [showLockModal, setShowLockModal] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserItem | null>(null);
   const [newPassword, setNewPassword] = useState('Soms@2026');
 
@@ -36,101 +37,130 @@ export const UserManagementPage: React.FC = () => {
     roleCodes: ['teacher']
   });
 
-  const loadUsers = async () => {
-    setLoading(true);
-    try {
-      const res = await adminApi.getUsers({
-        page,
-        pageSize: 10,
-        searchTerm: searchTerm.trim() || undefined,
-        roleCode: roleFilter || undefined,
-        status: statusFilter || undefined
-      });
-      setUsers(res.items);
-      setTotalCount(res.totalCount);
-    } catch (err: any) {
-      console.error(err);
-    } finally {
-      setLoading(false);
+  const loadUsers = () => {
+    let list = schoolDataStore.getUsers();
+    if (searchTerm.trim()) {
+      const term = searchTerm.toLowerCase();
+      list = list.filter(u => u.fullName.toLowerCase().includes(term) || u.email.toLowerCase().includes(term) || (u.phone && u.phone.includes(term)));
     }
+    if (roleFilter) {
+      list = list.filter(u => u.roles.includes(roleFilter));
+    }
+    if (statusFilter) {
+      list = list.filter(u => u.status === statusFilter);
+    }
+    setUsers(list);
   };
 
   useEffect(() => {
     loadUsers();
-  }, [page, roleFilter, statusFilter]);
+    return schoolDataStore.subscribe(loadUsers);
+  }, [searchTerm, roleFilter, statusFilter]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setPage(1);
-    loadUsers();
-  };
-
-  const handleToggleLock = async (user: UserItem) => {
-    const nextStatus = user.status === 'locked' ? 'active' : 'locked';
-    const confirmMsg = nextStatus === 'locked' 
-      ? `Bạn có chắc chắn muốn khóa tài khoản "${user.fullName}"?` 
-      : `Mở khóa tài khoản "${user.fullName}"?`;
-    
-    if (window.confirm(confirmMsg)) {
-      try {
-        await adminApi.setUserStatus(user.id, nextStatus as 'active' | 'locked');
-        loadUsers();
-      } catch (err: any) {
-        alert(err.message || 'Lỗi cập nhật trạng thái');
-      }
-    }
-  };
-
-  const handleResetPassword = async () => {
+  const handleToggleLock = () => {
     if (!selectedUser) return;
-    try {
-      await adminApi.resetPassword(selectedUser.id, newPassword);
-      alert(`Đã đặt lại mật khẩu cho ${selectedUser.fullName} thành: ${newPassword}`);
-      setShowResetModal(false);
-      setSelectedUser(null);
-    } catch (err: any) {
-      alert(err.message || 'Lỗi đặt lại mật khẩu');
-    }
+    const nextStatus = selectedUser.status === 'locked' ? 'active' : 'locked';
+    schoolDataStore.setUserStatus(selectedUser.id, nextStatus);
+    showToast(
+      nextStatus === 'locked' 
+        ? `Đã khóa tài khoản của ${selectedUser.fullName}` 
+        : `Đã mở khóa tài khoản của ${selectedUser.fullName}`,
+      nextStatus === 'locked' ? 'warning' : 'success'
+    );
+    setShowLockModal(false);
+    setSelectedUser(null);
   };
 
-  const handleCreateUser = async (e: React.FormEvent) => {
+  const handleResetPassword = () => {
+    if (!selectedUser) return;
+    schoolDataStore.resetUserPassword(selectedUser.id, newPassword);
+    showToast(`Đã đặt lại mật khẩu cho ${selectedUser.fullName} thành: ${newPassword}`, 'success');
+    setShowResetModal(false);
+    setSelectedUser(null);
+  };
+
+  const handleCreateUser = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!createForm.fullName.trim() || !createForm.email.trim()) return;
+
+    const roleNameMap: Record<string, string> = {
+      'school_management': 'Ban Giám Hiệu',
+      'system_admin': 'Quản trị hệ thống',
+      'academic_affairs': 'Tổ Giáo vụ',
+      'head_of_department': 'Tổ trưởng Chuyên môn',
+      'teacher': 'Giáo viên bộ môn',
+      'accountant': 'Kế toán trưởng',
+      'facility_staff': 'Quản lý CSVC',
+      'student': 'Học sinh',
+      'parent': 'Phụ huynh'
+    };
+
+    schoolDataStore.createUser({
+      fullName: createForm.fullName.trim(),
+      email: createForm.email.trim(),
+      phone: (createForm.phone || '').trim(),
+      status: 'active',
+      roles: createForm.roleCodes,
+      roleNamesVi: createForm.roleCodes.map(r => roleNameMap[r] || r)
+    });
+
+    showToast(`Đã tạo tài khoản mới thành công cho ${createForm.fullName}!`, 'success');
+    setShowCreateModal(false);
+    setCreateForm({
+      fullName: '',
+      email: '',
+      phone: '',
+      password: 'Soms@2026',
+      roleCodes: ['teacher']
+    });
+  };
+
+  const exportExcelCSV = () => {
     try {
-      await adminApi.createUser(createForm);
-      alert('Tạo người dùng mới thành công!');
-      setShowCreateModal(false);
-      setCreateForm({
-        fullName: '',
-        email: '',
-        phone: '',
-        password: 'Soms@2026',
-        roleCodes: ['teacher']
-      });
-      loadUsers();
-    } catch (err: any) {
-      alert(err.message || 'Lỗi tạo người dùng');
+      const headers = ['Mã ID', 'Họ và tên', 'Email đăng nhập', 'Số điện thoại', 'Vai trò đảm nhiệm', 'Trạng thái', 'Ngày tạo'];
+      const rows = users.map(u => [
+        u.id,
+        u.fullName,
+        u.email,
+        u.phone || 'Chưa cập nhật',
+        u.roleNamesVi.join('; '),
+        u.status === 'active' ? 'Đang hoạt động' : 'Đã bị khóa',
+        new Date(u.createdAt).toLocaleDateString('vi-VN')
+      ]);
+
+      const csvContent = '\uFEFF' + [
+        headers.join(','),
+        ...rows.map(r => r.map(val => `"${val}"`).join(','))
+      ].join('\r\n');
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `danh_sach_tai_khoan_SOMS_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast('Đã xuất danh sách tài khoản ra file CSV thành công!', 'success');
+    } catch {
+      showToast('Lỗi khi xuất danh sách', 'error');
     }
   };
 
-  const roleOptions = [
-    { code: 'system_admin', name: 'Quản trị hệ thống' },
-    { code: 'school_management', name: 'Ban giám hiệu' },
-    { code: 'academic_affairs', name: 'Giáo vụ' },
-    { code: 'head_of_department', name: 'Tổ trưởng chuyên môn' },
-    { code: 'teacher', name: 'Giáo viên' },
-    { code: 'accountant', name: 'Kế toán' },
-    { code: 'facility_staff', name: 'Nhân viên CSVC' },
-    { code: 'student', name: 'Học sinh' },
-    { code: 'parent', name: 'Phụ huynh' },
-  ];
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    showToast('Đã sao chép mật khẩu vào bộ nhớ tạm!', 'info');
+  };
 
   return (
     <div className="p-8 space-y-6 bg-slate-50 min-h-screen">
-      {/* Action Header */}
+      {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Danh sách Tài khoản Người dùng</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Tổng số {totalCount} tài khoản được quản lý trong hệ thống</p>
+          <h2 className="text-xl font-bold text-slate-900 tracking-tight">Quản lý Danh sách Tài khoản</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Quản lý tài khoản truy cập hệ thống của Ban Giám Hiệu, Giáo viên, Nhân viên, Học sinh và Phụ huynh.
+          </p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -139,58 +169,57 @@ export const UserManagementPage: React.FC = () => {
             className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-sm"
           >
             <Plus className="w-4 h-4" />
-            Tạo tài khoản mới
+            <span>Thêm tài khoản mới</span>
           </button>
           <button
-            onClick={() => alert('Chức năng xuất danh sách Excel (ADM-20) đang kết xuất file...')}
-            className="px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all"
+            onClick={exportExcelCSV}
+            className="px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-xs"
           >
             <Download className="w-4 h-4" />
-            Export Excel
-          </button>
-          <button
-            onClick={loadUsers}
-            className="p-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-xl transition-all"
-            title="Làm mới"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <span>Xuất file Excel</span>
           </button>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row items-center gap-3">
-        <form onSubmit={handleSearchSubmit} className="flex-1 w-full relative">
+        <div className="flex-1 w-full relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Tìm theo họ tên, số điện thoại..."
-            className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+            placeholder="Tìm theo họ tên, email, số điện thoại..."
+            className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
           />
-        </form>
+        </div>
 
         <div className="flex items-center gap-3 w-full md:w-auto">
           <select
             value={roleFilter}
-            onChange={(e) => { setRoleFilter(e.target.value); setPage(1); }}
+            onChange={(e) => setRoleFilter(e.target.value)}
             className="text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none"
           >
-            <option value="">-- Tất cả vai trò (9 Actor) --</option>
-            {roleOptions.map((r) => (
-              <option key={r.code} value={r.code}>{r.name}</option>
-            ))}
+            <option value="">-- Tất cả vai trò --</option>
+            <option value="school_management">Ban Giám Hiệu</option>
+            <option value="system_admin">Quản trị hệ thống</option>
+            <option value="academic_affairs">Tổ Giáo vụ</option>
+            <option value="head_of_department">Tổ trưởng Chuyên môn</option>
+            <option value="teacher">Giáo viên bộ môn & GVCN</option>
+            <option value="accountant">Kế toán - Tài vụ</option>
+            <option value="facility_staff">Quản lý CSVC</option>
+            <option value="student">Học sinh</option>
+            <option value="parent">Phụ huynh</option>
           </select>
 
           <select
             value={statusFilter}
-            onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
+            onChange={(e) => setStatusFilter(e.target.value)}
             className="text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none"
           >
-            <option value="">-- Trạng thái --</option>
+            <option value="">-- Tất cả trạng thái --</option>
             <option value="active">Đang hoạt động</option>
-            <option value="locked">Đã khóa</option>
+            <option value="locked">Bị khóa</option>
           </select>
         </div>
       </div>
@@ -199,82 +228,76 @@ export const UserManagementPage: React.FC = () => {
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase tracking-wider">
               <tr>
-                <th className="py-3 px-4">Họ và Tên / Email</th>
-                <th className="py-3 px-4">Số điện thoại</th>
-                <th className="py-3 px-4">Vai trò (Role)</th>
-                <th className="py-3 px-4">Trạng thái</th>
-                <th className="py-3 px-4">Ngày tạo</th>
-                <th className="py-3 px-4 text-right">Thao tác</th>
+                <th className="px-6 py-3.5">Họ và tên</th>
+                <th className="px-6 py-3.5">Email & Số điện thoại</th>
+                <th className="px-6 py-3.5">Vai trò phụ trách</th>
+                <th className="px-6 py-3.5">Trạng thái</th>
+                <th className="px-6 py-3.5 text-right">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 text-slate-700">
               {users.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-10 text-slate-400">
-                    {loading ? 'Đang tải dữ liệu...' : 'Không tìm thấy người dùng phù hợp.'}
+                  <td colSpan={5} className="px-6 py-12 text-center text-slate-400">
+                    Không tìm thấy tài khoản nào phù hợp bộ lọc.
                   </td>
                 </tr>
               ) : (
                 users.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-3.5 px-4">
+                  <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-xs">
+                        <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-xs">
                           {u.fullName.charAt(0)}
                         </div>
                         <div>
-                          <div className="font-semibold text-slate-900">{u.fullName}</div>
-                          <div className="text-[11px] text-slate-400">{u.email}</div>
+                          <div className="font-bold text-slate-900">{u.fullName}</div>
+                          <div className="text-[11px] text-slate-400 font-mono">ID: {u.id}</div>
                         </div>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 text-slate-600 font-mono">
-                      {u.phone || '---'}
+                    <td className="px-6 py-4">
+                      <div className="font-medium text-slate-800">{u.email}</div>
+                      <div className="text-[11px] text-slate-400 font-mono">{u.phone || 'Chưa cập nhật SĐT'}</div>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="px-6 py-4">
                       <div className="flex flex-wrap gap-1">
                         {u.roleNamesVi.map((roleName, idx) => (
-                          <span
-                            key={idx}
-                            className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-semibold border border-blue-100"
-                          >
+                          <span key={idx} className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-100">
                             {roleName}
                           </span>
                         ))}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4">
-                      <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold ${
-                        u.status === 'active'
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    <td className="px-6 py-4">
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                        u.status === 'active' 
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
                           : 'bg-rose-50 text-rose-700 border border-rose-200'
                       }`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${u.status === 'active' ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                        {u.status === 'active' ? 'Hoạt động' : 'Đã khóa'}
+                        {u.status === 'active' ? 'Đang hoạt động' : 'Đã khóa'}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-slate-500 text-[11px]">
-                      {new Date(u.createdAt).toLocaleDateString('vi-VN')}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="inline-flex items-center gap-1.5">
+                    <td className="px-6 py-4 text-right">
+                      <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => { setSelectedUser(u); setShowResetModal(true); }}
+                          className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
                           title="Đặt lại mật khẩu"
-                          className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all"
                         >
                           <KeyRound className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => handleToggleLock(u)}
-                          title={u.status === 'locked' ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}
+                          onClick={() => { setSelectedUser(u); setShowLockModal(true); }}
                           className={`p-1.5 rounded-lg transition-all ${
-                            u.status === 'locked'
-                              ? 'text-emerald-600 hover:bg-emerald-50'
+                            u.status === 'locked' 
+                              ? 'text-emerald-600 hover:bg-emerald-50' 
                               : 'text-rose-500 hover:bg-rose-50'
                           }`}
+                          title={u.status === 'locked' ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}
                         >
                           {u.status === 'locked' ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                         </button>
@@ -286,35 +309,14 @@ export const UserManagementPage: React.FC = () => {
             </tbody>
           </table>
         </div>
-
-        {/* Pagination */}
-        <div className="p-4 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
-          <div>Trang {page} / {Math.ceil(totalCount / 10) || 1}</div>
-          <div className="flex gap-2">
-            <button
-              disabled={page <= 1}
-              onClick={() => setPage(p => p - 1)}
-              className="px-3 py-1 bg-white border border-slate-200 rounded-lg disabled:opacity-50 hover:bg-slate-50 font-medium"
-            >
-              Trước
-            </button>
-            <button
-              disabled={page >= Math.ceil(totalCount / 10)}
-              onClick={() => setPage(p => p + 1)}
-              className="px-3 py-1 bg-white border border-slate-200 rounded-lg disabled:opacity-50 hover:bg-slate-50 font-medium"
-            >
-              Sau
-            </button>
-          </div>
-        </div>
       </div>
 
-      {/* Modal Create User */}
+      {/* Modal: Tạo tài khoản mới */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900">Tạo Tài khoản Người dùng Mới</h3>
+              <h3 className="text-base font-bold text-slate-900">Cấp Tài khoản Người dùng Mới</h3>
               <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-slate-600">
                 <X className="w-5 h-5" />
               </button>
@@ -328,70 +330,76 @@ export const UserManagementPage: React.FC = () => {
                   required
                   value={createForm.fullName}
                   onChange={(e) => setCreateForm({ ...createForm, fullName: e.target.value })}
-                  placeholder="Ví dụ: Nguyễn Văn A"
+                  placeholder="Ví dụ: Hoàng Văn Tuấn"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Địa chỉ Email / Mã tài khoản *</label>
+                <label className="block font-semibold text-slate-700 mb-1">Email đăng nhập *</label>
                 <input
                   type="email"
                   required
                   value={createForm.email}
                   onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-                  placeholder="nguyenvana@soms.edu.vn"
+                  placeholder="tuan.hv@soms.edu.vn"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Số điện thoại</label>
+                <label className="block font-semibold text-slate-700 mb-1">Số điện thoại liên hệ</label>
                 <input
-                  type="text"
-                  value={createForm.phone || ''}
+                  type="tel"
+                  value={createForm.phone}
                   onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
-                  placeholder="0912345678"
+                  placeholder="0988xxxxxx"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Mật khẩu khởi tạo</label>
-                <input
-                  type="text"
-                  value={createForm.password || ''}
-                  onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Gán vai trò (Role)</label>
+                <label className="block font-semibold text-slate-700 mb-1">Vai trò phân công</label>
                 <select
-                  value={createForm.roleCodes[0] || 'teacher'}
+                  value={createForm.roleCodes[0]}
                   onChange={(e) => setCreateForm({ ...createForm, roleCodes: [e.target.value] })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
                 >
-                  {roleOptions.map((r) => (
-                    <option key={r.code} value={r.code}>{r.name} ({r.code})</option>
-                  ))}
+                  <option value="teacher">Giáo viên bộ môn</option>
+                  <option value="academic_affairs">Tổ Giáo vụ</option>
+                  <option value="head_of_department">Tổ trưởng Chuyên môn</option>
+                  <option value="school_management">Ban Giám Hiệu</option>
+                  <option value="accountant">Kế toán - Tài vụ</option>
+                  <option value="facility_staff">Quản lý CSVC</option>
+                  <option value="student">Học sinh</option>
+                  <option value="parent">Phụ huynh</option>
                 </select>
               </div>
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Mật khẩu mặc định khởi tạo</label>
+                <input
+                  type="text"
+                  readOnly
+                  value="Soms@2026"
+                  className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-slate-500 font-mono text-xs"
+                />
+                <span className="text-[10px] text-slate-400 mt-1 block">Người dùng sẽ được yêu cầu đổi mật khẩu ở lần đăng nhập đầu tiên.</span>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl font-medium hover:bg-slate-50"
+                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-medium hover:bg-slate-50"
                 >
-                  Hủy bỏ
+                  Hủy
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-blue-600 text-white rounded-xl font-semibold hover:bg-blue-500"
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs"
                 >
-                  Lưu tài khoản
+                  Tạo tài khoản
                 </button>
               </div>
             </form>
@@ -399,37 +407,84 @@ export const UserManagementPage: React.FC = () => {
         </div>
       )}
 
-      {/* Modal Reset Password */}
+      {/* Modal: Khóa / Mở khóa tài khoản */}
+      {showLockModal && selectedUser && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 text-amber-500" />
+              <span>{selectedUser.status === 'locked' ? 'Mở khóa tài khoản' : 'Xác nhận khóa tài khoản'}</span>
+            </h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Bạn có chắc chắn muốn {selectedUser.status === 'locked' ? 'mở khóa hoạt động' : 'tạm đình chỉ hoạt động'} cho tài khoản:
+              <strong className="block text-slate-900 mt-1 font-semibold">{selectedUser.fullName} ({selectedUser.email})</strong>
+            </p>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                onClick={() => { setShowLockModal(false); setSelectedUser(null); }}
+                className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-medium hover:bg-slate-50"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                onClick={handleToggleLock}
+                className={`px-4 py-2 text-white rounded-xl text-xs font-semibold shadow-xs ${
+                  selectedUser.status === 'locked' ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'
+                }`}
+              >
+                Xác nhận
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Đặt lại mật khẩu */}
       {showResetModal && selectedUser && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
-            <h3 className="text-base font-bold text-slate-900">Đặt lại Mật khẩu</h3>
-            <p className="text-xs text-slate-500">
-              Đặt lại mật khẩu cho tài khoản <strong>{selectedUser.fullName}</strong> ({selectedUser.email}).
+            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <KeyRound className="w-5 h-5 text-blue-600" />
+              <span>Đặt lại Mật khẩu Người dùng</span>
+            </h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Mật khẩu mới sẽ được gán cho tài khoản:
+              <strong className="block text-slate-900 mt-0.5 font-semibold">{selectedUser.fullName}</strong>
             </p>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Mật khẩu mới</label>
-              <input
-                type="text"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono focus:outline-none focus:border-blue-500"
-              />
+              <label className="block font-semibold text-slate-700 mb-1 text-xs">Mật khẩu mới</label>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs focus:outline-none focus:border-blue-500 pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => copyToClipboard(newPassword)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  title="Sao chép"
+                >
+                  <Copy className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
               <button
-                onClick={() => setShowResetModal(false)}
-                className="px-3 py-1.5 border border-slate-200 text-slate-600 rounded-xl text-xs font-medium hover:bg-slate-50"
+                onClick={() => { setShowResetModal(false); setSelectedUser(null); }}
+                className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-medium hover:bg-slate-50"
               >
-                Hủy
+                Hủy bỏ
               </button>
               <button
                 onClick={handleResetPassword}
-                className="px-3 py-1.5 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-500"
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs"
               >
-                Xác nhận đổi
+                Cập nhật mật khẩu
               </button>
             </div>
           </div>

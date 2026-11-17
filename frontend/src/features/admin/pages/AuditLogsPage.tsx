@@ -1,62 +1,54 @@
 import React, { useEffect, useState } from 'react';
 import { 
   RefreshCw,
-  LogOut
+  LogOut,
+  Laptop
 } from 'lucide-react';
+import { schoolDataStore } from '../../../shared/store/schoolDataStore';
 import { adminApi } from '../services/adminApi';
 import { AuditLogItem, UserSessionItem } from '../types/admin.types';
+import { useToast } from '../../../context/ToastContext';
 
 export const AuditLogsPage: React.FC = () => {
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<'logs' | 'sessions'>('logs');
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [sessions, setSessions] = useState<UserSessionItem[]>([]);
   const [actionFilter, setActionFilter] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
-  const [loading, setLoading] = useState(false);
 
-  const loadLogs = async () => {
-    setLoading(true);
-    try {
-      const res = await adminApi.getAuditLogs(page, 15, actionFilter || undefined);
-      setLogs(res.items);
-      setTotalCount(res.totalCount);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
+  const loadLogs = () => {
+    let list = schoolDataStore.getAuditLogs();
+    if (actionFilter) {
+      list = list.filter(l => l.action.includes(actionFilter));
     }
+    setLogs(list);
   };
 
   const loadSessions = async () => {
-    setLoading(true);
     try {
       const res = await adminApi.getActiveSessions();
       setSessions(res);
     } catch (err) {
       console.error(err);
-    } finally {
-      setLoading(false);
     }
   };
 
   useEffect(() => {
     if (activeTab === 'logs') {
       loadLogs();
+      return schoolDataStore.subscribe(loadLogs);
     } else {
       loadSessions();
     }
-  }, [activeTab, page, actionFilter]);
+  }, [activeTab, actionFilter]);
 
-  const handleRevokeSession = async (sessionId: string) => {
-    if (window.confirm('Bạn có chắc chắn muốn buộc đăng xuất phiên làm việc này?')) {
-      try {
-        await adminApi.revokeSession(sessionId);
-        alert('Đã thu hồi phiên đăng nhập thành công!');
-        loadSessions();
-      } catch (err: any) {
-        alert(err.message || 'Lỗi khi thu hồi phiên');
-      }
+  const handleRevokeSession = async (sessionId: string, userName: string) => {
+    try {
+      await adminApi.revokeSession(sessionId);
+      setSessions(prev => prev.filter(s => s.id !== sessionId));
+      showToast(`Đã thu hồi phiên đăng nhập của ${userName}!`, 'success');
+    } catch {
+      showToast('Lỗi khi thu hồi phiên đăng nhập', 'error');
     }
   };
 
@@ -65,9 +57,9 @@ export const AuditLogsPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Nhật ký Hệ thống & Giám sát Phiên (Audit & Security)</h2>
+          <h2 className="text-xl font-bold text-slate-900 tracking-tight">Nhật ký Hệ thống & Giám sát An ninh</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Ghi vết toàn bộ hành vi người dùng, phục vụ công tác an toàn thông tin và giải trình kiểm toán.
+            Ghi nhận vết toàn bộ các hành động phê duyệt, cập nhật tài khoản, phân quyền và phiên đăng nhập hoạt động.
           </p>
         </div>
 
@@ -79,7 +71,7 @@ export const AuditLogsPage: React.FC = () => {
               activeTab === 'logs' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Nhật ký Hoạt động (Audit Logs)
+            Nhật ký Hoạt động ({logs.length})
           </button>
           <button
             onClick={() => setActiveTab('sessions')}
@@ -97,29 +89,28 @@ export const AuditLogsPage: React.FC = () => {
           {/* Filter Bar */}
           <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <span className="text-xs font-semibold text-slate-500">Lọc theo hành động:</span>
+              <span className="text-xs font-semibold text-slate-600">Lọc theo nghiệp vụ:</span>
               <select
                 value={actionFilter}
-                onChange={(e) => { setActionFilter(e.target.value); setPage(1); }}
-                className="text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none"
+                onChange={(e) => setActionFilter(e.target.value)}
+                className="text-xs px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none"
               >
                 <option value="">-- Tất cả hành động --</option>
-                <option value="LOGIN">Đăng nhập (LOGIN)</option>
-                <option value="CREATE_USER">Tạo người dùng (CREATE_USER)</option>
-                <option value="UPDATE_USER">Cập nhật người dùng (UPDATE_USER)</option>
-                <option value="LOCK_USER">Khóa tài khoản (LOCK_USER)</option>
-                <option value="RESET_PASSWORD">Đặt lại mật khẩu (RESET_PASSWORD)</option>
-                <option value="UPDATE_ROLE_PERMISSIONS">Đổi phân quyền (UPDATE_ROLE_PERMISSIONS)</option>
-                <option value="CREATE_APPROVAL_REQUEST">Tạo đơn phê duyệt</option>
-                <option value="APPROVE_REQUEST">Phê duyệt đơn</option>
+                <option value="APPROVE_REQUEST">Phê duyệt hồ sơ</option>
+                <option value="REJECT_REQUEST">Từ chối hồ sơ</option>
+                <option value="TASK">Cập nhật nhiệm vụ</option>
+                <option value="USER">Thao tác tài khoản</option>
+                <option value="LOGIN">Đăng nhập hệ thống</option>
+                <option value="CONFIG">Cấu hình trường & Năm học</option>
               </select>
             </div>
 
             <button
               onClick={loadLogs}
-              className="p-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-600 transition-all"
+              className="p-2 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-xl transition-all border border-slate-200"
+              title="Làm mới"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className="w-4 h-4" />
             </button>
           </div>
 
@@ -127,45 +118,50 @@ export const AuditLogsPage: React.FC = () => {
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase tracking-wider">
                   <tr>
-                    <th className="py-3 px-4">Thời gian</th>
-                    <th className="py-3 px-4">Hành động</th>
-                    <th className="py-3 px-4">Người thực hiện</th>
-                    <th className="py-3 px-4">Đối tượng tác động</th>
-                    <th className="py-3 px-4">Chi tiết thao tác</th>
-                    <th className="py-3 px-4">Địa chỉ IP</th>
+                    <th className="px-6 py-3.5">Hành động</th>
+                    <th className="px-6 py-3.5">Người thực hiện</th>
+                    <th className="px-6 py-3.5">Nội dung chi tiết</th>
+                    <th className="px-6 py-3.5">Địa chỉ IP</th>
+                    <th className="px-6 py-3.5 text-right">Thời gian</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 text-slate-700">
                   {logs.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="text-center py-10 text-slate-400">
-                        {loading ? 'Đang truy vấn...' : 'Chưa có bản ghi nhật ký phù hợp.'}
+                      <td colSpan={5} className="px-6 py-12 text-center text-slate-400">
+                        Chưa có bản ghi hoạt động nào phù hợp.
                       </td>
                     </tr>
                   ) : (
                     logs.map((log) => (
-                      <tr key={log.id} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
-                          {new Date(log.createdAt).toLocaleString('vi-VN')}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                      <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="px-6 py-4">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold font-mono ${
+                            log.action.includes('APPROVE')
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : log.action.includes('REJECT')
+                                ? 'bg-rose-100 text-rose-800'
+                                : log.action.includes('USER')
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : 'bg-slate-100 text-slate-700'
+                          }`}>
                             {log.action}
                           </span>
                         </td>
-                        <td className="py-3 px-4 font-semibold text-slate-800">
-                          {log.userFullName || 'System Admin'}
+                        <td className="px-6 py-4">
+                          <div className="font-bold text-slate-900">{log.actorName}</div>
+                          <div className="text-[10px] text-slate-400">{log.roleName}</div>
                         </td>
-                        <td className="py-3 px-4 text-slate-600">
-                          {log.entityName || '---'} {log.entityId ? `(#${log.entityId.substring(0, 8)})` : ''}
+                        <td className="px-6 py-4 max-w-md">
+                          <div className="text-slate-800 leading-relaxed font-medium">{log.details}</div>
                         </td>
-                        <td className="py-3 px-4 text-slate-600 max-w-xs truncate" title={log.details || ''}>
-                          {log.details || '---'}
+                        <td className="px-6 py-4 font-mono text-[11px] text-slate-500">
+                          {log.ipAddress}
                         </td>
-                        <td className="py-3 px-4 font-mono text-slate-400 text-[11px]">
-                          {log.ipAddress || '127.0.0.1'}
+                        <td className="px-6 py-4 text-right text-slate-400 font-mono text-[11px]">
+                          {new Date(log.createdAt).toLocaleString('vi-VN')}
                         </td>
                       </tr>
                     ))
@@ -173,96 +169,45 @@ export const AuditLogsPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
-
-            {/* Pagination */}
-            <div className="p-4 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
-              <div>Tổng cộng {totalCount} sự kiện đã lưu</div>
-              <div className="flex gap-2">
-                <button
-                  disabled={page <= 1}
-                  onClick={() => setPage(p => p - 1)}
-                  className="px-3 py-1 bg-white border border-slate-200 rounded-lg disabled:opacity-50 hover:bg-slate-50 font-medium"
-                >
-                  Trước
-                </button>
-                <button
-                  disabled={page >= Math.ceil(totalCount / 15)}
-                  onClick={() => setPage(p => p + 1)}
-                  className="px-3 py-1 bg-white border border-slate-200 rounded-lg disabled:opacity-50 hover:bg-slate-50 font-medium"
-                >
-                  Sau
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       ) : (
-        /* Sessions Table */
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-            <div className="text-xs text-slate-500">
-              Danh sách các token đăng nhập còn hiệu lực trên các thiết bị
-            </div>
-            <button
-              onClick={loadSessions}
-              className="p-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-600 transition-all"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            </button>
-          </div>
+        /* Active Sessions View */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {sessions.map((s) => (
+            <div key={s.id} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <Laptop className="w-4 h-4 text-slate-600" />
+                    <span className="font-bold text-xs text-slate-900">{s.ipAddress}</span>
+                  </div>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Đang kết nối
+                  </span>
+                </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider">
-                <tr>
-                  <th className="py-3 px-4">Tài khoản</th>
-                  <th className="py-3 px-4">IP / Địa điểm</th>
-                  <th className="py-3 px-4">Thiết bị / Trình duyệt</th>
-                  <th className="py-3 px-4">Đăng nhập lúc</th>
-                  <th className="py-3 px-4">Hết hạn vào</th>
-                  <th className="py-3 px-4 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {sessions.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="text-center py-10 text-slate-400">
-                      Không có phiên làm việc nào đang kích hoạt.
-                    </td>
-                  </tr>
-                ) : (
-                  sessions.map((s) => (
-                    <tr key={s.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-3.5 px-4 font-semibold text-slate-900">
-                        {s.userFullName}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600 font-mono text-[11px]">
-                        {s.ipAddress || '127.0.0.1'}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-500 max-w-xs truncate" title={s.userAgent || ''}>
-                        {s.userAgent || 'Chrome Windows'}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-500 text-[11px]">
-                        {new Date(s.createdAt).toLocaleString('vi-VN')}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-500 text-[11px]">
-                        {new Date(s.expiresAt).toLocaleString('vi-VN')}
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <button
-                          onClick={() => handleRevokeSession(s.id)}
-                          className="px-2.5 py-1 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg text-[10px] font-semibold transition-all flex items-center gap-1 ml-auto"
-                        >
-                          <LogOut className="w-3 h-3" />
-                          Thu hồi phiên
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                <div className="text-sm font-bold text-slate-900">{s.userFullName}</div>
+                <div className="text-xs text-slate-500 mt-1 font-mono">{s.userAgent}</div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 space-y-3 text-xs">
+                <div className="text-[11px] text-slate-400 flex justify-between">
+                  <span>Khởi tạo lúc:</span>
+                  <span className="font-mono text-slate-600">{new Date(s.createdAt).toLocaleTimeString('vi-VN')}</span>
+                </div>
+
+                <button
+                  onClick={() => handleRevokeSession(s.id, s.userFullName)}
+                  className="w-full py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-all border border-rose-200"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Thu hồi phiên đăng nhập</span>
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

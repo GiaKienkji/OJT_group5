@@ -4,7 +4,7 @@ import { AdminHeader } from '../components/AdminHeader';
 
 interface AdminLayoutProps {
   currentTab: string;
-  onSelectTab: (tab: string) => void;
+  onSelectTab: (tab: string, targetId?: string) => void;
   title: string;
   subtitle: string;
   children: React.ReactNode;
@@ -21,7 +21,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     <div className="flex min-h-screen bg-slate-50 font-sans">
       <AdminSidebar currentTab={currentTab} onSelectTab={onSelectTab} />
       <div className="flex-1 flex flex-col min-w-0">
-        <AdminHeader title={title} subtitle={subtitle} />
+        <AdminHeader 
+          title={title} 
+          subtitle={subtitle} 
+          onNavigateTab={onSelectTab} 
+        />
         <main className="flex-1">
           {children}
         </main>
@@ -29,4 +33,3 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     </div>
   );
 };
-
