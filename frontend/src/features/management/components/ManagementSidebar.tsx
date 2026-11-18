@@ -6,12 +6,11 @@ import {
   FileText, 
   LogOut, 
   GraduationCap,
-  ChevronLeft
+  ChevronLeft,
+  Building
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { schoolDataStore } from '../../../shared/store/schoolDataStore';
-
-const SIDEBAR_BG_URL = '/assets/student-sidebar-bg.jpg';
 
 interface ManagementSidebarProps {
   currentTab: string;
@@ -65,18 +64,16 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
 
   return (
     <aside 
-      className={`h-screen flex flex-col text-white select-none relative overflow-hidden bg-[#071F4F] transition-all duration-300 shrink-0 sticky top-0 ${
+      className={`h-screen flex flex-col text-white select-none relative overflow-hidden bg-gradient-to-b from-[#0B1528] via-[#0E1E38] to-[#071120] border-r border-slate-800/60 transition-all duration-300 shrink-0 sticky top-0 ${
         isCollapsed ? 'w-20' : 'w-64'
       }`}
-      style={{
-        backgroundImage: `url(${SIDEBAR_BG_URL})`,
-        backgroundSize: '100% 100%',
-        backgroundPosition: 'center',
-        backgroundRepeat: 'no-repeat'
-      }}
     >
+      {/* Executive Ambient Glows */}
+      <div className="absolute -top-20 -left-20 w-48 h-48 bg-blue-600/15 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-20 -right-20 w-48 h-48 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+
       {/* Brand & Logo Header */}
-      <div className={`h-20 flex items-center justify-between px-4 shrink-0 transition-all duration-300 ${isCollapsed ? 'justify-center px-2' : ''}`}>
+      <div className={`h-20 flex items-center justify-between px-4 shrink-0 transition-all duration-300 relative z-10 ${isCollapsed ? 'justify-center px-2' : ''}`}>
         <div 
           onClick={() => onSelectTab('dashboard')}
           className="flex items-center gap-3 cursor-pointer group min-w-0"
@@ -89,7 +86,7 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
           }`}>
             <div className="font-black text-white tracking-wider text-xl leading-none">SOMS</div>
             <div className="text-[11px] text-blue-200/80 truncate mt-1">
-              Trường THPT Chuyên SOMS
+              Ban Giám Hiệu
             </div>
           </div>
         </div>
@@ -107,7 +104,7 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
       </div>
 
       {/* Nav Menu */}
-      <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto scrollbar-none">
+      <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto scrollbar-none relative z-10">
         {menuItems.map((item) => {
           const Icon = item.icon;
           const isActive = currentTab === item.id;
@@ -146,12 +143,24 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
         })}
       </nav>
 
-      {/* Spacer giving room to the books illustration at bottom of sidebar image */}
-      {!isCollapsed && (
-        <div className="h-16 sm:h-20 shrink-0 pointer-events-none transition-all duration-300" />
+      {/* Executive Leadership Council Card (Distinct from student books) */}
+      {!isCollapsed ? (
+        <div className="mx-3 my-2 p-3 rounded-2xl bg-white/[0.05] border border-white/10 backdrop-blur-md relative z-10 transition-all">
+          <div className="flex items-center gap-2 text-white font-bold text-xs mb-1">
+            <Building className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <span className="truncate">Ban Giám Hiệu SOMS</span>
+          </div>
+          <p className="text-[10px] text-blue-200/70 leading-relaxed">
+            Hội đồng điều hành & Phê duyệt điện tử
+          </p>
+        </div>
+      ) : (
+        <div className="w-10 h-10 mx-auto my-2 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-center text-blue-300 relative z-10" title="Ban Giám Hiệu SOMS">
+          <Building className="w-4 h-4" />
+        </div>
       )}
 
-      {/* Logout button at bottom - Matching student portal frosted glass */}
+      {/* Logout button at bottom */}
       <div className="px-3 pb-4 pt-2 relative z-10 shrink-0">
         <button
           onClick={() => logout()}

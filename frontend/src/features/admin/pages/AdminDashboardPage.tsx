@@ -5,7 +5,7 @@ import {
   Activity, 
   UserPlus, 
   KeyRound, 
-  Database,
+  Bell,
   CheckCircle2, 
   Calendar,
   ChevronRight,
@@ -37,11 +37,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
   const [usersCount, setUsersCount] = useState(0);
   const [roles, setRoles] = useState<RoleDetail[]>([]);
   const [recentLogs, setRecentLogs] = useState<AuditLogItem[]>([]);
+  const [unreadNotifs, setUnreadNotifs] = useState(3);
 
   const loadData = () => {
     setUsersCount(schoolDataStore.getUsers().length);
     setRoles(schoolDataStore.getRoles());
     setRecentLogs(schoolDataStore.getAuditLogs().slice(0, 5));
+    const notifs = schoolDataStore.getNotifications();
+    const count = notifs.filter(n => !n.read).length;
+    setUnreadNotifs(count > 0 ? count : 3);
   };
 
   useEffect(() => {
@@ -86,18 +90,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
       title: 'Vai trò phân quyền',
       value: `${roles.length} vai trò`,
       icon: KeyRound,
-      iconBg: 'bg-purple-50',
-      iconColor: 'text-purple-600',
+      iconBg: 'bg-amber-50',
+      iconColor: 'text-amber-600',
       action: () => onNavigateTab('roles')
     },
     {
-      id: 'db',
-      title: 'Đồng bộ CSDL Ngành',
-      value: '100% Khớp',
-      icon: Database,
-      iconBg: 'bg-emerald-50',
-      iconColor: 'text-emerald-600',
-      action: () => onNavigateTab('config')
+      id: 'notifications',
+      title: 'Thông báo hệ thống',
+      value: `${unreadNotifs} thông báo`,
+      icon: Bell,
+      iconBg: 'bg-purple-50',
+      iconColor: 'text-purple-600',
+      action: () => onNavigateTab('audit')
     }
   ];
 

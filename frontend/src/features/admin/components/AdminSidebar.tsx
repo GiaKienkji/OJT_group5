@@ -12,8 +12,6 @@ import {
 import { useAuth } from '../../../context/AuthContext';
 import { schoolDataStore } from '../../../shared/store/schoolDataStore';
 
-const SIDEBAR_BG_URL = '/assets/student-sidebar-bg.jpg';
-
 interface AdminSidebarProps {
   currentTab: string;
   onSelectTab: (tab: string) => void;
@@ -42,18 +40,16 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ currentTab, onSelect
 
   return (
     <aside 
-      className={`h-screen flex flex-col text-white select-none relative overflow-hidden bg-[#071F4F] transition-all duration-300 shrink-0 sticky top-0 ${
+      className={`h-screen flex flex-col text-white select-none relative overflow-hidden bg-gradient-to-b from-[#091526] via-[#071120] to-[#040912] border-r border-slate-800/60 transition-all duration-300 shrink-0 sticky top-0 ${
         isCollapsed ? 'w-20' : 'w-64'
       }`}
-      style={{
-        backgroundImage: `url(${SIDEBAR_BG_URL})`,
-        backgroundSize: '100% 100%',
-        backgroundPosition: 'center',
-        backgroundRepeat: 'no-repeat'
-      }}
     >
+      {/* High-Tech Security Ambient Glows */}
+      <div className="absolute -top-20 -left-20 w-48 h-48 bg-cyan-500/12 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-20 -right-20 w-48 h-48 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+
       {/* Brand & Logo Header */}
-      <div className={`h-20 flex items-center justify-between px-4 shrink-0 transition-all duration-300 ${isCollapsed ? 'justify-center px-2' : ''}`}>
+      <div className={`h-20 flex items-center justify-between px-4 shrink-0 transition-all duration-300 relative z-10 ${isCollapsed ? 'justify-center px-2' : ''}`}>
         <div 
           onClick={() => onSelectTab('dashboard')}
           className="flex items-center gap-3 cursor-pointer group min-w-0"
@@ -84,7 +80,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ currentTab, onSelect
       </div>
 
       {/* Nav Menu */}
-      <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto scrollbar-none">
+      <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto scrollbar-none relative z-10">
         {menuItems.map((item) => {
           const Icon = item.icon;
           const isActive = currentTab === item.id;
@@ -117,9 +113,26 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ currentTab, onSelect
         })}
       </nav>
 
-      {/* Spacer giving room to the books illustration at bottom of sidebar image */}
-      {!isCollapsed && (
-        <div className="h-16 sm:h-20 shrink-0 pointer-events-none transition-all duration-300" />
+      {/* Security Status Badge (Distinct from student books) */}
+      {!isCollapsed ? (
+        <div className="mx-3 my-2 p-3 rounded-2xl bg-white/[0.05] border border-white/10 backdrop-blur-md relative z-10 transition-all">
+          <div className="flex items-center justify-between mb-1">
+            <div className="flex items-center gap-1.5 text-white font-bold text-xs">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>Hệ thống bảo mật</span>
+            </div>
+            <span className="text-[10px] font-mono text-emerald-400 font-bold px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/30">
+              RBAC
+            </span>
+          </div>
+          <p className="text-[10px] text-blue-200/70 leading-relaxed">
+            Giám sát an ninh & Phân quyền CSDL
+          </p>
+        </div>
+      ) : (
+        <div className="w-10 h-10 mx-auto my-2 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-center text-emerald-400 relative z-10" title="Hệ thống an toàn">
+          <ShieldCheck className="w-4 h-4" />
+        </div>
       )}
 
       {/* Logout button at bottom */}
