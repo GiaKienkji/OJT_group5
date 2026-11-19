@@ -262,6 +262,51 @@ export const UserManagementPage: React.FC = () => {
     showToast('Đã tải xuống file mẫu nhập liệu!', 'info');
   };
 
+  // Parse real uploaded CSV file
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportFileName(file.name);
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const text = event.target?.result as string;
+      if (!text) return;
+
+      const lines = text.split(/\r\n|\n/).filter(line => line.trim().length > 0);
+      if (lines.length <= 1) {
+        showToast('File CSV không có dữ liệu hoặc chỉ có dòng tiêu đề', 'warning');
+        return;
+      }
+
+      const dataLines = lines.slice(1);
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+      const parsed: ImportedUserPreview[] = dataLines.map(line => {
+        const parts = line.split(',').map(s => s.trim().replace(/^["']|["']$/g, ''));
+        const fullName = parts[0] || '';
+        const email = parts[1] || '';
+        const phone = parts[2] || '';
+        const role = parts[3] || 'teacher';
+
+        const isValidEmail = emailRegex.test(email);
+
+        return {
+          fullName,
+          email,
+          phone,
+          roles: [role],
+          isValid: isValidEmail && fullName.length > 0,
+          validationError: !fullName ? 'Thiếu họ tên' : !isValidEmail ? 'Email không hợp lệ' : undefined
+        };
+      });
+
+      setPreviewList(parsed);
+      showToast(`Đã nạp thành công ${parsed.length} dòng từ file "${file.name}"!`, 'info');
+    };
+    reader.readAsText(file);
+  };
+
   // Load sample preview for demo
   const handleLoadSamplePreview = () => {
     setImportFileName('Danh_sach_can_bo_giao_vien_moi_2026.csv');
@@ -699,18 +744,34 @@ export const UserManagementPage: React.FC = () => {
               </div>
 
               {/* Upload Dropzone */}
-              <div className="border-2 border-dashed border-slate-300 hover:border-emerald-500 bg-slate-50/50 hover:bg-emerald-50/20 rounded-2xl p-6 text-center transition-all cursor-pointer">
-                <Upload className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                <p className="text-xs font-bold text-slate-800 mb-1">Kéo thả file Excel/CSV vào đây hoặc bấm để chọn file</p>
-                <p className="text-[11px] text-slate-500 mb-3">Hỗ trợ định dạng .CSV, .XLSX (Tối đa 10MB, tối đa 500 dòng/lần)</p>
+              <div className="border-2 border-dashed border-slate-300 hover:border-emerald-500 bg-slate-50/50 hover:bg-emerald-50/20 rounded-2xl p-6 text-center transition-all relative">
+                <input
+                  type="file"
+                  id="csv-file-input"
+                  accept=".csv,text/csv"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
 
-                <div className="flex items-center justify-center gap-2">
+                <Upload className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                <p className="text-xs font-bold text-slate-800 mb-1">Kéo thả file CSV vào đây hoặc bấm nút bên dưới</p>
+                <p className="text-[11px] text-slate-500 mb-3">Hỗ trợ định dạng .CSV (Tối đa 10MB, tối đa 500 dòng/lần)</p>
+
+                <div className="flex items-center justify-center gap-2.5 flex-wrap">
+                  <label
+                    htmlFor="csv-file-input"
+                    className="px-3.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-xl shadow-2xs transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Chọn file CSV từ máy tính</span>
+                  </label>
+
                   <button
                     type="button"
                     onClick={handleLoadSamplePreview}
-                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors"
+                    className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5"
                   >
-                    Xem dữ liệu mẫu giả lập (5 tài khoản)
+                    <span>Xem trước dữ liệu mẫu (5 tài khoản)</span>
                   </button>
                 </div>
               </div>
