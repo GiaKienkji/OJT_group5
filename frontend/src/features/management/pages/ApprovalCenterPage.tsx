@@ -5,15 +5,28 @@ import {
   RefreshCw, 
   Search, 
   CheckCircle2, 
-  AlertCircle
+  AlertCircle, 
+  History, 
+  User, 
+  XCircle, 
+  Inbox
 } from 'lucide-react';
 import { schoolDataStore } from '../../../shared/store/schoolDataStore';
 import { ApprovalRequestItem } from '../types/management.types';
 import { useToast } from '../../../context/ToastContext';
+import { EmptyState } from '../../../components/EmptyState';
 
 interface ApprovalCenterPageProps {
   initialRequestId?: string;
 }
+
+const quickRejectReasons = [
+  'Trùng lịch giảng dạy / phòng học với lớp khác',
+  'Hồ sơ chưa đính kèm đủ minh chứng y tế hợp lệ',
+  'Chưa có ý kiến xác nhận của Tổ trưởng chuyên môn',
+  'Đề xuất kinh phí vượt định mức cho phép học kỳ I',
+  'Không phù hợp với kế hoạch phân công năm học'
+];
 
 export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialRequestId }) => {
   const { showToast } = useToast();
@@ -22,8 +35,12 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
   const [typeFilter, setTypeFilter] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedRequest, setSelectedRequest] = useState<ApprovalRequestItem | null>(null);
-  const [decisionModal, setDecisionModal] = useState<{ open: boolean; type: 'approved' | 'rejected' }>({ open: false, type: 'approved' });
-  const [decisionNote, setDecisionNote] = useState('');
+
+  // Decision Modals
+  const [showApproveModal, setShowApproveModal] = useState(false);
+  const [showRejectModal, setShowRejectModal] = useState(false);
+  const [approveNote, setApproveNote] = useState('Đồng ý phê duyệt tờ trình.');
+  const [rejectReason, setRejectReason] = useState('');
 
   const loadRequests = () => {
     const list = schoolDataStore.getApprovals({
@@ -56,29 +73,43 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
   const filteredRequests = requests.filter(r => {
     if (!searchTerm.trim()) return true;
     const term = searchTerm.toLowerCase();
-    return r.title.toLowerCase().includes(term) || r.requesterName.toLowerCase().includes(term) || r.requestCode.toLowerCase().includes(term);
+    return (
+      r.title.toLowerCase().includes(term) || 
+      r.requesterName.toLowerCase().includes(term) || 
+      r.requestCode.toLowerCase().includes(term)
+    );
   });
 
-  const handleDecisionSubmit = () => {
+  // Handle Approve
+  const handleConfirmApprove = () => {
     if (!selectedRequest) return;
-    try {
-      schoolDataStore.processApprovalDecision(
-        selectedRequest.id,
-        decisionModal.type,
-        decisionNote,
-        'Thầy Trần Hiệu Trưởng'
-      );
-      showToast(
-        decisionModal.type === 'approved' 
-          ? `Đã phê duyệt thành công hồ sơ ${selectedRequest.requestCode}` 
-          : `Đã từ chối hồ sơ ${selectedRequest.requestCode}`,
-        decisionModal.type === 'approved' ? 'success' : 'warning'
-      );
-      setDecisionModal({ open: false, type: 'approved' });
-      setDecisionNote('');
-    } catch (err: any) {
-      showToast(err.message || 'Lỗi xử lý hồ sơ', 'error');
+    schoolDataStore.processApprovalDecision(
+      selectedRequest.id,
+      'approved',
+      approveNote,
+      'Thầy Trần Hiệu Trưởng'
+    );
+    showToast(`Đã ký duyệt phê duyệt điện tử hồ sơ [${selectedRequest.requestCode}] thành công!`, 'success');
+    setShowApproveModal(false);
+  };
+
+  // Handle Reject
+  const handleConfirmReject = () => {
+    if (!selectedRequest) return;
+    if (!rejectReason.trim()) {
+      showToast('Bắt buộc phải nhập lý do từ chối hồ sơ', 'error');
+      return;
     }
+
+    schoolDataStore.processApprovalDecision(
+      selectedRequest.id,
+      'rejected',
+      rejectReason.trim(),
+      'Thầy Trần Hiệu Trưởng'
+    );
+    showToast(`Đã từ chối hồ sơ [${selectedRequest.requestCode}] với lý do: "${rejectReason.trim()}"`, 'warning');
+    setShowRejectModal(false);
+    setRejectReason('');
   };
 
   const pendingCount = schoolDataStore.getApprovals({ status: 'pending' }).length;
@@ -163,11 +194,13 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
       {/* Content Split: List on Left, Official Document on Right */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Request List */}
-        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs divide-y divide-slate-100 overflow-hidden">
+        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs divide-y divide-slate-100 overflow-hidden max-h-[800px] overflow-y-auto">
           {filteredRequests.length === 0 ? (
-            <div className="p-12 text-center text-slate-400 text-xs">
-              Không có hồ sơ nào phù hợp với bộ lọc hiện tại.
-            </div>
+            <EmptyState
+              icon={Inbox}
+              title="Không có hồ sơ nào"
+              description="Hiện không có tờ trình nào phù hợp với bộ lọc tìm kiếm được chọn."
+            />
           ) : (
             filteredRequests.map((r) => {
               const isSelected = selectedRequest?.id === r.id;
@@ -207,7 +240,7 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
           )}
         </div>
 
-        {/* Right Column: Official Document View */}
+        {/* Right Column: Official Document View & Timeline */}
         <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-6">
           {selectedRequest ? (
             <div>
@@ -219,162 +252,282 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
                     <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 font-semibold text-slate-600">
                       {selectedRequest.requestTypeNameVi}
                     </span>
+                    <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${
+                      selectedRequest.priority === 'urgent'
+                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                        : selectedRequest.priority === 'high'
+                        ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}>
+                      Ưu tiên: {selectedRequest.priority === 'urgent' ? 'Khẩn cấp' : selectedRequest.priority === 'high' ? 'Cao' : 'Bình thường'}
+                    </span>
                   </div>
-                  <h3 className="text-base font-bold text-slate-900">{selectedRequest.title}</h3>
+                  <h3 className="font-bold text-slate-900 text-base leading-snug">{selectedRequest.title}</h3>
                 </div>
 
-                {selectedRequest.status === 'pending' && (
+                {/* Approve/Reject Action Buttons */}
+                {selectedRequest.status === 'pending' ? (
                   <div className="flex items-center gap-2 shrink-0">
                     <button
-                      onClick={() => setDecisionModal({ open: true, type: 'rejected' })}
-                      className="px-3.5 py-2 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all border border-rose-200"
+                      onClick={() => setShowRejectModal(true)}
+                      className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors border border-rose-200"
                     >
                       <X className="w-4 h-4" />
                       <span>Không duyệt</span>
                     </button>
+
                     <button
-                      onClick={() => setDecisionModal({ open: true, type: 'approved' })}
-                      className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm"
+                      onClick={() => setShowApproveModal(true)}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors"
                     >
                       <Check className="w-4 h-4" />
                       <span>Phê duyệt</span>
                     </button>
                   </div>
+                ) : (
+                  <div className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+                    selectedRequest.status === 'approved' 
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-rose-50 text-rose-700 border border-rose-200'
+                  }`}>
+                    {selectedRequest.status === 'approved' ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        <span>Đã phê duyệt vào {selectedRequest.finalDecisionAt ? new Date(selectedRequest.finalDecisionAt).toLocaleString('vi-VN') : ''}</span>
+                      </>
+                    ) : (
+                      <>
+                        <XCircle className="w-4 h-4 text-rose-600" />
+                        <span>Đã từ chối vào {selectedRequest.finalDecisionAt ? new Date(selectedRequest.finalDecisionAt).toLocaleString('vi-VN') : ''}</span>
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
 
-              {/* Official Academic Paper Style Preview */}
-              <div className="mt-4 p-6 bg-slate-50/80 rounded-2xl border border-slate-200 space-y-4 font-sans text-xs">
-                {/* School Letterhead */}
-                <div className="flex items-start justify-between border-b border-slate-200 pb-3 text-[11px]">
-                  <div>
-                    <div className="font-bold text-slate-800 uppercase tracking-wide">Trường THPT Chuyên Thực Nghiệm SOMS</div>
-                    <div className="text-slate-500">Mã trường: THPT-SOMS-HN</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-bold text-slate-800 uppercase">Cộng hòa Xã hội Chủ nghĩa Việt Nam</div>
-                    <div className="text-slate-500 italic">Độc lập - Tự do - Hạnh phúc</div>
-                  </div>
+              {/* Requester Identity Info */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 my-4 p-3 bg-slate-50/80 rounded-xl border border-slate-100 text-xs">
+                <div>
+                  <span className="text-[11px] text-slate-400 block">Người làm đơn</span>
+                  <span className="font-bold text-slate-800">{selectedRequest.requesterName}</span>
+                </div>
+                <div>
+                  <span className="text-[11px] text-slate-400 block">Vị trí / Chức vụ</span>
+                  <span className="font-medium text-slate-700">{selectedRequest.requesterRole || 'Giáo viên'}</span>
+                </div>
+                <div>
+                  <span className="text-[11px] text-slate-400 block">Ngày nộp văn bản</span>
+                  <span className="font-medium text-slate-700">{new Date(selectedRequest.createdAt).toLocaleString('vi-VN')}</span>
+                </div>
+              </div>
+
+              {/* Official Document Body */}
+              <div className="space-y-3 pb-6 border-b border-slate-100">
+                <span className="text-xs font-bold text-slate-700 uppercase tracking-wider block">Nội dung tờ trình chi tiết</span>
+                <div className="p-4 bg-slate-50/50 rounded-xl border border-slate-200 text-xs text-slate-700 leading-relaxed whitespace-pre-line font-sans">
+                  {selectedRequest.description}
+                </div>
+              </div>
+
+              {/* TIMELINE LỊCH SỬ XỬ LÝ (MGT-35) */}
+              <div className="pt-4 space-y-4">
+                <div className="flex items-center gap-2">
+                  <History className="w-4 h-4 text-blue-600" />
+                  <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                    Timeline Lịch sử Xử lý & Phê duyệt (MGT-35)
+                  </h4>
                 </div>
 
-                {/* Document Title */}
-                <div className="text-center py-2">
-                  <div className="text-sm font-bold text-slate-900 uppercase">PHIẾU TRÌNH BAN GIÁM HIỆU XÉT DUYỆT</div>
-                  <div className="text-[11px] text-slate-500 italic mt-0.5">Số: {selectedRequest.requestCode} • Ngày {new Date(selectedRequest.createdAt).toLocaleDateString('vi-VN')}</div>
-                </div>
+                <div className="relative pl-6 space-y-5 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+                  {selectedRequest.histories.map((hist, idx) => {
+                    const isInitiate = hist.action === 'KHỞI_TẠO';
+                    const isApprove = hist.action.includes('PHÊ_DUYỆT') || hist.action.includes('DUYỆT');
+                    const isReject = hist.action.includes('TỪ_CHỐI');
 
-                {/* Metadata Table */}
-                <div className="grid grid-cols-2 gap-3 bg-white p-3.5 rounded-xl border border-slate-200">
-                  <div>
-                    <span className="text-slate-400 block text-[11px]">Người đề xuất:</span>
-                    <span className="font-bold text-slate-800">{selectedRequest.requesterName}</span>
-                    <span className="text-slate-500 text-[11px] block">({selectedRequest.requesterRole})</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[11px]">Tình trạng hiện tại:</span>
-                    <span className={`inline-block mt-0.5 font-bold px-2 py-0.5 rounded text-[10px] ${
-                      selectedRequest.status === 'pending'
-                        ? 'bg-amber-100 text-amber-800'
-                        : selectedRequest.status === 'approved'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-rose-100 text-rose-800'
-                    }`}>
-                      {selectedRequest.status === 'pending' ? 'Chờ Hiệu trưởng ký' : selectedRequest.status === 'approved' ? 'Hiệu trưởng đã phê duyệt' : 'Không phê duyệt'}
-                    </span>
-                  </div>
-                </div>
+                    return (
+                      <div key={hist.id || idx} className="relative group">
+                        {/* Dot indicator */}
+                        <div className={`absolute -left-[19px] top-1 w-3.5 h-3.5 rounded-full border-2 border-white ring-2 ring-slate-100 flex items-center justify-center ${
+                          isReject
+                            ? 'bg-rose-600 ring-rose-200'
+                            : isApprove
+                            ? 'bg-emerald-600 ring-emerald-200'
+                            : 'bg-blue-600 ring-blue-200'
+                        }`} />
 
-                {/* Description Body */}
-                <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-2">
-                  <div className="font-bold text-slate-800 uppercase text-[11px] tracking-wide">Nội dung tờ trình chi tiết:</div>
-                  <div className="text-slate-700 leading-relaxed whitespace-pre-line text-xs">
-                    {selectedRequest.description}
-                  </div>
-                </div>
-
-                {/* Audit & Signatures Trail */}
-                <div className="space-y-2 pt-2">
-                  <div className="font-bold text-slate-800 uppercase text-[11px] tracking-wide">Tiến trình thẩm định & Phê duyệt:</div>
-                  <div className="space-y-2">
-                    {selectedRequest.histories.map((h) => (
-                      <div key={h.id} className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 font-bold flex items-center justify-center text-[10px]">
-                            ✓
+                        <div className="bg-slate-50/70 p-3 rounded-xl border border-slate-200/80 text-xs space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-slate-900">
+                              {isInitiate 
+                                ? '1. Nộp hồ sơ khởi tạo' 
+                                : isReject 
+                                ? 'Ban Giám Hiệu từ chối đơn' 
+                                : isApprove && idx === selectedRequest.histories.length - 1 && selectedRequest.status === 'approved'
+                                ? 'Ban Giám Hiệu Phê duyệt chính thức'
+                                : 'Xác nhận của Tổ chuyên môn / Giáo vụ'}
+                            </span>
+                            <span className="text-[10px] text-slate-400 font-mono">
+                              {new Date(hist.createdAt).toLocaleString('vi-VN')}
+                            </span>
                           </div>
-                          <div>
-                            <span className="font-bold text-slate-800">{h.actorName}</span>: <span className="text-slate-600">{h.note || h.action}</span>
+
+                          <div className="text-[11px] text-slate-600 flex items-center gap-1.5">
+                            <User className="w-3 h-3 text-slate-400" />
+                            <span>Người thực hiện: <strong className="text-slate-700">{hist.actorName}</strong></span>
                           </div>
+
+                          {hist.note && (
+                            <div className="text-[11px] text-slate-500 bg-white p-2 rounded-lg border border-slate-100 mt-1 italic">
+                              "{hist.note}"
+                            </div>
+                          )}
                         </div>
-                        <span className="text-[10px] text-slate-400 font-mono">
-                          {new Date(h.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} • {new Date(h.createdAt).toLocaleDateString('vi-VN')}
-                        </span>
                       </div>
-                    ))}
-                  </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
           ) : (
             <div className="p-16 text-center text-slate-400 text-xs">
-              Vui lòng chọn một hồ sơ từ danh sách bên trái để xem phiếu trình chi tiết.
+              Vui lòng chọn một hồ sơ bên danh sách để xem chi tiết văn bản và lịch sử duyệt.
             </div>
           )}
         </div>
       </div>
 
-      {/* Decision Confirmation Modal */}
-      {decisionModal.open && selectedRequest && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              {decisionModal.type === 'approved' ? (
-                <>
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                  <span>Xác nhận Phê duyệt Hồ sơ</span>
-                </>
-              ) : (
-                <>
-                  <AlertCircle className="w-5 h-5 text-rose-600" />
-                  <span>Xác nhận Từ chối Hồ sơ</span>
-                </>
-              )}
-            </h3>
-            
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Bạn đang thực hiện {decisionModal.type === 'approved' ? 'phê duyệt' : 'từ chối'} đối với phiếu trình: 
-              <strong className="block text-slate-900 mt-1 font-semibold">{selectedRequest.title}</strong>
-            </p>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Ý kiến chỉ đạo / Ghi chú của Ban Giám hiệu:
-              </label>
-              <textarea
-                rows={3}
-                value={decisionNote}
-                onChange={(e) => setDecisionNote(e.target.value)}
-                placeholder={decisionModal.type === 'approved' ? 'Ví dụ: Đồng ý, giao Tổ chuyên môn bố trí dạy bù...' : 'Nhập lý do từ chối...'}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
-              />
+      {/* MODAL 1: Phê duyệt tờ trình */}
+      {showApproveModal && selectedRequest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95">
+            <div className="p-6 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">Xác nhận Phê duyệt Điện tử</h3>
+                  <p className="text-xs text-slate-500">Mã: {selectedRequest.requestCode}</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setShowApproveModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="p-6 space-y-4">
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Bạn đang thực hiện quyền Ban Giám Hiệu để phê duyệt hồ sơ: <strong>{selectedRequest.title}</strong> của <strong>{selectedRequest.requesterName}</strong>.
+              </p>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Ghi chú phê duyệt (Tùy chọn)</label>
+                <textarea
+                  rows={3}
+                  value={approveNote}
+                  onChange={e => setApproveNote(e.target.value)}
+                  className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-3">
               <button
-                onClick={() => setDecisionModal({ open: false, type: 'approved' })}
-                className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-medium hover:bg-slate-50"
+                type="button"
+                onClick={() => setShowApproveModal(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200/70 rounded-xl"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmApprove}
+                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors"
+              >
+                Ký duyệt ngay
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: BẮT BUỘC NHẬP LÝ DO TỪ CHỐI */}
+      {showRejectModal && selectedRequest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95">
+            <div className="p-6 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                  <AlertCircle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">Từ chối Hồ sơ & Nêu rõ lý do</h3>
+                  <p className="text-xs text-slate-500">Mã: {selectedRequest.requestCode}</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => { setShowRejectModal(false); setRejectReason(''); }}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-xs text-slate-600">
+                Để đảm bảo tính minh bạch, Ban Giám Hiệu <strong>bắt buộc phải ghi rõ lý do từ chối</strong> để người gửi ({selectedRequest.requesterName}) nắm rõ căn cứ xử lý.
+              </p>
+
+              {/* Quick reject pills */}
+              <div>
+                <span className="text-[11px] font-bold text-slate-600 block mb-1.5">Gợi ý lý do từ chối nhanh:</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {quickRejectReasons.map((reason, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setRejectReason(reason)}
+                      className="px-2.5 py-1 text-[11px] bg-slate-100 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 border border-slate-200 rounded-lg text-slate-700 transition-colors text-left"
+                    >
+                      {reason}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Nội dung lý do từ chối *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="Nhập chi tiết căn cứ không phê duyệt hồ sơ này..."
+                  value={rejectReason}
+                  onChange={e => setRejectReason(e.target.value)}
+                  className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-rose-500"
+                />
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => { setShowRejectModal(false); setRejectReason(''); }}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200/70 rounded-xl"
               >
                 Hủy bỏ
               </button>
               <button
-                onClick={handleDecisionSubmit}
-                className={`px-4 py-2 text-white rounded-xl text-xs font-semibold shadow-xs ${
-                  decisionModal.type === 'approved' 
-                    ? 'bg-indigo-600 hover:bg-indigo-500' 
-                    : 'bg-rose-600 hover:bg-rose-500'
-                }`}
+                type="button"
+                onClick={handleConfirmReject}
+                disabled={!rejectReason.trim()}
+                className="px-5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-xs transition-colors"
               >
-                Xác nhận {decisionModal.type === 'approved' ? 'Ký duyệt' : 'Từ chối'}
+                Xác nhận Không duyệt
               </button>
             </div>
           </div>

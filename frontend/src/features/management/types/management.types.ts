@@ -6,6 +6,7 @@ export interface ExecutiveDashboardSummary {
   urgentAlerts: AlertItem[];
   pendingApprovals: ApprovalRequestItem[];
   activeTasks: SchoolTaskItem[];
+  aiOperationalAlerts?: AiOperationalAlert[];
 }
 
 export interface SchoolKpis {
@@ -123,3 +124,37 @@ export interface CreateTaskInput {
   assigneeIds: string[];
 }
 
+// MGT-29 -> MGT-32: Cảnh báo vận hành & Gợi ý điều phối từ AI
+export interface AiOperationalAlert {
+  id: string;
+  type: 'schedule_conflict' | 'overdue_workflow' | 'high_absence' | 'substitute_suggestion';
+  title: string;
+  description: string;
+  severity: 'warning' | 'danger' | 'info';
+  suggestedAction?: {
+    label: string;
+    teacherName?: string;
+    subject?: string;
+    classRoom?: string;
+    period?: string;
+    actionType: 'apply_substitute' | 'resolve_conflict' | 'send_warning';
+    payload?: any;
+  };
+  detectedAt: string;
+}
+
+// MGT-26 -> MGT-28: Thông báo toàn trường
+export interface SchoolAnnouncement {
+  id: string;
+  title: string;
+  content: string;
+  priority: 'normal' | 'important' | 'urgent';
+  targetAudience: 'all' | 'teachers' | 'students' | 'parents';
+  targetAudienceNameVi: string;
+  senderName: string;
+  senderRole: string;
+  createdAt: string;
+  readCount: number;
+  totalTargetCount: number;
+  status: 'published' | 'draft';
+}

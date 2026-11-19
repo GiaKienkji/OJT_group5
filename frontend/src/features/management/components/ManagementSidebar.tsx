@@ -5,9 +5,9 @@ import {
   CheckSquare, 
   FileText, 
   LogOut, 
-  GraduationCap,
   ChevronLeft,
-  Building
+  Building,
+  Megaphone
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { schoolDataStore } from '../../../shared/store/schoolDataStore';
@@ -55,6 +55,12 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
       badge: activeTasks > 0 ? String(activeTasks) : undefined 
     },
     { 
+      id: 'announcements', 
+      label: 'Thông báo toàn trường', 
+      icon: Megaphone, 
+      badge: undefined 
+    },
+    { 
       id: 'reports', 
       label: 'Báo cáo toàn trường', 
       icon: FileText, 
@@ -78,8 +84,8 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
           onClick={() => onSelectTab('dashboard')}
           className="flex items-center gap-3 cursor-pointer group min-w-0"
         >
-          <div className="w-10 h-10 rounded-xl bg-blue-500/25 border border-white/20 backdrop-blur-xs text-white flex items-center justify-center shadow-inner shrink-0 group-hover:bg-blue-500/35 transition-colors">
-            <GraduationCap className="w-6 h-6 text-white" />
+          <div className="w-10 h-10 rounded-xl bg-blue-600/30 border border-white/20 backdrop-blur-xs text-white flex items-center justify-center shadow-inner shrink-0 group-hover:bg-blue-600/40 transition-colors">
+            <Building className="w-6 h-6 text-white" />
           </div>
           <div className={`min-w-0 transition-all duration-300 ease-in-out ${
             isCollapsed ? 'opacity-0 w-0 max-w-0 overflow-hidden pointer-events-none' : 'opacity-100 max-w-[150px]'
@@ -103,8 +109,8 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
         </button>
       </div>
 
-      {/* Nav Menu */}
-      <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto scrollbar-none relative z-10">
+      {/* Navigation List */}
+      <div className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto relative z-10 scrollbar-none">
         {menuItems.map((item) => {
           const Icon = item.icon;
           const isActive = currentTab === item.id;
@@ -112,67 +118,62 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
             <button
               key={item.id}
               onClick={() => onSelectTab(item.id)}
-              title={isCollapsed ? item.label : undefined}
-              className={`w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-300 ease-in-out cursor-pointer text-left relative overflow-hidden group ${
+              className={`w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer group relative ${
                 isActive
-                  ? 'bg-[#1877F2] text-white font-semibold shadow-md shadow-blue-950/40'
-                  : 'text-blue-100/85 hover:text-white hover:bg-white/10'
+                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+                  : 'text-slate-300 hover:text-white hover:bg-white/10'
               } ${isCollapsed ? 'justify-center px-0' : ''}`}
+              title={isCollapsed ? item.label : undefined}
             >
-              <Icon className={`w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110 ${isActive ? 'text-white' : 'text-blue-200 group-hover:text-white'}`} />
-              
-              <span className={`truncate transition-all duration-300 ease-in-out ${
-                isCollapsed ? 'opacity-0 w-0 max-w-0 pointer-events-none' : 'flex-1 opacity-100 max-w-[160px]'
-              }`}>
-                {item.label}
-              </span>
+              <Icon className={`w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110 ${
+                isActive ? 'text-white' : 'text-slate-400 group-hover:text-white'
+              }`} />
 
-              {!isCollapsed && item.badge && (
-                <span className="min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-black flex items-center justify-center shrink-0 shadow-xs transition-opacity duration-300">
+              {!isCollapsed && (
+                <span className="truncate flex-1 text-left tracking-wide">
+                  {item.label}
+                </span>
+              )}
+
+              {/* Dynamic Badge */}
+              {item.badge && !isCollapsed && (
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 tracking-tight ${
+                  item.alert
+                    ? 'bg-rose-500 text-white animate-pulse'
+                    : isActive
+                      ? 'bg-white/20 text-white'
+                      : 'bg-white/15 text-slate-200'
+                }`}>
                   {item.badge}
                 </span>
               )}
 
-              {isCollapsed && item.badge && (
-                <span className="absolute top-1.5 right-1.5 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-xs">
-                  {item.badge}
-                </span>
+              {item.badge && isCollapsed && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-[#0B1528]" />
               )}
             </button>
           );
         })}
-      </nav>
+      </div>
 
-      {/* Executive Leadership Council Card (Distinct from student books) */}
-      {!isCollapsed ? (
-        <div className="mx-3 my-2 p-3 rounded-2xl bg-white/[0.05] border border-white/10 backdrop-blur-md relative z-10 transition-all">
-          <div className="flex items-center gap-2 text-white font-bold text-xs mb-1">
-            <Building className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+      {/* Footer Profile & Logout */}
+      <div className="p-3 border-t border-slate-800/80 shrink-0 relative z-10 space-y-2">
+        {!isCollapsed && (
+          <div className="px-3 py-2 rounded-xl bg-white/5 border border-white/5 text-[11px] text-slate-400 flex items-center justify-between">
             <span className="truncate">Ban Giám Hiệu SOMS</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="Trực tuyến" />
           </div>
-          <p className="text-[10px] text-blue-200/70 leading-relaxed">
-            Hội đồng điều hành & Phê duyệt điện tử
-          </p>
-        </div>
-      ) : (
-        <div className="w-10 h-10 mx-auto my-2 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-center text-blue-300 relative z-10" title="Ban Giám Hiệu SOMS">
-          <Building className="w-4 h-4" />
-        </div>
-      )}
+        )}
 
-      {/* Logout button at bottom */}
-      <div className="px-3 pb-4 pt-2 relative z-10 shrink-0">
         <button
           onClick={() => logout()}
-          title="Đăng xuất khỏi hệ thống"
-          className={`w-full flex items-center gap-2.5 rounded-2xl transition-all duration-300 ease-in-out cursor-pointer relative group overflow-hidden ${
-            isCollapsed
-              ? 'w-11 h-11 mx-auto justify-center px-0 bg-white/15 hover:bg-gradient-to-r hover:from-rose-500 hover:to-rose-600 text-white border border-white/20 shadow-md shadow-blue-950/40 hover:scale-105'
-              : 'px-4 py-3 justify-center bg-white/15 hover:bg-gradient-to-r hover:from-rose-500 hover:to-rose-600 text-white border border-white/25 shadow-md shadow-blue-950/30 hover:shadow-lg backdrop-blur-md active:scale-98'
+          className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-rose-300 hover:text-rose-200 hover:bg-rose-500/20 active:scale-98 transition-all cursor-pointer ${
+            isCollapsed ? 'justify-center px-0' : ''
           }`}
+          title={isCollapsed ? 'Đăng xuất' : undefined}
         >
-          <LogOut className="w-4 h-4" />
-          {!isCollapsed && <span className="text-xs font-semibold">Đăng xuất</span>}
+          <LogOut className="w-4 h-4 shrink-0" />
+          {!isCollapsed && <span className="tracking-wide">Đăng xuất</span>}
         </button>
       </div>
     </aside>

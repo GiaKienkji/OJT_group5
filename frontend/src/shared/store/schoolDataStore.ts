@@ -1,5 +1,21 @@
-import { UserItem, RoleDetail, SchoolConfig, AcademicYearItem, AuditLogItem } from '../../features/admin/types/admin.types';
-import { ApprovalRequestItem, SchoolTaskItem, ExecutiveDashboardSummary } from '../../features/management/types/management.types';
+import { 
+  UserItem, 
+  RoleDetail, 
+  SchoolConfig, 
+  AcademicYearItem, 
+  AuditLogItem,
+  GeneralCategoryItem,
+  NotificationTemplate,
+  CommunicationSettings,
+  BackupRecord
+} from '../../features/admin/types/admin.types';
+import { 
+  ApprovalRequestItem, 
+  SchoolTaskItem, 
+  ExecutiveDashboardSummary,
+  AiOperationalAlert,
+  SchoolAnnouncement
+} from '../../features/management/types/management.types';
 
 export interface SystemNotification {
   id: string;
@@ -30,15 +46,15 @@ const initialUsers: UserItem[] = [
 ];
 
 const initialRoles: RoleDetail[] = [
-  { code: 'school_management', nameVi: 'Ban Giám Hiệu', description: 'Chỉ đạo điều hành toàn diện, phê duyệt các đề xuất và quyết định quản trị', userCount: 4, permissionCodes: ['operations.view', 'analytics.view', 'academic_plans.review', 'timetables.approve', 'leave_requests.approve', 'facilities.approve_purchase', 'finance.summary_view', 'workflow.approve', 'scheduling.approve'] },
-  { code: 'system_admin', nameVi: 'Quản trị hệ thống', description: 'Quản trị kỹ thuật, phân quyền người dùng, cấu hình niên khóa và an toàn hệ thống', userCount: 3, permissionCodes: ['users.read', 'users.create', 'users.update', 'users.deactivate', 'users.reset_password', 'roles.manage', 'system.configure', 'audit_logs.read', 'health.view', 'school.configure'] },
-  { code: 'academic_affairs', nameVi: 'Giáo vụ nhà trường', description: 'Quản lý hồ sơ học sinh, phân công lớp học, xây dựng dự thảo TKB và lịch kiểm tra', userCount: 4, permissionCodes: ['students.manage', 'classes.manage', 'subjects.manage', 'teaching_assignments.manage', 'timetables.draft', 'timetables.publish', 'exams.manage'] },
-  { code: 'head_of_department', nameVi: 'Tổ trưởng chuyên môn', description: 'Quản lý sinh hoạt tổ, duyệt giáo án, thẩm định đề thi và điều phối dạy thay', userCount: 8, permissionCodes: ['dept_teachers.view', 'dept_assignments.view', 'dept_timetables.view', 'dept_tasks.manage'] },
-  { code: 'teacher', nameVi: 'Giáo viên bộ môn & GVCN', description: 'Điểm danh hằng ngày, nhập sổ điểm điện tử, nhận xét học bạ và quản lý lớp chủ nhiệm', userCount: 58, permissionCodes: ['teaching_schedule.view', 'assigned_classes.view', 'attendance.record', 'grades.enter', 'leave_requests.create', 'homeroom.class_view'] },
-  { code: 'accountant', nameVi: 'Kế toán - Tài vụ', description: 'Quản lý danh mục thu, phát hành thông báo học phí và đối soát thanh toán', userCount: 3, permissionCodes: ['fee_categories.manage', 'fee_campaigns.manage', 'payments.record', 'payments.reconcile', 'debts.track'] },
-  { code: 'facility_staff', nameVi: 'Quản trị Cơ sở vật chất', description: 'Quản lý thiết bị phòng học, phòng thí nghiệm, theo dõi bảo trì và kiểm định an toàn', userCount: 4, permissionCodes: ['rooms.manage', 'assets.manage', 'repairs.manage'] },
-  { code: 'student', nameVi: 'Học sinh', description: 'Xem thời khóa biểu, tra cứu điểm số, theo dõi điểm danh và lịch thi cá nhân', userCount: 850, permissionCodes: ['student_profile.view', 'student_timetable.view', 'student_grades.view', 'student_attendance.view'] },
-  { code: 'parent', nameVi: 'Phụ huynh học sinh', description: 'Theo dõi quá trình rèn luyện, kết quả học tập của con, nộp đơn xin nghỉ và đóng học phí', userCount: 780, permissionCodes: ['parent_children.view', 'parent_academics.view', 'parent_leave.submit'] }
+  { code: 'school_management', nameVi: 'Ban Giám Hiệu', description: 'Chỉ đạo điều hành toàn diện, phê duyệt các đề xuất và quyết định quản trị', userCount: 2, permissionCodes: ['operations.view', 'analytics.view', 'academic_plans.review', 'timetables.approve', 'leave_requests.approve', 'facilities.approve_purchase', 'finance.summary_view', 'workflow.approve', 'scheduling.approve'] },
+  { code: 'system_admin', nameVi: 'Quản trị hệ thống', description: 'Quản trị kỹ thuật, phân quyền người dùng, cấu hình niên khóa và an toàn hệ thống', userCount: 1, permissionCodes: ['users.read', 'users.create', 'users.update', 'users.deactivate', 'users.reset_password', 'roles.manage', 'system.configure', 'audit_logs.read', 'health.view', 'school.configure'] },
+  { code: 'academic_affairs', nameVi: 'Giáo vụ nhà trường', description: 'Quản lý hồ sơ học sinh, phân công lớp học, xây dựng dự thảo TKB và lịch kiểm tra', userCount: 1, permissionCodes: ['students.manage', 'classes.manage', 'subjects.manage', 'teaching_assignments.manage', 'timetables.draft', 'timetables.publish', 'exams.manage'] },
+  { code: 'head_of_department', nameVi: 'Tổ trưởng chuyên môn', description: 'Quản lý sinh hoạt tổ, duyệt giáo án, thẩm định đề thi và điều phối dạy thay', userCount: 1, permissionCodes: ['dept_teachers.view', 'dept_assignments.view', 'dept_timetables.view', 'dept_tasks.manage'] },
+  { code: 'teacher', nameVi: 'Giáo viên bộ môn & GVCN', description: 'Điểm danh hằng ngày, nhập sổ điểm điện tử, nhận xét học bạ và quản lý lớp chủ nhiệm', userCount: 3, permissionCodes: ['teaching_schedule.view', 'assigned_classes.view', 'attendance.record', 'grades.enter', 'leave_requests.create', 'homeroom.class_view'] },
+  { code: 'accountant', nameVi: 'Kế toán - Tài vụ', description: 'Quản lý danh mục thu, phát hành thông báo học phí và đối soát thanh toán', userCount: 1, permissionCodes: ['fee_categories.manage', 'fee_campaigns.manage', 'payments.record', 'payments.reconcile', 'debts.track'] },
+  { code: 'facility_staff', nameVi: 'Quản trị Cơ sở vật chất', description: 'Quản lý thiết bị phòng học, phòng thí nghiệm, theo dõi bảo trì và kiểm định an toàn', userCount: 1, permissionCodes: ['rooms.manage', 'assets.manage', 'repairs.manage'] },
+  { code: 'student', nameVi: 'Học sinh', description: 'Xem thời khóa biểu, tra cứu điểm số, theo dõi điểm danh và lịch thi cá nhân', userCount: 1, permissionCodes: ['student_profile.view', 'student_timetable.view', 'student_grades.view', 'student_attendance.view'] },
+  { code: 'parent', nameVi: 'Phụ huynh học sinh', description: 'Theo dõi quá trình rèn luyện, kết quả học tập của con, nộp đơn xin nghỉ và đóng học phí', userCount: 1, permissionCodes: ['parent_children.view', 'parent_academics.view', 'parent_leave.submit'] }
 ];
 
 const initialApprovals: ApprovalRequestItem[] = [
@@ -146,7 +162,7 @@ const initialTasks: SchoolTaskItem[] = [
     creatorName: 'Trần Hiệu Trưởng',
     priority: 'high',
     status: 'in_progress',
-    dueDate: '2026-11-20',
+    dueDate: '2026-11-25',
     createdAt: '2026-11-10T08:00:00Z',
     assignments: [
       { id: 'as-1', assigneeId: 'u5', assigneeName: 'Thầy Phạm Tổ Trưởng (Tổ Toán - Tin)', roleInTask: 'Chủ trì tổng hợp', progressPercent: 70, assignedAt: '2026-11-10T08:00:00Z' }
@@ -162,10 +178,10 @@ const initialTasks: SchoolTaskItem[] = [
     creatorName: 'Trần Hiệu Trưởng',
     priority: 'urgent',
     status: 'in_progress',
-    dueDate: '2026-11-18',
-    createdAt: '2026-11-12T08:30:00Z',
+    dueDate: '2026-11-15', // Overdue for demo
+    createdAt: '2026-11-05T08:30:00Z',
     assignments: [
-      { id: 'as-2', assigneeId: 'u10', assigneeName: 'Đặng Cơ Sở Vật Chất', roleInTask: 'Chịu trách nhiệm chính', progressPercent: 85, assignedAt: '2026-11-12T08:30:00Z' }
+      { id: 'as-2', assigneeId: 'u10', assigneeName: 'Đặng Cơ Sở Vật Chất', roleInTask: 'Chịu trách nhiệm chính', progressPercent: 85, assignedAt: '2026-11-05T08:30:00Z' }
     ]
   },
   {
@@ -178,7 +194,7 @@ const initialTasks: SchoolTaskItem[] = [
     creatorName: 'Trần Hiệu Trưởng',
     priority: 'medium',
     status: 'in_progress',
-    dueDate: '2026-11-19',
+    dueDate: '2026-11-19', // Just reached due date
     createdAt: '2026-11-11T09:00:00Z',
     assignments: [
       { id: 'as-3', assigneeId: 'u8', assigneeName: 'Cô Hoàng Thu Hà (Bí thư Đoàn)', roleInTask: 'Trưởng ban tổ chức', progressPercent: 40, assignedAt: '2026-11-11T09:00:00Z' }
@@ -201,6 +217,166 @@ const initialTasks: SchoolTaskItem[] = [
       { id: 'as-4', assigneeId: 'u4', assigneeName: 'Lê Văn Giáo Vụ', roleInTask: 'Thực hiện', progressPercent: 100, assignedAt: '2026-11-01T08:00:00Z' }
     ]
   }
+];
+
+const initialAiAlerts: AiOperationalAlert[] = [
+  {
+    id: 'ai-01',
+    type: 'substitute_suggestion',
+    title: 'Gợi ý AI: Điều phối giáo viên dạy thay môn Toán',
+    description: 'Cô Nguyễn Thị Mai xin nghỉ ốm 2 ngày (17-18/11). AI phân tích lịch giảng dạy và phát hiện Thầy Vũ Tuấn Anh (cùng tổ Toán - Tin) hoàn toàn trống tiết 3, 4 sáng thứ Ba tại cùng dãy nhà A.',
+    severity: 'warning',
+    suggestedAction: {
+      label: 'Áp dụng phân công Thầy Vũ Tuấn Anh',
+      teacherName: 'Vũ Tuấn Anh',
+      subject: 'Toán học',
+      classRoom: '11A1',
+      period: 'Tiết 3, 4 thứ Ba',
+      actionType: 'apply_substitute',
+      payload: { requestId: 'app-01', substituteTeacherId: 'u7' }
+    },
+    detectedAt: '2026-11-17T07:45:00Z'
+  },
+  {
+    id: 'ai-02',
+    type: 'schedule_conflict',
+    title: 'Cảnh báo: Trùng lịch sử dụng Phòng Thí nghiệm Hóa học',
+    description: 'Tiết 3 sáng thứ Năm (19/11) có 2 lớp cùng đăng ký thực hành tại Lab Hóa (12A1 và 11B2). AI khuyến nghị chuyển lớp 11B2 sang Lab Sinh học liền kề.',
+    severity: 'danger',
+    suggestedAction: {
+      label: 'Điều phối chuyển sang Lab Sinh học',
+      actionType: 'resolve_conflict'
+    },
+    detectedAt: '2026-11-16T16:00:00Z'
+  },
+  {
+    id: 'ai-03',
+    type: 'overdue_workflow',
+    title: 'Nhiệm vụ kiểm định PCCC khu nhà B đã quá hạn chót',
+    description: 'Hạn hoàn thành là ngày 15/11/2026. Tiến độ hiện tại đạt 85% nhưng chưa nộp biên bản nghiệm thu cuối cùng.',
+    severity: 'warning',
+    suggestedAction: {
+      label: 'Gửi nhắc nhở khẩn cấp qua SMS/Zalo',
+      actionType: 'send_warning'
+    },
+    detectedAt: '2026-11-18T08:00:00Z'
+  },
+  {
+    id: 'ai-04',
+    type: 'high_absence',
+    title: 'Cảnh báo chuyên cần: 12 học sinh vắng quá 3 buổi trong tháng',
+    description: 'Khối 10 ghi nhận tỷ lệ nghỉ học đột biến vào các ngày đầu tuần. Đề xuất GVCN các lớp 10A1, 10A3 liên hệ trực tiếp với phụ huynh.',
+    severity: 'info',
+    detectedAt: '2026-11-18T09:30:00Z'
+  }
+];
+
+const initialAnnouncements: SchoolAnnouncement[] = [
+  {
+    id: 'ann-01',
+    title: 'Kế hoạch tổ chức Lễ mít tinh kỷ niệm 44 năm Ngày Nhà giáo Việt Nam 20/11',
+    content: 'Ban Giám Hiệu thông báo kế hoạch tổ chức ngày lễ tri ân các thầy cô giáo vào sáng thứ Sáu ngày 20/11/2026. Toàn thể cán bộ, giáo viên và học sinh mặc lễ phục truyền thống, có mặt tại sân trường trước 07h15.',
+    priority: 'important',
+    targetAudience: 'all',
+    targetAudienceNameVi: 'Toàn trường (CB, GV, HS, PH)',
+    senderName: 'TS. Trần Hiệu Trưởng',
+    senderRole: 'Hiệu trưởng',
+    createdAt: '2026-11-15T08:00:00Z',
+    readCount: 780,
+    totalTargetCount: 924,
+    status: 'published'
+  },
+  {
+    id: 'ann-02',
+    title: 'Hướng dẫn nộp đề kiểm tra và duyệt ma trận giữa học kỳ I năm học 2025 - 2026',
+    content: 'Yêu cầu các Tổ trưởng chuyên môn khẩn trương rà soát ngân hàng câu hỏi, duyệt ma trận và nộp bản đặc tả đề thi về Ban Khảo thí trước 17h00 ngày 25/11.',
+    priority: 'urgent',
+    targetAudience: 'teachers',
+    targetAudienceNameVi: 'Đội ngũ Giáo viên & Tổ chuyên môn',
+    senderName: 'ThS. Lê Phó Hiệu Trưởng',
+    senderRole: 'Phó Hiệu trưởng phụ trách Chuyên môn',
+    createdAt: '2026-11-16T09:30:00Z',
+    readCount: 54,
+    totalTargetCount: 58,
+    status: 'published'
+  },
+  {
+    id: 'ann-03',
+    title: 'Thông báo lịch họp phụ huynh định kỳ giữa học kỳ I',
+    content: 'Kính gửi quý phụ huynh, buổi họp phụ huynh trao đổi tình hình học tập và rèn luyện của học sinh sẽ diễn ra vào 08h00 sáng Chủ nhật ngày 29/11/2026 tại phòng học các lớp.',
+    priority: 'normal',
+    targetAudience: 'parents',
+    targetAudienceNameVi: 'Phụ huynh học sinh toàn trường',
+    senderName: 'Văn phòng Ban Giám Hiệu',
+    senderRole: 'Bộ phận Hành chính',
+    createdAt: '2026-11-14T14:00:00Z',
+    readCount: 650,
+    totalTargetCount: 780,
+    status: 'published'
+  }
+];
+
+const initialCategories: GeneralCategoryItem[] = [
+  { id: 'cat-1', type: 'grade_level', code: 'K10', name: 'Khối lớp 10', description: 'Chương trình GDPT 2018 định hướng nghề nghiệp', isActive: true, order: 1 },
+  { id: 'cat-2', type: 'grade_level', code: 'K11', name: 'Khối lớp 11', description: 'Chương trình GDPT 2018 chuyên sâu tự chọn', isActive: true, order: 2 },
+  { id: 'cat-3', type: 'grade_level', code: 'K12', name: 'Khối lớp 12', description: 'Chương trình chuẩn bị thi Tốt nghiệp THPT & ĐH', isActive: true, order: 3 },
+  { id: 'cat-4', type: 'semester', code: 'HK1', name: 'Học kỳ I', description: 'Từ tháng 09/2025 đến tháng 01/2026 (18 tuần thực học)', isActive: true, order: 1 },
+  { id: 'cat-5', type: 'semester', code: 'HK2', name: 'Học kỳ II', description: 'Từ tháng 01/2026 đến tháng 05/2026 (17 tuần thực học)', isActive: true, order: 2 },
+  { id: 'cat-6', type: 'semester', code: 'HK_HE', name: 'Học kỳ Hè & Ôn tập', description: 'Từ tháng 06 đến tháng 07', isActive: false, order: 3 },
+  { id: 'cat-7', type: 'request_type', code: 'teacher_leave', name: 'Đơn xin nghỉ phép & Dạy thay', description: 'Giáo viên xin nghỉ ốm, việc riêng và bàn giao tiết dạy', isActive: true, order: 1 },
+  { id: 'cat-8', type: 'request_type', code: 'room_change', name: 'Mượn phòng học & Đổi TKB', description: 'Mượn phòng lab, hội trường, phòng chức năng', isActive: true, order: 2 },
+  { id: 'cat-9', type: 'request_type', code: 'facility_purchase', name: 'Đề xuất Mua sắm & Bảo trì CSVC', description: 'Sửa chữa điện thoại, máy chiếu, thay thế thiết bị phòng học', isActive: true, order: 3 },
+  { id: 'cat-10', type: 'request_type', code: 'student_leave', name: 'Học sinh xin nghỉ phép', description: 'Phụ huynh gửi đơn xin phép nghỉ có lý do chính đáng', isActive: true, order: 4 }
+];
+
+const initialTemplates: NotificationTemplate[] = [
+  {
+    id: 'tpl-1',
+    code: 'APPROVAL_NOTIFY',
+    channel: 'email',
+    title: 'Thông báo kết quả phê duyệt hồ sơ',
+    subject: '[SOMS] Hồ sơ {{request_code}} của thầy/cô đã được phê duyệt',
+    content: 'Kính gửi {{requester_name}},\n\nHồ sơ số {{request_code}} với tiêu đề "{{request_title}}" đã được {{approver_name}} phê duyệt vào lúc {{approved_at}}.\nGhi chú phê duyệt: {{approver_note}}\n\nTrân trọng,\nBan Giám Hiệu Trường THPT Chuyên Thực Nghiệm SOMS',
+    variables: ['{{request_code}}', '{{requester_name}}', '{{request_title}}', '{{approver_name}}', '{{approved_at}}', '{{approver_note}}'],
+    isActive: true
+  },
+  {
+    id: 'tpl-2',
+    code: 'SUBSTITUTE_DISPATCH',
+    channel: 'sms',
+    title: 'Tin nhắn SMS thông báo phân công dạy thay',
+    content: '[THPT SOMS] Thầy/cô {{teacher_name}} được phân công dạy thay lớp {{class_name}}, {{period}} ngày {{date}}. Vui lòng vào SOMS xác nhận.',
+    variables: ['{{teacher_name}}', '{{class_name}}', '{{period}}', '{{date}}'],
+    isActive: true
+  },
+  {
+    id: 'tpl-3',
+    code: 'TASK_ASSIGNED',
+    channel: 'in_app',
+    title: 'Giao nhiệm vụ trọng tâm mới',
+    subject: 'Nhiệm vụ mới từ Ban Giám Hiệu',
+    content: 'Thầy/cô vừa được BGH giao nhiệm vụ: {{task_title}}. Hạn chót hoàn thành: {{due_date}}.',
+    variables: ['{{task_title}}', '{{due_date}}'],
+    isActive: true
+  }
+];
+
+const initialCommSettings: CommunicationSettings = {
+  smtpHost: 'smtp.gmail.com',
+  smtpPort: 587,
+  smtpUser: 'notifications@soms.edu.vn',
+  smtpSecure: true,
+  senderEmail: 'notifications@soms.edu.vn',
+  senderName: 'Trường THPT Chuyên Thực Nghiệm SOMS',
+  smsBrandname: 'THPT_SOMS',
+  smsApiKey: 'sms_live_98a7sd8f7a6sd5f4a',
+  smsActive: true
+};
+
+const initialBackups: BackupRecord[] = [
+  { id: 'bk-1', fileName: 'soms_backup_full_20261118_020000.sql.gz', sizeFormatted: '48.5 MB', type: 'full', status: 'completed', createdAt: '2026-11-18T02:00:00Z', checksum: 'sha256:7e8a9f0b1c2d3e4f' },
+  { id: 'bk-2', fileName: 'soms_backup_inc_20261117_020000.sql.gz', sizeFormatted: '5.2 MB', type: 'incremental', status: 'completed', createdAt: '2026-11-17T02:00:00Z', checksum: 'sha256:9a8b7c6d5e4f3a2b' },
+  { id: 'bk-3', fileName: 'soms_backup_full_20261111_020000.sql.gz', sizeFormatted: '47.8 MB', type: 'full', status: 'completed', createdAt: '2026-11-11T02:00:00Z', checksum: 'sha256:1a2b3c4d5e6f7a8b' }
 ];
 
 const initialNotifications: SystemNotification[] = [
@@ -290,7 +466,6 @@ const initialAcademicYears: AcademicYearItem[] = [
   }
 ];
 
-// Helper to load or initialize from localStorage
 function getStored<T>(key: string, defaultValue: T): T {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_PREFIX + key);
@@ -343,14 +518,52 @@ class SchoolDataStore {
     users.unshift(newUser);
     setStored('users', users);
     
-    // Update role counts
     this.updateRoleUserCounts();
     this.addAuditLog('USER_CREATED', `Thêm tài khoản mới: ${newUser.fullName} (${newUser.email})`);
     this.notify();
     return newUser;
   }
 
-  public setUserStatus(id: string, status: 'active' | 'locked'): void {
+  public updateUser(id: string, updates: Partial<UserItem>): UserItem | null {
+    const users = this.getUsers();
+    const index = users.findIndex(u => u.id === id);
+    if (index === -1) return null;
+
+    users[index] = { ...users[index], ...updates };
+    setStored('users', users);
+    this.updateRoleUserCounts();
+    this.addAuditLog('USER_UPDATED', `Cập nhật thông tin tài khoản: ${users[index].fullName}`);
+    this.notify();
+    return users[index];
+  }
+
+  public importUsers(newUsersList: Array<Omit<UserItem, 'id' | 'createdAt'>>): number {
+    const users = this.getUsers();
+    let importedCount = 0;
+
+    newUsersList.forEach(item => {
+      // Avoid duplicate email
+      const existing = users.find(u => u.email.toLowerCase() === item.email.toLowerCase());
+      if (!existing) {
+        users.unshift({
+          ...item,
+          id: 'u_imp_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
+          createdAt: new Date().toISOString()
+        });
+        importedCount++;
+      }
+    });
+
+    if (importedCount > 0) {
+      setStored('users', users);
+      this.updateRoleUserCounts();
+      this.addAuditLog('USER_IMPORT', `Nhập khẩu thành công ${importedCount} tài khoản từ file danh sách`);
+      this.notify();
+    }
+    return importedCount;
+  }
+
+  public setUserStatus(id: string, status: 'active' | 'locked' | 'inactive'): void {
     const users = this.getUsers();
     const target = users.find(u => u.id === id);
     if (target) {
@@ -361,18 +574,37 @@ class SchoolDataStore {
     }
   }
 
-  public resetUserPassword(id: string, newPass: string): void {
+  public resetUserPassword(id: string, newPass?: string): void {
     const users = this.getUsers();
     const target = users.find(u => u.id === id);
     if (target) {
-      this.addAuditLog('PASSWORD_RESET', `Đặt lại mật khẩu cho tài khoản: ${target.fullName} (${newPass ? 'Đã cấp mật khẩu mới' : ''})`);
+      this.addAuditLog('PASSWORD_RESET', `Đặt lại mật khẩu cho tài khoản: ${target.fullName} (${newPass ? 'Mật khẩu mới đã gửi qua email' : 'Đã thiết lập lại mặc định'})`);
       this.notify();
     }
   }
 
   // --- Roles & Permissions ---
   public getRoles(): RoleDetail[] {
-    return getStored<RoleDetail[]>('roles', initialRoles);
+    const roles = getStored<RoleDetail[]>('roles', initialRoles);
+    // Dynamically calculate user counts
+    const users = this.getUsers();
+    roles.forEach(r => {
+      r.userCount = users.filter(u => u.roles.includes(r.code)).length;
+    });
+    return roles;
+  }
+
+  public createRole(role: RoleDetail): RoleDetail {
+    const roles = this.getRoles();
+    const existing = roles.find(r => r.code === role.code);
+    if (existing) {
+      throw new Error(`Mã vai trò "${role.code}" đã tồn tại!`);
+    }
+    roles.push(role);
+    setStored('roles', roles);
+    this.addAuditLog('CREATE_ROLE', `Tạo vai trò mới: ${role.nameVi} [${role.code}]`);
+    this.notify();
+    return role;
   }
 
   public updateRolePermissions(roleCode: string, perms: string[]): void {
@@ -388,10 +620,9 @@ class SchoolDataStore {
 
   private updateRoleUserCounts(): void {
     const users = this.getUsers();
-    const roles = this.getRoles();
+    const roles = getStored<RoleDetail[]>('roles', initialRoles);
     roles.forEach(r => {
-      const count = users.filter(u => u.roles.includes(r.code)).length;
-      r.userCount = count;
+      r.userCount = users.filter(u => u.roles.includes(r.code)).length;
     });
     setStored('roles', roles);
   }
@@ -423,7 +654,6 @@ class SchoolDataStore {
       });
       setStored('approvals', approvals);
 
-      // Add Notification
       this.addNotification({
         title: decision === 'approved' ? 'Hồ sơ đã được phê duyệt' : 'Hồ sơ bị từ chối',
         message: `${actorName} đã ${decision === 'approved' ? 'phê duyệt' : 'từ chối'} hồ sơ "${target.title}"`,
@@ -432,8 +662,10 @@ class SchoolDataStore {
         targetId: target.id
       });
 
-      // Add Audit log
-      this.addAuditLog(decision === 'approved' ? 'APPROVE_REQUEST' : 'REJECT_REQUEST', `Xử lý hồ sơ [${target.requestCode}]: ${decision === 'approved' ? 'Phê duyệt' : 'Từ chối'}. Ghi chú: ${note || 'Không'}`);
+      this.addAuditLog(
+        decision === 'approved' ? 'APPROVE_REQUEST' : 'REJECT_REQUEST', 
+        `Xử lý hồ sơ [${target.requestCode}]: ${decision === 'approved' ? 'Phê duyệt' : 'Từ chối'}. Ghi chú: ${note || 'Không'}`
+      );
       this.notify();
     }
   }
@@ -441,8 +673,22 @@ class SchoolDataStore {
   // --- Tasks (BF08) ---
   public getTasks(status?: string, category?: string): SchoolTaskItem[] {
     let tasks = getStored<SchoolTaskItem[]>('tasks', initialTasks);
-    if (status) tasks = tasks.filter(t => t.status === status);
-    if (category) tasks = tasks.filter(t => t.category === category);
+    const today = new Date().toISOString().split('T')[0];
+
+    // Compute automatic overdue status
+    tasks = tasks.map(t => {
+      if (t.status !== 'completed' && t.dueDate && t.dueDate < today) {
+        return { ...t, status: 'overdue' as const };
+      }
+      return t;
+    });
+
+    if (status) {
+      tasks = tasks.filter(t => t.status === status);
+    }
+    if (category) {
+      tasks = tasks.filter(t => t.category === category);
+    }
     return tasks;
   }
 
@@ -509,12 +755,102 @@ class SchoolDataStore {
     return newTask;
   }
 
-  // --- Executive Dashboard Data (BF09) ---
+  // --- AI Operational Alerts (MGT-29 -> MGT-32) ---
+  public getAiOperationalAlerts(): AiOperationalAlert[] {
+    return getStored<AiOperationalAlert[]>('aiAlerts', initialAiAlerts);
+  }
+
+  public dismissAiAlert(id: string): void {
+    let alerts = this.getAiOperationalAlerts();
+    alerts = alerts.filter(a => a.id !== id);
+    setStored('aiAlerts', alerts);
+    this.notify();
+  }
+
+  public applyAiSuggestion(id: string): string {
+    const alerts = this.getAiOperationalAlerts();
+    const alert = alerts.find(a => a.id === id);
+    if (!alert) return 'Không tìm thấy cảnh báo';
+
+    let successMessage = 'Đã áp dụng đề xuất từ AI';
+
+    if (alert.suggestedAction?.actionType === 'apply_substitute') {
+      // Auto approve or update approval PT-2026-081
+      const payload = alert.suggestedAction.payload;
+      if (payload?.requestId) {
+        this.processApprovalDecision(
+          payload.requestId, 
+          'approved', 
+          'Ban Giám Hiệu phê duyệt theo đề xuất phân công dạy thay từ AI: Thầy Vũ Tuấn Anh dạy thay 4 tiết Toán 11A1.'
+        );
+        successMessage = 'Đã duyệt đề xuất và phân công Thầy Vũ Tuấn Anh dạy thay môn Toán lớp 11A1 thành công!';
+      }
+    } else if (alert.suggestedAction?.actionType === 'resolve_conflict') {
+      successMessage = 'Đã điều phối và cập nhật lịch thực hành: Chuyển lớp 11B2 sang Phòng Thí nghiệm Sinh học.';
+    } else if (alert.suggestedAction?.actionType === 'send_warning') {
+      this.addAuditLog('SMS_ALERT_SENT', 'Gửi tin nhắn cảnh báo tiến độ PCCC tới Đặng Cơ Sở Vật Chất');
+      successMessage = 'Đã gửi tin nhắn đôn đốc khẩn cấp tới phụ trách CSVC!';
+    }
+
+    // Remove or resolve this alert
+    this.dismissAiAlert(id);
+    return successMessage;
+  }
+
+  // --- Announcements (MGT-26 -> MGT-28) ---
+  public getAnnouncements(): SchoolAnnouncement[] {
+    return getStored<SchoolAnnouncement[]>('announcements', initialAnnouncements);
+  }
+
+  public createAnnouncement(item: Omit<SchoolAnnouncement, 'id' | 'createdAt' | 'readCount' | 'totalTargetCount' | 'status' | 'targetAudienceNameVi'>): SchoolAnnouncement {
+    const list = this.getAnnouncements();
+    let totalTarget = 924;
+    let targetNameVi = 'Toàn trường (CB, GV, HS, PH)';
+
+    if (item.targetAudience === 'teachers') {
+      totalTarget = 58;
+      targetNameVi = 'Đội ngũ Giáo viên & Cán bộ';
+    } else if (item.targetAudience === 'students') {
+      totalTarget = 850;
+      targetNameVi = 'Học sinh toàn trường';
+    } else if (item.targetAudience === 'parents') {
+      totalTarget = 780;
+      targetNameVi = 'Phụ huynh học sinh';
+    }
+
+    const newAnnouncement: SchoolAnnouncement = {
+      ...item,
+      id: 'ann_' + Date.now(),
+      targetAudienceNameVi: targetNameVi,
+      totalTargetCount: totalTarget,
+      readCount: 0,
+      status: 'published',
+      createdAt: new Date().toISOString()
+    };
+
+    list.unshift(newAnnouncement);
+    setStored('announcements', list);
+    this.addAuditLog('CREATE_ANNOUNCEMENT', `Ban Giám Hiệu phát hành thông báo: "${item.title}"`);
+    this.notify();
+    return newAnnouncement;
+  }
+
+  public deleteAnnouncement(id: string): void {
+    let list = this.getAnnouncements();
+    list = list.filter(a => a.id !== id);
+    setStored('announcements', list);
+    this.addAuditLog('DELETE_ANNOUNCEMENT', `Xóa thông báo ID: ${id}`);
+    this.notify();
+  }
+
+  // --- Executive Dashboard Summary (BF09) ---
   public getExecutiveSummary(): ExecutiveDashboardSummary {
     const approvals = this.getApprovals();
     const tasks = this.getTasks();
     const pendingApprovals = approvals.filter(a => a.status === 'pending');
     const activeTasks = tasks.filter(t => t.status === 'in_progress');
+    const overdueTasks = tasks.filter(t => t.status === 'overdue');
+    const aiAlerts = this.getAiOperationalAlerts();
 
     return {
       kpis: {
@@ -524,7 +860,7 @@ class SchoolDataStore {
         totalClasses: 24,
         pendingApprovalsCount: pendingApprovals.length,
         activeTasksCount: activeTasks.length,
-        overdueTasksCount: 1
+        overdueTasksCount: overdueTasks.length
       },
       attendanceToday: {
         presentRatePercent: 98.4,
@@ -570,7 +906,8 @@ class SchoolDataStore {
         }
       ],
       pendingApprovals,
-      activeTasks
+      activeTasks,
+      aiOperationalAlerts: aiAlerts
     };
   }
 
@@ -672,6 +1009,100 @@ class SchoolDataStore {
     setStored('academicYears', years);
     this.addAuditLog('ACTIVATE_ACADEMIC_YEAR', `Kích hoạt năm học ID: ${id}`);
     this.notify();
+  }
+
+  // --- ADM-15: General Categories ---
+  public getCategories(): GeneralCategoryItem[] {
+    return getStored<GeneralCategoryItem[]>('categories', initialCategories);
+  }
+
+  public addCategory(cat: Omit<GeneralCategoryItem, 'id'>): GeneralCategoryItem {
+    const list = this.getCategories();
+    const newCat: GeneralCategoryItem = {
+      ...cat,
+      id: 'cat_' + Date.now()
+    };
+    list.push(newCat);
+    setStored('categories', list);
+    this.addAuditLog('CREATE_CATEGORY', `Thêm danh mục mới: ${cat.name} (${cat.type})`);
+    this.notify();
+    return newCat;
+  }
+
+  public toggleCategory(id: string): void {
+    const list = this.getCategories();
+    const item = list.find(c => c.id === id);
+    if (item) {
+      item.isActive = !item.isActive;
+      setStored('categories', list);
+      this.addAuditLog('TOGGLE_CATEGORY', `${item.isActive ? 'Kích hoạt' : 'Vô hiệu hóa'} danh mục: ${item.name}`);
+      this.notify();
+    }
+  }
+
+  // --- ADM-16, ADM-17: Communication & Notification Templates ---
+  public getCommunicationSettings(): CommunicationSettings {
+    return getStored<CommunicationSettings>('commSettings', initialCommSettings);
+  }
+
+  public updateCommunicationSettings(settings: Partial<CommunicationSettings>): CommunicationSettings {
+    const current = this.getCommunicationSettings();
+    const updated = { ...current, ...settings };
+    setStored('commSettings', updated);
+    this.addAuditLog('COMM_SETTINGS_UPDATE', 'Cập nhật cấu hình SMTP & SMS Gateway');
+    this.notify();
+    return updated;
+  }
+
+  public getNotificationTemplates(): NotificationTemplate[] {
+    return getStored<NotificationTemplate[]>('templates', initialTemplates);
+  }
+
+  public updateNotificationTemplate(id: string, updates: Partial<NotificationTemplate>): void {
+    const list = this.getNotificationTemplates();
+    const index = list.findIndex(t => t.id === id);
+    if (index !== -1) {
+      list[index] = { ...list[index], ...updates };
+      setStored('templates', list);
+      this.addAuditLog('TEMPLATE_UPDATE', `Cập nhật mẫu thông báo: ${list[index].title}`);
+      this.notify();
+    }
+  }
+
+  // --- ADM-25: Backups & Restore ---
+  public getBackups(): BackupRecord[] {
+    return getStored<BackupRecord[]>('backups', initialBackups);
+  }
+
+  public createBackup(type: 'full' | 'incremental' = 'full'): BackupRecord {
+    const list = this.getBackups();
+    const now = new Date();
+    const timestampStr = now.toISOString().replace(/[-:T]/g, '').slice(0, 14);
+    const newBackup: BackupRecord = {
+      id: 'bk_' + Date.now(),
+      fileName: `soms_backup_${type}_${timestampStr}.sql.gz`,
+      sizeFormatted: type === 'full' ? '49.1 MB' : '4.6 MB',
+      type,
+      status: 'completed',
+      createdAt: now.toISOString(),
+      checksum: 'sha256:' + Math.random().toString(36).substring(2, 14)
+    };
+    list.unshift(newBackup);
+    setStored('backups', list);
+    this.addAuditLog('DATABASE_BACKUP', `Tạo thành công bản sao lưu CSDL: ${newBackup.fileName}`);
+    this.notify();
+    return newBackup;
+  }
+
+  public restoreBackup(id: string): boolean {
+    const list = this.getBackups();
+    const target = list.find(b => b.id === id);
+    if (target) {
+      this.addAuditLog('DATABASE_RESTORE', `Khôi phục CSDL từ bản sao lưu: ${target.fileName}`);
+      this.notify();
+      return true;
+    }
+    return false;
   }
 }
 

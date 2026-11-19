@@ -25,7 +25,7 @@ export interface CreateUserInput {
 export interface UpdateUserInput {
   fullName: string;
   phone?: string;
-  status: string;
+  status: 'active' | 'locked' | 'inactive';
   roleCodes: string[];
 }
 
@@ -149,4 +149,50 @@ export interface SystemHealthStatus {
   totalUsersCount: number;
   totalSchoolsCount: number;
   databaseConnection: string;
+}
+
+// ADM-15: Danh mục chung
+export interface GeneralCategoryItem {
+  id: string;
+  type: 'grade_level' | 'semester' | 'request_type';
+  code: string;
+  name: string;
+  description?: string;
+  isActive: boolean;
+  order: number;
+}
+
+// ADM-16, ADM-17: Mẫu thông báo & Email/SMS
+export interface NotificationTemplate {
+  id: string;
+  code: string;
+  channel: 'email' | 'sms' | 'in_app';
+  title: string;
+  subject?: string;
+  content: string;
+  variables: string[];
+  isActive: boolean;
+}
+
+export interface CommunicationSettings {
+  smtpHost: string;
+  smtpPort: number;
+  smtpUser: string;
+  smtpSecure: boolean;
+  senderEmail: string;
+  senderName: string;
+  smsBrandname: string;
+  smsApiKey: string;
+  smsActive: boolean;
+}
+
+// ADM-25: Sao lưu & Phục hồi CSDL
+export interface BackupRecord {
+  id: string;
+  fileName: string;
+  sizeFormatted: string;
+  type: 'full' | 'incremental';
+  status: 'completed' | 'in_progress';
+  createdAt: string;
+  checksum: string;
 }

@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { 
   ShieldCheck, 
   BarChart2, 
-  Bell, 
   Calendar, 
   ChevronRight, 
   UserCheck, 
@@ -11,19 +10,23 @@ import {
   AlertCircle, 
   DollarSign, 
   IdCard, 
-  Briefcase,
-  FileCheck,
-  Building
+  Briefcase, 
+  FileCheck, 
+  Sparkles, 
+  Zap, 
+  ArrowRight, 
+  UserPlus, 
+  Users
 } from 'lucide-react';
 import { schoolDataStore } from '../../../shared/store/schoolDataStore';
-import { ExecutiveDashboardSummary } from '../types/management.types';
+import { ExecutiveDashboardSummary, AiOperationalAlert } from '../types/management.types';
 import { useAuth } from '../../../context/AuthContext';
+import { useToast } from '../../../context/ToastContext';
 
 interface ExecutiveDashboardPageProps {
   onNavigateTab: (tab: string, targetId?: string) => void;
 }
 
-// Current date formatted in Vietnamese
 const formatCurrentVietnameseDate = (): string => {
   const now = new Date();
   const dayNames = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
@@ -36,15 +39,23 @@ const formatCurrentVietnameseDate = (): string => {
 
 export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ onNavigateTab }) => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [data, setData] = useState<ExecutiveDashboardSummary>(schoolDataStore.getExecutiveSummary());
+  const [aiAlerts, setAiAlerts] = useState<AiOperationalAlert[]>(schoolDataStore.getAiOperationalAlerts());
 
   useEffect(() => {
     const update = () => {
       setData(schoolDataStore.getExecutiveSummary());
+      setAiAlerts(schoolDataStore.getAiOperationalAlerts());
     };
     update();
     return schoolDataStore.subscribe(update);
   }, []);
+
+  const handleApplyAi = (alertId: string) => {
+    const msg = schoolDataStore.applyAiSuggestion(alertId);
+    showToast(msg, 'success');
+  };
 
   const fullName = user?.fullName || 'TS. Trần Hiệu Trưởng';
   const roleName = 'Hiệu trưởng';
@@ -145,9 +156,8 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
 
   return (
     <div className="space-y-6">
-      {/* Row 0: Hero Welcome & Identity Banner (matching StudentProfileCard) */}
+      {/* Row 0: Hero Welcome & Identity Banner */}
       <div className="bg-white rounded-3xl border border-slate-100 shadow-sm relative overflow-hidden group hover:shadow-md transition-shadow">
-        {/* Background with school building & Vietnamese flag on right */}
         <div className="absolute inset-y-0 right-0 w-full sm:w-3/5 lg:w-1/2 pointer-events-none select-none overflow-hidden">
           <div 
             className="w-full h-full bg-cover bg-right bg-no-repeat transition-transform duration-500 group-hover:scale-105"
@@ -156,14 +166,11 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
               backgroundPosition: "right 20% center"
             }}
           />
-          {/* Smooth gradient blend to white */}
           <div className="absolute inset-0 bg-gradient-to-r from-white via-white/80 via-30% to-transparent" />
         </div>
 
-        {/* Content Area */}
         <div className="relative z-10 p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 sm:gap-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 sm:gap-6 max-w-2xl">
-            {/* User Avatar */}
             <div className="relative shrink-0">
               <img
                 src={avatarUrl}
@@ -172,7 +179,6 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
               />
             </div>
 
-            {/* Text Details & Pills */}
             <div className="space-y-2">
               <div className="text-slate-500 text-sm font-medium leading-none">
                 Xin chào,
@@ -182,7 +188,6 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
                 {fullName}
               </h1>
 
-              {/* 3 Inline Badges matching Student Portal */}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100/90 text-xs font-semibold text-slate-700 border border-slate-200/50">
                   <IdCard className="w-3.5 h-3.5 text-slate-500" />
@@ -202,7 +207,6 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
             </div>
           </div>
 
-          {/* Quick Action Pill on Banner */}
           <div className="hidden lg:flex items-center gap-3 shrink-0">
             <button
               onClick={() => onNavigateTab('approvals')}
@@ -221,7 +225,7 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
         </div>
       </div>
 
-      {/* Row 1: 4 KPI Overview Cards (matching StudentOverviewCards) */}
+      {/* Row 1: 4 KPI Overview Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         {kpiCards.map((card) => {
           const Icon = card.icon;
@@ -251,13 +255,158 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
         })}
       </div>
 
+      {/* NEW: KHỐI CẢNH BÁO VẬN HÀNH & GỢI Ý ĐIỀU PHỐI TỪ AI (MGT-29 -> MGT-32) */}
+      <div className="bg-gradient-to-r from-slate-900 via-[#0B1A35] to-[#0A172E] rounded-3xl p-6 sm:p-7 text-white shadow-xl border border-blue-950/80 relative overflow-hidden">
+        {/* Glow Effects */}
+        <div className="absolute top-0 right-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 right-0 w-80 h-80 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
+
+        {/* Section Header */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-5 border-b border-white/10 relative z-10">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/25">
+              <Sparkles className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base sm:text-lg font-bold text-white tracking-tight">
+                  Cảnh báo Vận hành & Gợi ý Điều phối từ AI
+                </h3>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-400/30 flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
+                  Live AI Engine
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 mt-0.5">
+                Trí tuệ nhân tạo phát hiện sớm xung đột thời khóa biểu, hồ sơ quá hạn và đề xuất giáo viên dạy thay tối ưu (MGT-29 → MGT-32).
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-300 font-mono">
+              {aiAlerts.length} gợi ý khả dụng
+            </span>
+          </div>
+        </div>
+
+        {/* Content: AI Suggestions & Operational Alerts Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-5 relative z-10">
+          {aiAlerts.map(alert => {
+            const isSubstitute = alert.type === 'substitute_suggestion';
+            const isConflict = alert.type === 'schedule_conflict';
+            const isOverdue = alert.type === 'overdue_workflow';
+
+            return (
+              <div
+                key={alert.id}
+                className={`rounded-2xl p-4 sm:p-5 border transition-all flex flex-col justify-between ${
+                  isSubstitute
+                    ? 'bg-blue-950/40 border-blue-500/40 hover:border-blue-400/70 hover:bg-blue-950/60'
+                    : isConflict
+                    ? 'bg-rose-950/30 border-rose-500/40 hover:border-rose-400/70 hover:bg-rose-950/50'
+                    : isOverdue
+                    ? 'bg-amber-950/30 border-amber-500/40 hover:border-amber-400/70 hover:bg-amber-950/50'
+                    : 'bg-slate-800/40 border-slate-700/60 hover:border-slate-600'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                      isSubstitute
+                        ? 'bg-blue-500/20 text-blue-300 border border-blue-400/30'
+                        : isConflict
+                        ? 'bg-rose-500/20 text-rose-300 border border-rose-400/30'
+                        : isOverdue
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
+                        : 'bg-slate-700/60 text-slate-300'
+                    }`}>
+                      {isSubstitute && <UserPlus className="w-3.5 h-3.5 text-blue-400" />}
+                      {isConflict && <AlertCircle className="w-3.5 h-3.5 text-rose-400" />}
+                      {isOverdue && <Clock className="w-3.5 h-3.5 text-amber-400" />}
+                      {!isSubstitute && !isConflict && !isOverdue && <Users className="w-3.5 h-3.5 text-slate-300" />}
+                      <span>
+                        {isSubstitute ? 'Gợi ý Dạy thay AI' : isConflict ? 'Xung đột Thiết bị / Lịch' : isOverdue ? 'Quá hạn Xử lý' : 'Chuyên cần'}
+                      </span>
+                    </span>
+
+                    <span className="text-[10px] text-slate-400 font-mono">
+                      {new Date(alert.detectedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+
+                  <h4 className="text-sm font-bold text-white mb-1.5 leading-snug">
+                    {alert.title}
+                  </h4>
+
+                  <p className="text-xs text-slate-300 leading-relaxed mb-4">
+                    {alert.description}
+                  </p>
+
+                  {/* Highlight box for Teacher Substitution */}
+                  {isSubstitute && alert.suggestedAction && (
+                    <div className="bg-blue-900/40 border border-blue-500/30 rounded-xl p-3 mb-4 flex items-center justify-between text-xs">
+                      <div>
+                        <div className="text-[10px] text-blue-300 font-bold uppercase">Giáo viên được AI đề xuất</div>
+                        <div className="font-bold text-white text-sm mt-0.5">Thầy {alert.suggestedAction.teacherName}</div>
+                        <div className="text-[11px] text-blue-200 mt-0.5">
+                          {alert.suggestedAction.subject} • Lớp {alert.suggestedAction.classRoom} • {alert.suggestedAction.period}
+                        </div>
+                      </div>
+                      <span className="px-2 py-1 rounded-md bg-emerald-500/20 text-emerald-300 font-bold text-[10px] border border-emerald-500/30">
+                        100% Trống lịch
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10">
+                  {isSubstitute ? (
+                    <>
+                      <button
+                        onClick={() => onNavigateTab('approvals', 'app-01')}
+                        className="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+                      >
+                        Xem chi tiết đơn
+                      </button>
+                      <button
+                        onClick={() => handleApplyAi(alert.id)}
+                        className="px-4 py-1.5 rounded-xl text-xs font-bold bg-blue-500 hover:bg-blue-400 text-white shadow-lg shadow-blue-500/30 flex items-center gap-1.5 transition-all"
+                      >
+                        <Zap className="w-3.5 h-3.5" />
+                        <span>Áp dụng gợi ý ngay</span>
+                      </button>
+                    </>
+                  ) : alert.suggestedAction ? (
+                    <button
+                      onClick={() => handleApplyAi(alert.id)}
+                      className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white/15 hover:bg-white/25 text-white border border-white/20 transition-all flex items-center gap-1.5"
+                    >
+                      <span>{alert.suggestedAction.label}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => onNavigateTab('reports')}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold text-blue-400 hover:text-blue-300 hover:underline"
+                    >
+                      Xem chi tiết báo cáo →
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Row 2: Equal Height 3-Card Grid (5 cols | 4 cols | 3 cols = 12 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* Col 5: Lịch công tác & Hồ sơ chờ duyệt hôm nay (matching TimetablePreview) */}
+        {/* Col 5: Lịch công tác & Hồ sơ chờ duyệt hôm nay */}
         <div className="lg:col-span-5 h-full">
           <div className="bg-white rounded-2xl border border-slate-100 p-5 sm:p-6 shadow-sm flex flex-col justify-between h-full">
             <div>
-              {/* Header */}
               <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-3">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
@@ -273,7 +422,6 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
                 </div>
               </div>
 
-              {/* Data Table matching TimetablePreview style */}
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead>
@@ -329,11 +477,10 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
           </div>
         </div>
 
-        {/* Col 4: Kết quả vận hành & Tiến độ (Kỳ I) (matching AcademicSummaryCard) */}
+        {/* Col 4: Chỉ số vận hành (Kỳ I) */}
         <div className="lg:col-span-4 h-full">
           <div className="bg-white rounded-2xl border border-slate-100 p-5 sm:p-6 shadow-sm flex flex-col justify-between h-full">
             <div>
-              {/* Header */}
               <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-4 gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
@@ -352,9 +499,7 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
                 </button>
               </div>
 
-              {/* Content: Big Score Box on Left, Metric List on Right */}
               <div className="grid grid-cols-12 gap-3 sm:gap-4 items-center my-auto py-2">
-                {/* Big Score Box (Col 5) */}
                 <div className="col-span-5 bg-blue-50/80 border border-blue-100 rounded-2xl p-3 sm:p-4 flex flex-col items-center justify-center text-center py-5 sm:py-6 shadow-inner">
                   <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight leading-none">
                     94,5%
@@ -364,7 +509,6 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
                   </div>
                 </div>
 
-                {/* Operations Metric Breakdown (Col 7) */}
                 <div className="col-span-7 space-y-2.5">
                   {[
                     { label: 'Giảng dạy', val: '98,5%' },
@@ -394,14 +538,13 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
           </div>
         </div>
 
-        {/* Col 3: Attendance Donut & Breakdown (matching AttendanceSummaryCard) */}
+        {/* Col 3: Attendance Donut & Breakdown */}
         <div className="lg:col-span-3 h-full">
           <div 
             onClick={() => onNavigateTab('reports')}
             className="bg-white rounded-2xl border border-slate-100 p-5 sm:p-6 shadow-sm flex flex-col justify-between h-full cursor-pointer group hover:shadow-md transition-shadow"
           >
             <div>
-              {/* Header */}
               <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
@@ -413,12 +556,9 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
                 </div>
               </div>
 
-              {/* Content: Donut Chart on Left, Breakdown List on Right */}
               <div className="grid grid-cols-12 gap-3 sm:gap-4 items-center my-auto py-2">
-                {/* Donut Chart (Col 5) */}
                 <div className="col-span-5 flex items-center justify-center relative">
                   <svg className="w-28 h-28 transform -rotate-90" viewBox="0 0 100 100">
-                    {/* Background Track */}
                     <circle
                       cx="50"
                       cy="50"
@@ -427,7 +567,6 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
                       strokeWidth="10"
                       fill="transparent"
                     />
-                    {/* Active Emerald Progress Ring */}
                     <circle
                       cx="50"
                       cy="50"
@@ -440,7 +579,6 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
                       fill="transparent"
                     />
                   </svg>
-                  {/* Center Text inside Donut */}
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
                     <span className="text-sm sm:text-base font-black text-slate-900 leading-tight">
                       {formattedPresentRate}
@@ -451,7 +589,6 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
                   </div>
                 </div>
 
-                {/* Breakdown List with Colored Dots (Col 7) */}
                 <div className="col-span-7 space-y-2.5">
                   <div className="flex items-center justify-between text-xs sm:text-sm">
                     <div className="flex items-center gap-2 min-w-0">
@@ -491,188 +628,6 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
             <div className="pt-3 border-t border-slate-100 mt-2 text-right">
               <span className="text-xs text-blue-600 font-bold group-hover:underline">
                 Xem điểm danh các lớp →
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Row 3: Equal Height 3-Card Grid (5 cols | 4 cols | 3 cols = 12 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* Col 5: Thông báo điều hành & Nhắc việc khẩn (matching AnnouncementList) */}
-        <div className="lg:col-span-5 h-full">
-          <div className="bg-white rounded-2xl border border-slate-100 p-5 sm:p-6 shadow-sm flex flex-col justify-between h-full">
-            <div>
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-                    <Bell className="w-5 h-5" />
-                  </div>
-                  <h2 className="font-bold text-slate-900 text-base sm:text-lg">
-                    Chỉ đạo & Nhắc việc khẩn
-                  </h2>
-                </div>
-
-                <span className="text-xs text-slate-400 font-medium">Hôm nay</span>
-              </div>
-
-              <div className="space-y-3">
-                {data.urgentAlerts.map((alert) => (
-                  <div
-                    key={alert.id}
-                    onClick={() => {
-                      if (alert.actionUrl?.includes('approvals')) onNavigateTab('approvals');
-                      else if (alert.actionUrl?.includes('tasks')) onNavigateTab('tasks');
-                      else onNavigateTab('reports');
-                    }}
-                    className={`p-3.5 rounded-xl border transition-all cursor-pointer hover:shadow-xs ${
-                      alert.type === 'danger'
-                        ? 'bg-rose-50/50 border-rose-200 hover:bg-rose-50'
-                        : alert.type === 'warning'
-                          ? 'bg-amber-50/50 border-amber-200 hover:bg-amber-50'
-                          : 'bg-blue-50/50 border-blue-200 hover:bg-blue-50'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
-                        <AlertCircle className={`w-3.5 h-3.5 ${
-                          alert.type === 'danger' ? 'text-rose-600' : alert.type === 'warning' ? 'text-amber-600' : 'text-blue-600'
-                        }`} />
-                        {alert.title}
-                      </span>
-                      <span className="text-[10px] text-slate-400 font-mono">{alert.timestamp}</span>
-                    </div>
-                    <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">{alert.message}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 mt-3 text-right">
-              <button 
-                onClick={() => onNavigateTab('tasks')}
-                className="text-xs text-blue-600 font-bold hover:underline"
-              >
-                Giao nhiệm vụ mới →
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Col 4: Nhiệm vụ trọng tâm các tổ bộ môn (matching ExamPreview) */}
-        <div className="lg:col-span-4 h-full">
-          <div className="bg-white rounded-2xl border border-slate-100 p-5 sm:p-6 shadow-sm flex flex-col justify-between h-full">
-            <div>
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                    <Briefcase className="w-5 h-5" />
-                  </div>
-                  <h2 className="font-bold text-slate-900 text-base sm:text-lg">
-                    Nhiệm vụ trọng tâm tuần
-                  </h2>
-                </div>
-
-                <button 
-                  onClick={() => onNavigateTab('tasks')}
-                  className="text-xs font-bold text-blue-600 hover:underline"
-                >
-                  Xem tất cả
-                </button>
-              </div>
-
-              <div className="space-y-3">
-                {data.activeTasks.slice(0, 3).map((task) => {
-                  const progress = task.assignments[0]?.progressPercent || 0;
-                  return (
-                    <div key={task.id} className="p-3 rounded-xl border border-slate-100 bg-slate-50/60 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-xs text-slate-900 truncate pr-2">{task.title}</span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-700 shrink-0">
-                          {task.categoryNameVi}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] text-slate-500">
-                        <span>Phụ trách: {task.assignments[0]?.assigneeName || 'Tổ bộ môn'}</span>
-                        <span className="font-mono text-slate-400">
-                          {task.dueDate ? new Date(task.dueDate).toLocaleDateString('vi-VN') : 'Tuần 12'}
-                        </span>
-                      </div>
-                      <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                        <div 
-                          className="bg-blue-600 h-full rounded-full transition-all duration-500"
-                          style={{ width: `${progress}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 mt-3 flex items-center justify-between text-xs text-slate-500">
-              <span>Đang thực hiện <strong>{data.kpis.activeTasksCount}</strong> nhiệm vụ</span>
-              <button 
-                onClick={() => onNavigateTab('tasks')}
-                className="text-blue-600 font-bold hover:underline"
-              >
-                Theo dõi tiến độ →
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Col 3: Quản lý Tài chính & Cơ sở vật chất (matching StudentFeeCard) */}
-        <div className="lg:col-span-3 h-full">
-          <div 
-            onClick={() => onNavigateTab('reports')}
-            className="bg-white rounded-2xl border border-slate-100 p-5 sm:p-6 shadow-sm flex flex-col justify-between h-full cursor-pointer group hover:shadow-md transition-shadow"
-          >
-            <div>
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-                    <DollarSign className="w-5 h-5" />
-                  </div>
-                  <h2 className="font-bold text-slate-900 text-base sm:text-lg">
-                    Tài chính & Thu phí
-                  </h2>
-                </div>
-              </div>
-
-              <div className="space-y-4 my-auto">
-                <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
-                  <div className="text-xs text-slate-500 font-semibold mb-1">
-                    Tổng thu Học kỳ I (2025 – 2026)
-                  </div>
-                  <div className="text-2xl font-black text-slate-900 tracking-tight">
-                    2,85 tỷ VNĐ
-                  </div>
-                  <div className="text-xs text-slate-400 mt-0.5">
-                    Chỉ tiêu: 3,20 tỷ VNĐ (Đạt {data.finance.collectionRatePercent.toFixed(1).replace('.', ',')}%)
-                  </div>
-
-                  <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden mt-3">
-                    <div 
-                      className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-                      style={{ width: `${data.finance.collectionRatePercent}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between text-xs text-slate-600 font-medium px-1">
-                  <span className="flex items-center gap-1.5">
-                    <Building className="w-3.5 h-3.5 text-blue-600" />
-                    <span>24 phòng học tiêu chuẩn</span>
-                  </span>
-                  <span className="text-emerald-600 font-bold">100% Sẵn sàng</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 mt-4 text-right">
-              <span className="text-xs text-blue-600 font-bold group-hover:underline">
-                Xem báo cáo tài vụ →
               </span>
             </div>
           </div>

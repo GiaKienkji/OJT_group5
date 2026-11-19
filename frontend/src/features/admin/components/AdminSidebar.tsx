@@ -34,8 +34,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ currentTab, onSelect
     { id: 'dashboard', label: 'Tổng quan', icon: LayoutDashboard, badge: undefined },
     { id: 'users', label: 'Quản lý tài khoản', icon: Users, badge: totalUsers > 0 ? String(totalUsers) : undefined },
     { id: 'roles', label: 'Phân quyền vai trò', icon: ShieldCheck, badge: undefined },
-    { id: 'config', label: 'Cấu hình trường', icon: Building2, badge: undefined },
-    { id: 'audit', label: 'Nhật ký an ninh', icon: History, badge: undefined },
+    { id: 'settings', label: 'Cấu hình trường', icon: Building2, badge: undefined },
+    { id: 'audit-logs', label: 'Nhật ký an ninh', icon: History, badge: undefined },
   ];
 
   return (
@@ -79,75 +79,65 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ currentTab, onSelect
         </button>
       </div>
 
-      {/* Nav Menu */}
-      <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto scrollbar-none relative z-10">
+      {/* Navigation List */}
+      <div className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto relative z-10 scrollbar-none">
         {menuItems.map((item) => {
           const Icon = item.icon;
-          const isActive = currentTab === item.id;
+          const isActive = currentTab === item.id || (item.id === 'settings' && currentTab === 'config') || (item.id === 'audit-logs' && currentTab === 'audit');
           return (
             <button
               key={item.id}
               onClick={() => onSelectTab(item.id)}
-              title={isCollapsed ? item.label : undefined}
-              className={`w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-300 ease-in-out cursor-pointer text-left relative overflow-hidden group ${
+              className={`w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer group relative ${
                 isActive
-                  ? 'bg-[#1877F2] text-white font-semibold shadow-md shadow-blue-950/40'
-                  : 'text-blue-100/85 hover:text-white hover:bg-white/10'
+                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+                  : 'text-slate-300 hover:text-white hover:bg-white/10'
               } ${isCollapsed ? 'justify-center px-0' : ''}`}
+              title={isCollapsed ? item.label : undefined}
             >
-              <Icon className={`w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110 ${isActive ? 'text-white' : 'text-blue-200 group-hover:text-white'}`} />
-              
-              <span className={`truncate transition-all duration-300 ease-in-out ${
-                isCollapsed ? 'opacity-0 w-0 max-w-0 pointer-events-none' : 'flex-1 opacity-100 max-w-[160px]'
-              }`}>
-                {item.label}
-              </span>
+              <Icon className={`w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110 ${
+                isActive ? 'text-white' : 'text-slate-400 group-hover:text-white'
+              }`} />
 
-              {!isCollapsed && item.badge && (
-                <span className="min-w-5 h-5 px-1.5 rounded-full bg-blue-500 text-white text-[11px] font-black flex items-center justify-center shrink-0 shadow-xs">
+              {!isCollapsed && (
+                <span className="truncate flex-1 text-left tracking-wide">
+                  {item.label}
+                </span>
+              )}
+
+              {/* Dynamic Badge */}
+              {item.badge && !isCollapsed && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 tracking-tight bg-white/15 text-slate-200">
                   {item.badge}
                 </span>
+              )}
+
+              {item.badge && isCollapsed && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-blue-400 ring-2 ring-[#071120]" />
               )}
             </button>
           );
         })}
-      </nav>
+      </div>
 
-      {/* Security Status Badge (Distinct from student books) */}
-      {!isCollapsed ? (
-        <div className="mx-3 my-2 p-3 rounded-2xl bg-white/[0.05] border border-white/10 backdrop-blur-md relative z-10 transition-all">
-          <div className="flex items-center justify-between mb-1">
-            <div className="flex items-center gap-1.5 text-white font-bold text-xs">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Hệ thống bảo mật</span>
-            </div>
-            <span className="text-[10px] font-mono text-emerald-400 font-bold px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/30">
-              RBAC
-            </span>
+      {/* Security Status Box */}
+      <div className="p-3 border-t border-slate-800/80 shrink-0 relative z-10 space-y-2">
+        {!isCollapsed && (
+          <div className="px-3 py-2 rounded-xl bg-white/5 border border-white/5 text-[11px] text-slate-400 flex items-center justify-between">
+            <span className="truncate">Hệ thống bảo mật RBAC</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse" title="Hệ thống an toàn" />
           </div>
-          <p className="text-[10px] text-blue-200/70 leading-relaxed">
-            Giám sát an ninh & Phân quyền CSDL
-          </p>
-        </div>
-      ) : (
-        <div className="w-10 h-10 mx-auto my-2 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-center text-emerald-400 relative z-10" title="Hệ thống an toàn">
-          <ShieldCheck className="w-4 h-4" />
-        </div>
-      )}
+        )}
 
-      {/* Logout button at bottom */}
-      <div className="px-3 pb-4 pt-2 relative z-10 shrink-0">
         <button
           onClick={() => logout()}
-          title="Đăng xuất khỏi hệ thống"
-          className={`w-full flex items-center gap-2.5 rounded-2xl transition-all duration-300 ease-in-out cursor-pointer relative group overflow-hidden ${
-            isCollapsed
-              ? 'w-11 h-11 mx-auto justify-center px-0 bg-white/15 hover:bg-gradient-to-r hover:from-rose-500 hover:to-rose-600 text-white border border-white/20 shadow-md shadow-blue-950/40 hover:scale-105'
-              : 'px-4 py-3 justify-center bg-white/15 hover:bg-gradient-to-r hover:from-rose-500 hover:to-rose-600 text-white border border-white/25 shadow-md shadow-blue-950/30 hover:shadow-lg backdrop-blur-md active:scale-98'
+          className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-rose-300 hover:text-rose-200 hover:bg-rose-500/20 active:scale-98 transition-all cursor-pointer ${
+            isCollapsed ? 'justify-center px-0' : ''
           }`}
+          title={isCollapsed ? 'Đăng xuất' : undefined}
         >
-          <LogOut className="w-4 h-4" />
-          {!isCollapsed && <span className="text-xs font-semibold">Đăng xuất</span>}
+          <LogOut className="w-4 h-4 shrink-0" />
+          {!isCollapsed && <span className="tracking-wide">Đăng xuất</span>}
         </button>
       </div>
     </aside>

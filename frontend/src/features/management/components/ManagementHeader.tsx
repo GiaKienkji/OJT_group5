@@ -63,6 +63,8 @@ export const ManagementHeader: React.FC<ManagementHeaderProps> = ({ onNavigateTa
       onNavigateTab('approvals');
     } else if (q.includes('việc') || q.includes('nhiệm vụ') || q.includes('tiến độ')) {
       onNavigateTab('tasks');
+    } else if (q.includes('thông báo') || q.includes('truyền thông') || q.includes('tin tức')) {
+      onNavigateTab('announcements');
     } else if (q.includes('báo cáo') || q.includes('chuyên cần') || q.includes('học phí') || q.includes('điểm')) {
       onNavigateTab('reports');
     } else {

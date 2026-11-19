@@ -39,11 +39,24 @@ export const App: React.FC = () => {
   const userRoles = user.roles.map(r => r.toLowerCase());
   const isStudent = userRoles.includes('student');
 
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+
+  // If user is currently on the Admin portal (/admin/*)
+  if (pathname.startsWith('/admin') || currentDashboard.startsWith('/admin')) {
+    return <AdminRoutes />;
+  }
+
+  // If user is currently on the Management portal (/management/*)
+  if (pathname.startsWith('/management') || currentDashboard.startsWith('/management')) {
+    return <ManagementRoutes />;
+  }
+
   // If user is currently on the Student Dashboard or is a student
   // Note: Only route to StudentRoutes if user explicitly navigated to student dashboard OR is a student
   const shouldRenderStudentPortal = 
+    pathname.startsWith('/student') ||
     currentDashboard === '/student/dashboard' || 
-    (isStudent && !currentDashboard.startsWith('/admin') && !currentDashboard.startsWith('/management') && !currentDashboard.startsWith('/academic') && !currentDashboard.startsWith('/teacher') && !currentDashboard.startsWith('/accountant') && !currentDashboard.startsWith('/facilities') && !currentDashboard.startsWith('/department') && !currentDashboard.startsWith('/parent'));
+    (isStudent && !currentDashboard.startsWith('/academic') && !currentDashboard.startsWith('/teacher') && !currentDashboard.startsWith('/accountant') && !currentDashboard.startsWith('/facilities') && !currentDashboard.startsWith('/department') && !currentDashboard.startsWith('/parent'));
 
   if (shouldRenderStudentPortal) {
     return <StudentRoutes />;

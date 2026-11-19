@@ -4,11 +4,16 @@ import {
   Clock, 
   CheckCircle2, 
   User, 
-  X
+  X,
+  AlertTriangle,
+  Check,
+  Briefcase
 } from 'lucide-react';
 import { schoolDataStore } from '../../../shared/store/schoolDataStore';
 import { SchoolTaskItem } from '../types/management.types';
 import { useToast } from '../../../context/ToastContext';
+import { ConfirmationModal } from '../../../components/ConfirmationModal';
+import { EmptyState } from '../../../components/EmptyState';
 
 interface TaskManagementPageProps {
   initialTaskId?: string;
@@ -20,6 +25,7 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
   const [statusFilter, setStatusFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [confirmCompleteTask, setConfirmCompleteTask] = useState<SchoolTaskItem | null>(null);
 
   // Form state
   const [taskTitle, setTaskTitle] = useState('');
@@ -44,9 +50,11 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
     showToast(`Đã cập nhật tiến độ công việc lên ${newProgress}%`, 'success');
   };
 
-  const handleComplete = (taskId: string) => {
-    schoolDataStore.completeTask(taskId);
-    showToast('Đã xác nhận hoàn thành nhiệm vụ!', 'success');
+  const handleCompleteConfirm = () => {
+    if (!confirmCompleteTask) return;
+    schoolDataStore.completeTask(confirmCompleteTask.id);
+    showToast(`Đã xác nhận hoàn thành nhiệm vụ "${confirmCompleteTask.title}"!`, 'success');
+    setConfirmCompleteTask(null);
   };
 
   const handleCreateTask = (e: React.FormEvent) => {
@@ -68,8 +76,10 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
     setTaskDescription('');
   };
 
-  const activeCount = tasks.filter(t => t.status === 'in_progress').length;
-  const completedCount = tasks.filter(t => t.status === 'completed').length;
+  const allTasks = schoolDataStore.getTasks();
+  const activeCount = allTasks.filter(t => t.status === 'in_progress').length;
+  const overdueCount = allTasks.filter(t => t.status === 'overdue').length;
+  const completedCount = allTasks.filter(t => t.status === 'completed').length;
 
   return (
     <div className="space-y-6">
@@ -93,10 +103,11 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
 
       {/* Filter Tabs & Category Filter */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {[
-            { id: '', label: 'Tất cả nhiệm vụ' },
+            { id: '', label: 'Tất cả nhiệm vụ', count: allTasks.length },
             { id: 'in_progress', label: 'Đang triển khai', count: activeCount },
+            { id: 'overdue', label: 'Quá hạn', count: overdueCount, isDanger: true },
             { id: 'completed', label: 'Đã hoàn thành', count: completedCount }
           ].map((tab) => (
             <button
@@ -104,14 +115,20 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
               onClick={() => setStatusFilter(tab.id)}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
                 statusFilter === tab.id
-                  ? 'bg-blue-600 text-white shadow-xs'
+                  ? tab.isDanger 
+                    ? 'bg-rose-600 text-white shadow-xs' 
+                    : 'bg-blue-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
               <span>{tab.label}</span>
               {tab.count !== undefined && tab.count > 0 && (
                 <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                  statusFilter === tab.id ? 'bg-white text-blue-700' : 'bg-slate-300 text-slate-700'
+                  statusFilter === tab.id 
+                    ? 'bg-white text-slate-900' 
+                    : tab.isDanger 
+                    ? 'bg-rose-500 text-white' 
+                    : 'bg-slate-300 text-slate-700'
                 }`}>
                   {tab.count}
                 </span>
@@ -135,18 +152,33 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
       {/* Task Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {tasks.length === 0 ? (
-          <div className="col-span-3 py-16 text-center text-slate-400 text-xs bg-white rounded-2xl border border-slate-200">
-            Không có nhiệm vụ nào trong danh mục hiện tại.
+          <div className="col-span-3">
+            <EmptyState
+              icon={Briefcase}
+              title="Không có nhiệm vụ nào"
+              description="Hiện không có nhiệm vụ nào phù hợp với bộ lọc được chọn."
+              actionButton={{
+                label: 'Giao nhiệm vụ mới ngay',
+                onClick: () => setShowCreateModal(true)
+              }}
+            />
           </div>
         ) : (
           tasks.map((task) => {
             const isHighlighted = initialTaskId === task.id;
-            const progress = task.assignments[0]?.progressPercent || (task.status === 'completed' ? 100 : 0);
+            const isOverdue = task.status === 'overdue';
+            const isCompleted = task.status === 'completed';
+            const progress = task.assignments[0]?.progressPercent || (isCompleted ? 100 : 0);
+
             return (
               <div 
                 key={task.id} 
                 className={`bg-white p-6 rounded-2xl border shadow-xs flex flex-col justify-between space-y-4 transition-all ${
-                  isHighlighted ? 'border-indigo-600 ring-2 ring-indigo-500/20' : 'border-slate-200 hover:shadow-md'
+                  isHighlighted 
+                    ? 'border-indigo-600 ring-2 ring-indigo-500/20' 
+                    : isOverdue 
+                    ? 'border-rose-200 hover:border-rose-300 hover:shadow-md'
+                    : 'border-slate-200 hover:shadow-md'
                 }`}
               >
                 <div>
@@ -154,12 +186,17 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
                     <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-100">
                       {task.categoryNameVi}
                     </span>
-                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                      task.status === 'completed'
+
+                    {/* DYNAMIC BADGE QUÁ HẠN (MGT-20, MGT-31) */}
+                    <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1 ${
+                      isOverdue
+                        ? 'bg-rose-100 text-rose-700 border border-rose-200 animate-pulse'
+                        : isCompleted
                         ? 'bg-emerald-100 text-emerald-800'
                         : 'bg-blue-100 text-blue-800'
                     }`}>
-                      {task.status === 'completed' ? 'Hoàn tất' : 'Đang làm'}
+                      {isOverdue && <AlertTriangle className="w-3 h-3 text-rose-600" />}
+                      {isOverdue ? 'Quá hạn chót' : isCompleted ? 'Hoàn tất' : 'Đang triển khai'}
                     </span>
                   </div>
 
@@ -175,7 +212,9 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
                       <User className="w-3.5 h-3.5 text-blue-600" />
                       <span>{task.assignments[0]?.assigneeName || 'Tổ chuyên môn'}</span>
                     </span>
-                    <span className="flex items-center gap-1 text-[11px] text-slate-400 font-mono">
+                    <span className={`flex items-center gap-1 text-[11px] font-mono font-semibold ${
+                      isOverdue ? 'text-rose-600' : 'text-slate-400'
+                    }`}>
                       <Clock className="w-3.5 h-3.5" />
                       <span>{task.dueDate ? new Date(task.dueDate).toLocaleDateString('vi-VN') : 'Trong tuần'}</span>
                     </span>
@@ -185,19 +224,21 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
                   <div>
                     <div className="flex justify-between text-[11px] font-semibold text-slate-600 mb-1.5">
                       <span>Tiến độ thực hiện:</span>
-                      <span className="text-blue-600 font-bold">{progress}%</span>
+                      <span className={isCompleted ? 'text-emerald-600 font-bold' : isOverdue ? 'text-rose-600 font-bold' : 'text-blue-600 font-bold'}>
+                        {progress}%
+                      </span>
                     </div>
                     <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                       <div 
                         className={`h-full rounded-full transition-all duration-300 ${
-                          task.status === 'completed' ? 'bg-emerald-500' : 'bg-blue-600'
+                          isCompleted ? 'bg-emerald-500' : isOverdue ? 'bg-rose-500' : 'bg-blue-600'
                         }`}
                         style={{ width: `${progress}%` }}
                       />
                     </div>
 
                     {/* Interactive Quick Increment Buttons */}
-                    {task.status !== 'completed' && (
+                    {!isCompleted && (
                       <div className="flex items-center gap-1.5 mt-2.5">
                         <span className="text-[10px] text-slate-400 font-medium">Cập nhật nhanh:</span>
                         {[25, 50, 75, 100].map((val) => (
@@ -218,19 +259,25 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
                   </div>
 
                   {/* Completion Action */}
-                  {task.status !== 'completed' ? (
-                    <button
-                      onClick={() => handleComplete(task.id)}
-                      className="w-full py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all border border-emerald-200"
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                      <span>Đánh dấu hoàn thành</span>
-                    </button>
-                  ) : (
-                    <div className="w-full py-1.5 bg-slate-50 text-slate-400 font-medium rounded-xl text-center text-[11px]">
-                      Đã nghiệm thu hoàn thành
-                    </div>
-                  )}
+                  <div className="pt-2 flex items-center justify-between">
+                    <span className="text-[10px] text-slate-400">
+                      Giao bởi: {task.creatorName}
+                    </span>
+
+                    {!isCompleted ? (
+                      <button
+                        onClick={() => setConfirmCompleteTask(task)}
+                        className="px-3 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Hoàn thành</span>
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-emerald-600 font-bold flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Đã nghiệm thu
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             );
@@ -238,108 +285,117 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
         )}
       </div>
 
-      {/* Modal: Giao nhiệm vụ mới */}
+      {/* Confirmation Modal Hoàn thành nhiệm vụ */}
+      <ConfirmationModal
+        isOpen={!!confirmCompleteTask}
+        title="Xác nhận Nghiệm thu Hoàn thành"
+        message={`Bạn có chắc chắn muốn xác nhận nhiệm vụ "${confirmCompleteTask?.title}" đã hoàn tất 100% mục tiêu đề ra?`}
+        confirmText="Xác nhận hoàn thành"
+        confirmVariant="primary"
+        onConfirm={handleCompleteConfirm}
+        onCancel={() => setConfirmCompleteTask(null)}
+      />
+
+      {/* Modal Giao nhiệm vụ mới */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900">Ban Giám Hiệu Giao Nhiệm Vụ Mới</h3>
-              <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-slate-600">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95">
+            <div className="p-6 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 text-sm">Giao nhiệm vụ trọng tâm mới</h3>
+              <button 
+                onClick={() => setShowCreateModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateTask} className="space-y-4 text-xs">
+            <form onSubmit={handleCreateTask} className="p-6 space-y-4">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Nội dung nhiệm vụ / Kế hoạch *</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Tiêu đề nhiệm vụ *</label>
                 <input
                   type="text"
                   required
+                  placeholder="Ví dụ: Rà soát ngân hàng câu hỏi đề thi HK1"
                   value={taskTitle}
-                  onChange={(e) => setTaskTitle(e.target.value)}
-                  placeholder="Ví dụ: Rà soát danh sách học sinh giỏi dự thi cấp Cụm..."
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                  onChange={e => setTaskTitle(e.target.value)}
+                  className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Yêu cầu cụ thể & Chỉ đạo của BGH</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Mô tả công việc chi tiết</label>
                 <textarea
                   rows={3}
+                  placeholder="Nội dung chỉ đạo của Ban Giám Hiệu, yêu cầu kỹ thuật và kết quả cần đạt..."
                   value={taskDescription}
-                  onChange={(e) => setTaskDescription(e.target.value)}
-                  placeholder="Nêu rõ mục tiêu, sản phẩm đầu ra và tiến độ báo cáo..."
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                  onChange={e => setTaskDescription(e.target.value)}
+                  className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Nhóm công tác</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Nhóm công tác</label>
                   <select
                     value={taskCategory}
-                    onChange={(e) => setTaskCategory(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
+                    onChange={e => setTaskCategory(e.target.value)}
+                    className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none"
                   >
                     <option value="academic">Chuyên môn & Khảo thí</option>
                     <option value="facility">Cơ sở vật chất & An toàn</option>
                     <option value="event">Phong trào & Sự kiện</option>
                   </select>
                 </div>
-
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Đơn vị / Nhân sự chủ trì</label>
-                  <select
-                    value={taskAssignee}
-                    onChange={(e) => setTaskAssignee(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
-                  >
-                    <option value="Thầy Phạm Tổ Trưởng (Tổ Toán - Tin)">Thầy Phạm Tổ Trưởng (Tổ Toán - Tin)</option>
-                    <option value="Đặng Cơ Sở Vật Chất (Quản trị CSVC)">Đặng Cơ Sở Vật Chất (Quản trị CSVC)</option>
-                    <option value="Cô Hoàng Thu Hà (Bí thư Đoàn trường)">Cô Hoàng Thu Hà (Bí thư Đoàn trường)</option>
-                    <option value="Thầy Lê Văn Giáo Vụ (Tổ Giáo vụ)">Thầy Lê Văn Giáo Vụ (Tổ Giáo vụ)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Mức độ ưu tiên</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Mức độ ưu tiên</label>
                   <select
                     value={taskPriority}
-                    onChange={(e) => setTaskPriority(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
+                    onChange={e => setTaskPriority(e.target.value)}
+                    className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none"
                   >
                     <option value="medium">Bình thường</option>
                     <option value="high">Ưu tiên cao</option>
                     <option value="urgent">Khẩn cấp</option>
                   </select>
                 </div>
+              </div>
 
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Hạn chót hoàn thành</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Hạn chót hoàn thành *</label>
                   <input
                     type="date"
+                    required
                     value={taskDueDate}
-                    onChange={(e) => setTaskDueDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
+                    onChange={e => setTaskDueDate(e.target.value)}
+                    className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Người / Bộ phận phụ trách</label>
+                  <input
+                    type="text"
+                    value={taskAssignee}
+                    onChange={e => setTaskAssignee(e.target.value)}
+                    className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-medium hover:bg-slate-50"
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs"
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs"
                 >
-                  Phân công nhiệm vụ
+                  Giao nhiệm vụ
                 </button>
               </div>
             </form>
