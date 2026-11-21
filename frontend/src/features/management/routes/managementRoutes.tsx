@@ -6,6 +6,7 @@ import { TaskManagementPage } from '../pages/TaskManagementPage';
 import { SchoolAnnouncementsPage } from '../pages/SchoolAnnouncementsPage';
 import { SchoolReportsPage } from '../pages/SchoolReportsPage';
 import { AcademicPlansPage } from '../pages/AcademicPlansPage';
+import { ManagementProfilePage } from '../pages/ManagementProfilePage';
 
 const pathToTabMap: Record<string, string> = {
   '/management/dashboard': 'dashboard',
@@ -14,7 +15,8 @@ const pathToTabMap: Record<string, string> = {
   '/management/academic-plans': 'academic-plans',
   '/management/plans': 'academic-plans',
   '/management/announcements': 'announcements',
-  '/management/reports': 'reports'
+  '/management/reports': 'reports',
+  '/management/profile': 'profile'
 };
 
 const tabToPathMap: Record<string, string> = {
@@ -23,7 +25,8 @@ const tabToPathMap: Record<string, string> = {
   'tasks': '/management/tasks',
   'academic-plans': '/management/academic-plans',
   'announcements': '/management/announcements',
-  'reports': '/management/reports'
+  'reports': '/management/reports',
+  'profile': '/management/profile'
 };
 
 export const ManagementRoutes: React.FC = () => {
@@ -85,6 +88,11 @@ export const ManagementRoutes: React.FC = () => {
           title: 'Báo cáo Hoạt động Toàn trường & Niên khóa',
           subtitle: 'Thống kê kết quả đào tạo, chuyên cần học sinh, tiến độ vào điểm và tình hình tài chính trường học'
         };
+      case 'profile':
+        return {
+          title: 'Hồ sơ Lãnh đạo Ban Giám Hiệu & Bảo mật',
+          subtitle: 'Quản lý thông tin định danh Hiệu trưởng, thiết lập chữ ký số phê duyệt, đổi mật khẩu và giám sát an toàn tài khoản điều hành'
+        };
       case 'dashboard':
       default:
         return {
@@ -109,6 +117,8 @@ export const ManagementRoutes: React.FC = () => {
         return <SchoolAnnouncementsPage />;
       case 'reports':
         return <SchoolReportsPage />;
+      case 'profile':
+        return <ManagementProfilePage />;
       case 'dashboard':
       default:
         return <ExecutiveDashboardPage onNavigateTab={handleNavigate} />;

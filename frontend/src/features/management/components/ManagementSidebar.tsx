@@ -8,7 +8,8 @@ import {
   ChevronLeft,
   Building,
   Megaphone,
-  BookOpen
+  BookOpen,
+  UserCog
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { schoolDataStore } from '../../../shared/store/schoolDataStore';
@@ -71,6 +72,12 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
       id: 'reports', 
       label: 'Báo cáo toàn trường', 
       icon: FileText, 
+      badge: undefined 
+    },
+    { 
+      id: 'profile', 
+      label: 'Hồ sơ & Đổi MK', 
+      icon: UserCog, 
       badge: undefined 
     },
   ];
@@ -166,8 +173,16 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
       {/* Footer Profile & Logout */}
       <div className="p-3 border-t border-slate-800/80 shrink-0 relative z-10 space-y-2">
         {!isCollapsed && (
-          <div className="px-3 py-2 rounded-xl bg-white/5 border border-white/5 text-[11px] text-slate-400 flex items-center justify-between">
-            <span className="truncate">Ban Giám Hiệu SOMS</span>
+          <div 
+            onClick={() => onSelectTab('profile')}
+            className={`px-3 py-2 rounded-xl border text-[11px] flex items-center justify-between cursor-pointer transition-colors ${
+              currentTab === 'profile'
+                ? 'bg-blue-600/30 border-blue-400 text-blue-200'
+                : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10 hover:text-white'
+            }`}
+            title="Xem hồ sơ & đổi mật khẩu Ban Giám Hiệu"
+          >
+            <span className="truncate font-medium">Ban Giám Hiệu SOMS</span>
             <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="Trực tuyến" />
           </div>
         )}

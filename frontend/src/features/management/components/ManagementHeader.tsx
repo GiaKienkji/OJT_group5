@@ -7,7 +7,8 @@ import {
   ExternalLink,
   ChevronDown,
   LogOut,
-  Check
+  Check,
+  UserCog
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { schoolDataStore, SystemNotification } from '../../../shared/store/schoolDataStore';
@@ -203,6 +204,16 @@ export const ManagementHeader: React.FC<ManagementHeaderProps> = ({ onNavigateTa
                 </div>
 
                 <div className="py-1">
+                  <button
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      onNavigateTab?.('profile');
+                    }}
+                    className="w-full text-left px-4 py-2 hover:bg-blue-50/70 flex items-center gap-2.5 text-blue-700 font-semibold transition-colors"
+                  >
+                    <UserCog className="w-4 h-4 text-blue-600" />
+                    <span>Hồ sơ & Đổi mật khẩu BGH</span>
+                  </button>
                   <button
                     onClick={() => { setShowUserMenu(false); setCurrentDashboard('/admin/dashboard'); }}
                     className="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center gap-2.5 text-slate-700"
