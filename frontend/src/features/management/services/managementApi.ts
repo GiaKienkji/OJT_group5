@@ -93,7 +93,14 @@ export const managementApi = {
       if (res.ok) return await handleResponse<{ message: string }>(res);
     } catch {}
 
-    schoolDataStore.processApprovalDecision(id, decision.decision, decision.note);
+    schoolDataStore.processApprovalDecision(
+      id, 
+      decision.decision, 
+      decision.note,
+      decision.actorName || 'Trần Hiệu Trưởng',
+      decision.actorRole || 'Hiệu trưởng',
+      decision.isDelegated || false
+    );
     return { message: 'Đã xử lý quyết định thành công' };
   },
 

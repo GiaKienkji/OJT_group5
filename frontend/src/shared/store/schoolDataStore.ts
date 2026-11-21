@@ -15,7 +15,8 @@ import {
   SchoolTaskItem, 
   ExecutiveDashboardSummary,
   AiOperationalAlert,
-  SchoolAnnouncement
+  SchoolAnnouncement,
+  ApprovalDelegationItem
 } from '../../features/management/types/management.types';
 
 export interface SystemNotification {
@@ -126,7 +127,7 @@ const initialApprovals: ApprovalRequestItem[] = [
     id: 'app-01',
     requestCode: 'PT-2026-081',
     requestType: 'teacher_leave',
-    requestTypeNameVi: 'Đơn xin nghỉ phép & Dạy thay',
+    requestTypeNameVi: 'Đơn xin nghỉ phép & Dạy thay (MGT-21)',
     requesterId: 'u6',
     requesterName: 'Nguyễn Thị Mai',
     requesterRole: 'Giáo viên môn Toán',
@@ -134,10 +135,17 @@ const initialApprovals: ApprovalRequestItem[] = [
     description: 'Kính gửi Ban Giám hiệu nhà trường,\nTôi xin phép nghỉ 2 ngày (thứ Ba 17/11 và thứ Tư 18/11) do bị sốt phát ban cần điều trị theo chỉ định của bác sĩ.\nĐể không ảnh hưởng đến tiến độ chương trình, Tổ chuyên môn Toán - Tin đã thống nhất cử Thầy Vũ Tuấn Anh dạy thay 04 tiết tại lớp 11A1 và 11A2.',
     status: 'pending',
     priority: 'high',
+    currentStep: 2,
+    totalSteps: 2,
+    stepNameVi: 'Chờ Ban Giám Hiệu phê duyệt',
+    approverRoleRequired: 'school_management',
+    attachments: [
+      { name: 'Giay_xac_nhan_y_te_bv_da_khoa.pdf', size: '1.2 MB', type: 'pdf' }
+    ],
     createdAt: '2026-11-17T07:30:00Z',
     histories: [
-      { id: 'h1', action: 'KHỞI_TẠO', actorName: 'Cô Nguyễn Thị Mai', note: 'Gửi đơn kèm giấy xác nhận của cơ sở y tế', createdAt: '2026-11-17T07:30:00Z' },
-      { id: 'h2', action: 'TỔ_CHUYÊN_MÔN_DUYỆT', actorName: 'Thầy Phạm Tổ Trưởng', note: 'Tổ Toán - Tin đã phân công thầy Vũ Tuấn Anh dạy thay đủ 4 tiết', createdAt: '2026-11-17T08:00:00Z' }
+      { id: 'h1', action: 'KHỞI_TẠO', actorName: 'Cô Nguyễn Thị Mai', actorRole: 'Giáo viên môn Toán', stepNumber: 1, note: 'Gửi đơn kèm giấy xác nhận của cơ sở y tế', createdAt: '2026-11-17T07:30:00Z' },
+      { id: 'h2', action: 'TỔ_CHUYÊN_MÔN_DUYỆT', actorName: 'Thầy Phạm Tổ Trưởng', actorRole: 'Tổ trưởng Toán - Tin', stepNumber: 1, note: 'Tổ Toán - Tin đã phân công thầy Vũ Tuấn Anh dạy thay đủ 4 tiết', createdAt: '2026-11-17T08:00:00Z' }
     ]
   },
   {
@@ -152,16 +160,20 @@ const initialApprovals: ApprovalRequestItem[] = [
     description: 'Kính gửi Ban Giám hiệu,\nPhòng Giáo vụ đề xuất chuyển tiết 3 sáng thứ Năm (19/11) của lớp 12A1 từ Phòng học lý thuyết 302 sang Phòng Thí nghiệm Hóa học để giáo viên tổ chức bài thực hành pha chế dung dịch chuẩn bị kiểm tra giữa kỳ.\nBộ phận CSVC đã kiểm tra và xác nhận phòng thực hành trống và đầy đủ hóa chất an toàn.',
     status: 'pending',
     priority: 'medium',
+    currentStep: 1,
+    totalSteps: 2,
+    stepNameVi: 'Chờ Ban Giám Hiệu xem xét',
+    approverRoleRequired: 'school_management',
     createdAt: '2026-11-16T15:20:00Z',
     histories: [
-      { id: 'h3', action: 'KHỞI_TẠO', actorName: 'Lê Văn Giáo Vụ', note: 'Đã rà soát lịch phòng thí nghiệm trên phần mềm', createdAt: '2026-11-16T15:20:00Z' }
+      { id: 'h3', action: 'KHỞI_TẠO', actorName: 'Lê Văn Giáo Vụ', actorRole: 'Giáo vụ', stepNumber: 1, note: 'Đã rà soát lịch phòng thí nghiệm trên phần mềm', createdAt: '2026-11-16T15:20:00Z' }
     ]
   },
   {
     id: 'app-03',
     requestCode: 'PT-2026-083',
     requestType: 'facility_purchase',
-    requestTypeNameVi: 'Bảo trì & Mua sắm CSVC',
+    requestTypeNameVi: 'Bảo trì & Mua sắm CSVC (MGT-12)',
     requesterId: 'u10',
     requesterName: 'Đặng Cơ Sở Vật Chất',
     requesterRole: 'Quản trị thiết bị & CSVC',
@@ -169,36 +181,50 @@ const initialApprovals: ApprovalRequestItem[] = [
     description: 'Kính gửi Ban Giám hiệu,\nQua kiểm tra định kỳ trước tuần hội giảng, máy chiếu tại Phòng Tin học 02 bị mờ bóng hình và 02 bóng đèn LED hành lang tầng 2 khu B bị chập điện.\nBộ phận CSVC đề xuất mua thay thế 01 bóng đèn máy chiếu Epson và 02 máng đèn LED.\nDự toán kinh phí: 1.850.000 VNĐ (trích từ quỹ bảo trì thiết bị thường xuyên học kỳ I).',
     status: 'pending',
     priority: 'medium',
+    currentStep: 2,
+    totalSteps: 2,
+    stepNameVi: 'Chờ Phó Hiệu trưởng (Ủy quyền) phê duyệt',
+    approverRoleRequired: 'school_management',
+    attachments: [
+      { name: 'Bang_bao_gia_thiet_bi_tin_hoc.xlsx', size: '420 KB', type: 'excel' },
+      { name: 'Bien_ban_kiem_tra_hien_trang.pdf', size: '890 KB', type: 'pdf' }
+    ],
     createdAt: '2026-11-16T10:15:00Z',
     histories: [
-      { id: 'h4', action: 'KHỞI_TẠO', actorName: 'Đặng Cơ Sở Vật Chất', note: 'Đã đính kèm bảng báo giá chi tiết của nhà cung cấp', createdAt: '2026-11-16T10:15:00Z' }
+      { id: 'h4', action: 'KHỞI_TẠO', actorName: 'Đặng Cơ Sở Vật Chất', actorRole: 'Nhân viên CSVC', stepNumber: 1, note: 'Đã đính kèm bảng báo giá chi tiết của nhà cung cấp', createdAt: '2026-11-16T10:15:00Z' }
     ]
   },
   {
     id: 'app-04',
     requestCode: 'PT-2026-084',
     requestType: 'student_leave',
-    requestTypeNameVi: 'Học sinh xin nghỉ phép',
+    requestTypeNameVi: 'Học sinh xin nghỉ phép dài ngày (MGT-22)',
     requesterId: 'u12',
     requesterName: 'Nguyễn Văn Ba',
     requesterRole: 'Phụ huynh học sinh',
-    title: 'Đơn xin phép cho học sinh Nguyễn Văn An (10A1) nghỉ khám bệnh',
-    description: 'Kính gửi Ban Giám hiệu và Giáo viên chủ nhiệm lớp 10A1,\nTôi là phụ huynh của học sinh Nguyễn Văn An. Xin phép nhà trường cho cháu được nghỉ học ngày 16/11/2026 để đi tái khám mắt định kỳ tại Bệnh viện Mắt Trung ương.\nGia đình xin cam kết nhắc nhở cháu chép bài và hoàn thành đầy đủ bài tập sau khi trở lại lớp.',
+    title: 'Đơn xin phép cho học sinh Nguyễn Văn An (10A1) nghỉ điều trị bệnh 5 ngày',
+    description: 'Kính gửi Ban Giám hiệu và Giáo viên chủ nhiệm lớp 10A1,\nTôi là phụ huynh của học sinh Nguyễn Văn An. Xin phép nhà trường cho cháu được nghỉ học 05 ngày (từ 16/11 đến 20/11/2026) để điều trị và phẫu thuật chỉnh hình mắt tại Bệnh viện Mắt.\nGia đình xin cam kết phối hợp giáo viên bộ môn hướng dẫn cháu tự học và nộp bài kiểm tra bù theo quy định.',
     status: 'approved',
     priority: 'low',
+    currentStep: 3,
+    totalSteps: 3,
+    stepNameVi: 'Đã hoàn tất phê duyệt',
     createdAt: '2026-11-15T18:00:00Z',
     finalDecisionAt: '2026-11-15T19:30:00Z',
+    attachments: [
+      { name: 'Giay_nhap_vien_bv_mat.jpg', size: '2.1 MB', type: 'image' }
+    ],
     histories: [
-      { id: 'h5', action: 'KHỞI_TẠO', actorName: 'Nguyễn Văn Ba', note: 'Phụ huynh gửi đơn qua cổng thông tin', createdAt: '2026-11-15T18:00:00Z' },
-      { id: 'h6', action: 'GVCN_XÁC_NHẬN', actorName: 'Cô Hoàng Thu Hà (GVCN)', note: 'Đã nhận thông tin và đồng ý', createdAt: '2026-11-15T18:45:00Z' },
-      { id: 'h7', action: 'HIỆU_TRƯỞNG_PHÊ_DUYỆT', actorName: 'Thầy Trần Hiệu Trưởng', note: 'Đồng ý cho học sinh nghỉ có phép', createdAt: '2026-11-15T19:30:00Z' }
+      { id: 'h5', action: 'KHỞI_TẠO', actorName: 'Nguyễn Văn Ba', actorRole: 'Phụ huynh', stepNumber: 1, note: 'Phụ huynh gửi đơn xin nghỉ qua cổng thông tin', createdAt: '2026-11-15T18:00:00Z' },
+      { id: 'h6', action: 'GVCN_XÁC_NHẬN', actorName: 'Cô Hoàng Thu Hà (GVCN)', actorRole: 'GVCN 10A1', stepNumber: 2, note: 'GVCN đã liên hệ xác minh phụ huynh và đồng ý đề xuất BGH', createdAt: '2026-11-15T18:45:00Z' },
+      { id: 'h7', action: 'HIỆU_TRƯỞNG_PHÊ_DUYỆT', actorName: 'Thầy Trần Hiệu Trưởng', actorRole: 'Hiệu trưởng', stepNumber: 3, note: 'Đồng ý cho học sinh nghỉ có phép, giao GVCN theo dõi hỗ trợ học tập', createdAt: '2026-11-15T19:30:00Z' }
     ]
   },
   {
     id: 'app-05',
     requestCode: 'PT-2026-085',
-    requestType: 'academic_plan',
-    requestTypeNameVi: 'Kế hoạch Chuyên môn',
+    requestType: 'department_plan',
+    requestTypeNameVi: 'Kế hoạch Tổ Chuyên môn (MGT-08)',
     requesterId: 'u5',
     requesterName: 'Phạm Tổ Trưởng',
     requesterRole: 'Tổ trưởng Chuyên môn',
@@ -206,12 +232,194 @@ const initialApprovals: ApprovalRequestItem[] = [
     description: 'Kính gửi Ban Giám hiệu,\nTổ Toán - Tin kính trình kế hoạch tổ chức Hội nghị chuyên đề đổi mới phương pháp giảng dạy tích hợp STEM cho giáo viên khối 10 và khối 11 vào chiều thứ Sáu ngày 27/11/2026.\nĐịa điểm: Hội trường đa năng nhà A.',
     status: 'approved',
     priority: 'medium',
+    currentStep: 2,
+    totalSteps: 2,
+    stepNameVi: 'Đã hoàn tất phê duyệt',
     createdAt: '2026-11-14T09:00:00Z',
     finalDecisionAt: '2026-11-14T14:00:00Z',
     histories: [
-      { id: 'h8', action: 'KHỞI_TẠO', actorName: 'Phạm Tổ Trưởng', note: 'Nộp kế hoạch chi tiết', createdAt: '2026-11-14T09:00:00Z' },
-      { id: 'h9', action: 'HIỆU_TRƯỞNG_PHÊ_DUYỆT', actorName: 'Thầy Trần Hiệu Trưởng', note: 'Phê duyệt, giao Đoàn trường phối hợp hỗ trợ kỹ thuật', createdAt: '2026-11-14T14:00:00Z' }
+      { id: 'h8', action: 'KHỞI_TẠO', actorName: 'Phạm Tổ Trưởng', actorRole: 'Tổ trưởng Toán - Tin', stepNumber: 1, note: 'Nộp kế hoạch chi tiết', createdAt: '2026-11-14T09:00:00Z' },
+      { id: 'h9', action: 'HIỆU_TRƯỞNG_PHÊ_DUYỆT', actorName: 'Thầy Trần Hiệu Trưởng', actorRole: 'Hiệu trưởng', stepNumber: 2, note: 'Phê duyệt, giao Đoàn trường phối hợp hỗ trợ kỹ thuật', createdAt: '2026-11-14T14:00:00Z' }
     ]
+  },
+  {
+    id: 'app-06',
+    requestCode: 'PT-2026-086',
+    requestType: 'academic_year_plan',
+    requestTypeNameVi: 'Kế hoạch Năm học & Học kỳ (MGT-07)',
+    requesterId: 'u4',
+    requesterName: 'Lê Văn Giáo Vụ',
+    requesterRole: 'Tổ Giáo vụ & Khảo thí',
+    title: 'Kế hoạch Giáo dục Nhà trường & Khung thời gian Năm học 2026 - 2027 (Điều chỉnh)',
+    description: 'Kính gửi Hiệu trưởng nhà trường,\nCăn cứ Công văn hướng dẫn mới nhất của Sở GD&ĐT về khung kế hoạch thời gian năm học, Phòng Giáo vụ kính trình Hiệu trưởng phê duyệt điều chỉnh lịch thi học kỳ I lùi 01 tuần để đảm bảo giáo viên dạy đủ số tiết ôn tập cho học sinh khối 12.\nThời gian thi học kỳ I dự kiến: 22/12/2026 - 30/12/2026.',
+    status: 'pending',
+    priority: 'urgent',
+    currentStep: 2,
+    totalSteps: 3,
+    stepNameVi: 'Chờ Hiệu trưởng ký duyệt quyết định',
+    approverRoleRequired: 'school_management',
+    attachments: [
+      { name: 'Du_thao_ke_hoach_nam_hoc_2026_dieu_chinh.docx', size: '1.8 MB', type: 'word' },
+      { name: 'Bang_so_sanh_tien_do_cac_to.xlsx', size: '512 KB', type: 'excel' }
+    ],
+    createdAt: '2026-11-18T08:00:00Z',
+    histories: [
+      { id: 'h10', action: 'KHỞI_TẠO', actorName: 'Lê Văn Giáo Vụ', actorRole: 'Giáo vụ', stepNumber: 1, note: 'Dự thảo kế hoạch theo chỉ đạo của Phó Hiệu trưởng', createdAt: '2026-11-18T08:00:00Z' },
+      { id: 'h11', action: 'PHÓ_HIỆU_TRƯỞNG_THẨM_ĐỊNH', actorName: 'Thầy Lê Phó Hiệu Trưởng', actorRole: 'Phó Hiệu trưởng Đào tạo', stepNumber: 2, note: 'Đã rà soát với các Tổ trưởng, kính chuyển Hiệu trưởng phê duyệt', createdAt: '2026-11-18T09:30:00Z' }
+    ]
+  },
+  {
+    id: 'app-07',
+    requestCode: 'PT-2026-087',
+    requestType: 'teaching_assignment',
+    requestTypeNameVi: 'Phân công Chuyên môn Giáo viên (MGT-09)',
+    requesterId: 'u5',
+    requesterName: 'Phạm Tổ Trưởng',
+    requesterRole: 'Tổ trưởng Chuyên môn',
+    title: 'Tờ trình Phương án Phân công Chuyên môn & Định mức Giảng dạy Học kỳ II',
+    description: 'Kính gửi Ban Giám hiệu,\nTổ Toán - Tin kính trình bảng dự kiến phân công chuyên môn giáo viên học kỳ II. Do có 01 giáo viên nghỉ thai sản từ tháng 01/2027, tổ đề xuất hợp đồng thỉnh giảng thêm 01 giáo viên Toán và điều chỉnh tăng 02 tiết/tuần đối với Thầy Vũ Tuấn Anh.',
+    status: 'pending',
+    priority: 'high',
+    currentStep: 2,
+    totalSteps: 2,
+    stepNameVi: 'Chờ Ban Giám Hiệu phê duyệt',
+    approverRoleRequired: 'school_management',
+    attachments: [
+      { name: 'Bang_phan_cong_chuyen_mon_HK2_To_Toan.xlsx', size: '640 KB', type: 'excel' }
+    ],
+    createdAt: '2026-11-18T10:00:00Z',
+    histories: [
+      { id: 'h12', action: 'KHỞI_TẠO', actorName: 'Phạm Tổ Trưởng', actorRole: 'Tổ trưởng Toán - Tin', stepNumber: 1, note: 'Tổ bộ môn đã họp biểu quyết nhất trí 100%', createdAt: '2026-11-18T10:00:00Z' }
+    ]
+  },
+  {
+    id: 'app-08',
+    requestCode: 'PT-2026-088',
+    requestType: 'timetable_approval',
+    requestTypeNameVi: 'Phê duyệt Thời khóa biểu (MGT-10)',
+    requesterId: 'u4',
+    requesterName: 'Lê Văn Giáo Vụ',
+    requesterRole: 'Tổ Giáo vụ',
+    title: 'Phương án Điều chỉnh Thời khóa biểu Khối 12 đợt Tăng tiết Ôn thi Tốt nghiệp',
+    description: 'Kính gửi Ban Giám hiệu,\nPhòng Giáo vụ đã hoàn thiện Thời khóa biểu áp dụng từ ngày 01/12/2026 cho toàn trường, trong đó bổ sung các tiết ôn thi tự chọn buổi chiều cho 08 lớp khối 12.\nThời khóa biểu đã kiểm tra tự động bằng phần mềm không bị trùng tiết, trùng giáo viên và trùng phòng học chuyên đề.',
+    status: 'pending',
+    priority: 'high',
+    currentStep: 2,
+    totalSteps: 2,
+    stepNameVi: 'Chờ Ban Giám Hiệu ký duyệt ban hành',
+    approverRoleRequired: 'school_management',
+    attachments: [
+      { name: 'Thoi_khoa_bieu_toan_truong_v4_ap_dung_0112.xlsx', size: '1.4 MB', type: 'excel' }
+    ],
+    createdAt: '2026-11-19T08:30:00Z',
+    histories: [
+      { id: 'h13', action: 'KHỞI_TẠO', actorName: 'Lê Văn Giáo Vụ', actorRole: 'Giáo vụ', stepNumber: 1, note: 'Đã chạy mô phỏng xếp lịch TKB thành công', createdAt: '2026-11-19T08:30:00Z' }
+    ]
+  },
+  {
+    id: 'app-09',
+    requestCode: 'PT-2026-089',
+    requestType: 'extracurricular_plan',
+    requestTypeNameVi: 'Kế hoạch Hoạt động Ngoại khóa (MGT-11)',
+    requesterId: 'u8',
+    requesterName: 'Hoàng Thu Hà',
+    requesterRole: 'Bí thư Đoàn trường & GVCN',
+    title: 'Kế hoạch Tổ chức Hoạt động Trải nghiệm Thực tế Di sản Văn hóa tại Hội An cho Khối 10',
+    description: 'Kính gửi Ban Giám hiệu nhà trường,\nĐoàn trường phối hợp Tổ Lịch sử - Địa lý kính trình kế hoạch tổ chức 01 ngày trải nghiệm thực tế di sản cho toàn bộ học sinh khối 10 vào thứ Bảy ngày 05/12/2026 tại Đô thị cổ Hội An.\nKế hoạch đã xây dựng phương án y tế, bảo hiểm du lịch, hợp đồng xe chất lượng cao và phân công giáo viên chủ nhiệm quản lý từng xe.',
+    status: 'pending',
+    priority: 'medium',
+    currentStep: 1,
+    totalSteps: 2,
+    stepNameVi: 'Chờ Ban Giám Hiệu xem xét',
+    approverRoleRequired: 'school_management',
+    attachments: [
+      { name: 'Ke_hoach_trai_nghiem_Hoi_An_k10.pdf', size: '3.2 MB', type: 'pdf' },
+      { name: 'Du_toan_kinh_phi_va_hop_dong_xe.docx', size: '920 KB', type: 'word' }
+    ],
+    createdAt: '2026-11-19T14:00:00Z',
+    histories: [
+      { id: 'h14', action: 'KHỞI_TẠO', actorName: 'Cô Hoàng Thu Hà', actorRole: 'Bí thư Đoàn', stepNumber: 1, note: 'Đã lấy ý kiến Ban đại diện cha mẹ học sinh', createdAt: '2026-11-19T14:00:00Z' }
+    ]
+  },
+  {
+    id: 'app-10',
+    requestCode: 'PT-2026-090',
+    requestType: 'finance_budget',
+    requestTypeNameVi: 'Dự toán Thu chi & Tài chính (MGT-13)',
+    requesterId: 'u9',
+    requesterName: 'Vũ Kế Toán',
+    requesterRole: 'Kế toán trưởng',
+    title: 'Dự toán Kinh phí Quỹ Khen thưởng Học sinh Giỏi cấp Tỉnh & Hoạt động Thể thao',
+    description: 'Kính gửi Hiệu trưởng nhà trường,\nBộ phận Kế toán kính trình bảng tổng hợp dự toán kinh phí trao thưởng cho 18 học sinh đạt giải kỳ thi Chọn học sinh giỏi cấp Thành phố và khen thưởng đội tuyển bóng rổ trường đoạt Huy chương Vàng cấp Sở.\nTổng dự toán: 15.600.000 VNĐ (nguồn từ Quỹ khuyến học và ngân sách chi thường xuyên trường học).',
+    status: 'pending',
+    priority: 'high',
+    currentStep: 2,
+    totalSteps: 2,
+    stepNameVi: 'Chờ Hiệu trưởng ký duyệt dự toán',
+    approverRoleRequired: 'school_management',
+    attachments: [
+      { name: 'Bang_ke_khen_thuong_hsg_tinh_2026.xlsx', size: '780 KB', type: 'excel' }
+    ],
+    createdAt: '2026-11-20T09:15:00Z',
+    histories: [
+      { id: 'h15', action: 'KHỞI_TẠO', actorName: 'Vũ Kế Toán', actorRole: 'Kế toán trưởng', stepNumber: 1, note: 'Đã kiểm tra cân đối nguồn ngân sách đảm bảo chi trả', createdAt: '2026-11-20T09:15:00Z' }
+    ]
+  },
+  {
+    id: 'app-11',
+    requestCode: 'PT-2026-091',
+    requestType: 'grade_change',
+    requestTypeNameVi: 'Đề xuất Sửa đổi Điểm số',
+    requesterId: 'u7',
+    requesterName: 'Vũ Tuấn Anh',
+    requesterRole: 'Giáo viên bộ môn',
+    title: 'Đề xuất đính chính điểm kiểm tra 1 tiết môn Vật lý lớp 10A2 do cộng sót điểm tự luận',
+    description: 'Kính gửi Ban Giám hiệu và Tổ trưởng chuyên môn,\nTôi xin đề xuất điều chỉnh điểm kiểm tra định kỳ lần 1 môn Vật lý của học sinh Trần Bảo Nam (10A2) từ 6.5 lên 8.0 do sơ suất cộng thiếu 1.5 điểm ở câu 4 tự luận.\nKèm theo bài thi gốc có chữ ký xác nhận của học sinh và biên bản chấm phúc khảo của Tổ bộ môn.',
+    status: 'rejected',
+    priority: 'medium',
+    currentStep: 2,
+    totalSteps: 2,
+    stepNameVi: 'BGH đã từ chối',
+    createdAt: '2026-11-13T10:00:00Z',
+    finalDecisionAt: '2026-11-13T16:00:00Z',
+    attachments: [
+      { name: 'Anh_chup_bai_thi_goc_cau_4.jpg', size: '3.5 MB', type: 'image' }
+    ],
+    histories: [
+      { id: 'h16', action: 'KHỞI_TẠO', actorName: 'Thầy Vũ Tuấn Anh', actorRole: 'Giáo viên Vật lý', stepNumber: 1, note: 'Nộp phiếu xin đính chính điểm số', createdAt: '2026-11-13T10:00:00Z' },
+      { id: 'h17', action: 'HIỆU_TRƯỞNG_TỪ_CHỐI', actorName: 'Thầy Trần Hiệu Trưởng', actorRole: 'Hiệu trưởng', stepNumber: 2, note: 'Hồ sơ chưa có biên bản phúc khảo kèm chữ ký thẩm định của Tổ trưởng bộ môn theo đúng Quy chế khảo thí số 08/QC-SOMS.', createdAt: '2026-11-13T16:00:00Z' }
+    ]
+  }
+];
+
+const initialDelegations: ApprovalDelegationItem[] = [
+  {
+    id: 'del-01',
+    principalId: 'u1',
+    principalName: 'Trần Hiệu Trưởng',
+    delegateeId: 'u2',
+    delegateeName: 'Lê Phó Hiệu Trưởng (Chuyên môn & Đào tạo)',
+    delegateeRole: 'Phó Hiệu trưởng',
+    requestTypes: ['teacher_leave', 'room_change', 'timetable_approval', 'student_leave'],
+    requestTypeNamesVi: ['Đơn xin nghỉ phép & Dạy thay (MGT-21)', 'Điều chỉnh phòng học & TKB', 'Phê duyệt TKB (MGT-10)', 'Học sinh nghỉ dài ngày (MGT-22)'],
+    startDate: '2026-09-01',
+    endDate: '2027-05-31',
+    isActive: true,
+    reason: 'Ủy quyền thường trực xử lý công tác đào tạo, quản lý giờ dạy và nghỉ phép đột xuất của giáo viên'
+  },
+  {
+    id: 'del-02',
+    principalId: 'u1',
+    principalName: 'Trần Hiệu Trưởng',
+    delegateeId: 'u2',
+    delegateeName: 'Lê Phó Hiệu Trưởng (CSVC & Ngoại khóa)',
+    delegateeRole: 'Phó Hiệu trưởng',
+    requestTypes: ['facility_purchase', 'extracurricular_plan'],
+    requestTypeNamesVi: ['Bảo trì & Mua sắm CSVC (MGT-12)', 'Kế hoạch Ngoại khóa (MGT-11)'],
+    startDate: '2026-11-01',
+    endDate: '2026-12-31',
+    isActive: true,
+    reason: 'Ủy quyền phê duyệt sửa chữa thiết bị cấp bách dưới 5 triệu đồng và kế hoạch phong trào học sinh'
   }
 ];
 
@@ -710,16 +918,34 @@ class SchoolDataStore {
     return items;
   }
 
-  public processApprovalDecision(id: string, decision: 'approved' | 'rejected', note?: string, actorName = 'Trần Hiệu Trưởng'): void {
+  public processApprovalDecision(
+    id: string, 
+    decision: 'approved' | 'rejected', 
+    note?: string, 
+    actorName = 'Trần Hiệu Trưởng',
+    actorRole = 'Hiệu trưởng',
+    isDelegated = false
+  ): void {
     const approvals = getStored<ApprovalRequestItem[]>('approvals', initialApprovals);
     const target = approvals.find(a => a.id === id);
     if (target) {
       target.status = decision;
       target.finalDecisionAt = new Date().toISOString();
+      if (decision === 'approved') {
+        target.currentStep = target.totalSteps || 2;
+        target.stepNameVi = 'Đã hoàn tất phê duyệt';
+      } else {
+        target.stepNameVi = 'Ban Giám Hiệu đã từ chối';
+      }
+
       target.histories.push({
         id: 'h_' + Date.now(),
-        action: decision === 'approved' ? 'HIỆU_TRƯỞNG_PHÊ_DUYỆT' : 'HIỆU_TRƯỞNG_TỪ_CHỐI',
+        action: isDelegated 
+          ? (decision === 'approved' ? 'ỦY_QUYỀN_PHÊ_DUYỆT' : 'ỦY_QUYỀN_TỪ_CHỐI')
+          : (decision === 'approved' ? 'HIỆU_TRƯỞNG_PHÊ_DUYỆT' : 'HIỆU_TRƯỞNG_TỪ_CHỐI'),
         actorName,
+        actorRole,
+        stepNumber: target.totalSteps || 2,
         note: note || (decision === 'approved' ? 'Ban Giám hiệu đồng ý phê duyệt' : 'Ban Giám hiệu không phê duyệt'),
         createdAt: new Date().toISOString()
       });
@@ -735,10 +961,42 @@ class SchoolDataStore {
 
       this.addAuditLog(
         decision === 'approved' ? 'APPROVE_REQUEST' : 'REJECT_REQUEST', 
-        `Xử lý hồ sơ [${target.requestCode}]: ${decision === 'approved' ? 'Phê duyệt' : 'Từ chối'}. Ghi chú: ${note || 'Không'}`
+        `Xử lý hồ sơ [${target.requestCode}]: ${decision === 'approved' ? 'Phê duyệt' : 'Từ chối'}. Người duyệt: ${actorName} (${actorRole}). Ghi chú: ${note || 'Không'}`
       );
       this.notify();
     }
+  }
+
+  // --- Approval Delegations (MGT-Delegation) ---
+  public getDelegations(): ApprovalDelegationItem[] {
+    return getStored<ApprovalDelegationItem[]>('delegations', initialDelegations);
+  }
+
+  public toggleDelegation(id: string): void {
+    const list = this.getDelegations();
+    const item = list.find(d => d.id === id);
+    if (item) {
+      item.isActive = !item.isActive;
+      setStored('delegations', list);
+      this.addAuditLog(
+        'DELEGATION_TOGGLED', 
+        `Cập nhật trạng thái ủy quyền [${item.delegateeName}]: ${item.isActive ? 'Đang kích hoạt' : 'Tạm dừng'}`
+      );
+      this.notify();
+    }
+  }
+
+  public addDelegation(data: Omit<ApprovalDelegationItem, 'id'>): ApprovalDelegationItem {
+    const list = this.getDelegations();
+    const newDel: ApprovalDelegationItem = {
+      ...data,
+      id: 'del_' + Date.now()
+    };
+    list.unshift(newDel);
+    setStored('delegations', list);
+    this.addAuditLog('DELEGATION_CREATED', `Thiết lập văn bản ủy quyền mới cho: ${newDel.delegateeName}`);
+    this.notify();
+    return newDel;
   }
 
   // --- Tasks (BF08) ---

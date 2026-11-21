@@ -48,10 +48,29 @@ export interface AlertItem {
   actionUrl?: string;
 }
 
+export interface RequestAttachment {
+  name: string;
+  size: string;
+  type: string;
+  url?: string;
+}
+
 export interface ApprovalRequestItem {
   id: string;
   requestCode: string;
-  requestType: string;
+  requestType: 
+    | 'academic_year_plan' // MGT-07: Kế hoạch năm học / học kỳ
+    | 'department_plan'    // MGT-08: Kế hoạch chuyên môn tổ bộ môn
+    | 'teaching_assignment'// MGT-09: Phân công chuyên môn giáo viên
+    | 'timetable_approval' // MGT-10: Phê duyệt thời khóa biểu
+    | 'extracurricular_plan'// MGT-11: Kế hoạch hoạt động ngoại khóa
+    | 'facility_purchase'  // MGT-12: Đề xuất mua sắm / sửa chữa CSVC
+    | 'finance_budget'     // MGT-13: Dự toán thu chi & Tài chính
+    | 'teacher_leave'      // MGT-21: Đơn xin nghỉ phép & Dạy thay
+    | 'student_leave'      // MGT-22: Đơn xin nghỉ học nhiều ngày của học sinh
+    | 'room_change'        // Điều chỉnh phòng học & TKB
+    | 'grade_change'       // Đề xuất sửa đổi điểm số
+    | string;
   requestTypeNameVi: string;
   requesterId: string;
   requesterName: string;
@@ -61,6 +80,13 @@ export interface ApprovalRequestItem {
   payloadJson?: string;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
   priority: 'low' | 'medium' | 'high' | 'urgent';
+  currentStep?: number;
+  totalSteps?: number;
+  stepNameVi?: string;
+  approverRoleRequired?: string;
+  delegatedToName?: string;
+  delegationNote?: string;
+  attachments?: RequestAttachment[];
   createdAt: string;
   finalDecisionAt?: string;
   histories: ApprovalHistoryItem[];
@@ -70,8 +96,25 @@ export interface ApprovalHistoryItem {
   id: string;
   action: string;
   actorName: string;
+  actorRole?: string;
+  stepNumber?: number;
   note?: string;
   createdAt: string;
+}
+
+export interface ApprovalDelegationItem {
+  id: string;
+  principalId: string;
+  principalName: string;
+  delegateeId: string;
+  delegateeName: string;
+  delegateeRole: string;
+  requestTypes: string[];
+  requestTypeNamesVi: string[];
+  startDate: string;
+  endDate: string;
+  isActive: boolean;
+  reason: string;
 }
 
 export interface CreateApprovalInput {
@@ -81,11 +124,15 @@ export interface CreateApprovalInput {
   description?: string;
   payloadJson?: string;
   priority?: string;
+  attachments?: RequestAttachment[];
 }
 
 export interface ApprovalDecisionInput {
   decision: 'approved' | 'rejected';
   note?: string;
+  actorName?: string;
+  actorRole?: string;
+  isDelegated?: boolean;
 }
 
 export interface SchoolTaskItem {
