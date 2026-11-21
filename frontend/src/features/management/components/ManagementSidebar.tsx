@@ -134,7 +134,7 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
               onClick={() => onSelectTab(item.id)}
               className={`w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer group relative ${
                 isActive
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30 before:absolute before:left-0 before:top-2.5 before:bottom-2.5 before:w-1 before:bg-white before:rounded-r-full'
                   : 'text-slate-300 hover:text-white hover:bg-white/10'
               } ${isCollapsed ? 'justify-center px-0' : ''}`}
               title={isCollapsed ? item.label : undefined}

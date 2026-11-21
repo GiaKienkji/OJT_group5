@@ -8,10 +8,15 @@ import {
   ChevronDown,
   LogOut,
   Check,
-  UserCog
+  UserCog,
+  Sun,
+  Moon,
+  Command
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
+import { useTheme } from '../../../context/ThemeContext';
 import { schoolDataStore, SystemNotification } from '../../../shared/store/schoolDataStore';
+import { GlobalSearchModal } from '../../../shared/components/ui/GlobalSearchModal';
 
 interface AdminHeaderProps {
   title?: string;
@@ -21,10 +26,12 @@ interface AdminHeaderProps {
 
 export const AdminHeader: React.FC<AdminHeaderProps> = ({ onNavigateTab }) => {
   const { user, logout, setCurrentDashboard } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const [notifications, setNotifications] = useState<SystemNotification[]>([]);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [notifTab, setNotifTab] = useState<'all' | 'unread'>('all');
+  const [showGlobalSearch, setShowGlobalSearch] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
 
@@ -39,6 +46,18 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ onNavigateTab }) => {
     };
     update();
     return schoolDataStore.subscribe(update);
+  }, []);
+
+  // Global hotkey Ctrl+K / Cmd+K listener
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowGlobalSearch(prev => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
   useEffect(() => {
@@ -56,22 +75,14 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ onNavigateTab }) => {
 
   const unreadCount = notifications.filter(n => !n.read).length;
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!searchQuery.trim() || !onNavigateTab) return;
-    const q = searchQuery.toLowerCase();
-    if (q.includes('người') || q.includes('tài khoản') || q.includes('user')) {
-      onNavigateTab('users');
-    } else if (q.includes('vai trò') || q.includes('quyền') || q.includes('role')) {
-      onNavigateTab('roles');
-    } else if (q.includes('cấu hình') || q.includes('trường') || q.includes('năm học')) {
-      onNavigateTab('config');
-    } else if (q.includes('nhật ký') || q.includes('audit') || q.includes('log')) {
-      onNavigateTab('audit');
-    } else {
-      onNavigateTab('dashboard');
-    }
-  };
+  const filteredNotifications = notifications.filter(n => {
+    if (notifTab === 'unread') return !n.read;
+    return true;
+  });
+
+  const todayStr = new Date().toDateString();
+  const todayNotifs = filteredNotifications.filter(n => new Date(n.createdAt).toDateString() === todayStr);
+  const earlierNotifs = filteredNotifications.filter(n => new Date(n.createdAt).toDateString() !== todayStr);
 
   const handleNotificationClick = (n: SystemNotification) => {
     schoolDataStore.markNotificationAsRead(n.id);
@@ -81,169 +92,274 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ onNavigateTab }) => {
     }
   };
 
+  const handleGlobalNavigate = (route: string, _targetId?: string) => {
+    if (route.startsWith('/admin/')) {
+      const tab = route.replace('/admin/', '');
+      onNavigateTab?.(tab);
+    } else {
+      setCurrentDashboard(route);
+    }
+  };
+
   return (
-    <header className="sticky top-0 z-30 bg-white border-b border-slate-200">
-      <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        {/* Left: School Name & Portal Tag matching Student screenshot */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-            <Server className="w-5 h-5" />
+    <>
+      <header className="sticky top-0 z-30 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 transition-colors shadow-soft-xs">
+        <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          {/* Left: School Name & Portal Tag */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 shadow-2xs">
+              <Server className="w-5 h-5" />
+            </div>
+            <div className="flex items-center gap-2 truncate">
+              <span className="font-extrabold text-slate-900 dark:text-white text-sm sm:text-base tracking-tight truncate">
+                {schoolName}
+              </span>
+              <span className="text-slate-300 dark:text-slate-700 font-light hidden sm:inline">|</span>
+              <span className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium hidden sm:inline whitespace-nowrap">
+                Cổng Quản trị hệ thống
+              </span>
+            </div>
           </div>
-          <div className="flex items-center gap-2 truncate">
-            <span className="font-extrabold text-slate-900 text-sm sm:text-base tracking-tight truncate">
-              {schoolName}
-            </span>
-            <span className="text-slate-300 font-light hidden sm:inline">|</span>
-            <span className="text-xs sm:text-sm text-slate-500 font-medium hidden sm:inline whitespace-nowrap">
-              Cổng Quản trị hệ thống
-            </span>
-          </div>
-        </div>
 
-        {/* Right: Search pill + Notification bell + User identity badge */}
-        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-          {/* Rounded Pill Search Bar */}
-          <form onSubmit={handleSearchSubmit} className="relative hidden md:block">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm kiếm (tài khoản, vai trò, nhật ký...)"
-              className="w-64 lg:w-80 pl-9 pr-4 py-2 bg-slate-100/90 hover:bg-slate-100 focus:bg-white text-xs sm:text-sm text-slate-700 placeholder-slate-400 rounded-full border border-transparent focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 transition-all"
-            />
-          </form>
-
-          {/* Notification Bell with red badge */}
-          <div className="relative" ref={notifRef}>
+          {/* Right: Search + Dark Mode + Notif + User profile */}
+          <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+            {/* Global Search Button with Ctrl+K */}
             <button
-              onClick={() => setShowNotifMenu(!showNotifMenu)}
-              className="relative p-2 rounded-full text-slate-600 hover:text-blue-600 hover:bg-slate-100 transition-colors cursor-pointer"
-              title="Thông báo hệ thống"
+              type="button"
+              onClick={() => setShowGlobalSearch(true)}
+              className="hidden md:flex items-center justify-between w-64 lg:w-72 px-3.5 py-1.5 bg-slate-100/90 dark:bg-slate-800 hover:bg-slate-200/70 dark:hover:bg-slate-700/80 text-xs text-slate-500 dark:text-slate-400 rounded-full border border-slate-200/60 dark:border-slate-700 transition-all cursor-pointer shadow-2xs group"
             >
-              <Bell className="w-5 h-5" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center ring-2 ring-white shadow-xs">
-                  {unreadCount > 99 ? '99+' : unreadCount}
-                </span>
-              )}
+              <div className="flex items-center gap-2 truncate">
+                <Search className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-500 transition-colors shrink-0" />
+                <span className="truncate">Tìm kiếm hệ thống...</span>
+              </div>
+              <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono text-slate-400 dark:text-slate-500 shrink-0 shadow-2xs">
+                <Command className="w-2.5 h-2.5" /> K
+              </kbd>
             </button>
 
-            {showNotifMenu && (
-              <div className="absolute right-0 mt-2 w-84 bg-white rounded-2xl shadow-xl border border-slate-200 py-3 z-50 text-xs">
-                <div className="px-4 pb-2 border-b border-slate-100 flex items-center justify-between">
-                  <span className="font-bold text-slate-900 text-sm">Thông báo hệ thống</span>
-                  {unreadCount > 0 && (
-                    <button
-                      onClick={() => schoolDataStore.markAllNotificationsAsRead()}
-                      className="text-[11px] text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-1"
-                    >
-                      <Check className="w-3 h-3" /> Đã đọc hết
-                    </button>
-                  )}
-                </div>
+            {/* Dark Mode Toggle */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              title={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+            >
+              {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
+            </button>
 
-                <div className="max-h-72 overflow-y-auto divide-y divide-slate-50">
-                  {notifications.length === 0 ? (
-                    <div className="p-6 text-center text-slate-400 text-xs">Không có thông báo mới</div>
-                  ) : (
-                    notifications.map((n) => (
-                      <div
-                        key={n.id}
-                        onClick={() => handleNotificationClick(n)}
-                        className={`p-3.5 hover:bg-slate-50 cursor-pointer transition-colors ${
-                          !n.read ? 'bg-blue-50/40' : ''
-                        }`}
+            {/* Notification Bell */}
+            <div className="relative" ref={notifRef}>
+              <button
+                type="button"
+                onClick={() => setShowNotifMenu(!showNotifMenu)}
+                className="relative p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                title="Thông báo hệ thống"
+              >
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center ring-2 ring-white dark:ring-slate-900 shadow-xs animate-bounce">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {showNotifMenu && (
+                <div className="absolute right-0 mt-2 w-88 bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 py-3 z-50 text-xs animate-in zoom-in-95 duration-150">
+                  <div className="px-4 pb-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                    <div>
+                      <span className="font-bold text-slate-900 dark:text-white text-sm">Thông báo Quản trị</span>
+                      <span className="text-[11px] text-slate-400 ml-1.5">({unreadCount} chưa đọc)</span>
+                    </div>
+                    {unreadCount > 0 && (
+                      <button
+                        onClick={() => schoolDataStore.markAllNotificationsAsRead()}
+                        className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline font-semibold flex items-center gap-1 cursor-pointer"
                       >
-                        <div className="flex items-center justify-between mb-1">
-                          <span className={`font-semibold ${!n.read ? 'text-blue-900' : 'text-slate-800'}`}>
-                            {n.title}
-                          </span>
-                          {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />}
-                        </div>
-                        <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2">{n.message}</p>
-                        <span className="text-[10px] text-slate-400 font-mono mt-1 block">
-                          {new Date(n.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} • {new Date(n.createdAt).toLocaleDateString('vi-VN')}
-                        </span>
+                        <Check className="w-3 h-3" /> Đã đọc hết
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Tabs */}
+                  <div className="px-3 pt-2 pb-1 flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setNotifTab('all')}
+                      className={`flex-1 py-1 rounded-lg text-center font-bold text-[11px] transition-colors ${
+                        notifTab === 'all'
+                          ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                          : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      Tất cả ({notifications.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNotifTab('unread')}
+                      className={`flex-1 py-1 rounded-lg text-center font-bold text-[11px] transition-colors ${
+                        notifTab === 'unread'
+                          ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                          : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      Chưa đọc ({unreadCount})
+                    </button>
+                  </div>
+
+                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
+                    {filteredNotifications.length === 0 ? (
+                      <div className="p-8 text-center text-slate-400 text-xs">
+                        Không có thông báo mới
                       </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
+                    ) : (
+                      <>
+                        {todayNotifs.length > 0 && (
+                          <div>
+                            <div className="px-4 py-1.5 bg-slate-50 dark:bg-slate-800/50 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                              Hôm nay
+                            </div>
+                            {todayNotifs.map((n) => (
+                              <div
+                                key={n.id}
+                                onClick={() => handleNotificationClick(n)}
+                                className={`p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors ${
+                                  !n.read ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''
+                                }`}
+                              >
+                                <div className="flex items-center justify-between mb-1">
+                                  <span className={`font-semibold ${!n.read ? 'text-blue-900 dark:text-blue-300' : 'text-slate-800 dark:text-slate-200'}`}>
+                                    {n.title}
+                                  </span>
+                                  {!n.read && <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />}
+                                </div>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">{n.message}</p>
+                                <span className="text-[10px] text-slate-400 font-mono mt-1 block">
+                                  {new Date(n.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
 
-          {/* User Profile Pill & Dropdown matching Student Portal */}
-          <div className="relative" ref={userRef}>
-            <button
-              onClick={() => setShowUserMenu(!showUserMenu)}
-              className="flex items-center gap-2.5 p-1 rounded-full hover:bg-slate-50 transition-colors cursor-pointer text-left"
-            >
-              <img
-                src={avatarUrl}
-                alt={fullName}
-                className="w-9 h-9 rounded-full object-cover ring-2 ring-blue-500/20 shrink-0"
-              />
-              <div className="hidden sm:block min-w-0 pr-1">
-                <div className="text-xs font-bold text-slate-900 leading-tight truncate">
-                  {fullName}
+                        {earlierNotifs.length > 0 && (
+                          <div>
+                            <div className="px-4 py-1.5 bg-slate-50 dark:bg-slate-800/50 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                              Trước đó
+                            </div>
+                            {earlierNotifs.map((n) => (
+                              <div
+                                key={n.id}
+                                onClick={() => handleNotificationClick(n)}
+                                className={`p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors ${
+                                  !n.read ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''
+                                }`}
+                              >
+                                <div className="flex items-center justify-between mb-1">
+                                  <span className={`font-semibold ${!n.read ? 'text-blue-900 dark:text-blue-300' : 'text-slate-800 dark:text-slate-200'}`}>
+                                    {n.title}
+                                  </span>
+                                  {!n.read && <span className="w-2 h-2 rounded-full bg-blue-600" />}
+                                </div>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">{n.message}</p>
+                                <span className="text-[10px] text-slate-400 font-mono mt-1 block">
+                                  {new Date(n.createdAt).toLocaleDateString('vi-VN')}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="text-[11px] text-slate-500 font-medium leading-none mt-0.5">
-                  {roleName}
-                </div>
-              </div>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden sm:block" />
-            </button>
+              )}
+            </div>
 
-            {showUserMenu && (
-              <div className="absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 text-xs">
-                <div className="px-4 py-2.5 border-b border-slate-100">
-                  <div className="font-bold text-slate-900">{fullName}</div>
-                  <div className="text-[11px] text-slate-500 truncate">{user?.email}</div>
-                  <div className="text-[10px] font-semibold text-blue-600 mt-0.5">{roleName}</div>
+            {/* User Profile Pill & Dropdown */}
+            <div className="relative" ref={userRef}>
+              <button
+                type="button"
+                onClick={() => setShowUserMenu(!showUserMenu)}
+                className="flex items-center gap-2.5 p-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-left"
+              >
+                <img
+                  src={avatarUrl}
+                  alt={fullName}
+                  className="w-9 h-9 rounded-full object-cover ring-2 ring-blue-500/20 shrink-0"
+                />
+                <div className="hidden sm:block min-w-0 pr-1">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white leading-tight truncate">
+                    {fullName}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium leading-none mt-0.5">
+                    {roleName}
+                  </div>
                 </div>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden sm:block" />
+              </button>
 
-                <div className="py-1">
-                  <button
-                    onClick={() => { 
-                      setShowUserMenu(false); 
-                      if (onNavigateTab) onNavigateTab('profile'); 
-                    }}
-                    className="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center gap-2.5 text-slate-700"
-                  >
-                    <UserCog className="w-4 h-4 text-slate-500" />
-                    <span>Hồ sơ & Đổi mật khẩu</span>
-                  </button>
-                  <button
-                    onClick={() => { setShowUserMenu(false); setCurrentDashboard('/management/dashboard'); }}
-                    className="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center gap-2.5 text-slate-700"
-                  >
-                    <GraduationCap className="w-4 h-4 text-blue-600" />
-                    <span>Sang Cổng Ban Giám Hiệu</span>
-                  </button>
-                  <button
-                    onClick={() => { setShowUserMenu(false); setCurrentDashboard('/student/dashboard'); }}
-                    className="w-full text-left px-4 py-2 hover:bg-slate-50 flex items-center gap-2.5 text-slate-700"
-                  >
-                    <ExternalLink className="w-4 h-4 text-teal-600" />
-                    <span>Xem Cổng Học sinh</span>
-                  </button>
-                </div>
+              {showUserMenu && (
+                <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 py-2 z-50 text-xs animate-in zoom-in-95 duration-150">
+                  <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+                    <div className="font-bold text-slate-900 dark:text-white">{fullName}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{user?.email}</div>
+                    <div className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 mt-0.5">{roleName}</div>
+                  </div>
 
-                <div className="pt-1 border-t border-slate-100">
-                  <button
-                    onClick={() => logout()}
-                    className="w-full text-left px-4 py-2 hover:bg-rose-50 flex items-center gap-2.5 text-rose-600 font-medium"
-                  >
-                    <LogOut className="w-4 h-4 text-rose-500" />
-                    <span>Đăng xuất</span>
-                  </button>
+                  <div className="py-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowUserMenu(false);
+                        onNavigateTab?.('profile');
+                      }}
+                      className="w-full text-left px-4 py-2 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 flex items-center gap-2.5 text-blue-700 dark:text-blue-300 font-semibold transition-colors cursor-pointer"
+                    >
+                      <UserCog className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                      <span>Hồ sơ & Đổi mật khẩu Admin</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setShowUserMenu(false); setCurrentDashboard('/management/dashboard'); }}
+                      className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 text-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      <GraduationCap className="w-4 h-4 text-indigo-600" />
+                      <span>Sang Cổng Ban Giám Hiệu</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setShowUserMenu(false); setCurrentDashboard('/student/dashboard'); }}
+                      className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 text-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      <ExternalLink className="w-4 h-4 text-teal-600" />
+                      <span>Xem Cổng Học sinh</span>
+                    </button>
+                  </div>
+
+                  <div className="pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => logout()}
+                      className="w-full text-left px-4 py-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2.5 text-rose-600 dark:text-rose-400 font-medium cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4 text-rose-500" />
+                      <span>Đăng xuất</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
-      </div>
-    </header>
+      </header>
+
+      {/* Global Search Modal */}
+      <GlobalSearchModal
+        isOpen={showGlobalSearch}
+        onClose={() => setShowGlobalSearch(false)}
+        onNavigate={handleGlobalNavigate}
+      />
+    </>
   );
 };
