@@ -9,12 +9,9 @@ import {
   LogOut,
   Check,
   UserCog,
-  Sun,
-  Moon,
   Command
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
-import { useTheme } from '../../../context/ThemeContext';
 import { schoolDataStore, SystemNotification } from '../../../shared/store/schoolDataStore';
 import { GlobalSearchModal } from '../../../shared/components/ui/GlobalSearchModal';
 
@@ -26,7 +23,6 @@ interface ManagementHeaderProps {
 
 export const ManagementHeader: React.FC<ManagementHeaderProps> = ({ onNavigateTab }) => {
   const { user, logout, setCurrentDashboard } = useAuth();
-  const { isDark, toggleTheme } = useTheme();
   const [notifications, setNotifications] = useState<SystemNotification[]>([]);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -104,49 +100,39 @@ export const ManagementHeader: React.FC<ManagementHeaderProps> = ({ onNavigateTa
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 transition-colors shadow-soft-xs">
+      <header className="sticky top-0 z-30 bg-white border-b border-slate-200/80 shadow-2xs">
         <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           {/* Left: School Name & Portal Tag */}
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 shadow-2xs">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 shadow-2xs">
               <School className="w-5 h-5" />
             </div>
             <div className="flex items-center gap-2 truncate">
-              <span className="font-extrabold text-slate-900 dark:text-white text-sm sm:text-base tracking-tight truncate">
+              <span className="font-extrabold text-slate-900 text-sm sm:text-base tracking-tight truncate">
                 {schoolName}
               </span>
-              <span className="text-slate-300 dark:text-slate-700 font-light hidden sm:inline">|</span>
-              <span className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium hidden sm:inline whitespace-nowrap">
+              <span className="text-slate-300 font-light hidden sm:inline">|</span>
+              <span className="text-xs sm:text-sm text-slate-500 font-medium hidden sm:inline whitespace-nowrap">
                 Cổng điều hành Ban Giám Hiệu
               </span>
             </div>
           </div>
 
-          {/* Right: Global Search pill + Dark Mode Toggle + Notification bell + User profile */}
+          {/* Right: Search Pill + Notification bell + User profile */}
           <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
-            {/* Rounded Pill Global Search Bar with Ctrl+K badge */}
+            {/* Search Pill matching original design with Ctrl+K */}
             <button
               type="button"
               onClick={() => setShowGlobalSearch(true)}
-              className="hidden md:flex items-center justify-between w-64 lg:w-72 px-3.5 py-1.5 bg-slate-100/90 dark:bg-slate-800 hover:bg-slate-200/70 dark:hover:bg-slate-700/80 text-xs text-slate-500 dark:text-slate-400 rounded-full border border-slate-200/60 dark:border-slate-700 transition-all cursor-pointer shadow-2xs group"
+              className="hidden md:flex items-center justify-between w-64 lg:w-76 px-3.5 py-1.5 bg-slate-50 hover:bg-slate-100 text-xs text-slate-400 rounded-full border border-slate-200/80 transition-all cursor-pointer shadow-2xs group"
             >
               <div className="flex items-center gap-2 truncate">
                 <Search className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-500 transition-colors shrink-0" />
-                <span className="truncate">Tìm kiếm toàn cục...</span>
+                <span className="truncate">Tìm kiếm (hồ sơ, nhiệm vụ, báo cáo...)</span>
               </div>
-              <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono text-slate-400 dark:text-slate-500 shrink-0 shadow-2xs">
+              <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-mono text-slate-400 shrink-0 shadow-2xs">
                 <Command className="w-2.5 h-2.5" /> K
               </kbd>
-            </button>
-
-            {/* Dark Mode Toggle */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              title={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
-            >
-              {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
             </button>
 
             {/* Notification Bell with tabs and animated red badge */}

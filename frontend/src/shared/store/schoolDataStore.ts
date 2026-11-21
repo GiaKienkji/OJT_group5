@@ -34,7 +34,33 @@ export interface SystemNotification {
   read: boolean;
 }
 
-const STORAGE_KEY_PREFIX = 'soms_v2_';
+// Dynamic relative date helpers (auto computed relative to today)
+export const getRelativeDateISO = (daysOffset: number, hours = 8, minutes = 0): string => {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  d.setHours(hours, minutes, 0, 0);
+  return d.toISOString();
+};
+
+export const getRelativeDateYMD = (daysOffset: number): string => {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
+
+export const getRelativeDateVN = (daysOffset: number): string => {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+};
+
+const STORAGE_KEY_PREFIX = 'soms_v5_';
 
 const initialUsers: UserItem[] = [
   { id: 'u1', fullName: 'Trần Hiệu Trưởng', email: 'bgh@soms.edu.vn', phone: '0988333444', status: 'active', roles: ['school_management'], roleNamesVi: ['Ban Giám Hiệu'], createdAt: '2025-08-10T08:00:00Z' },
@@ -136,7 +162,7 @@ const initialApprovals: ApprovalRequestItem[] = [
     requesterName: 'Nguyễn Thị Mai',
     requesterRole: 'Giáo viên môn Toán',
     title: 'Đơn xin nghỉ phép ốm & đề xuất GV dạy thay môn Toán lớp 11A1',
-    description: 'Kính gửi Ban Giám hiệu nhà trường,\nTôi xin phép nghỉ 2 ngày (thứ Ba 17/11 và thứ Tư 18/11) do bị sốt phát ban cần điều trị theo chỉ định của bác sĩ.\nĐể không ảnh hưởng đến tiến độ chương trình, Tổ chuyên môn Toán - Tin đã thống nhất cử Thầy Vũ Tuấn Anh dạy thay 04 tiết tại lớp 11A1 và 11A2.',
+    description: 'Kính gửi Ban Giám hiệu nhà trường,\nTôi xin phép nghỉ 2 ngày do bị sốt phát ban cần điều trị theo chỉ định của bác sĩ.\nĐể không ảnh hưởng đến tiến độ chương trình, Tổ chuyên môn Toán - Tin đã thống nhất cử Thầy Vũ Tuấn Anh dạy thay 04 tiết tại lớp 11A1 và 11A2.',
     status: 'pending',
     priority: 'high',
     currentStep: 2,
@@ -146,10 +172,10 @@ const initialApprovals: ApprovalRequestItem[] = [
     attachments: [
       { name: 'Giay_xac_nhan_y_te_bv_da_khoa.pdf', size: '1.2 MB', type: 'pdf' }
     ],
-    createdAt: '2026-11-17T07:30:00Z',
+    createdAt: getRelativeDateISO(-1, 7, 30),
     histories: [
-      { id: 'h1', action: 'KHỞI_TẠO', actorName: 'Cô Nguyễn Thị Mai', actorRole: 'Giáo viên môn Toán', stepNumber: 1, note: 'Gửi đơn kèm giấy xác nhận của cơ sở y tế', createdAt: '2026-11-17T07:30:00Z' },
-      { id: 'h2', action: 'TỔ_CHUYÊN_MÔN_DUYỆT', actorName: 'Thầy Phạm Tổ Trưởng', actorRole: 'Tổ trưởng Toán - Tin', stepNumber: 1, note: 'Tổ Toán - Tin đã phân công thầy Vũ Tuấn Anh dạy thay đủ 4 tiết', createdAt: '2026-11-17T08:00:00Z' }
+      { id: 'h1', action: 'KHỞI_TẠO', actorName: 'Cô Nguyễn Thị Mai', actorRole: 'Giáo viên môn Toán', stepNumber: 1, note: 'Gửi đơn kèm giấy xác nhận của cơ sở y tế', createdAt: getRelativeDateISO(-1, 7, 30) },
+      { id: 'h2', action: 'TỔ_CHUYÊN_MÔN_DUYỆT', actorName: 'Thầy Phạm Tổ Trưởng', actorRole: 'Tổ trưởng Toán - Tin', stepNumber: 1, note: 'Tổ Toán - Tin đã phân công thầy Vũ Tuấn Anh dạy thay đủ 4 tiết', createdAt: getRelativeDateISO(-1, 8, 0) }
     ]
   },
   {
@@ -161,16 +187,16 @@ const initialApprovals: ApprovalRequestItem[] = [
     requesterName: 'Lê Văn Giáo Vụ',
     requesterRole: 'Tổ Giáo vụ',
     title: 'Tờ trình mượn Phòng Thí nghiệm Hóa học 12A1 cho tiết dạy thực hành',
-    description: 'Kính gửi Ban Giám hiệu,\nPhòng Giáo vụ đề xuất chuyển tiết 3 sáng thứ Năm (19/11) của lớp 12A1 từ Phòng học lý thuyết 302 sang Phòng Thí nghiệm Hóa học để giáo viên tổ chức bài thực hành pha chế dung dịch chuẩn bị kiểm tra giữa kỳ.\nBộ phận CSVC đã kiểm tra và xác nhận phòng thực hành trống và đầy đủ hóa chất an toàn.',
+    description: 'Kính gửi Ban Giám hiệu,\nPhòng Giáo vụ đề xuất chuyển tiết 3 sáng thứ Năm của lớp 12A1 từ Phòng học lý thuyết 302 sang Phòng Thí nghiệm Hóa học để giáo viên tổ chức bài thực hành pha chế dung dịch chuẩn bị kiểm tra giữa kỳ.\nBộ phận CSVC đã kiểm tra và xác nhận phòng thực hành trống và đầy đủ hóa chất an toàn.',
     status: 'pending',
     priority: 'medium',
     currentStep: 1,
     totalSteps: 2,
     stepNameVi: 'Chờ Ban Giám Hiệu xem xét',
     approverRoleRequired: 'school_management',
-    createdAt: '2026-11-16T15:20:00Z',
+    createdAt: getRelativeDateISO(-1, 15, 20),
     histories: [
-      { id: 'h3', action: 'KHỞI_TẠO', actorName: 'Lê Văn Giáo Vụ', actorRole: 'Giáo vụ', stepNumber: 1, note: 'Đã rà soát lịch phòng thí nghiệm trên phần mềm', createdAt: '2026-11-16T15:20:00Z' }
+      { id: 'h3', action: 'KHỞI_TẠO', actorName: 'Lê Văn Giáo Vụ', actorRole: 'Giáo vụ', stepNumber: 1, note: 'Đã rà soát lịch phòng thí nghiệm trên phần mềm', createdAt: getRelativeDateISO(-1, 15, 20) }
     ]
   },
   {
@@ -193,9 +219,9 @@ const initialApprovals: ApprovalRequestItem[] = [
       { name: 'Bang_bao_gia_thiet_bi_tin_hoc.xlsx', size: '420 KB', type: 'excel' },
       { name: 'Bien_ban_kiem_tra_hien_trang.pdf', size: '890 KB', type: 'pdf' }
     ],
-    createdAt: '2026-11-16T10:15:00Z',
+    createdAt: getRelativeDateISO(0, 10, 15),
     histories: [
-      { id: 'h4', action: 'KHỞI_TẠO', actorName: 'Đặng Cơ Sở Vật Chất', actorRole: 'Nhân viên CSVC', stepNumber: 1, note: 'Đã đính kèm bảng báo giá chi tiết của nhà cung cấp', createdAt: '2026-11-16T10:15:00Z' }
+      { id: 'h4', action: 'KHỞI_TẠO', actorName: 'Đặng Cơ Sở Vật Chất', actorRole: 'Nhân viên CSVC', stepNumber: 1, note: 'Đã đính kèm bảng báo giá chi tiết của nhà cung cấp', createdAt: getRelativeDateISO(0, 10, 15) }
     ]
   },
   {
@@ -207,21 +233,21 @@ const initialApprovals: ApprovalRequestItem[] = [
     requesterName: 'Nguyễn Văn Ba',
     requesterRole: 'Phụ huynh học sinh',
     title: 'Đơn xin phép cho học sinh Nguyễn Văn An (10A1) nghỉ điều trị bệnh 5 ngày',
-    description: 'Kính gửi Ban Giám hiệu và Giáo viên chủ nhiệm lớp 10A1,\nTôi là phụ huynh của học sinh Nguyễn Văn An. Xin phép nhà trường cho cháu được nghỉ học 05 ngày (từ 16/11 đến 20/11/2026) để điều trị và phẫu thuật chỉnh hình mắt tại Bệnh viện Mắt.\nGia đình xin cam kết phối hợp giáo viên bộ môn hướng dẫn cháu tự học và nộp bài kiểm tra bù theo quy định.',
+    description: 'Kính gửi Ban Giám hiệu và Giáo viên chủ nhiệm lớp 10A1,\nTôi là phụ huynh của học sinh Nguyễn Văn An. Xin phép nhà trường cho cháu được nghỉ học 05 ngày để điều trị và phẫu thuật chỉnh hình mắt tại Bệnh viện Mắt.\nGia đình xin cam kết phối hợp giáo viên bộ môn hướng dẫn cháu tự học và nộp bài kiểm tra bù theo quy định.',
     status: 'approved',
     priority: 'low',
     currentStep: 3,
     totalSteps: 3,
     stepNameVi: 'Đã hoàn tất phê duyệt',
-    createdAt: '2026-11-15T18:00:00Z',
-    finalDecisionAt: '2026-11-15T19:30:00Z',
+    createdAt: getRelativeDateISO(-2, 18, 0),
+    finalDecisionAt: getRelativeDateISO(-2, 19, 30),
     attachments: [
       { name: 'Giay_nhap_vien_bv_mat.jpg', size: '2.1 MB', type: 'image' }
     ],
     histories: [
-      { id: 'h5', action: 'KHỞI_TẠO', actorName: 'Nguyễn Văn Ba', actorRole: 'Phụ huynh', stepNumber: 1, note: 'Phụ huynh gửi đơn xin nghỉ qua cổng thông tin', createdAt: '2026-11-15T18:00:00Z' },
-      { id: 'h6', action: 'GVCN_XÁC_NHẬN', actorName: 'Cô Hoàng Thu Hà (GVCN)', actorRole: 'GVCN 10A1', stepNumber: 2, note: 'GVCN đã liên hệ xác minh phụ huynh và đồng ý đề xuất BGH', createdAt: '2026-11-15T18:45:00Z' },
-      { id: 'h7', action: 'HIỆU_TRƯỞNG_PHÊ_DUYỆT', actorName: 'Thầy Trần Hiệu Trưởng', actorRole: 'Hiệu trưởng', stepNumber: 3, note: 'Đồng ý cho học sinh nghỉ có phép, giao GVCN theo dõi hỗ trợ học tập', createdAt: '2026-11-15T19:30:00Z' }
+      { id: 'h5', action: 'KHỞI_TẠO', actorName: 'Nguyễn Văn Ba', actorRole: 'Phụ huynh', stepNumber: 1, note: 'Phụ huynh gửi đơn xin nghỉ qua cổng thông tin', createdAt: getRelativeDateISO(-2, 18, 0) },
+      { id: 'h6', action: 'GVCN_XÁC_NHẬN', actorName: 'Cô Hoàng Thu Hà (GVCN)', actorRole: 'GVCN 10A1', stepNumber: 2, note: 'GVCN đã liên hệ xác minh phụ huynh và đồng ý đề xuất BGH', createdAt: getRelativeDateISO(-2, 18, 45) },
+      { id: 'h7', action: 'HIỆU_TRƯỞNG_PHÊ_DUYỆT', actorName: 'Thầy Trần Hiệu Trưởng', actorRole: 'Hiệu trưởng', stepNumber: 3, note: 'Đồng ý cho học sinh nghỉ có phép, giao GVCN theo dõi hỗ trợ học tập', createdAt: getRelativeDateISO(-2, 19, 30) }
     ]
   },
   {
@@ -233,17 +259,17 @@ const initialApprovals: ApprovalRequestItem[] = [
     requesterName: 'Phạm Tổ Trưởng',
     requesterRole: 'Tổ trưởng Chuyên môn',
     title: 'Kế hoạch tổ chức Hội nghị chuyên đề phương pháp dạy học STEM cấp trường',
-    description: 'Kính gửi Ban Giám hiệu,\nTổ Toán - Tin kính trình kế hoạch tổ chức Hội nghị chuyên đề đổi mới phương pháp giảng dạy tích hợp STEM cho giáo viên khối 10 và khối 11 vào chiều thứ Sáu ngày 27/11/2026.\nĐịa điểm: Hội trường đa năng nhà A.',
+    description: 'Kính gửi Ban Giám hiệu,\nTổ Toán - Tin kính trình kế hoạch tổ chức Hội nghị chuyên đề đổi mới phương pháp giảng dạy tích hợp STEM cho giáo viên khối 10 và khối 11.\nĐịa điểm: Hội trường đa năng nhà A.',
     status: 'approved',
     priority: 'medium',
     currentStep: 2,
     totalSteps: 2,
     stepNameVi: 'Đã hoàn tất phê duyệt',
-    createdAt: '2026-11-14T09:00:00Z',
-    finalDecisionAt: '2026-11-14T14:00:00Z',
+    createdAt: getRelativeDateISO(-3, 9, 0),
+    finalDecisionAt: getRelativeDateISO(-3, 14, 0),
     histories: [
-      { id: 'h8', action: 'KHỞI_TẠO', actorName: 'Phạm Tổ Trưởng', actorRole: 'Tổ trưởng Toán - Tin', stepNumber: 1, note: 'Nộp kế hoạch chi tiết', createdAt: '2026-11-14T09:00:00Z' },
-      { id: 'h9', action: 'HIỆU_TRƯỞNG_PHÊ_DUYỆT', actorName: 'Thầy Trần Hiệu Trưởng', actorRole: 'Hiệu trưởng', stepNumber: 2, note: 'Phê duyệt, giao Đoàn trường phối hợp hỗ trợ kỹ thuật', createdAt: '2026-11-14T14:00:00Z' }
+      { id: 'h8', action: 'KHỞI_TẠO', actorName: 'Phạm Tổ Trưởng', actorRole: 'Tổ trưởng Toán - Tin', stepNumber: 1, note: 'Nộp kế hoạch chi tiết', createdAt: getRelativeDateISO(-3, 9, 0) },
+      { id: 'h9', action: 'HIỆU_TRƯỞNG_PHÊ_DUYỆT', actorName: 'Thầy Trần Hiệu Trưởng', actorRole: 'Hiệu trưởng', stepNumber: 2, note: 'Phê duyệt, giao Đoàn trường phối hợp hỗ trợ kỹ thuật', createdAt: getRelativeDateISO(-3, 14, 0) }
     ]
   },
   {
@@ -254,22 +280,24 @@ const initialApprovals: ApprovalRequestItem[] = [
     requesterId: 'u4',
     requesterName: 'Lê Văn Giáo Vụ',
     requesterRole: 'Tổ Giáo vụ & Khảo thí',
-    title: 'Kế hoạch Giáo dục Nhà trường & Khung thời gian Năm học 2026 - 2027 (Điều chỉnh)',
-    description: 'Kính gửi Hiệu trưởng nhà trường,\nCăn cứ Công văn hướng dẫn mới nhất của Sở GD&ĐT về khung kế hoạch thời gian năm học, Phòng Giáo vụ kính trình Hiệu trưởng phê duyệt điều chỉnh lịch thi học kỳ I lùi 01 tuần để đảm bảo giáo viên dạy đủ số tiết ôn tập cho học sinh khối 12.\nThời gian thi học kỳ I dự kiến: 22/12/2026 - 30/12/2026.',
-    status: 'pending',
+    title: 'Kế hoạch Giáo dục Nhà trường & Khung thời gian Năm học 2025 - 2026 (Điều chỉnh)',
+    description: 'Kính gửi Hiệu trưởng nhà trường,\nCăn cứ Công văn hướng dẫn mới nhất của Sở GD&ĐT về khung kế hoạch thời gian năm học, Phòng Giáo vụ kính trình Hiệu trưởng phê duyệt điều chỉnh lịch thi học kỳ I lùi 01 tuần để đảm bảo giáo viên dạy đủ số tiết ôn tập cho học sinh khối 12.',
+    status: 'approved',
     priority: 'urgent',
-    currentStep: 2,
+    currentStep: 3,
     totalSteps: 3,
-    stepNameVi: 'Chờ Hiệu trưởng ký duyệt quyết định',
+    stepNameVi: 'Đã hoàn tất phê duyệt',
     approverRoleRequired: 'school_management',
     attachments: [
-      { name: 'Du_thao_ke_hoach_nam_hoc_2026_dieu_chinh.docx', size: '1.8 MB', type: 'word' },
+      { name: 'Du_thao_ke_hoach_nam_hoc_dieu_chinh.docx', size: '1.8 MB', type: 'word' },
       { name: 'Bang_so_sanh_tien_do_cac_to.xlsx', size: '512 KB', type: 'excel' }
     ],
-    createdAt: '2026-11-18T08:00:00Z',
+    createdAt: getRelativeDateISO(-4, 8, 0),
+    finalDecisionAt: getRelativeDateISO(-3, 16, 0),
     histories: [
-      { id: 'h10', action: 'KHỞI_TẠO', actorName: 'Lê Văn Giáo Vụ', actorRole: 'Giáo vụ', stepNumber: 1, note: 'Dự thảo kế hoạch theo chỉ đạo của Phó Hiệu trưởng', createdAt: '2026-11-18T08:00:00Z' },
-      { id: 'h11', action: 'PHÓ_HIỆU_TRƯỞNG_THẨM_ĐỊNH', actorName: 'Thầy Lê Phó Hiệu Trưởng', actorRole: 'Phó Hiệu trưởng Đào tạo', stepNumber: 2, note: 'Đã rà soát với các Tổ trưởng, kính chuyển Hiệu trưởng phê duyệt', createdAt: '2026-11-18T09:30:00Z' }
+      { id: 'h10', action: 'KHỞI_TẠO', actorName: 'Lê Văn Giáo Vụ', actorRole: 'Giáo vụ', stepNumber: 1, note: 'Dự thảo kế hoạch theo chỉ đạo của Phó Hiệu trưởng', createdAt: getRelativeDateISO(-4, 8, 0) },
+      { id: 'h11', action: 'PHÓ_HIỆU_TRƯỞNG_THẨM_ĐỊNH', actorName: 'Thầy Lê Phó Hiệu Trưởng', actorRole: 'Phó Hiệu trưởng Đào tạo', stepNumber: 2, note: 'Đã rà soát với các Tổ trưởng, kính chuyển Hiệu trưởng phê duyệt', createdAt: getRelativeDateISO(-4, 9, 30) },
+      { id: 'h11_b', action: 'HIỆU_TRƯỞNG_PHÊ_DUYỆT', actorName: 'TS. Trần Hiệu Trưởng', actorRole: 'Hiệu trưởng', stepNumber: 3, note: 'Phê duyệt điều chỉnh khung thời gian học kỳ I theo đề xuất của Sở GD&ĐT', createdAt: getRelativeDateISO(-3, 16, 0) }
     ]
   },
   {
@@ -281,19 +309,21 @@ const initialApprovals: ApprovalRequestItem[] = [
     requesterName: 'Phạm Tổ Trưởng',
     requesterRole: 'Tổ trưởng Chuyên môn',
     title: 'Tờ trình Phương án Phân công Chuyên môn & Định mức Giảng dạy Học kỳ II',
-    description: 'Kính gửi Ban Giám hiệu,\nTổ Toán - Tin kính trình bảng dự kiến phân công chuyên môn giáo viên học kỳ II. Do có 01 giáo viên nghỉ thai sản từ tháng 01/2027, tổ đề xuất hợp đồng thỉnh giảng thêm 01 giáo viên Toán và điều chỉnh tăng 02 tiết/tuần đối với Thầy Vũ Tuấn Anh.',
-    status: 'pending',
+    description: 'Kính gửi Ban Giám hiệu,\nTổ Toán - Tin kính trình bảng dự kiến phân công chuyên môn giáo viên học kỳ II. Do có 01 giáo viên nghỉ thai sản từ tháng 01/2026, tổ đề xuất hợp đồng thỉnh giảng thêm 01 giáo viên Toán và điều chỉnh tăng 02 tiết/tuần đối với Thầy Vũ Tuấn Anh.',
+    status: 'approved',
     priority: 'high',
     currentStep: 2,
     totalSteps: 2,
-    stepNameVi: 'Chờ Ban Giám Hiệu phê duyệt',
+    stepNameVi: 'Đã hoàn tất phê duyệt',
     approverRoleRequired: 'school_management',
     attachments: [
       { name: 'Bang_phan_cong_chuyen_mon_HK2_To_Toan.xlsx', size: '640 KB', type: 'excel' }
     ],
-    createdAt: '2026-11-18T10:00:00Z',
+    createdAt: getRelativeDateISO(-5, 10, 0),
+    finalDecisionAt: getRelativeDateISO(-4, 15, 30),
     histories: [
-      { id: 'h12', action: 'KHỞI_TẠO', actorName: 'Phạm Tổ Trưởng', actorRole: 'Tổ trưởng Toán - Tin', stepNumber: 1, note: 'Tổ bộ môn đã họp biểu quyết nhất trí 100%', createdAt: '2026-11-18T10:00:00Z' }
+      { id: 'h12', action: 'KHỞI_TẠO', actorName: 'Phạm Tổ Trưởng', actorRole: 'Tổ trưởng Toán - Tin', stepNumber: 1, note: 'Tổ bộ môn đã họp biểu quyết nhất trí 100%', createdAt: getRelativeDateISO(-5, 10, 0) },
+      { id: 'h12_b', action: 'HIỆU_TRƯỞNG_PHÊ_DUYỆT', actorName: 'TS. Trần Hiệu Trưởng', actorRole: 'Hiệu trưởng', stepNumber: 2, note: 'Nhất trí phương án phân công chuyên môn HK2, giao Phòng Giáo vụ hoàn tất hợp đồng thỉnh giảng', createdAt: getRelativeDateISO(-4, 15, 30) }
     ]
   },
   {
@@ -305,19 +335,21 @@ const initialApprovals: ApprovalRequestItem[] = [
     requesterName: 'Lê Văn Giáo Vụ',
     requesterRole: 'Tổ Giáo vụ',
     title: 'Phương án Điều chỉnh Thời khóa biểu Khối 12 đợt Tăng tiết Ôn thi Tốt nghiệp',
-    description: 'Kính gửi Ban Giám hiệu,\nPhòng Giáo vụ đã hoàn thiện Thời khóa biểu áp dụng từ ngày 01/12/2026 cho toàn trường, trong đó bổ sung các tiết ôn thi tự chọn buổi chiều cho 08 lớp khối 12.\nThời khóa biểu đã kiểm tra tự động bằng phần mềm không bị trùng tiết, trùng giáo viên và trùng phòng học chuyên đề.',
-    status: 'pending',
+    description: 'Kính gửi Ban Giám hiệu,\nPhòng Giáo vụ đã hoàn thiện Thời khóa biểu áp dụng cho toàn trường, trong đó bổ sung các tiết ôn thi tự chọn buổi chiều cho 08 lớp khối 12.\nThời khóa biểu đã kiểm tra tự động bằng phần mềm không bị trùng tiết, trùng giáo viên và trùng phòng học chuyên đề.',
+    status: 'approved',
     priority: 'high',
     currentStep: 2,
     totalSteps: 2,
-    stepNameVi: 'Chờ Ban Giám Hiệu ký duyệt ban hành',
+    stepNameVi: 'Đã hoàn tất phê duyệt',
     approverRoleRequired: 'school_management',
     attachments: [
-      { name: 'Thoi_khoa_bieu_toan_truong_v4_ap_dung_0112.xlsx', size: '1.4 MB', type: 'excel' }
+      { name: 'Thoi_khoa_bieu_toan_truong_v4.xlsx', size: '1.4 MB', type: 'excel' }
     ],
-    createdAt: '2026-11-19T08:30:00Z',
+    createdAt: getRelativeDateISO(-5, 8, 30),
+    finalDecisionAt: getRelativeDateISO(-4, 17, 0),
     histories: [
-      { id: 'h13', action: 'KHỞI_TẠO', actorName: 'Lê Văn Giáo Vụ', actorRole: 'Giáo vụ', stepNumber: 1, note: 'Đã chạy mô phỏng xếp lịch TKB thành công', createdAt: '2026-11-19T08:30:00Z' }
+      { id: 'h13', action: 'KHỞI_TẠO', actorName: 'Lê Văn Giáo Vụ', actorRole: 'Giáo vụ', stepNumber: 1, note: 'Đã chạy mô phỏng xếp lịch TKB thành công', createdAt: getRelativeDateISO(-5, 8, 30) },
+      { id: 'h13_b', action: 'HIỆU_TRƯỞNG_PHÊ_DUYỆT', actorName: 'TS. Trần Hiệu Trưởng', actorRole: 'Hiệu trưởng', stepNumber: 2, note: 'Ký duyệt ban hành Thời khóa biểu mới áp dụng toàn trường', createdAt: getRelativeDateISO(-4, 17, 0) }
     ]
   },
   {
@@ -329,20 +361,22 @@ const initialApprovals: ApprovalRequestItem[] = [
     requesterName: 'Hoàng Thu Hà',
     requesterRole: 'Bí thư Đoàn trường & GVCN',
     title: 'Kế hoạch Tổ chức Hoạt động Trải nghiệm Thực tế Di sản Văn hóa tại Hội An cho Khối 10',
-    description: 'Kính gửi Ban Giám hiệu nhà trường,\nĐoàn trường phối hợp Tổ Lịch sử - Địa lý kính trình kế hoạch tổ chức 01 ngày trải nghiệm thực tế di sản cho toàn bộ học sinh khối 10 vào thứ Bảy ngày 05/12/2026 tại Đô thị cổ Hội An.\nKế hoạch đã xây dựng phương án y tế, bảo hiểm du lịch, hợp đồng xe chất lượng cao và phân công giáo viên chủ nhiệm quản lý từng xe.',
-    status: 'pending',
+    description: 'Kính gửi Ban Giám hiệu nhà trường,\nĐoàn trường phối hợp Tổ Lịch sử - Địa lý kính trình kế hoạch tổ chức 01 ngày trải nghiệm thực tế di sản cho toàn bộ học sinh khối 10 tại Đô thị cổ Hội An.\nKế hoạch đã xây dựng phương án y tế, bảo hiểm du lịch, hợp đồng xe chất lượng cao và phân công giáo viên chủ nhiệm quản lý từng xe.',
+    status: 'approved',
     priority: 'medium',
-    currentStep: 1,
+    currentStep: 2,
     totalSteps: 2,
-    stepNameVi: 'Chờ Ban Giám Hiệu xem xét',
+    stepNameVi: 'Đã hoàn tất phê duyệt',
     approverRoleRequired: 'school_management',
     attachments: [
       { name: 'Ke_hoach_trai_nghiem_Hoi_An_k10.pdf', size: '3.2 MB', type: 'pdf' },
       { name: 'Du_toan_kinh_phi_va_hop_dong_xe.docx', size: '920 KB', type: 'word' }
     ],
-    createdAt: '2026-11-19T14:00:00Z',
+    createdAt: getRelativeDateISO(-6, 14, 0),
+    finalDecisionAt: getRelativeDateISO(-5, 11, 0),
     histories: [
-      { id: 'h14', action: 'KHỞI_TẠO', actorName: 'Cô Hoàng Thu Hà', actorRole: 'Bí thư Đoàn', stepNumber: 1, note: 'Đã lấy ý kiến Ban đại diện cha mẹ học sinh', createdAt: '2026-11-19T14:00:00Z' }
+      { id: 'h14', action: 'KHỞI_TẠO', actorName: 'Cô Hoàng Thu Hà', actorRole: 'Bí thư Đoàn', stepNumber: 1, note: 'Đã lấy ý kiến Ban đại diện cha mẹ học sinh', createdAt: getRelativeDateISO(-6, 14, 0) },
+      { id: 'h14_b', action: 'HIỆU_TRƯỞNG_PHÊ_DUYỆT', actorName: 'TS. Trần Hiệu Trưởng', actorRole: 'Hiệu trưởng', stepNumber: 2, note: 'Phê duyệt kế hoạch ngoại khóa Hội An cho Khối 10, yêu cầu chú trọng an toàn', createdAt: getRelativeDateISO(-5, 11, 0) }
     ]
   },
   {
@@ -355,18 +389,20 @@ const initialApprovals: ApprovalRequestItem[] = [
     requesterRole: 'Kế toán trưởng',
     title: 'Dự toán Kinh phí Quỹ Khen thưởng Học sinh Giỏi cấp Tỉnh & Hoạt động Thể thao',
     description: 'Kính gửi Hiệu trưởng nhà trường,\nBộ phận Kế toán kính trình bảng tổng hợp dự toán kinh phí trao thưởng cho 18 học sinh đạt giải kỳ thi Chọn học sinh giỏi cấp Thành phố và khen thưởng đội tuyển bóng rổ trường đoạt Huy chương Vàng cấp Sở.\nTổng dự toán: 15.600.000 VNĐ (nguồn từ Quỹ khuyến học và ngân sách chi thường xuyên trường học).',
-    status: 'pending',
+    status: 'approved',
     priority: 'high',
     currentStep: 2,
     totalSteps: 2,
-    stepNameVi: 'Chờ Hiệu trưởng ký duyệt dự toán',
+    stepNameVi: 'Đã hoàn tất phê duyệt',
     approverRoleRequired: 'school_management',
     attachments: [
-      { name: 'Bang_ke_khen_thuong_hsg_tinh_2026.xlsx', size: '780 KB', type: 'excel' }
+      { name: 'Bang_ke_khen_thuong_hsg_tinh.xlsx', size: '780 KB', type: 'excel' }
     ],
-    createdAt: '2026-11-20T09:15:00Z',
+    createdAt: getRelativeDateISO(-7, 9, 15),
+    finalDecisionAt: getRelativeDateISO(-6, 10, 30),
     histories: [
-      { id: 'h15', action: 'KHỞI_TẠO', actorName: 'Vũ Kế Toán', actorRole: 'Kế toán trưởng', stepNumber: 1, note: 'Đã kiểm tra cân đối nguồn ngân sách đảm bảo chi trả', createdAt: '2026-11-20T09:15:00Z' }
+      { id: 'h15', action: 'KHỞI_TẠO', actorName: 'Vũ Kế Toán', actorRole: 'Kế toán trưởng', stepNumber: 1, note: 'Đã kiểm tra cân đối nguồn ngân sách đảm bảo chi trả', createdAt: getRelativeDateISO(-7, 9, 15) },
+      { id: 'h15_b', action: 'HIỆU_TRƯỞNG_PHÊ_DUYỆT', actorName: 'TS. Trần Hiệu Trưởng', actorRole: 'Hiệu trưởng', stepNumber: 2, note: 'Duyệt xuất kinh phí khen thưởng 15.600.000 VNĐ từ Quỹ khuyến học', createdAt: getRelativeDateISO(-6, 10, 30) }
     ]
   },
   {
@@ -384,14 +420,14 @@ const initialApprovals: ApprovalRequestItem[] = [
     currentStep: 2,
     totalSteps: 2,
     stepNameVi: 'BGH đã từ chối',
-    createdAt: '2026-11-13T10:00:00Z',
-    finalDecisionAt: '2026-11-13T16:00:00Z',
+    createdAt: getRelativeDateISO(-8, 10, 0),
+    finalDecisionAt: getRelativeDateISO(-8, 16, 0),
     attachments: [
       { name: 'Anh_chup_bai_thi_goc_cau_4.jpg', size: '3.5 MB', type: 'image' }
     ],
     histories: [
-      { id: 'h16', action: 'KHỞI_TẠO', actorName: 'Thầy Vũ Tuấn Anh', actorRole: 'Giáo viên Vật lý', stepNumber: 1, note: 'Nộp phiếu xin đính chính điểm số', createdAt: '2026-11-13T10:00:00Z' },
-      { id: 'h17', action: 'HIỆU_TRƯỞNG_TỪ_CHỐI', actorName: 'Thầy Trần Hiệu Trưởng', actorRole: 'Hiệu trưởng', stepNumber: 2, note: 'Hồ sơ chưa có biên bản phúc khảo kèm chữ ký thẩm định của Tổ trưởng bộ môn theo đúng Quy chế khảo thí số 08/QC-SOMS.', createdAt: '2026-11-13T16:00:00Z' }
+      { id: 'h16', action: 'KHỞI_TẠO', actorName: 'Thầy Vũ Tuấn Anh', actorRole: 'Giáo viên Vật lý', stepNumber: 1, note: 'Nộp phiếu xin đính chính điểm số', createdAt: getRelativeDateISO(-8, 10, 0) },
+      { id: 'h17', action: 'HIỆU_TRƯỞNG_TỪ_CHỐI', actorName: 'Thầy Trần Hiệu Trưởng', actorRole: 'Hiệu trưởng', stepNumber: 2, note: 'Hồ sơ chưa có biên bản phúc khảo kèm chữ ký thẩm định của Tổ trưởng bộ môn theo đúng Quy chế khảo thí số 08/QC-SOMS.', createdAt: getRelativeDateISO(-8, 16, 0) }
     ]
   }
 ];
@@ -438,10 +474,10 @@ const initialTasks: SchoolTaskItem[] = [
     creatorName: 'Trần Hiệu Trưởng',
     priority: 'high',
     status: 'in_progress',
-    dueDate: '2026-11-25',
-    createdAt: '2026-11-10T08:00:00Z',
+    dueDate: getRelativeDateYMD(4),
+    createdAt: getRelativeDateISO(-4, 8, 0),
     assignments: [
-      { id: 'as-1', assigneeId: 'u5', assigneeName: 'Thầy Phạm Tổ Trưởng (Tổ Toán - Tin)', roleInTask: 'Chủ trì tổng hợp', progressPercent: 70, assignedAt: '2026-11-10T08:00:00Z' }
+      { id: 'as-1', assigneeId: 'u5', assigneeName: 'Thầy Phạm Tổ Trưởng (Tổ Toán - Tin)', roleInTask: 'Chủ trì tổng hợp', progressPercent: 70, assignedAt: getRelativeDateISO(-4, 8, 0) }
     ]
   },
   {
@@ -454,10 +490,10 @@ const initialTasks: SchoolTaskItem[] = [
     creatorName: 'Trần Hiệu Trưởng',
     priority: 'urgent',
     status: 'in_progress',
-    dueDate: '2026-11-15', // Overdue for demo
-    createdAt: '2026-11-05T08:30:00Z',
+    dueDate: getRelativeDateYMD(-1), // Overdue for demo
+    createdAt: getRelativeDateISO(-8, 8, 30),
     assignments: [
-      { id: 'as-2', assigneeId: 'u10', assigneeName: 'Đặng Cơ Sở Vật Chất', roleInTask: 'Chịu trách nhiệm chính', progressPercent: 85, assignedAt: '2026-11-05T08:30:00Z' }
+      { id: 'as-2', assigneeId: 'u10', assigneeName: 'Đặng Cơ Sở Vật Chất', roleInTask: 'Chịu trách nhiệm chính', progressPercent: 85, assignedAt: getRelativeDateISO(-8, 8, 30) }
     ]
   },
   {
@@ -470,10 +506,10 @@ const initialTasks: SchoolTaskItem[] = [
     creatorName: 'Trần Hiệu Trưởng',
     priority: 'medium',
     status: 'in_progress',
-    dueDate: '2026-11-19', // Just reached due date
-    createdAt: '2026-11-11T09:00:00Z',
+    dueDate: getRelativeDateYMD(2),
+    createdAt: getRelativeDateISO(-2, 9, 0),
     assignments: [
-      { id: 'as-3', assigneeId: 'u8', assigneeName: 'Cô Hoàng Thu Hà (Bí thư Đoàn)', roleInTask: 'Trưởng ban tổ chức', progressPercent: 40, assignedAt: '2026-11-11T09:00:00Z' }
+      { id: 'as-3', assigneeId: 'u8', assigneeName: 'Cô Hoàng Thu Hà (Bí thư Đoàn)', roleInTask: 'Trưởng ban tổ chức', progressPercent: 40, assignedAt: getRelativeDateISO(-2, 9, 0) }
     ]
   },
   {
@@ -486,11 +522,11 @@ const initialTasks: SchoolTaskItem[] = [
     creatorName: 'Trần Hiệu Trưởng',
     priority: 'medium',
     status: 'completed',
-    dueDate: '2026-11-10',
-    completedAt: '2026-11-10T16:00:00Z',
-    createdAt: '2026-11-01T08:00:00Z',
+    dueDate: getRelativeDateYMD(-5),
+    completedAt: getRelativeDateISO(-5, 16, 0),
+    createdAt: getRelativeDateISO(-15, 8, 0),
     assignments: [
-      { id: 'as-4', assigneeId: 'u4', assigneeName: 'Lê Văn Giáo Vụ', roleInTask: 'Thực hiện', progressPercent: 100, assignedAt: '2026-11-01T08:00:00Z' }
+      { id: 'as-4', assigneeId: 'u4', assigneeName: 'Lê Văn Giáo Vụ', roleInTask: 'Thực hiện', progressPercent: 100, assignedAt: getRelativeDateISO(-15, 8, 0) }
     ]
   }
 ];
@@ -500,7 +536,7 @@ const initialAiAlerts: AiOperationalAlert[] = [
     id: 'ai-01',
     type: 'substitute_suggestion',
     title: 'Gợi ý AI: Điều phối giáo viên dạy thay môn Toán',
-    description: 'Cô Nguyễn Thị Mai xin nghỉ ốm 2 ngày (17-18/11). AI phân tích lịch giảng dạy và phát hiện Thầy Vũ Tuấn Anh (cùng tổ Toán - Tin) hoàn toàn trống tiết 3, 4 sáng thứ Ba tại cùng dãy nhà A.',
+    description: 'Cô Nguyễn Thị Mai xin nghỉ ốm 2 ngày. AI phân tích lịch giảng dạy và phát hiện Thầy Vũ Tuấn Anh (cùng tổ Toán - Tin) hoàn toàn trống tiết 3, 4 sáng thứ Ba tại cùng dãy nhà A.',
     severity: 'warning',
     suggestedAction: {
       label: 'Áp dụng phân công Thầy Vũ Tuấn Anh',
@@ -511,31 +547,31 @@ const initialAiAlerts: AiOperationalAlert[] = [
       actionType: 'apply_substitute',
       payload: { requestId: 'app-01', substituteTeacherId: 'u7' }
     },
-    detectedAt: '2026-11-17T07:45:00Z'
+    detectedAt: getRelativeDateISO(0, 7, 45)
   },
   {
     id: 'ai-02',
     type: 'schedule_conflict',
     title: 'Cảnh báo: Trùng lịch sử dụng Phòng Thí nghiệm Hóa học',
-    description: 'Tiết 3 sáng thứ Năm (19/11) có 2 lớp cùng đăng ký thực hành tại Lab Hóa (12A1 và 11B2). AI khuyến nghị chuyển lớp 11B2 sang Lab Sinh học liền kề.',
+    description: 'Tiết 3 sáng thứ Năm có 2 lớp cùng đăng ký thực hành tại Lab Hóa (12A1 và 11B2). AI khuyến nghị chuyển lớp 11B2 sang Lab Sinh học liền kề.',
     severity: 'danger',
     suggestedAction: {
       label: 'Điều phối chuyển sang Lab Sinh học',
       actionType: 'resolve_conflict'
     },
-    detectedAt: '2026-11-16T16:00:00Z'
+    detectedAt: getRelativeDateISO(-1, 16, 0)
   },
   {
     id: 'ai-03',
     type: 'overdue_workflow',
     title: 'Nhiệm vụ kiểm định PCCC khu nhà B đã quá hạn chót',
-    description: 'Hạn hoàn thành là ngày 15/11/2026. Tiến độ hiện tại đạt 85% nhưng chưa nộp biên bản nghiệm thu cuối cùng.',
+    description: 'Hạn hoàn thành là ngày hôm qua. Tiến độ hiện tại đạt 85% nhưng chưa nộp biên bản nghiệm thu cuối cùng.',
     severity: 'warning',
     suggestedAction: {
       label: 'Gửi nhắc nhở khẩn cấp qua SMS/Zalo',
       actionType: 'send_warning'
     },
-    detectedAt: '2026-11-18T08:00:00Z'
+    detectedAt: getRelativeDateISO(0, 8, 0)
   },
   {
     id: 'ai-04',
@@ -543,7 +579,7 @@ const initialAiAlerts: AiOperationalAlert[] = [
     title: 'Cảnh báo chuyên cần: 12 học sinh vắng quá 3 buổi trong tháng',
     description: 'Khối 10 ghi nhận tỷ lệ nghỉ học đột biến vào các ngày đầu tuần. Đề xuất GVCN các lớp 10A1, 10A3 liên hệ trực tiếp với phụ huynh.',
     severity: 'info',
-    detectedAt: '2026-11-18T09:30:00Z'
+    detectedAt: getRelativeDateISO(0, 9, 30)
   }
 ];
 
@@ -551,13 +587,13 @@ const initialAnnouncements: SchoolAnnouncement[] = [
   {
     id: 'ann-01',
     title: 'Kế hoạch tổ chức Lễ mít tinh kỷ niệm 44 năm Ngày Nhà giáo Việt Nam 20/11',
-    content: 'Ban Giám Hiệu thông báo kế hoạch tổ chức ngày lễ tri ân các thầy cô giáo vào sáng thứ Sáu ngày 20/11/2026. Toàn thể cán bộ, giáo viên và học sinh mặc lễ phục truyền thống, có mặt tại sân trường trước 07h15.',
+    content: 'Ban Giám Hiệu thông báo kế hoạch tổ chức ngày lễ triân các thầy cô giáo vào sáng thứ Sáu. Toàn thể cán bộ, giáo viên và học sinh mặc lễ phục truyền thống, có mặt tại sân trường trước 07h15.',
     priority: 'important',
     targetAudience: 'all',
     targetAudienceNameVi: 'Toàn trường (CB, GV, HS, PH)',
     senderName: 'TS. Trần Hiệu Trưởng',
     senderRole: 'Hiệu trưởng',
-    createdAt: '2026-11-15T08:00:00Z',
+    createdAt: getRelativeDateISO(-1, 8, 0),
     readCount: 780,
     totalTargetCount: 924,
     status: 'published'
@@ -571,7 +607,7 @@ const initialAnnouncements: SchoolAnnouncement[] = [
     targetAudienceNameVi: 'Đội ngũ Giáo viên & Tổ chuyên môn',
     senderName: 'ThS. Lê Phó Hiệu Trưởng',
     senderRole: 'Phó Hiệu trưởng phụ trách Chuyên môn',
-    createdAt: '2026-11-16T09:30:00Z',
+    createdAt: getRelativeDateISO(-2, 9, 30),
     readCount: 54,
     totalTargetCount: 58,
     status: 'published'
@@ -579,13 +615,13 @@ const initialAnnouncements: SchoolAnnouncement[] = [
   {
     id: 'ann-03',
     title: 'Thông báo lịch họp phụ huynh định kỳ giữa học kỳ I',
-    content: 'Kính gửi quý phụ huynh, buổi họp phụ huynh trao đổi tình hình học tập và rèn luyện của học sinh sẽ diễn ra vào 08h00 sáng Chủ nhật ngày 29/11/2026 tại phòng học các lớp.',
+    content: 'Kính gửi quý phụ huynh, buổi họp phụ huynh trao đổi tình hình học tập và rèn luyện của học sinh sẽ diễn ra vào 08h00 sáng Chủ nhật tại phòng học các lớp.',
     priority: 'normal',
     targetAudience: 'parents',
     targetAudienceNameVi: 'Phụ huynh học sinh toàn trường',
     senderName: 'Văn phòng Ban Giám Hiệu',
     senderRole: 'Bộ phận Hành chính',
-    createdAt: '2026-11-14T14:00:00Z',
+    createdAt: getRelativeDateISO(-4, 14, 0),
     readCount: 650,
     totalTargetCount: 780,
     status: 'published'
@@ -709,17 +745,37 @@ const initialTeachingAssignments: TeacherAssignmentItem[] = [
   }
 ];
 
-// MGT-06: Danh mục lớp học & Phân công GVCN
+// MGT-06: Danh mục lớp học & Phân công GVCN (Chuẩn hóa đúng 24 lớp & 850 học sinh)
 const initialClassRooms: ClassRoomItem[] = [
-  { id: 'cls-10a1', code: '10A1', name: 'Lớp 10A1 (Định hướng STEM & KHTN)', gradeLevel: 10, homeroomTeacherId: 'u8', homeroomTeacherName: 'Hoàng Thu Hà', roomLocation: 'Phòng 201 - Nhà B', studentCount: 38, classMonitorName: 'Nguyễn Văn An', academicYear: '2026 - 2027', status: 'active' },
-  { id: 'cls-10a2', code: '10A2', name: 'Lớp 10A2 (Định hướng Ngoại ngữ & KHXH)', gradeLevel: 10, homeroomTeacherId: 'u7', homeroomTeacherName: 'Vũ Tuấn Anh', roomLocation: 'Phòng 202 - Nhà B', studentCount: 37, classMonitorName: 'Trần Bảo Ngọc', academicYear: '2026 - 2027', status: 'active' },
-  { id: 'cls-10a3', code: '10A3', name: 'Lớp 10A3 (Định hướng Tự nhiên Tổng hợp)', gradeLevel: 10, homeroomTeacherId: 'u4', homeroomTeacherName: 'Lê Văn Giáo Vụ', roomLocation: 'Phòng 203 - Nhà B', studentCount: 36, classMonitorName: 'Lê Hoàng Long', academicYear: '2026 - 2027', status: 'active' },
-  { id: 'cls-10a4', code: '10A4', name: 'Lớp 10A4 (Định hướng Nghệ thuật & Xã hội)', gradeLevel: 10, homeroomTeacherId: 'u5', homeroomTeacherName: 'Phạm Tổ Trưởng', roomLocation: 'Phòng 204 - Nhà B', studentCount: 35, classMonitorName: 'Phạm Quỳnh Anh', academicYear: '2026 - 2027', status: 'active' },
-  { id: 'cls-11a1', code: '11A1', name: 'Lớp 11A1 (Chuyên sâu Toán - Tin)', gradeLevel: 11, homeroomTeacherId: 'u6', homeroomTeacherName: 'Nguyễn Thị Mai', roomLocation: 'Phòng 301 - Nhà B', studentCount: 38, classMonitorName: 'Vũ Minh Trí', academicYear: '2026 - 2027', status: 'active' },
-  { id: 'cls-11a2', code: '11A2', name: 'Lớp 11A2 (Chuyên sâu Tiếng Anh)', gradeLevel: 11, homeroomTeacherId: 'u7', homeroomTeacherName: 'Vũ Tuấn Anh', roomLocation: 'Phòng 302 - Nhà B', studentCount: 36, classMonitorName: 'Đặng Thảo Vy', academicYear: '2026 - 2027', status: 'active' },
-  { id: 'cls-11a3', code: '11A3', name: 'Lớp 11A3 (Tự nhiên Ứng dụng)', gradeLevel: 11, homeroomTeacherId: 'u8', homeroomTeacherName: 'Hoàng Thu Hà', roomLocation: 'Phòng 303 - Nhà B', studentCount: 37, classMonitorName: 'Hoàng Quốc Bảo', academicYear: '2026 - 2027', status: 'active' },
-  { id: 'cls-12a1', code: '12A1', name: 'Lớp 12A1 (Ôn luyện Tốt nghiệp Khối A)', gradeLevel: 12, homeroomTeacherId: 'u5', homeroomTeacherName: 'Phạm Tổ Trưởng', roomLocation: 'Phòng 401 - Nhà A', studentCount: 39, classMonitorName: 'Bùi Đức Thắng', academicYear: '2026 - 2027', status: 'active' },
-  { id: 'cls-12a2', code: '12A2', name: 'Lớp 12A2 (Ôn luyện Tốt nghiệp Khối D)', gradeLevel: 12, homeroomTeacherId: 'u6', homeroomTeacherName: 'Nguyễn Thị Mai', roomLocation: 'Phòng 402 - Nhà A', studentCount: 38, classMonitorName: 'Nguyễn Mai Chi', academicYear: '2026 - 2027', status: 'active' }
+  // Khối 10 (8 lớp, Tổng: 282 học sinh)
+  { id: 'cls-10a1', code: '10A1', name: 'Lớp 10A1 (Định hướng STEM & KHTN)', gradeLevel: 10, homeroomTeacherId: 'u8', homeroomTeacherName: 'Hoàng Thu Hà', roomLocation: 'Phòng 201 - Nhà B', studentCount: 36, classMonitorName: 'Nguyễn Văn An', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-10a2', code: '10A2', name: 'Lớp 10A2 (Định hướng Ngoại ngữ & KHXH)', gradeLevel: 10, homeroomTeacherId: 'u7', homeroomTeacherName: 'Vũ Tuấn Anh', roomLocation: 'Phòng 202 - Nhà B', studentCount: 35, classMonitorName: 'Trần Bảo Ngọc', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-10a3', code: '10A3', name: 'Lớp 10A3 (Định hướng Tự nhiên Tổng hợp)', gradeLevel: 10, homeroomTeacherId: 'u4', homeroomTeacherName: 'Lê Văn Giáo Vụ', roomLocation: 'Phòng 203 - Nhà B', studentCount: 35, classMonitorName: 'Lê Hoàng Long', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-10a4', code: '10A4', name: 'Lớp 10A4 (Định hướng Nghệ thuật & Xã hội)', gradeLevel: 10, homeroomTeacherId: 'u5', homeroomTeacherName: 'Phạm Tổ Trưởng', roomLocation: 'Phòng 204 - Nhà B', studentCount: 35, classMonitorName: 'Phạm Quỳnh Anh', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-10a5', code: '10A5', name: 'Lớp 10A5 (Định hướng Tin học & Công nghệ)', gradeLevel: 10, homeroomTeacherId: 'u7', homeroomTeacherName: 'Vũ Tuấn Anh', roomLocation: 'Phòng 205 - Nhà B', studentCount: 36, classMonitorName: 'Trần Thùy Linh', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-10a6', code: '10A6', name: 'Lớp 10A6 (Khoa học Tự nhiên Cơ bản)', gradeLevel: 10, homeroomTeacherId: 'u6', homeroomTeacherName: 'Nguyễn Thị Mai', roomLocation: 'Phòng 206 - Nhà B', studentCount: 35, classMonitorName: 'Nguyễn Văn Hùng', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-10a7', code: '10A7', name: 'Lớp 10A7 (Khoa học Xã hội Cơ bản)', gradeLevel: 10, homeroomTeacherId: 'u8', homeroomTeacherName: 'Hoàng Thu Hà', roomLocation: 'Phòng 207 - Nhà B', studentCount: 35, classMonitorName: 'Đặng Minh Tú', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-10a8', code: '10A8', name: 'Lớp 10A8 (Song ngữ Quốc tế)', gradeLevel: 10, homeroomTeacherId: 'u4', homeroomTeacherName: 'Lê Văn Giáo Vụ', roomLocation: 'Phòng 208 - Nhà B', studentCount: 35, classMonitorName: 'Bùi Lan Hương', academicYear: '2025 - 2026', status: 'active' },
+
+  // Khối 11 (8 lớp, Tổng: 284 học sinh)
+  { id: 'cls-11a1', code: '11A1', name: 'Lớp 11A1 (Chuyên sâu Toán - Tin)', gradeLevel: 11, homeroomTeacherId: 'u6', homeroomTeacherName: 'Nguyễn Thị Mai', roomLocation: 'Phòng 301 - Nhà B', studentCount: 36, classMonitorName: 'Vũ Minh Trí', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-11a2', code: '11A2', name: 'Lớp 11A2 (Chuyên sâu Tiếng Anh)', gradeLevel: 11, homeroomTeacherId: 'u7', homeroomTeacherName: 'Vũ Tuấn Anh', roomLocation: 'Phòng 302 - Nhà B', studentCount: 36, classMonitorName: 'Đặng Thảo Vy', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-11a3', code: '11A3', name: 'Lớp 11A3 (Tự nhiên Ứng dụng)', gradeLevel: 11, homeroomTeacherId: 'u8', homeroomTeacherName: 'Hoàng Thu Hà', roomLocation: 'Phòng 303 - Nhà B', studentCount: 35, classMonitorName: 'Hoàng Quốc Bảo', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-11a4', code: '11A4', name: 'Lớp 11A4 (Xã hội & Pháp luật)', gradeLevel: 11, homeroomTeacherId: 'u5', homeroomTeacherName: 'Phạm Tổ Trưởng', roomLocation: 'Phòng 304 - Nhà B', studentCount: 35, classMonitorName: 'Lê Thị Thúy', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-11a5', code: '11A5', name: 'Lớp 11A5 (Toán - Lý - Hóa)', gradeLevel: 11, homeroomTeacherId: 'u7', homeroomTeacherName: 'Vũ Tuấn Anh', roomLocation: 'Phòng 305 - Nhà B', studentCount: 35, classMonitorName: 'Đỗ Văn Nam', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-11a6', code: '11A6', name: 'Lớp 11A6 (Văn - Sử - Địa)', gradeLevel: 11, homeroomTeacherId: 'u8', homeroomTeacherName: 'Hoàng Thu Hà', roomLocation: 'Phòng 306 - Nhà B', studentCount: 35, classMonitorName: 'Phan Quỳnh Trang', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-11a7', code: '11A7', name: 'Lớp 11A7 (KHTN Tăng cường)', gradeLevel: 11, homeroomTeacherId: 'u6', homeroomTeacherName: 'Nguyễn Thị Mai', roomLocation: 'Phòng 307 - Nhà B', studentCount: 36, classMonitorName: 'Hồ Thanh Tùng', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-11a8', code: '11A8', name: 'Lớp 11A8 (KHXH & Nghệ thuật)', gradeLevel: 11, homeroomTeacherId: 'u4', homeroomTeacherName: 'Lê Văn Giáo Vụ', roomLocation: 'Phòng 308 - Nhà B', studentCount: 36, classMonitorName: 'Trương Thị Mai', academicYear: '2025 - 2026', status: 'active' },
+
+  // Khối 12 (8 lớp, Tổng: 284 học sinh)
+  { id: 'cls-12a1', code: '12A1', name: 'Lớp 12A1 (Ôn luyện Tốt nghiệp Khối A)', gradeLevel: 12, homeroomTeacherId: 'u5', homeroomTeacherName: 'Phạm Tổ Trưởng', roomLocation: 'Phòng 401 - Nhà A', studentCount: 36, classMonitorName: 'Bùi Đức Thắng', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-12a2', code: '12A2', name: 'Lớp 12A2 (Ôn luyện Tốt nghiệp Khối D)', gradeLevel: 12, homeroomTeacherId: 'u6', homeroomTeacherName: 'Nguyễn Thị Mai', roomLocation: 'Phòng 402 - Nhà A', studentCount: 36, classMonitorName: 'Nguyễn Mai Chi', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-12a3', code: '12A3', name: 'Lớp 12A3 (Ôn luyện Tốt nghiệp Khối B)', gradeLevel: 12, homeroomTeacherId: 'u4', homeroomTeacherName: 'Lê Văn Giáo Vụ', roomLocation: 'Phòng 403 - Nhà A', studentCount: 36, classMonitorName: 'Ngô Đình Long', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-12a4', code: '12A4', name: 'Lớp 12A4 (Ôn luyện Tốt nghiệp Khối C)', gradeLevel: 12, homeroomTeacherId: 'u8', homeroomTeacherName: 'Hoàng Thu Hà', roomLocation: 'Phòng 404 - Nhà A', studentCount: 35, classMonitorName: 'Vũ Ngọc Hân', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-12a5', code: '12A5', name: 'Lớp 12A5 (Chuyên sâu Tự nhiên A1)', gradeLevel: 12, homeroomTeacherId: 'u7', homeroomTeacherName: 'Vũ Tuấn Anh', roomLocation: 'Phòng 405 - Nhà A', studentCount: 35, classMonitorName: 'Nguyễn Hóa Học', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-12a6', code: '12A6', name: 'Lớp 12A6 (Tiếng Anh IELTS & Du học)', gradeLevel: 12, homeroomTeacherId: 'u8', homeroomTeacherName: 'Hoàng Thu Hà', roomLocation: 'Phòng 406 - Nhà A', studentCount: 36, classMonitorName: 'Mai Văn Đức', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-12a7', code: '12A7', name: 'Lớp 12A7 (Tổng hợp Khoa học Xã hội)', gradeLevel: 12, homeroomTeacherId: 'u5', homeroomTeacherName: 'Phạm Tổ Trưởng', roomLocation: 'Phòng 407 - Nhà A', studentCount: 35, classMonitorName: 'Đinh Thị Ngọc', academicYear: '2025 - 2026', status: 'active' },
+  { id: 'cls-12a8', code: '12A8', name: 'Lớp 12A8 (Toán & Tin Công nghệ cao)', gradeLevel: 12, homeroomTeacherId: 'u6', homeroomTeacherName: 'Nguyễn Thị Mai', roomLocation: 'Phòng 408 - Nhà A', studentCount: 35, classMonitorName: 'Tạ Quang Huy', academicYear: '2025 - 2026', status: 'active' }
 ];
 
 // MGT-05: Kế hoạch Tổ Chuyên môn
@@ -837,9 +893,9 @@ const initialCommSettings: CommunicationSettings = {
 };
 
 const initialBackups: BackupRecord[] = [
-  { id: 'bk-1', fileName: 'soms_backup_full_20261118_020000.sql.gz', sizeFormatted: '48.5 MB', type: 'full', status: 'completed', createdAt: '2026-11-18T02:00:00Z', checksum: 'sha256:7e8a9f0b1c2d3e4f' },
-  { id: 'bk-2', fileName: 'soms_backup_inc_20261117_020000.sql.gz', sizeFormatted: '5.2 MB', type: 'incremental', status: 'completed', createdAt: '2026-11-17T02:00:00Z', checksum: 'sha256:9a8b7c6d5e4f3a2b' },
-  { id: 'bk-3', fileName: 'soms_backup_full_20261111_020000.sql.gz', sizeFormatted: '47.8 MB', type: 'full', status: 'completed', createdAt: '2026-11-11T02:00:00Z', checksum: 'sha256:1a2b3c4d5e6f7a8b' }
+  { id: 'bk-1', fileName: 'soms_backup_full_latest.sql.gz', sizeFormatted: '48.5 MB', type: 'full', status: 'completed', createdAt: getRelativeDateISO(-1, 2, 0), checksum: 'sha256:7e8a9f0b1c2d3e4f' },
+  { id: 'bk-2', fileName: 'soms_backup_inc_recent.sql.gz', sizeFormatted: '5.2 MB', type: 'incremental', status: 'completed', createdAt: getRelativeDateISO(-2, 2, 0), checksum: 'sha256:9a8b7c6d5e4f3a2b' },
+  { id: 'bk-3', fileName: 'soms_backup_full_weekly.sql.gz', sizeFormatted: '47.8 MB', type: 'full', status: 'completed', createdAt: getRelativeDateISO(-7, 2, 0), checksum: 'sha256:1a2b3c4d5e6f7a8b' }
 ];
 
 const initialNotifications: SystemNotification[] = [
@@ -850,7 +906,7 @@ const initialNotifications: SystemNotification[] = [
     category: 'approval',
     targetTab: 'approvals',
     targetId: 'app-01',
-    createdAt: '2026-11-17T07:35:00Z',
+    createdAt: getRelativeDateISO(0, 7, 35),
     read: false
   },
   {
@@ -860,7 +916,7 @@ const initialNotifications: SystemNotification[] = [
     category: 'task',
     targetTab: 'tasks',
     targetId: 'tsk-02',
-    createdAt: '2026-11-17T08:00:00Z',
+    createdAt: getRelativeDateISO(0, 8, 0),
     read: false
   },
   {
@@ -870,27 +926,27 @@ const initialNotifications: SystemNotification[] = [
     category: 'approval',
     targetTab: 'approvals',
     targetId: 'app-02',
-    createdAt: '2026-11-16T15:25:00Z',
+    createdAt: getRelativeDateISO(-1, 15, 25),
     read: true
   }
 ];
 
 const initialAuditLogs: AuditLogItem[] = [
-  { id: 'log-1', action: 'LOGIN_SUCCESS', actorName: 'Trần Hiệu Trưởng (BGH)', roleName: 'Ban Giám Hiệu', details: 'Đăng nhập phiên điều hành BGH', ipAddress: '192.168.1.15', createdAt: new Date(Date.now() - 1000 * 60 * 12).toISOString() },
-  { id: 'log-2', action: 'SUBMIT_REQUEST', actorName: 'Nguyễn Thị Mai', roleName: 'Giáo viên', details: 'Nộp đơn xin nghỉ ốm và bàn giao tiết dạy môn Toán lớp 11A1', ipAddress: '192.168.1.42', createdAt: '2026-11-17T07:30:00Z' },
-  { id: 'log-3', action: 'APPROVE_REQUEST', actorName: 'Trần Hiệu Trưởng', roleName: 'Ban Giám Hiệu', details: 'Phê duyệt đơn xin phép nghỉ học cho học sinh Nguyễn Văn An (10A1)', ipAddress: '192.168.1.15', createdAt: '2026-11-15T19:30:00Z' },
-  { id: 'log-4', action: 'TASK_UPDATE', actorName: 'Đặng Cơ Sở Vật Chất', roleName: 'Nhân viên CSVC', details: 'Cập nhật tiến độ kiểm định PCCC khu nhà B lên 85%', ipAddress: '192.168.1.55', createdAt: '2026-11-16T16:20:00Z' },
-  { id: 'log-5', action: 'USER_CREATED', actorName: 'Nguyễn Quản Trị', roleName: 'Quản trị viên', details: 'Thêm mới tài khoản giáo viên Vũ Tuấn Anh vào hệ thống', ipAddress: '127.0.0.1', createdAt: '2026-11-10T14:00:00Z' }
+  { id: 'log-1', action: 'LOGIN_SUCCESS', actorName: 'Trần Hiệu Trưởng (BGH)', roleName: 'Ban Giám Hiệu', details: 'Đăng nhập phiên điều hành BGH', ipAddress: '113.161.72.88 (Đà Nẵng)', createdAt: new Date(Date.now() - 1000 * 60 * 12).toISOString() },
+  { id: 'log-2', action: 'SUBMIT_REQUEST', actorName: 'Nguyễn Thị Mai', roleName: 'Giáo viên', details: 'Nộp đơn xin nghỉ ốm và bàn giao tiết dạy môn Toán lớp 11A1', ipAddress: '192.168.1.42', createdAt: getRelativeDateISO(0, 14, 30) },
+  { id: 'log-3', action: 'APPROVE_REQUEST', actorName: 'Trần Hiệu Trưởng', roleName: 'Ban Giám Hiệu', details: 'Phê duyệt đơn xin phép nghỉ học cho học sinh Nguyễn Văn An (10A1)', ipAddress: '113.161.72.88 (Đà Nẵng)', createdAt: getRelativeDateISO(-1, 19, 30) },
+  { id: 'log-4', action: 'TASK_UPDATE', actorName: 'Đặng Cơ Sở Vật Chất', roleName: 'Nhân viên CSVC', details: 'Cập nhật tiến độ kiểm định PCCC khu nhà B lên 85%', ipAddress: '192.168.1.55', createdAt: getRelativeDateISO(-1, 16, 20) },
+  { id: 'log-5', action: 'USER_CREATED', actorName: 'Nguyễn Quản Trị', roleName: 'Quản trị viên', details: 'Thêm mới tài khoản giáo viên Vũ Tuấn Anh vào hệ thống', ipAddress: '127.0.0.1', createdAt: getRelativeDateISO(-3, 14, 0) }
 ];
 
 const initialSchool: SchoolConfig = {
   id: 'a0000000-0000-0000-0000-000000000001',
-  code: 'THPT-SOMS-HN',
+  code: 'THPT-SOMS-DN',
   name: 'Trường Trung học Phổ thông Chuyên Thực Nghiệm SOMS',
   level: 'THPT',
   status: 'active',
-  address: 'Số 18 Đường Giải Phóng, Quận Hai Bà Trưng, Hà Nội',
-  phone: '024 3869 1234',
+  address: 'Số 158 Đường Lê Duẩn, Quận Hải Châu, TP. Đà Nẵng',
+  phone: '0236 3822 555',
   email: 'vanphong@soms.edu.vn',
   website: 'https://thpt-soms.edu.vn',
   principalName: 'TS. Trần Hiệu Trưởng',
@@ -1478,13 +1534,13 @@ class SchoolDataStore {
       attendanceToday: {
         presentRatePercent: 98.4,
         totalAbsentToday: 14,
-        excusedAbsent: 12,
+        excusedAbsent: 8,
         unexcusedAbsent: 2
       },
       finance: {
         totalExpectedRevenue: 3200000000,
-        totalCollectedRevenue: 2850000000,
-        outstandingDebt: 350000000,
+        totalCollectedRevenue: 2851200000,
+        outstandingDebt: 348800000,
         collectionRatePercent: 89.1
       },
       academicProgress: {
@@ -1497,7 +1553,7 @@ class SchoolDataStore {
           id: 'alt-1',
           type: 'warning',
           title: 'Đề xuất phân công dạy thay môn Toán lớp 11A1',
-          message: 'Cô Nguyễn Thị Mai xin nghỉ ốm 2 ngày (17-18/11). Tổ Toán đề xuất thầy Vũ Tuấn Anh dạy thay 4 tiết.',
+          message: 'Cô Nguyễn Thị Mai xin nghỉ ốm 2 ngày. Tổ Toán đề xuất thầy Vũ Tuấn Anh dạy thay 4 tiết.',
           timestamp: 'Hôm nay, 07:30',
           actionUrl: '/management/approvals?id=app-01'
         },
@@ -1514,7 +1570,7 @@ class SchoolDataStore {
           type: 'danger',
           title: 'Hạn chót kiểm định thiết bị PCCC khu nhà B',
           message: 'Nhiệm vụ kiểm định an toàn điện và thiết bị PCCC đợt 1 cần nộp biên bản trước ngày mai.',
-          timestamp: '12/11/2026',
+          timestamp: getRelativeDateVN(-1),
           actionUrl: '/management/tasks?id=tsk-02'
         }
       ],

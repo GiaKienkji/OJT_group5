@@ -14,32 +14,18 @@ const THEME_STORAGE_KEY = 'soms_v2_theme';
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    try {
-      const stored = localStorage.getItem(THEME_STORAGE_KEY);
-      if (stored === 'dark' || stored === 'light') return stored;
-      return 'light';
-    } catch {
-      return 'light';
-    }
-  });
+  const [theme, setThemeState] = useState<Theme>('light');
 
   useEffect(() => {
+    // Default to clean Light Mode as requested
     const root = document.documentElement;
     const body = document.body;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-      if (body) body.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-      if (body) body.classList.remove('dark');
-    }
+    root.classList.remove('dark');
+    if (body) body.classList.remove('dark');
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage errors
-    }
-  }, [theme]);
+      localStorage.setItem(THEME_STORAGE_KEY, 'light');
+    } catch {}
+  }, []);
 
   const toggleTheme = () => {
     setThemeState(prev => (prev === 'light' ? 'dark' : 'light'));

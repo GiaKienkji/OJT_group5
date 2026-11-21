@@ -12,10 +12,8 @@
     <script>
       (function() {
         try {
-          var theme = localStorage.getItem('soms_v2_theme');
-          if (theme === 'dark') {
-            document.documentElement.classList.add('dark');
-          }
+          localStorage.setItem('soms_v2_theme', 'light');
+          document.documentElement.classList.remove('dark');
         } catch (e) {}
       })();
     </script>
