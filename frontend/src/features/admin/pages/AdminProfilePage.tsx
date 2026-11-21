@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   User, 
   Mail, 
@@ -12,14 +12,32 @@ import {
   CheckCircle2, 
   Eye, 
   EyeOff,
-  Clock
+  Clock,
+  Camera,
+  Upload,
+  Image as ImageIcon,
+  MapPin,
+  Activity,
+  X,
+  Check
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
 import { schoolDataStore } from '../../../shared/store/schoolDataStore';
 
+const PRESET_AVATARS = [
+  'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&h=200&fit=crop&crop=face',
+  'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=200&h=200&fit=crop&crop=face',
+  'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=200&h=200&fit=crop&crop=face',
+  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&h=200&fit=crop&crop=face',
+  'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&h=200&fit=crop&crop=face',
+  'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&h=200&fit=crop&crop=face',
+  'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=200&h=200&fit=crop&crop=face',
+  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=face'
+];
+
 export const AdminProfilePage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, updateUserProfile } = useAuth();
   const { showToast } = useToast();
 
   const [fullName, setFullName] = useState(user?.fullName || 'Nguyễn Quản Trị');
@@ -27,6 +45,30 @@ export const AdminProfilePage: React.FC = () => {
   const [email] = useState(user?.email || 'admin@soms.edu.vn');
   const [staffCode] = useState('QT9901');
   const [savingInfo, setSavingInfo] = useState(false);
+
+  // Real-time clock for Da Nang, Viet Nam
+  const [currentTime, setCurrentTime] = useState<Date>(new Date());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Avatar Management State
+  const defaultAvatar = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&h=200&fit=crop&crop=face';
+  const [currentAvatar, setCurrentAvatar] = useState(user?.avatarPath || defaultAvatar);
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
+  const [selectedAvatarUrl, setSelectedAvatarUrl] = useState(currentAvatar);
+  const [customUrl, setCustomUrl] = useState('');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (user?.avatarPath) {
+      setCurrentAvatar(user.avatarPath);
+    }
+  }, [user?.avatarPath]);
 
   // Change Password state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -71,6 +113,7 @@ export const AdminProfilePage: React.FC = () => {
           phone: phone.trim()
         });
       }
+      updateUserProfile({ fullName: fullName.trim(), phone: phone.trim() });
       schoolDataStore.addAuditLog('PROFILE_UPDATED', `Quản trị viên cập nhật hồ sơ cá nhân: ${fullName}`);
       showToast('Cập nhật thông tin hồ sơ quản trị viên thành công!', 'success');
       setSavingInfo(false);
@@ -103,6 +146,58 @@ export const AdminProfilePage: React.FC = () => {
     }, 600);
   };
 
+  // Avatar Handlers
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      showToast('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP)', 'error');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Dung lượng hình ảnh không được vượt quá 5MB', 'error');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      if (event.target?.result) {
+        setSelectedAvatarUrl(event.target.result as string);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleApplyCustomUrl = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customUrl.trim()) return;
+    setSelectedAvatarUrl(customUrl.trim());
+    showToast('Đã nạp đường dẫn ảnh mẫu xem trước', 'info');
+  };
+
+  const handleSaveAvatar = () => {
+    if (!selectedAvatarUrl) return;
+    setUploadingAvatar(true);
+    setTimeout(() => {
+      updateUserProfile({ avatarPath: selectedAvatarUrl });
+      setCurrentAvatar(selectedAvatarUrl);
+
+      const allUsers = schoolDataStore.getUsers();
+      const currentAdmin = allUsers.find(u => u.email.toLowerCase() === email.toLowerCase());
+      if (currentAdmin) {
+        schoolDataStore.updateUser(currentAdmin.id, {
+          avatarPath: selectedAvatarUrl
+        });
+      }
+
+      schoolDataStore.addAuditLog('AVATAR_UPDATED', 'Quản trị viên đã cập nhật ảnh đại diện cá nhân mới');
+      showToast('Cập nhật ảnh đại diện Quản trị viên thành công!', 'success');
+      setUploadingAvatar(false);
+      setShowAvatarModal(false);
+    }, 400);
+  };
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -113,53 +208,130 @@ export const AdminProfilePage: React.FC = () => {
             Quản lý thông tin định danh cá nhân, thiết lập mật khẩu bảo mật và giám sát an toàn tài khoản Quản trị hệ thống.
           </p>
         </div>
+
+        {/* Real-Time Live Clock Badge */}
+        <div className="flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-blue-50 border border-blue-200/80 shadow-xs">
+          <span className="relative flex h-2.5 w-2.5">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+          </span>
+          <div className="text-[11px] font-mono text-slate-700">
+            <span className="font-bold text-blue-900">{currentTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+            <span className="text-slate-400 mx-1.5">•</span>
+            <span className="font-semibold text-slate-600">{currentTime.toLocaleDateString('vi-VN')}</span>
+            <span className="text-slate-400 mx-1.5">•</span>
+            <span className="text-emerald-700 font-bold">Đà Nẵng (GMT+7)</span>
+          </div>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Profile Card & Quick Info (4 cols) */}
         <div className="lg:col-span-4 space-y-6">
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs text-center">
-            <div className="relative inline-block mb-4">
-              <img
-                src={user?.avatarPath || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&h=200&fit=crop&crop=face'}
-                alt={fullName}
-                className="w-24 h-24 rounded-full object-cover ring-4 ring-blue-50 mx-auto shadow-md"
+            {/* Avatar with Camera Overlay & Click to Change */}
+            <div className="relative inline-block mb-3 group">
+              <div 
+                onClick={() => {
+                  setSelectedAvatarUrl(currentAvatar);
+                  setShowAvatarModal(true);
+                }}
+                className="relative cursor-pointer"
+                title="Bấm để thay đổi ảnh đại diện"
+              >
+                <img
+                  src={currentAvatar}
+                  alt={fullName}
+                  className="w-24 h-24 rounded-full object-cover ring-4 ring-blue-50 group-hover:ring-blue-300 mx-auto shadow-md transition-all duration-300 group-hover:scale-102"
+                />
+                <div className="absolute inset-0 rounded-full bg-slate-950/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-[11px] font-semibold">
+                  <Camera className="w-5 h-5 text-white drop-shadow-md" />
+                </div>
+              </div>
+
+              {/* Online Green Indicator */}
+              <span 
+                className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white shadow-xs" 
+                title="Trạng thái: Trực tuyến (Đà Nẵng, VN)" 
               />
-              <span className="absolute bottom-1 right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-white" title="Trạng thái: Đang hoạt động" />
+
+              {/* Camera Action Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedAvatarUrl(currentAvatar);
+                  setShowAvatarModal(true);
+                }}
+                className="absolute -bottom-1 -right-1 p-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-md border-2 border-white transition-transform hover:scale-110 cursor-pointer"
+                title="Đổi ảnh đại diện"
+              >
+                <Camera className="w-3.5 h-3.5" />
+              </button>
             </div>
 
             <h3 className="font-bold text-lg text-slate-900 leading-tight">{fullName}</h3>
             <p className="text-xs text-slate-500 font-mono mt-0.5">{email}</p>
 
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold mt-3 border border-blue-100">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold mt-2.5 border border-blue-100">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Quản trị viên Hệ thống</span>
             </div>
 
-            <div className="mt-6 pt-6 border-t border-slate-100 space-y-3 text-left text-xs">
+            {/* Quick change avatar trigger button */}
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedAvatarUrl(currentAvatar);
+                  setShowAvatarModal(true);
+                }}
+                className="text-xs text-blue-600 hover:text-blue-700 font-semibold inline-flex items-center gap-1.5 py-1 px-3 rounded-lg hover:bg-blue-50 transition-colors"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>Đổi ảnh đại diện</span>
+              </button>
+            </div>
+
+            <div className="mt-5 pt-5 border-t border-slate-100 space-y-3 text-left text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5" /> Mã cán bộ:
+                  <User className="w-3.5 h-3.5 text-slate-400" /> Mã cán bộ:
                 </span>
                 <span className="font-bold text-slate-900 font-mono">{staffCode}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 flex items-center gap-1.5">
-                  <Building className="w-3.5 h-3.5" /> Đơn vị:
+                  <Building className="w-3.5 h-3.5 text-slate-400" /> Đơn vị:
                 </span>
                 <span className="font-semibold text-slate-800">THPT Chuyên Thực Nghiệm SOMS</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5" /> Ngày cấp:
+                  <Calendar className="w-3.5 h-3.5 text-slate-400" /> Ngày cấp:
                 </span>
                 <span className="font-mono text-slate-700">12/08/2025</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5" /> Lần đăng nhập cuối:
+                  <Clock className="w-3.5 h-3.5 text-slate-400" /> Lần đăng nhập cuối:
                 </span>
-                <span className="font-mono text-emerald-600 font-semibold">Vừa xong (Hà Nội, VN)</span>
+                <span className="font-mono text-emerald-600 font-semibold" title={currentTime.toLocaleTimeString('vi-VN')}>
+                  Vừa xong ({currentTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} • Đà Nẵng, VN)
+                </span>
+              </div>
+              <div className="flex items-center justify-between pt-1 border-t border-dashed border-slate-100">
+                <span className="text-slate-500 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-rose-500" /> Vị trí hiện tại:
+                </span>
+                <span className="font-bold text-slate-800">Đà Nẵng, Việt Nam</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 flex items-center gap-1.5">
+                  <Activity className="w-3.5 h-3.5 text-blue-500" /> Đồng hồ thời gian thực:
+                </span>
+                <span className="font-mono text-blue-700 font-bold">
+                  {currentTime.toLocaleTimeString('vi-VN')}
+                </span>
               </div>
             </div>
           </div>
@@ -174,6 +346,10 @@ export const AdminProfilePage: React.FC = () => {
               Tài khoản Quản trị viên nắm giữ toàn quyền cấu hình nhà trường. Khuyến nghị sử dụng mật khẩu trên 8 ký tự, có ký tự in hoa và ký tự đặc biệt.
             </p>
             <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+              <span>Vùng kết nối an toàn:</span>
+              <span className="text-emerald-400 font-semibold">Đà Nẵng, VN (IP: 113.161.72.88)</span>
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
               <span>Xác thực 2 yếu tố (2FA):</span>
               <span className="text-emerald-400 font-semibold">Đã sẵn sàng</span>
             </div>
@@ -261,7 +437,7 @@ export const AdminProfilePage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={savingInfo}
-                  className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-xs disabled:opacity-50"
+                  className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-xs disabled:opacity-50 cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
                   <span>{savingInfo ? 'Đang lưu...' : 'Lưu thay đổi hồ sơ'}</span>
@@ -299,7 +475,7 @@ export const AdminProfilePage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowCurrentPass(!showCurrentPass)}
-                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                   >
                     {showCurrentPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -323,7 +499,7 @@ export const AdminProfilePage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setShowNewPass(!showNewPass)}
-                      className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
+                      className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                     >
                       {showNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -366,7 +542,7 @@ export const AdminProfilePage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setShowConfirmPass(!showConfirmPass)}
-                      className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
+                      className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                     >
                       {showConfirmPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -388,7 +564,7 @@ export const AdminProfilePage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={savingPass || !newPassword || newPassword !== confirmPassword}
-                  className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-xs disabled:opacity-50"
+                  className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-xs disabled:opacity-50 cursor-pointer"
                 >
                   <KeyRound className="w-4 h-4" />
                   <span>{savingPass ? 'Đang cập nhật...' : 'Cập nhật mật khẩu mới'}</span>
@@ -398,6 +574,155 @@ export const AdminProfilePage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Modal Cập nhật Ảnh đại diện (ADM-03) */}
+      {showAvatarModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95">
+            {/* Modal Header */}
+            <div className="p-6 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                  <Camera className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base">Cập nhật Ảnh đại diện Quản trị</h3>
+                  <p className="text-xs text-slate-500">Tải lên từ thiết bị, chọn từ ảnh mẫu hoặc dán đường dẫn URL</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAvatarModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-xl hover:bg-slate-100 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+              {/* Preview Circle */}
+              <div className="flex flex-col items-center justify-center p-4 bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-center">
+                <div className="relative mb-2">
+                  <img
+                    src={selectedAvatarUrl}
+                    alt="Xem trước ảnh đại diện"
+                    className="w-24 h-24 rounded-full object-cover ring-4 ring-blue-500/30 shadow-lg"
+                  />
+                  <span className="absolute bottom-1 right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-white shadow-xs" />
+                </div>
+                <span className="text-xs font-bold text-slate-800">Xem trước ảnh đại diện hiển thị</span>
+                <span className="text-[11px] text-slate-400 mt-0.5">Sẽ hiển thị trên thanh Header và danh mục tài khoản</span>
+              </div>
+
+              {/* Option 1: Upload from Computer */}
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-2">
+                  1. Tải ảnh trực tiếp từ máy tính
+                </label>
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileUpload}
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full py-3 px-4 border-2 border-dashed border-blue-200 hover:border-blue-500 bg-blue-50/40 hover:bg-blue-50/70 rounded-2xl text-blue-700 text-xs font-semibold flex items-center justify-center gap-2.5 transition-all cursor-pointer"
+                >
+                  <Upload className="w-4 h-4 text-blue-600" />
+                  <span>Chọn tệp ảnh từ máy của bạn (PNG, JPG, WEBP tối đa 5MB)</span>
+                </button>
+              </div>
+
+              {/* Option 2: Choose from Presets */}
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-2">
+                  2. Hoặc chọn nhanh từ bộ sưu tập ảnh đại diện mẫu
+                </label>
+                <div className="grid grid-cols-4 gap-3">
+                  {PRESET_AVATARS.map((url, idx) => {
+                    const isSelected = selectedAvatarUrl === url;
+                    return (
+                      <div
+                        key={idx}
+                        onClick={() => setSelectedAvatarUrl(url)}
+                        className={`relative rounded-2xl p-1 cursor-pointer transition-all ${
+                          isSelected
+                            ? 'ring-3 ring-blue-600 scale-105 shadow-md'
+                            : 'hover:opacity-85 hover:scale-102 ring-1 ring-slate-200'
+                        }`}
+                      >
+                        <img
+                          src={url}
+                          alt={`Avatar mẫu ${idx + 1}`}
+                          className="w-full h-16 rounded-xl object-cover"
+                        />
+                        {isSelected && (
+                          <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-xs">
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Option 3: Image URL */}
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-2">
+                  3. Hoặc dán đường dẫn ảnh trực tuyến (URL)
+                </label>
+                <form onSubmit={handleApplyCustomUrl} className="flex gap-2">
+                  <div className="relative flex-1">
+                    <ImageIcon className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                    <input
+                      type="url"
+                      placeholder="https://example.com/my-photo.jpg"
+                      value={customUrl}
+                      onChange={(e) => setCustomUrl(e.target.value)}
+                      className="w-full text-xs pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-blue-500 font-mono"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                  >
+                    Áp dụng
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowAvatarModal(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200/60 rounded-xl transition-colors cursor-pointer"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveAvatar}
+                disabled={uploadingAvatar}
+                className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {uploadingAvatar ? (
+                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                <span>{uploadingAvatar ? 'Đang lưu ảnh...' : 'Lưu ảnh đại diện mới'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

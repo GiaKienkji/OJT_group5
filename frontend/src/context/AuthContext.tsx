@@ -9,6 +9,7 @@ interface AuthContextType {
   login: (emailOrCode: string, password: string, rememberMe: boolean) => Promise<{ success: boolean; message?: string }>;
   loginWithGoogle: (idToken: string) => Promise<{ success: boolean; message?: string }>;
   logout: () => Promise<void>;
+  updateUserProfile: (updates: Partial<CurrentUser>) => void;
   hasPermission: (permission: string) => boolean;
   hasRole: (role: string) => boolean;
   currentDashboard: string;
@@ -281,6 +282,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return user.roles.map(r => r.toLowerCase()).includes(role.toLowerCase());
   };
 
+  const updateUserProfile = (updates: Partial<CurrentUser>) => {
+    setUser(prev => {
+      if (!prev) return null;
+      const updated = { ...prev, ...updates };
+      localStorage.setItem(USER_KEY, JSON.stringify(updated));
+      return updated;
+    });
+  };
+
   const updateDashboardRoute = (route: string) => {
     setCurrentDashboard(route);
     if (window.location.pathname !== route) {
@@ -297,6 +307,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         loginWithGoogle,
         logout,
+        updateUserProfile,
         hasPermission,
         hasRole,
         currentDashboard,

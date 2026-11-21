@@ -34,7 +34,7 @@ const STORAGE_KEY_PREFIX = 'soms_v2_';
 const initialUsers: UserItem[] = [
   { id: 'u1', fullName: 'Trần Hiệu Trưởng', email: 'bgh@soms.edu.vn', phone: '0988333444', status: 'active', roles: ['school_management'], roleNamesVi: ['Ban Giám Hiệu'], createdAt: '2025-08-10T08:00:00Z' },
   { id: 'u2', fullName: 'Lê Phó Hiệu Trưởng', email: 'phohieutruong@soms.edu.vn', phone: '0988333555', status: 'active', roles: ['school_management'], roleNamesVi: ['Ban Giám Hiệu'], createdAt: '2025-08-11T08:00:00Z' },
-  { id: 'u3', fullName: 'Nguyễn Quản Trị', email: 'admin@soms.edu.vn', phone: '0988111222', status: 'active', roles: ['system_admin'], roleNamesVi: ['Quản trị hệ thống'], createdAt: '2025-08-12T08:00:00Z' },
+  { id: 'u3', fullName: 'Nguyễn Quản Trị', email: 'admin@soms.edu.vn', phone: '0988111222', avatarPath: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&h=200&fit=crop&crop=face', status: 'active', roles: ['system_admin'], roleNamesVi: ['Quản trị hệ thống'], createdAt: '2025-08-12T08:00:00Z' },
   { id: 'u4', fullName: 'Lê Văn Giáo Vụ', email: 'giaovu@soms.edu.vn', phone: '0988555666', status: 'active', roles: ['academic_affairs'], roleNamesVi: ['Giáo vụ'], createdAt: '2025-08-15T08:00:00Z' },
   { id: 'u5', fullName: 'Phạm Tổ Trưởng', email: 'totruong@soms.edu.vn', phone: '0988777888', status: 'active', roles: ['head_of_department'], roleNamesVi: ['Tổ trưởng chuyên môn'], createdAt: '2025-08-16T08:00:00Z' },
   { id: 'u6', fullName: 'Nguyễn Thị Mai', email: 'giaovien@soms.edu.vn', phone: '0988999000', status: 'active', roles: ['teacher'], roleNamesVi: ['Giáo viên (gồm GVCN)'], createdAt: '2025-08-17T08:00:00Z' },
@@ -531,7 +531,7 @@ const initialAcademicYears: AcademicYearItem[] = [
 ];
 
 const initialSessions: UserSessionItem[] = [
-  { id: 'sess_1', userId: 'u3', userFullName: 'Nguyễn Quản Trị (Admin)', ipAddress: '113.190.234.12', userAgent: 'Chrome 131.0 on Windows 11 Pro', isRevoked: false, createdAt: new Date(Date.now() - 35 * 60 * 1000).toISOString(), expiresAt: new Date(Date.now() + 86400 * 1000).toISOString() },
+  { id: 'sess_1', userId: 'u3', userFullName: 'Nguyễn Quản Trị (Admin)', ipAddress: '113.161.72.88 (Đà Nẵng, VN)', userAgent: 'Chrome 131.0 on Windows 11 Pro', isRevoked: false, createdAt: new Date(Date.now() - 5 * 60 * 1000).toISOString(), expiresAt: new Date(Date.now() + 86400 * 1000).toISOString() },
   { id: 'sess_2', userId: 'u1', userFullName: 'Trần Hiệu Trưởng (BGH)', ipAddress: '14.241.120.45', userAgent: 'Safari 18.1 on macOS Sonoma', isRevoked: false, createdAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString(), expiresAt: new Date(Date.now() + 86400 * 1000).toISOString() },
   { id: 'sess_3', userId: 'u6', userFullName: 'Nguyễn Thị Mai (GV Toán)', ipAddress: '42.116.89.201', userAgent: 'Mobile Safari on iPhone 15 Pro', isRevoked: false, createdAt: new Date(Date.now() - 4 * 3600 * 1000).toISOString(), expiresAt: new Date(Date.now() + 86400 * 1000).toISOString() },
   { id: 'sess_4', userId: 'u4', userFullName: 'Lê Văn Giáo Vụ (Giáo vụ)', ipAddress: '113.190.234.12', userAgent: 'Edge 131.0 on Windows 10', isRevoked: false, createdAt: new Date(Date.now() - 6 * 3600 * 1000).toISOString(), expiresAt: new Date(Date.now() + 86400 * 1000).toISOString() }
