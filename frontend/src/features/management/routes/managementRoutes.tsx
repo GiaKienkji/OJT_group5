@@ -5,11 +5,14 @@ import { ApprovalCenterPage } from '../pages/ApprovalCenterPage';
 import { TaskManagementPage } from '../pages/TaskManagementPage';
 import { SchoolAnnouncementsPage } from '../pages/SchoolAnnouncementsPage';
 import { SchoolReportsPage } from '../pages/SchoolReportsPage';
+import { AcademicPlansPage } from '../pages/AcademicPlansPage';
 
 const pathToTabMap: Record<string, string> = {
   '/management/dashboard': 'dashboard',
   '/management/approvals': 'approvals',
   '/management/tasks': 'tasks',
+  '/management/academic-plans': 'academic-plans',
+  '/management/plans': 'academic-plans',
   '/management/announcements': 'announcements',
   '/management/reports': 'reports'
 };
@@ -18,6 +21,7 @@ const tabToPathMap: Record<string, string> = {
   'dashboard': '/management/dashboard',
   'approvals': '/management/approvals',
   'tasks': '/management/tasks',
+  'academic-plans': '/management/academic-plans',
   'announcements': '/management/announcements',
   'reports': '/management/reports'
 };
@@ -62,8 +66,14 @@ export const ManagementRoutes: React.FC = () => {
         };
       case 'tasks':
         return {
-          title: 'Phân công & Giám sát Kế hoạch Nhà trường',
+          title: 'Phân công & Giám sát Kế hoạch Nhà trường (MGT-20, MGT-31)',
           subtitle: 'Ban Giám Hiệu giao nhiệm vụ trọng tâm cho các Tổ chuyên môn, Phòng Giáo vụ và Bộ phận Quản trị thiết bị'
+        };
+      case 'academic-plans':
+      case 'plans':
+        return {
+          title: 'Kế hoạch Giáo dục & Phân công Chuyên môn (MGT-03 → MGT-06)',
+          subtitle: 'Quản trị Kế hoạch giáo dục nhà trường, định mức phân công giáo viên, phân bổ GVCN và duyệt kế hoạch tổ bộ môn'
         };
       case 'announcements':
         return {
@@ -92,6 +102,9 @@ export const ManagementRoutes: React.FC = () => {
         return <ApprovalCenterPage initialRequestId={targetId} />;
       case 'tasks':
         return <TaskManagementPage initialTaskId={targetId} />;
+      case 'academic-plans':
+      case 'plans':
+        return <AcademicPlansPage />;
       case 'announcements':
         return <SchoolAnnouncementsPage />;
       case 'reports':

@@ -7,7 +7,8 @@ import {
   LogOut, 
   ChevronLeft,
   Building,
-  Megaphone
+  Megaphone,
+  BookOpen
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { schoolDataStore } from '../../../shared/store/schoolDataStore';
@@ -53,6 +54,12 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
       label: 'Giao việc & Tiến độ', 
       icon: CheckSquare, 
       badge: activeTasks > 0 ? String(activeTasks) : undefined 
+    },
+    { 
+      id: 'academic-plans', 
+      label: 'Kế hoạch & Phân công', 
+      icon: BookOpen, 
+      badge: undefined 
     },
     { 
       id: 'announcements', 

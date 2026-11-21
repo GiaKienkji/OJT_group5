@@ -205,3 +205,78 @@ export interface SchoolAnnouncement {
   totalTargetCount: number;
   status: 'published' | 'draft';
 }
+
+// MGT-03: Kế hoạch Giáo dục Nhà trường
+export interface SchoolEducationPlan {
+  id: string;
+  academicYear: string;
+  totalWeeks: number;
+  semester1Weeks: number;
+  semester2Weeks: number;
+  status: 'draft' | 'approved' | 'published';
+  approvedBy?: string;
+  approvedAt?: string;
+  qualityTargets: {
+    graduationRatePercent: number;
+    universityAdmissionPercent: number;
+    goodConductPercent: number;
+    excellentStudentsPercent: number;
+  };
+  subjectCurriculums: Array<{
+    subjectName: string;
+    grade10Periods: number;
+    grade11Periods: number;
+    grade12Periods: number;
+    departmentName: string;
+  }>;
+}
+
+// MGT-04: Phân công Chuyên môn Giáo viên
+export interface TeacherAssignmentItem {
+  id: string;
+  teacherId: string;
+  teacherName: string;
+  subjectName: string;
+  departmentName: string;
+  isHomeroom: boolean;
+  homeroomClass?: string;
+  isHeadOfDept: boolean;
+  standardQuota: number;
+  assignedClasses: string[];
+  assignedPeriods: number;
+  reductionPeriods: number;
+  totalPeriods: number;
+  balance: number;
+  status: 'balanced' | 'under_quota' | 'over_quota';
+}
+
+// MGT-06: Danh mục Lớp học & Phân công GVCN
+export interface ClassRoomItem {
+  id: string;
+  code: string;
+  name: string;
+  gradeLevel: 10 | 11 | 12;
+  homeroomTeacherId: string;
+  homeroomTeacherName: string;
+  roomLocation: string;
+  studentCount: number;
+  classMonitorName: string;
+  academicYear: string;
+  status: 'active' | 'graduated';
+}
+
+// MGT-05: Kế hoạch Tổ Chuyên môn & Kế hoạch bài dạy
+export interface DepartmentPlanItem {
+  id: string;
+  departmentName: string;
+  title: string;
+  headName: string;
+  semester: string;
+  academicYear: string;
+  submittedAt: string;
+  status: 'pending' | 'approved' | 'revision_requested';
+  reviewedBy?: string;
+  reviewedAt?: string;
+  feedback?: string;
+  attachedPlansCount: number;
+}

@@ -7,7 +7,8 @@ import {
   X,
   AlertTriangle,
   Check,
-  Briefcase
+  Briefcase,
+  Download
 } from 'lucide-react';
 import { schoolDataStore } from '../../../shared/store/schoolDataStore';
 import { SchoolTaskItem } from '../types/management.types';
@@ -76,6 +77,38 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
     setTaskDescription('');
   };
 
+  const handleExportTasks = () => {
+    try {
+      const headers = ['Mã NV', 'Tên nhiệm vụ', 'Nhóm công tác', 'Người thực hiện', 'Hạn chót', 'Tiến độ (%)', 'Trạng thái'];
+      const rows = tasks.map(t => [
+        t.id,
+        t.title,
+        t.categoryNameVi,
+        t.assignments[0]?.assigneeName || 'Tổ chuyên môn',
+        t.dueDate || '',
+        t.assignments[0]?.progressPercent || 0,
+        t.status === 'completed' ? 'Hoàn tất' : t.status === 'overdue' ? 'Quá hạn' : 'Đang triển khai'
+      ]);
+
+      const csvContent = '\uFEFF' + [
+        headers.join(','),
+        ...rows.map(r => r.map(val => `"${val}"`).join(','))
+      ].join('\r\n');
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `Danh_sach_nhiem_vu_BGH_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast('Xuất danh sách công việc thành công!', 'success');
+    } catch {
+      showToast('Lỗi khi xuất danh sách công việc', 'error');
+    }
+  };
+
   const allTasks = schoolDataStore.getTasks();
   const activeCount = allTasks.filter(t => t.status === 'in_progress').length;
   const overdueCount = allTasks.filter(t => t.status === 'overdue').length;
@@ -92,13 +125,23 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
           </p>
         </div>
 
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-sm"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Giao nhiệm vụ mới</span>
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            onClick={handleExportTasks}
+            className="px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+          >
+            <Download className="w-4 h-4 text-slate-500" />
+            <span>Xuất file CSV</span>
+          </button>
+
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-sm cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Giao nhiệm vụ mới</span>
+          </button>
+        </div>
       </div>
 
       {/* Filter Tabs & Category Filter */}

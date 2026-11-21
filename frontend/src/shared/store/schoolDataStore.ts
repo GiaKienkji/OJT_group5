@@ -16,7 +16,11 @@ import {
   ExecutiveDashboardSummary,
   AiOperationalAlert,
   SchoolAnnouncement,
-  ApprovalDelegationItem
+  ApprovalDelegationItem,
+  SchoolEducationPlan,
+  TeacherAssignmentItem,
+  ClassRoomItem,
+  DepartmentPlanItem
 } from '../../features/management/types/management.types';
 
 export interface SystemNotification {
@@ -585,6 +589,193 @@ const initialAnnouncements: SchoolAnnouncement[] = [
     readCount: 650,
     totalTargetCount: 780,
     status: 'published'
+  }
+];
+
+// MGT-03: Kế hoạch Giáo dục Nhà trường ban hành
+const initialEducationPlan: SchoolEducationPlan = {
+  id: 'plan-2026',
+  academicYear: '2026 - 2027',
+  totalWeeks: 35,
+  semester1Weeks: 18,
+  semester2Weeks: 17,
+  status: 'published',
+  approvedBy: 'TS. Trần Hiệu Trưởng',
+  approvedAt: '2026-08-25T08:00:00Z',
+  qualityTargets: {
+    graduationRatePercent: 100,
+    universityAdmissionPercent: 88.5,
+    goodConductPercent: 96.0,
+    excellentStudentsPercent: 42.5
+  },
+  subjectCurriculums: [
+    { subjectName: 'Toán học', grade10Periods: 4, grade11Periods: 4, grade12Periods: 4, departmentName: 'Tổ Toán - Tin' },
+    { subjectName: 'Ngữ văn', grade10Periods: 4, grade11Periods: 4, grade12Periods: 4, departmentName: 'Tổ Ngữ văn' },
+    { subjectName: 'Tiếng Anh', grade10Periods: 3, grade11Periods: 3, grade12Periods: 3, departmentName: 'Tổ Ngoại ngữ' },
+    { subjectName: 'Vật lý (Tự chọn KHTN)', grade10Periods: 2.5, grade11Periods: 2.5, grade12Periods: 2.5, departmentName: 'Tổ KHTN' },
+    { subjectName: 'Hóa học (Tự chọn KHTN)', grade10Periods: 2.5, grade11Periods: 2.5, grade12Periods: 2.5, departmentName: 'Tổ KHTN' },
+    { subjectName: 'Sinh học (Tự chọn KHTN)', grade10Periods: 2, grade11Periods: 2, grade12Periods: 2, departmentName: 'Tổ KHTN' },
+    { subjectName: 'Lịch sử', grade10Periods: 2, grade11Periods: 2, grade12Periods: 2, departmentName: 'Tổ KHXH' },
+    { subjectName: 'Địa lý', grade10Periods: 2, grade11Periods: 2, grade12Periods: 2, departmentName: 'Tổ KHXH' },
+    { subjectName: 'Tin học & STEM', grade10Periods: 1.5, grade11Periods: 1.5, grade12Periods: 1.5, departmentName: 'Tổ Toán - Tin' },
+    { subjectName: 'GDQP - An ninh', grade10Periods: 1, grade11Periods: 1, grade12Periods: 1, departmentName: 'Tổ Thể chất - GDQP' },
+    { subjectName: 'Hoạt động Trải nghiệm, Hướng nghiệp', grade10Periods: 3, grade11Periods: 3, grade12Periods: 3, departmentName: 'Đoàn trường & BGH' }
+  ]
+};
+
+// MGT-04: Bảng phân công chuyên môn giáo viên
+const initialTeachingAssignments: TeacherAssignmentItem[] = [
+  {
+    id: 'asg-01',
+    teacherId: 'u7',
+    teacherName: 'Vũ Tuấn Anh',
+    subjectName: 'Toán học',
+    departmentName: 'Tổ Toán - Tin',
+    isHomeroom: false,
+    isHeadOfDept: false,
+    standardQuota: 17,
+    assignedClasses: ['10A1', '10A2', '11A1'],
+    assignedPeriods: 12,
+    reductionPeriods: 0,
+    totalPeriods: 12,
+    balance: -5,
+    status: 'under_quota'
+  },
+  {
+    id: 'asg-02',
+    teacherId: 'u6',
+    teacherName: 'Nguyễn Thị Mai',
+    subjectName: 'Toán học',
+    departmentName: 'Tổ Toán - Tin',
+    isHomeroom: true,
+    homeroomClass: '11A1',
+    isHeadOfDept: false,
+    standardQuota: 13, // 17 - 4 (GVCN)
+    assignedClasses: ['11A1', '11A2', '11A3'],
+    assignedPeriods: 12,
+    reductionPeriods: 4,
+    totalPeriods: 16,
+    balance: 3,
+    status: 'over_quota'
+  },
+  {
+    id: 'asg-03',
+    teacherId: 'u8',
+    teacherName: 'Hoàng Thu Hà',
+    subjectName: 'Ngữ văn',
+    departmentName: 'Tổ Ngữ văn',
+    isHomeroom: true,
+    homeroomClass: '10A1',
+    isHeadOfDept: false,
+    standardQuota: 13,
+    assignedClasses: ['10A1', '10A2', '10A3'],
+    assignedPeriods: 12,
+    reductionPeriods: 4,
+    totalPeriods: 16,
+    balance: 3,
+    status: 'over_quota'
+  },
+  {
+    id: 'asg-04',
+    teacherId: 'u5',
+    teacherName: 'Phạm Tổ Trưởng',
+    subjectName: 'Toán & Tin học',
+    departmentName: 'Tổ Toán - Tin',
+    isHomeroom: false,
+    isHeadOfDept: true,
+    standardQuota: 14, // 17 - 3 (Tổ trưởng)
+    assignedClasses: ['12A1', '12A2'],
+    assignedPeriods: 8,
+    reductionPeriods: 3,
+    totalPeriods: 11,
+    balance: -3,
+    status: 'under_quota'
+  },
+  {
+    id: 'asg-05',
+    teacherId: 'u4',
+    teacherName: 'Lê Văn Giáo Vụ',
+    subjectName: 'Vật lý',
+    departmentName: 'Tổ KHTN',
+    isHomeroom: false,
+    isHeadOfDept: false,
+    standardQuota: 17,
+    assignedClasses: ['10A3', '10A4'],
+    assignedPeriods: 5,
+    reductionPeriods: 12, // Kiêm nhiệm giáo vụ
+    totalPeriods: 17,
+    balance: 0,
+    status: 'balanced'
+  }
+];
+
+// MGT-06: Danh mục lớp học & Phân công GVCN
+const initialClassRooms: ClassRoomItem[] = [
+  { id: 'cls-10a1', code: '10A1', name: 'Lớp 10A1 (Định hướng STEM & KHTN)', gradeLevel: 10, homeroomTeacherId: 'u8', homeroomTeacherName: 'Hoàng Thu Hà', roomLocation: 'Phòng 201 - Nhà B', studentCount: 38, classMonitorName: 'Nguyễn Văn An', academicYear: '2026 - 2027', status: 'active' },
+  { id: 'cls-10a2', code: '10A2', name: 'Lớp 10A2 (Định hướng Ngoại ngữ & KHXH)', gradeLevel: 10, homeroomTeacherId: 'u7', homeroomTeacherName: 'Vũ Tuấn Anh', roomLocation: 'Phòng 202 - Nhà B', studentCount: 37, classMonitorName: 'Trần Bảo Ngọc', academicYear: '2026 - 2027', status: 'active' },
+  { id: 'cls-10a3', code: '10A3', name: 'Lớp 10A3 (Định hướng Tự nhiên Tổng hợp)', gradeLevel: 10, homeroomTeacherId: 'u4', homeroomTeacherName: 'Lê Văn Giáo Vụ', roomLocation: 'Phòng 203 - Nhà B', studentCount: 36, classMonitorName: 'Lê Hoàng Long', academicYear: '2026 - 2027', status: 'active' },
+  { id: 'cls-10a4', code: '10A4', name: 'Lớp 10A4 (Định hướng Nghệ thuật & Xã hội)', gradeLevel: 10, homeroomTeacherId: 'u5', homeroomTeacherName: 'Phạm Tổ Trưởng', roomLocation: 'Phòng 204 - Nhà B', studentCount: 35, classMonitorName: 'Phạm Quỳnh Anh', academicYear: '2026 - 2027', status: 'active' },
+  { id: 'cls-11a1', code: '11A1', name: 'Lớp 11A1 (Chuyên sâu Toán - Tin)', gradeLevel: 11, homeroomTeacherId: 'u6', homeroomTeacherName: 'Nguyễn Thị Mai', roomLocation: 'Phòng 301 - Nhà B', studentCount: 38, classMonitorName: 'Vũ Minh Trí', academicYear: '2026 - 2027', status: 'active' },
+  { id: 'cls-11a2', code: '11A2', name: 'Lớp 11A2 (Chuyên sâu Tiếng Anh)', gradeLevel: 11, homeroomTeacherId: 'u7', homeroomTeacherName: 'Vũ Tuấn Anh', roomLocation: 'Phòng 302 - Nhà B', studentCount: 36, classMonitorName: 'Đặng Thảo Vy', academicYear: '2026 - 2027', status: 'active' },
+  { id: 'cls-11a3', code: '11A3', name: 'Lớp 11A3 (Tự nhiên Ứng dụng)', gradeLevel: 11, homeroomTeacherId: 'u8', homeroomTeacherName: 'Hoàng Thu Hà', roomLocation: 'Phòng 303 - Nhà B', studentCount: 37, classMonitorName: 'Hoàng Quốc Bảo', academicYear: '2026 - 2027', status: 'active' },
+  { id: 'cls-12a1', code: '12A1', name: 'Lớp 12A1 (Ôn luyện Tốt nghiệp Khối A)', gradeLevel: 12, homeroomTeacherId: 'u5', homeroomTeacherName: 'Phạm Tổ Trưởng', roomLocation: 'Phòng 401 - Nhà A', studentCount: 39, classMonitorName: 'Bùi Đức Thắng', academicYear: '2026 - 2027', status: 'active' },
+  { id: 'cls-12a2', code: '12A2', name: 'Lớp 12A2 (Ôn luyện Tốt nghiệp Khối D)', gradeLevel: 12, homeroomTeacherId: 'u6', homeroomTeacherName: 'Nguyễn Thị Mai', roomLocation: 'Phòng 402 - Nhà A', studentCount: 38, classMonitorName: 'Nguyễn Mai Chi', academicYear: '2026 - 2027', status: 'active' }
+];
+
+// MGT-05: Kế hoạch Tổ Chuyên môn
+const initialDepartmentPlans: DepartmentPlanItem[] = [
+  {
+    id: 'dp-01',
+    departmentName: 'Tổ Toán - Tin',
+    title: 'Kế hoạch triển khai Chuyên đề STEM & Luyện thi Học sinh giỏi cấp Tỉnh',
+    headName: 'Thầy Phạm Tổ Trưởng',
+    semester: 'Học kỳ I',
+    academicYear: '2026 - 2027',
+    submittedAt: '2026-09-10T08:00:00Z',
+    status: 'approved',
+    reviewedBy: 'TS. Trần Hiệu Trưởng',
+    reviewedAt: '2026-09-12T14:00:00Z',
+    feedback: 'Đồng ý thông qua kế hoạch, giao Phòng CSVC tạo điều kiện phòng Lab.',
+    attachedPlansCount: 3
+  },
+  {
+    id: 'dp-02',
+    departmentName: 'Tổ Ngữ văn',
+    title: 'Kế hoạch Đổi mới Kiểm tra Đánh giá theo ngữ liệu mở và Sân khấu hóa Văn học',
+    headName: 'Cô Hoàng Thu Hà',
+    semester: 'Học kỳ I',
+    academicYear: '2026 - 2027',
+    submittedAt: '2026-09-15T09:00:00Z',
+    status: 'pending',
+    attachedPlansCount: 2
+  },
+  {
+    id: 'dp-03',
+    departmentName: 'Tổ Ngoại ngữ (Tiếng Anh)',
+    title: 'Kế hoạch Tổ chức Ngày hội Anh ngữ Toàn trường & Câu lạc bộ Tranh biện tiếng Anh',
+    headName: 'Cô Vũ Thị Thu',
+    semester: 'Học kỳ I',
+    academicYear: '2026 - 2027',
+    submittedAt: '2026-09-18T10:00:00Z',
+    status: 'approved',
+    reviewedBy: 'ThS. Lê Phó Hiệu Trưởng',
+    reviewedAt: '2026-09-20T11:00:00Z',
+    feedback: 'Kế hoạch chi tiết, phối hợp với Đoàn trường triển khai trong tháng 11.',
+    attachedPlansCount: 4
+  },
+  {
+    id: 'dp-04',
+    departmentName: 'Tổ Khoa học Tự nhiên',
+    title: 'Quy trình Vận hành An toàn Phòng Thí nghiệm Hóa - Sinh và Giáo án Thực hành',
+    headName: 'Thầy Nguyễn Hóa Học',
+    semester: 'Học kỳ I',
+    academicYear: '2026 - 2027',
+    submittedAt: '2026-09-22T14:30:00Z',
+    status: 'revision_requested',
+    reviewedBy: 'TS. Trần Hiệu Trưởng',
+    reviewedAt: '2026-09-24T16:00:00Z',
+    feedback: 'Cần bổ sung phương án bảo hộ lao động và biện pháp xử lý sự cố tràn đổ hóa chất.',
+    attachedPlansCount: 2
   }
 ];
 
@@ -1170,6 +1361,99 @@ class SchoolDataStore {
     setStored('announcements', list);
     this.addAuditLog('DELETE_ANNOUNCEMENT', `Xóa thông báo ID: ${id}`);
     this.notify();
+  }
+
+  // --- Academic Plans & Teaching Assignments (MGT-03 -> MGT-06) ---
+  public getEducationPlan(): SchoolEducationPlan {
+    return getStored<SchoolEducationPlan>('educationPlan', initialEducationPlan);
+  }
+
+  public updateEducationPlan(updates: Partial<SchoolEducationPlan>): void {
+    const plan = this.getEducationPlan();
+    const updated = { ...plan, ...updates };
+    setStored('educationPlan', updated);
+    this.addAuditLog('UPDATE_EDUCATION_PLAN', `Cập nhật Kế hoạch Giáo dục Nhà trường năm học ${updated.academicYear}`);
+    this.notify();
+  }
+
+  public getTeachingAssignments(): TeacherAssignmentItem[] {
+    return getStored<TeacherAssignmentItem[]>('teachingAssignments', initialTeachingAssignments);
+  }
+
+  public updateTeachingAssignment(id: string, updates: Partial<TeacherAssignmentItem>): void {
+    const list = this.getTeachingAssignments();
+    const idx = list.findIndex(a => a.id === id);
+    if (idx !== -1) {
+      const item = { ...list[idx], ...updates };
+      item.totalPeriods = item.assignedPeriods + item.reductionPeriods;
+      item.balance = item.totalPeriods - item.standardQuota;
+      item.status = item.balance === 0 ? 'balanced' : item.balance > 0 ? 'over_quota' : 'under_quota';
+      list[idx] = item;
+      setStored('teachingAssignments', list);
+      this.addAuditLog('UPDATE_TEACHING_ASSIGNMENT', `Điều chỉnh phân công chuyên môn: ${item.teacherName} (${item.totalPeriods} tiết/tuần)`);
+      this.notify();
+    }
+  }
+
+  public getClassRooms(): ClassRoomItem[] {
+    return getStored<ClassRoomItem[]>('classRooms', initialClassRooms);
+  }
+
+  public updateClassHomeroom(classId: string, teacherId: string, teacherName: string): void {
+    const list = this.getClassRooms();
+    const target = list.find(c => c.id === classId);
+    if (target) {
+      const oldTeacher = target.homeroomTeacherName;
+      target.homeroomTeacherId = teacherId;
+      target.homeroomTeacherName = teacherName;
+      setStored('classRooms', list);
+
+      // Also sync teacher assignment reduction periods
+      const assignments = this.getTeachingAssignments();
+      const asg = assignments.find(a => a.teacherId === teacherId);
+      if (asg && !asg.isHomeroom) {
+        asg.isHomeroom = true;
+        asg.homeroomClass = target.code;
+        asg.standardQuota = 13;
+        asg.reductionPeriods = 4;
+        asg.totalPeriods = asg.assignedPeriods + asg.reductionPeriods;
+        asg.balance = asg.totalPeriods - asg.standardQuota;
+        asg.status = asg.balance === 0 ? 'balanced' : asg.balance > 0 ? 'over_quota' : 'under_quota';
+        setStored('teachingAssignments', assignments);
+      }
+
+      this.addAuditLog('ASSIGN_HOMEROOM', `Phân công GVCN lớp ${target.code}: ${teacherName} (thay thế ${oldTeacher})`);
+      this.notify();
+    }
+  }
+
+  public getDepartmentPlans(): DepartmentPlanItem[] {
+    return getStored<DepartmentPlanItem[]>('deptPlans', initialDepartmentPlans);
+  }
+
+  public updateDepartmentPlanStatus(id: string, status: 'approved' | 'revision_requested', feedback?: string): void {
+    const list = this.getDepartmentPlans();
+    const target = list.find(p => p.id === id);
+    if (target) {
+      target.status = status;
+      target.reviewedBy = 'TS. Trần Hiệu Trưởng';
+      target.reviewedAt = new Date().toISOString();
+      if (feedback) target.feedback = feedback;
+      setStored('deptPlans', list);
+
+      this.addNotification({
+        title: status === 'approved' ? 'Kế hoạch Tổ chuyên môn đã duyệt' : 'Yêu cầu sửa đổi Kế hoạch',
+        message: `BGH đã ${status === 'approved' ? 'phê duyệt' : 'yêu cầu chỉnh sửa'} kế hoạch của ${target.departmentName}`,
+        category: 'academic',
+        targetTab: 'academic-plans'
+      });
+
+      this.addAuditLog(
+        status === 'approved' ? 'APPROVE_DEPT_PLAN' : 'REVISE_DEPT_PLAN',
+        `Ban Giám Hiệu ${status === 'approved' ? 'phê duyệt' : 'yêu cầu điều chỉnh'} kế hoạch ${target.departmentName}`
+      );
+      this.notify();
+    }
   }
 
   // --- Executive Dashboard Summary (BF09) ---
