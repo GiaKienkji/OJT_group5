@@ -34,21 +34,47 @@ async function handleResponse<T>(res: Response): Promise<T> {
 }
 
 const mockPermissions: PermissionItem[] = [
-  { code: 'users.read', nameVi: 'Xem danh sách tài khoản', module: 'Quản trị Người dùng', description: 'Xem thông tin cơ bản người dùng' },
-  { code: 'users.create', nameVi: 'Tạo tài khoản mới', module: 'Quản trị Người dùng', description: 'Cấp tài khoản mới cho cán bộ, GV, HS' },
-  { code: 'users.update', nameVi: 'Cập nhật tài khoản', module: 'Quản trị Người dùng', description: 'Sửa thông tin hồ sơ tài khoản' },
-  { code: 'users.deactivate', nameVi: 'Khóa / Mở khóa tài khoản', module: 'Quản trị Người dùng', description: 'Đình chỉ hoặc kích hoạt lại' },
-  { code: 'users.reset_password', nameVi: 'Đặt lại mật khẩu', module: 'Quản trị Người dùng', description: 'Khôi phục mật khẩu tài khoản' },
-  { code: 'roles.manage', nameVi: 'Quản lý ma trận phân quyền', module: 'Phân quyền & Vai trò', description: 'Cấp và thu hồi quyền hạn' },
-  { code: 'school.configure', nameVi: 'Cấu hình thông tin trường', module: 'Cấu hình Hệ thống', description: 'Thiết lập thông tin và niên khóa' },
-  { code: 'audit_logs.read', nameVi: 'Xem nhật ký kiểm toán', module: 'An toàn & Giám sát', description: 'Truy vết hoạt động toàn hệ thống' },
-  { code: 'health.view', nameVi: 'Giám sát vận hành', module: 'An toàn & Giám sát', description: 'Xem trạng thái máy chủ và kết nối' },
-  { code: 'timetables.approve', nameVi: 'Phê duyệt Thời khóa biểu', module: 'Điều hành & Đào tạo', description: 'Ký duyệt ban hành TKB chính thức' },
-  { code: 'leave_requests.approve', nameVi: 'Phê duyệt đơn nghỉ phép', module: 'Điều hành & Đào tạo', description: 'Duyệt đơn nghỉ phép và dạy thay' },
-  { code: 'facilities.approve_purchase', nameVi: 'Phê duyệt đề xuất CSVC', module: 'Cơ sở vật chất', description: 'Duyệt mua sắm, sửa chữa thiết bị' },
-  { code: 'finance.summary_view', nameVi: 'Xem báo cáo tài chính', module: 'Tài chính - Kế toán', description: 'Theo dõi tiến độ thu học phí' },
-  { code: 'grades.enter', nameVi: 'Nhập điểm học tập', module: 'Khảo thí & Điểm số', description: 'Vào điểm thường xuyên và định kỳ' },
-  { code: 'attendance.record', nameVi: 'Điểm danh chuyên cần', module: 'Giảng dạy & Lớp học', description: 'Điểm danh học sinh từng tiết' }
+  // 1. Quản trị Người dùng & Phân quyền (ADM)
+  { code: 'users.read', nameVi: 'Xem danh sách tài khoản', module: 'Quản trị Người dùng', description: 'Xem hồ sơ, tìm kiếm và lọc danh sách tài khoản', mappedFeatureCode: 'ADM-01' },
+  { code: 'users.create', nameVi: 'Tạo tài khoản mới', module: 'Quản trị Người dùng', description: 'Cấp mới tài khoản cán bộ, giáo viên, học sinh', mappedFeatureCode: 'ADM-04' },
+  { code: 'users.update', nameVi: 'Cập nhật tài khoản & Đổi vai trò', module: 'Quản trị Người dùng', description: 'Sửa thông tin hồ sơ và gán vị trí nhiệm vụ', mappedFeatureCode: 'ADM-07' },
+  { code: 'users.deactivate', nameVi: 'Khóa / Mở khóa tài khoản', module: 'Quản trị Người dùng', description: 'Đình chỉ hoặc khôi phục quyền truy cập tức thì', mappedFeatureCode: 'ADM-08' },
+  { code: 'users.reset_password', nameVi: 'Đặt lại mật khẩu', module: 'Quản trị Người dùng', description: 'Cấp lại mật khẩu bảo mật cho người dùng', mappedFeatureCode: 'ADM-09' },
+  { code: 'users.import_csv', nameVi: 'Nhập dữ liệu hàng loạt từ CSV/Excel', module: 'Quản trị Người dùng', description: 'Tải file mẫu, kiểm tra tính hợp lệ và nhập hàng loạt', mappedFeatureCode: 'ADM-19' },
+  { code: 'users.export', nameVi: 'Xuất danh sách tài khoản', module: 'Quản trị Người dùng', description: 'Xuất file Excel theo bộ lọc hiện thời', mappedFeatureCode: 'ADM-20' },
+  { code: 'roles.manage', nameVi: 'Quản lý vai trò & Ma trận phân quyền', module: 'Phân quyền & Vai trò', description: 'Tạo vai trò mới và phân quyền chức năng RBAC', mappedFeatureCode: 'ADM-10' },
+
+  // 2. Cấu hình Trường & Hạ tầng (ADM)
+  { code: 'school.configure', nameVi: 'Cấu hình thông tin trường & Niên khóa', module: 'Cấu hình Hệ thống', description: 'Thiết lập năm học, kích hoạt/đóng học kỳ', mappedFeatureCode: 'ADM-14' },
+  { code: 'categories.manage', nameVi: 'Quản lý danh mục chung', module: 'Cấu hình Hệ thống', description: 'Quản lý khối lớp, phòng học, loại văn bản', mappedFeatureCode: 'ADM-15' },
+  { code: 'integrations.configure', nameVi: 'Cấu hình tích hợp SMTP/SMS/Cloud', module: 'Cấu hình Hệ thống', description: 'Thiết lập cổng email, SMS và kiểm tra kết nối', mappedFeatureCode: 'ADM-18' },
+  { code: 'system.backup_restore', nameVi: 'Sao lưu & Phục hồi cơ sở dữ liệu', module: 'Cấu hình Hệ thống', description: 'Tạo bản sao lưu và phục hồi dữ liệu an toàn 2 bước', mappedFeatureCode: 'ADM-25' },
+
+  // 3. An toàn, Giám sát & Nhật ký (ADM)
+  { code: 'audit_logs.read', nameVi: 'Xem nhật ký kiểm toán hệ thống', module: 'An toàn & Giám sát', description: 'Truy vết toàn diện mọi thao tác dữ liệu', mappedFeatureCode: 'ADM-22' },
+  { code: 'sessions.manage', nameVi: 'Quản lý phiên đăng nhập & Buộc thoát', module: 'An toàn & Giám sát', description: 'Giám sát thiết bị, IP và thu hồi phiên truy cập', mappedFeatureCode: 'ADM-21' },
+  { code: 'health.view', nameVi: 'Giám sát tình trạng hệ thống & CSDL', module: 'An toàn & Giám sát', description: 'Theo dõi tài nguyên RAM, Disk, Uptime, lỗi gần nhất', mappedFeatureCode: 'ADM-23' },
+
+  // 4. Điều hành & Ban Giám Hiệu (MGT)
+  { code: 'operations.view', nameVi: 'Tổng quan điều hành nhà trường', module: 'Điều hành Ban Giám Hiệu', description: 'Theo dõi KPI vận hành, sĩ số và cảnh báo BGH', mappedFeatureCode: 'MGT-01' },
+  { code: 'organization.view', nameVi: 'Xem sơ đồ cơ cấu tổ chức', module: 'Điều hành Ban Giám Hiệu', description: 'Tra cứu cây cơ cấu tổ chức phòng ban và tổ chuyên môn', mappedFeatureCode: 'MGT-03' },
+  { code: 'staff.view', nameVi: 'Quản lý hồ sơ & danh bạ giáo viên', module: 'Điều hành Ban Giám Hiệu', description: 'Tra cứu thông tin, chuyên môn và định mức tiết dạy', mappedFeatureCode: 'MGT-04' },
+  { code: 'students_stats.view', nameVi: 'Thống kê học sinh theo khối / lớp', module: 'Điều hành Ban Giám Hiệu', description: 'Phân tích sĩ số, giới tính học sinh 24 lớp', mappedFeatureCode: 'MGT-05' },
+  { code: 'academic_plans.review', nameVi: 'Xem kế hoạch năm học & Lịch công tác', module: 'Điều hành Ban Giám Hiệu', description: 'Theo dõi kế hoạch trọng tâm tuần và tháng', mappedFeatureCode: 'MGT-06' },
+
+  // 5. Approval Engine & Đơn từ (MGT / BF04)
+  { code: 'workflow.approve', nameVi: 'Ký duyệt hồ sơ điện tử đa cấp', module: 'Phê duyệt Đơn từ', description: 'Phê duyệt hoặc từ chối có lý do các tờ trình nhà trường', mappedFeatureCode: 'MGT-35' },
+  { code: 'timetables.approve', nameVi: 'Phê duyệt Thời khóa biểu', module: 'Phê duyệt Đơn từ', description: 'Ký duyệt ban hành thời khóa biểu toàn trường', mappedFeatureCode: 'MGT-07' },
+  { code: 'leave_requests.approve', nameVi: 'Phê duyệt đơn nghỉ phép & Dạy thay', module: 'Phê duyệt Đơn từ', description: 'Duyệt đơn nghỉ phép giáo viên và phân công dạy thay', mappedFeatureCode: 'MGT-08' },
+  { code: 'facilities.approve_purchase', nameVi: 'Phê duyệt đề xuất mua sắm CSVC', module: 'Phê duyệt Đơn từ', description: 'Duyệt mua sắm, sửa chữa trang thiết bị trường học', mappedFeatureCode: 'MGT-21' },
+
+  // 6. Chuyên môn, Giám sát & Báo cáo (MGT)
+  { code: 'attendance.view_school', nameVi: 'Giám sát chuyên cần toàn trường', module: 'Đào tạo & Chuyên môn', description: 'Theo dõi tỷ lệ hiện diện, học sinh vắng từng lớp', mappedFeatureCode: 'MGT-14' },
+  { code: 'grades.monitor_progress', nameVi: 'Theo dõi tiến độ vào điểm', module: 'Đào tạo & Chuyên môn', description: 'Đôn đốc tiến độ nhập điểm các tổ bộ môn', mappedFeatureCode: 'MGT-16' },
+  { code: 'tasks.manage_school', nameVi: 'Giao việc & Quản lý nhiệm vụ', module: 'Kế hoạch & Nhiệm vụ', description: 'Phân công nhiệm vụ, xử lý nhiệm vụ quá hạn', mappedFeatureCode: 'MGT-20' },
+  { code: 'announcements.publish_school', nameVi: 'Phát hành thông báo toàn trường', module: 'Truyền thông Nhà trường', description: 'Gửi thông báo tới GV, HS, PH và đo lường tỷ lệ đọc', mappedFeatureCode: 'MGT-26' },
+  { code: 'ai_dispatch.manage', nameVi: 'Điều phối thông minh & Cảnh báo AI', module: 'Điều hành Ban Giám Hiệu', description: 'Tiếp nhận đề xuất trợ lý AI và ra quyết định', mappedFeatureCode: 'MGT-29' },
+  { code: 'reports.export_official', nameVi: 'Xuất báo cáo hoạt động chính thức', module: 'Báo cáo & Thống kê', description: 'Xuất file Excel/PDF báo cáo học kỳ và năm học', mappedFeatureCode: 'MGT-34' }
 ];
 
 export const adminApi = {

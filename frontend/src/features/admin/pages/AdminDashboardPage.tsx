@@ -64,6 +64,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
   const activeUsers = usersList.filter(u => u.status === 'active').length;
   const activeRatePercent = totalUsers > 0 ? Math.round((activeUsers / totalUsers) * 100) : 100;
 
+  // Dynamic permissions calculation from real roles matrix
+  const allAssignedPerms = new Set(roles.flatMap(r => r.permissionCodes));
+  const totalPermissionsCount = allAssignedPerms.size;
+
   // Donut chart calculations
   const radius = 40;
   const circumference = 2 * Math.PI * radius;
@@ -97,8 +101,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
     },
     {
       id: 'roles',
-      title: 'Vai trò phân quyền',
-      value: `${roles.length} vai trò`,
+      title: 'Vai trò & Phân quyền',
+      value: `${roles.length} vai trò (${totalPermissionsCount} quyền)`,
       icon: KeyRound,
       iconBg: 'bg-amber-50',
       iconColor: 'text-amber-600',

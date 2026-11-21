@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAuth } from './context/AuthContext';
 import { LoginPage } from './components/LoginPage';
+import { Forbidden403Page } from './components/Forbidden403Page';
 import { DashboardLayout } from './components/DashboardLayout';
 import { StudentRoutes } from './features/student/routes/studentRoutes';
 import { AdminRoutes } from './features/admin/routes/adminRoutes';
@@ -41,13 +42,29 @@ export const App: React.FC = () => {
 
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
 
-  // If user is currently on the Admin portal (/admin/*)
+  // Route Guard: Cổng Quản trị hệ thống (/admin/*)
   if (pathname.startsWith('/admin') || currentDashboard.startsWith('/admin')) {
+    if (!userRoles.includes('system_admin')) {
+      return (
+        <Forbidden403Page 
+          targetPortal="Cổng Quản trị hệ thống (System Admin)" 
+          requiredRoleName="Quản trị hệ thống (system_admin)" 
+        />
+      );
+    }
     return <AdminRoutes />;
   }
 
-  // If user is currently on the Management portal (/management/*)
+  // Route Guard: Cổng Ban Giám Hiệu (/management/*)
   if (pathname.startsWith('/management') || currentDashboard.startsWith('/management')) {
+    if (!userRoles.includes('school_management')) {
+      return (
+        <Forbidden403Page 
+          targetPortal="Cổng điều hành Ban Giám Hiệu (School Management)" 
+          requiredRoleName="Ban Giám Hiệu (school_management)" 
+        />
+      );
+    }
     return <ManagementRoutes />;
   }
 

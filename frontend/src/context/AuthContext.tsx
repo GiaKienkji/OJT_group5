@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { CurrentUser, LoginResponse } from '../types/auth';
+import { schoolDataStore } from '../shared/store/schoolDataStore';
 
 interface AuthContextType {
   user: CurrentUser | null;
@@ -92,6 +93,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     checkAuth();
   }, []);
 
+  // Real-time account lock enforcement: If admin locks the account, revoke session immediately
+  useEffect(() => {
+    if (!user) return;
+
+    const checkLockStatus = () => {
+      const allUsers = schoolDataStore.getUsers();
+      const currentInStore = allUsers.find(
+        u => u.email.toLowerCase() === user.email.toLowerCase() || u.id === user.userId
+      );
+      if (currentInStore && currentInStore.status === 'locked') {
+        alert('Tài khoản của bạn đã bị Quản trị viên khóa. Phiên làm việc bị thu hồi ngay lập tức.');
+        handleLogoutCleanup();
+      }
+    };
+
+    return schoolDataStore.subscribe(checkLockStatus);
+  }, [user]);
+
   const handleLogoutCleanup = () => {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(REFRESH_KEY);
@@ -110,7 +129,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       'bgh@soms.edu.vn': { role: 'school_management', name: 'Trần Hiệu Trưởng', dashboard: '/management/dashboard' },
       'giaovu@soms.edu.vn': { role: 'academic_affairs', name: 'Lê Văn Giáo Vụ', dashboard: '/academic/dashboard' },
       'totruong@soms.edu.vn': { role: 'head_of_department', name: 'Phạm Tổ Trưởng', dashboard: '/department/dashboard' },
-      'giaovien@soms.edu.vn': { role: 'teacher', name: 'Nguyễn Thị Giáo Viên', dashboard: '/teacher/dashboard' },
+      'giaovien@soms.edu.vn': { role: 'teacher', name: 'Nguyễn Thị Mai', dashboard: '/teacher/dashboard' },
       'ketoan@soms.edu.vn': { role: 'accountant', name: 'Vũ Kế Toán', dashboard: '/accountant/dashboard' },
       'csvc@soms.edu.vn': { role: 'facility_staff', name: 'Đặng Cơ Sở Vật Chất', dashboard: '/facilities/dashboard' },
       'hocsinh@soms.edu.vn': { role: 'student', name: 'Nguyễn Văn An', dashboard: '/student/dashboard' },
@@ -137,6 +156,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const login = async (emailOrCode: string, password: string, rememberMe: boolean) => {
+    const normalized = emailOrCode.trim().toLowerCase();
+
+    // 1. Kiểm tra trạng thái tài khoản: Nếu tài khoản bị khóa trong Store -> Từ chối đăng nhập ngay
+    const storeUser = schoolDataStore.getUsers().find(u => u.email.toLowerCase() === normalized);
+    if (storeUser && storeUser.status === 'locked') {
+      return {
+        success: false,
+        message: 'Tài khoản này đã bị khóa bởi Quản trị viên hệ thống. Vui lòng liên hệ Văn phòng nhà trường để được hỗ trợ.'
+      };
+    }
+
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
@@ -146,6 +176,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (res.ok) {
         const data: LoginResponse = await res.json();
+        if (data.user && (data.user as any).status === 'locked') {
+          return {
+            success: false,
+            message: 'Tài khoản này đã bị khóa bởi Quản trị viên hệ thống.'
+          };
+        }
+
         localStorage.setItem(TOKEN_KEY, data.accessToken);
         localStorage.setItem(REFRESH_KEY, data.refreshToken);
         localStorage.setItem(USER_KEY, JSON.stringify(data.user));

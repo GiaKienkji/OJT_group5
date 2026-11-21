@@ -34,27 +34,90 @@ const initialUsers: UserItem[] = [
   { id: 'u1', fullName: 'Trần Hiệu Trưởng', email: 'bgh@soms.edu.vn', phone: '0988333444', status: 'active', roles: ['school_management'], roleNamesVi: ['Ban Giám Hiệu'], createdAt: '2025-08-10T08:00:00Z' },
   { id: 'u2', fullName: 'Lê Phó Hiệu Trưởng', email: 'phohieutruong@soms.edu.vn', phone: '0988333555', status: 'active', roles: ['school_management'], roleNamesVi: ['Ban Giám Hiệu'], createdAt: '2025-08-11T08:00:00Z' },
   { id: 'u3', fullName: 'Nguyễn Quản Trị', email: 'admin@soms.edu.vn', phone: '0988111222', status: 'active', roles: ['system_admin'], roleNamesVi: ['Quản trị hệ thống'], createdAt: '2025-08-12T08:00:00Z' },
-  { id: 'u4', fullName: 'Lê Văn Giáo Vụ', email: 'giaovu@soms.edu.vn', phone: '0988555666', status: 'active', roles: ['academic_affairs'], roleNamesVi: ['Tổ Giáo vụ'], createdAt: '2025-08-15T08:00:00Z' },
-  { id: 'u5', fullName: 'Phạm Tổ Trưởng', email: 'totruong@soms.edu.vn', phone: '0988777888', status: 'active', roles: ['head_of_department'], roleNamesVi: ['Tổ trưởng Chuyên môn'], createdAt: '2025-08-16T08:00:00Z' },
-  { id: 'u6', fullName: 'Nguyễn Thị Mai', email: 'giaovien@soms.edu.vn', phone: '0988999000', status: 'active', roles: ['teacher'], roleNamesVi: ['Giáo viên bộ môn'], createdAt: '2025-08-17T08:00:00Z' },
-  { id: 'u7', fullName: 'Vũ Tuấn Anh', email: 'tuananh.gv@soms.edu.vn', phone: '0988999111', status: 'active', roles: ['teacher'], roleNamesVi: ['Giáo viên bộ môn'], createdAt: '2025-08-18T08:00:00Z' },
-  { id: 'u8', fullName: 'Hoàng Thu Hà', email: 'thuha.gvcn@soms.edu.vn', phone: '0988999222', status: 'active', roles: ['teacher'], roleNamesVi: ['Giáo viên & GVCN 10A1'], createdAt: '2025-08-19T08:00:00Z' },
-  { id: 'u9', fullName: 'Vũ Kế Toán', email: 'ketoan@soms.edu.vn', phone: '0912111222', status: 'active', roles: ['accountant'], roleNamesVi: ['Kế toán trưởng'], createdAt: '2025-08-20T08:00:00Z' },
-  { id: 'u10', fullName: 'Đặng Cơ Sở Vật Chất', email: 'csvc@soms.edu.vn', phone: '0912333444', status: 'active', roles: ['facility_staff'], roleNamesVi: ['Quản lý thiết bị & CSVC'], createdAt: '2025-08-21T08:00:00Z' },
-  { id: 'u11', fullName: 'Nguyễn Văn An', email: 'hocsinh@soms.edu.vn', phone: '0912555666', status: 'active', roles: ['student'], roleNamesVi: ['Học sinh lớp 10A1'], createdAt: '2025-09-01T08:00:00Z' },
-  { id: 'u12', fullName: 'Nguyễn Văn Ba', email: 'phuhuynh@soms.edu.vn', phone: '0912777888', status: 'active', roles: ['parent'], roleNamesVi: ['Phụ huynh học sinh'], createdAt: '2025-09-01T08:00:00Z' }
+  { id: 'u4', fullName: 'Lê Văn Giáo Vụ', email: 'giaovu@soms.edu.vn', phone: '0988555666', status: 'active', roles: ['academic_affairs'], roleNamesVi: ['Giáo vụ'], createdAt: '2025-08-15T08:00:00Z' },
+  { id: 'u5', fullName: 'Phạm Tổ Trưởng', email: 'totruong@soms.edu.vn', phone: '0988777888', status: 'active', roles: ['head_of_department'], roleNamesVi: ['Tổ trưởng chuyên môn'], createdAt: '2025-08-16T08:00:00Z' },
+  { id: 'u6', fullName: 'Nguyễn Thị Mai', email: 'giaovien@soms.edu.vn', phone: '0988999000', status: 'active', roles: ['teacher'], roleNamesVi: ['Giáo viên (gồm GVCN)'], createdAt: '2025-08-17T08:00:00Z' },
+  { id: 'u7', fullName: 'Vũ Tuấn Anh', email: 'tuananh.gv@soms.edu.vn', phone: '0988999111', status: 'active', roles: ['teacher'], roleNamesVi: ['Giáo viên (gồm GVCN)'], createdAt: '2025-08-18T08:00:00Z' },
+  { id: 'u8', fullName: 'Hoàng Thu Hà', email: 'thuha.gvcn@soms.edu.vn', phone: '0988999222', status: 'active', roles: ['teacher'], roleNamesVi: ['Giáo viên (gồm GVCN)'], createdAt: '2025-08-19T08:00:00Z' },
+  { id: 'u9', fullName: 'Vũ Kế Toán', email: 'ketoan@soms.edu.vn', phone: '0912111222', status: 'active', roles: ['accountant'], roleNamesVi: ['Kế toán'], createdAt: '2025-08-20T08:00:00Z' },
+  { id: 'u10', fullName: 'Đặng Cơ Sở Vật Chất', email: 'csvc@soms.edu.vn', phone: '0912333444', status: 'active', roles: ['facility_staff'], roleNamesVi: ['Nhân viên CSVC'], createdAt: '2025-08-21T08:00:00Z' },
+  { id: 'u11', fullName: 'Nguyễn Văn An', email: 'hocsinh@soms.edu.vn', phone: '0912555666', status: 'active', roles: ['student'], roleNamesVi: ['Học sinh'], createdAt: '2025-09-01T08:00:00Z' },
+  { id: 'u12', fullName: 'Nguyễn Văn Ba', email: 'phuhuynh@soms.edu.vn', phone: '0912777888', status: 'active', roles: ['parent'], roleNamesVi: ['Phụ huynh'], createdAt: '2025-09-01T08:00:00Z' }
 ];
 
 const initialRoles: RoleDetail[] = [
-  { code: 'school_management', nameVi: 'Ban Giám Hiệu', description: 'Chỉ đạo điều hành toàn diện, phê duyệt các đề xuất và quyết định quản trị', userCount: 2, permissionCodes: ['operations.view', 'analytics.view', 'academic_plans.review', 'timetables.approve', 'leave_requests.approve', 'facilities.approve_purchase', 'finance.summary_view', 'workflow.approve', 'scheduling.approve'] },
-  { code: 'system_admin', nameVi: 'Quản trị hệ thống', description: 'Quản trị kỹ thuật, phân quyền người dùng, cấu hình niên khóa và an toàn hệ thống', userCount: 1, permissionCodes: ['users.read', 'users.create', 'users.update', 'users.deactivate', 'users.reset_password', 'roles.manage', 'system.configure', 'audit_logs.read', 'health.view', 'school.configure'] },
-  { code: 'academic_affairs', nameVi: 'Giáo vụ nhà trường', description: 'Quản lý hồ sơ học sinh, phân công lớp học, xây dựng dự thảo TKB và lịch kiểm tra', userCount: 1, permissionCodes: ['students.manage', 'classes.manage', 'subjects.manage', 'teaching_assignments.manage', 'timetables.draft', 'timetables.publish', 'exams.manage'] },
-  { code: 'head_of_department', nameVi: 'Tổ trưởng chuyên môn', description: 'Quản lý sinh hoạt tổ, duyệt giáo án, thẩm định đề thi và điều phối dạy thay', userCount: 1, permissionCodes: ['dept_teachers.view', 'dept_assignments.view', 'dept_timetables.view', 'dept_tasks.manage'] },
-  { code: 'teacher', nameVi: 'Giáo viên bộ môn & GVCN', description: 'Điểm danh hằng ngày, nhập sổ điểm điện tử, nhận xét học bạ và quản lý lớp chủ nhiệm', userCount: 3, permissionCodes: ['teaching_schedule.view', 'assigned_classes.view', 'attendance.record', 'grades.enter', 'leave_requests.create', 'homeroom.class_view'] },
-  { code: 'accountant', nameVi: 'Kế toán - Tài vụ', description: 'Quản lý danh mục thu, phát hành thông báo học phí và đối soát thanh toán', userCount: 1, permissionCodes: ['fee_categories.manage', 'fee_campaigns.manage', 'payments.record', 'payments.reconcile', 'debts.track'] },
-  { code: 'facility_staff', nameVi: 'Quản trị Cơ sở vật chất', description: 'Quản lý thiết bị phòng học, phòng thí nghiệm, theo dõi bảo trì và kiểm định an toàn', userCount: 1, permissionCodes: ['rooms.manage', 'assets.manage', 'repairs.manage'] },
-  { code: 'student', nameVi: 'Học sinh', description: 'Xem thời khóa biểu, tra cứu điểm số, theo dõi điểm danh và lịch thi cá nhân', userCount: 1, permissionCodes: ['student_profile.view', 'student_timetable.view', 'student_grades.view', 'student_attendance.view'] },
-  { code: 'parent', nameVi: 'Phụ huynh học sinh', description: 'Theo dõi quá trình rèn luyện, kết quả học tập của con, nộp đơn xin nghỉ và đóng học phí', userCount: 1, permissionCodes: ['parent_children.view', 'parent_academics.view', 'parent_leave.submit'] }
+  { 
+    code: 'system_admin', 
+    nameVi: 'Quản trị hệ thống', 
+    description: 'Quản trị kỹ thuật, tài khoản người dùng, phân quyền RBAC, cấu hình niên khóa và an toàn hệ thống', 
+    userCount: 1, 
+    permissionCodes: [
+      'users.read', 'users.create', 'users.update', 'users.deactivate', 'users.reset_password', 
+      'users.import_csv', 'users.export', 'roles.manage', 'school.configure', 'categories.manage', 
+      'integrations.configure', 'system.backup_restore', 'audit_logs.read', 'sessions.manage', 'health.view'
+    ] 
+  },
+  { 
+    code: 'school_management', 
+    nameVi: 'Ban Giám Hiệu', 
+    description: 'Chỉ đạo điều hành toàn diện nhà trường, phê duyệt tờ trình điện tử, quản lý kế hoạch và báo cáo', 
+    userCount: 2, 
+    permissionCodes: [
+      'operations.view', 'organization.view', 'staff.view', 'students_stats.view', 'academic_plans.review', 
+      'workflow.approve', 'timetables.approve', 'leave_requests.approve', 'facilities.approve_purchase', 
+      'attendance.view_school', 'grades.monitor_progress', 'tasks.manage_school', 'announcements.publish_school', 
+      'ai_dispatch.manage', 'reports.export_official'
+    ] 
+  },
+  { 
+    code: 'academic_affairs', 
+    nameVi: 'Giáo vụ', 
+    description: 'Quản lý hồ sơ học sinh, phân công lớp học, xây dựng dự thảo TKB và lịch kiểm tra', 
+    userCount: 1, 
+    permissionCodes: ['students.manage', 'classes.manage', 'subjects.manage', 'teaching_assignments.manage', 'timetables.draft', 'timetables.publish', 'exams.manage'] 
+  },
+  { 
+    code: 'head_of_department', 
+    nameVi: 'Tổ trưởng chuyên môn', 
+    description: 'Quản lý sinh hoạt tổ, duyệt giáo án, thẩm định đề thi và điều phối dạy thay', 
+    userCount: 1, 
+    permissionCodes: ['dept_teachers.view', 'dept_assignments.view', 'dept_timetables.view', 'dept_tasks.manage'] 
+  },
+  { 
+    code: 'teacher', 
+    nameVi: 'Giáo viên (gồm GVCN)', 
+    description: 'Điểm danh hằng ngày, nhập sổ điểm điện tử, nhận xét học bạ và quản lý lớp chủ nhiệm', 
+    userCount: 3, 
+    permissionCodes: ['teaching_schedule.view', 'assigned_classes.view', 'attendance.record', 'grades.enter', 'leave_requests.create', 'homeroom.class_view'] 
+  },
+  { 
+    code: 'accountant', 
+    nameVi: 'Kế toán', 
+    description: 'Quản lý danh mục thu, phát hành thông báo học phí và đối soát thanh toán', 
+    userCount: 1, 
+    permissionCodes: ['fee_categories.manage', 'fee_campaigns.manage', 'payments.record', 'payments.reconcile', 'debts.track'] 
+  },
+  { 
+    code: 'facility_staff', 
+    nameVi: 'Nhân viên CSVC', 
+    description: 'Quản lý thiết bị phòng học, phòng thí nghiệm, theo dõi bảo trì và kiểm định an toàn', 
+    userCount: 1, 
+    permissionCodes: ['rooms.manage', 'assets.manage', 'repairs.manage'] 
+  },
+  { 
+    code: 'student', 
+    nameVi: 'Học sinh', 
+    description: 'Xem thời khóa biểu, tra cứu điểm số, theo dõi điểm danh và lịch thi cá nhân', 
+    userCount: 1, 
+    permissionCodes: ['student_profile.view', 'student_timetable.view', 'student_grades.view', 'student_attendance.view'] 
+  },
+  { 
+    code: 'parent', 
+    nameVi: 'Phụ huynh', 
+    description: 'Theo dõi quá trình rèn luyện, kết quả học tập của con, nộp đơn xin nghỉ và đóng học phí', 
+    userCount: 1, 
+    permissionCodes: ['parent_children.view', 'parent_academics.view', 'parent_leave.submit'] 
+  }
 ];
 
 const initialApprovals: ApprovalRequestItem[] = [

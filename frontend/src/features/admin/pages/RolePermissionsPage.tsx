@@ -259,9 +259,16 @@ export const RolePermissionsPage: React.FC<RolePermissionsPageProps> = ({ initia
                             <Square className="w-4 h-4 text-slate-300" />
                           )}
                         </div>
-                        <div>
-                          <div className="font-semibold text-slate-800">{p.nameVi}</div>
-                          <div className="text-[10px] text-slate-500 mt-0.5">{p.description}</div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="font-semibold text-slate-800">{p.nameVi}</span>
+                            {p.mappedFeatureCode && (
+                              <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold font-mono bg-indigo-100 text-indigo-700 border border-indigo-200">
+                                {p.mappedFeatureCode}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">{p.description}</div>
                           <div className="font-mono text-[9px] text-slate-400 mt-1">{p.code}</div>
                         </div>
                       </div>

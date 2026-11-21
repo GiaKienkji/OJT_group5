@@ -59,6 +59,7 @@ export interface PermissionItem {
   nameVi?: string;
   description?: string;
   module: string;
+  mappedFeatureCode?: string; // e.g. 'ADM-01', 'MGT-07'
 }
 
 export interface SchoolConfig {

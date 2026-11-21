@@ -22,25 +22,25 @@ import { ConfirmationModal } from '../../../components/ConfirmationModal';
 import { EmptyState } from '../../../components/EmptyState';
 
 const roleNameMap: Record<string, string> = {
-  'school_management': 'Ban Giám Hiệu',
   'system_admin': 'Quản trị hệ thống',
-  'academic_affairs': 'Tổ Giáo vụ',
-  'head_of_department': 'Tổ trưởng Chuyên môn',
-  'teacher': 'Giáo viên bộ môn & GVCN',
-  'accountant': 'Kế toán - Tài vụ',
-  'facility_staff': 'Quản lý CSVC',
+  'school_management': 'Ban Giám Hiệu',
+  'academic_affairs': 'Giáo vụ',
+  'head_of_department': 'Tổ trưởng chuyên môn',
+  'teacher': 'Giáo viên (gồm GVCN)',
+  'accountant': 'Kế toán',
+  'facility_staff': 'Nhân viên CSVC',
   'student': 'Học sinh',
   'parent': 'Phụ huynh'
 };
 
 const allAvailableRoles = [
-  { code: 'school_management', nameVi: 'Ban Giám Hiệu' },
   { code: 'system_admin', nameVi: 'Quản trị hệ thống' },
-  { code: 'academic_affairs', nameVi: 'Tổ Giáo vụ' },
-  { code: 'head_of_department', nameVi: 'Tổ trưởng Chuyên môn' },
-  { code: 'teacher', nameVi: 'Giáo viên bộ môn & GVCN' },
-  { code: 'accountant', nameVi: 'Kế toán - Tài vụ' },
-  { code: 'facility_staff', nameVi: 'Quản lý CSVC' },
+  { code: 'school_management', nameVi: 'Ban Giám Hiệu' },
+  { code: 'academic_affairs', nameVi: 'Giáo vụ' },
+  { code: 'head_of_department', nameVi: 'Tổ trưởng chuyên môn' },
+  { code: 'teacher', nameVi: 'Giáo viên (gồm GVCN)' },
+  { code: 'accountant', nameVi: 'Kế toán' },
+  { code: 'facility_staff', nameVi: 'Nhân viên CSVC' },
   { code: 'student', nameVi: 'Học sinh' },
   { code: 'parent', nameVi: 'Phụ huynh' }
 ];
