@@ -4,17 +4,22 @@ import {
   CheckCircle2, 
   Plus, 
   Save, 
-  School as SchoolIcon,
-  X,
-  ListFilter,
-  Mail,
-  HardDrive,
-  Download,
-  RotateCcw,
-  Database,
-  FileCode2,
-  Sliders,
-  Check
+  School as SchoolIcon, 
+  X, 
+  ListFilter, 
+  Mail, 
+  HardDrive, 
+  Download, 
+  RotateCcw, 
+  Database, 
+  FileCode2, 
+  Sliders, 
+  Check,
+  Eye,
+  EyeOff,
+  Wifi,
+  AlertTriangle,
+  Cloud
 } from 'lucide-react';
 import { schoolDataStore } from '../../../shared/store/schoolDataStore';
 import { 
@@ -26,7 +31,6 @@ import {
   BackupRecord 
 } from '../types/admin.types';
 import { useToast } from '../../../context/ToastContext';
-import { ConfirmationModal } from '../../../components/ConfirmationModal';
 
 type ActiveTab = 'info_years' | 'categories' | 'comm_templates' | 'backup_restore';
 
@@ -60,17 +64,35 @@ export const SchoolConfigPage: React.FC = () => {
     description: ''
   });
 
-  // Tab 3 state: Comm Settings & Templates
+  // Tab 3 state: Comm Settings, Storage & Templates (ADM-18)
   const [commSettings, setCommSettings] = useState<CommunicationSettings>(schoolDataStore.getCommunicationSettings());
   const [templates, setTemplates] = useState<NotificationTemplate[]>(schoolDataStore.getNotificationTemplates());
   const [selectedTemplate, setSelectedTemplate] = useState<NotificationTemplate | null>(templates[0] || null);
   const [editingTemplateContent, setEditingTemplateContent] = useState('');
   const [editingTemplateSubject, setEditingTemplateSubject] = useState('');
 
-  // Tab 4 state: Backups
+  // ADM-18: Secrets masking & Testing connection states
+  const [showSmtpPass, setShowSmtpPass] = useState(false);
+  const [showSmsKey, setShowSmsKey] = useState(false);
+  const [showStorageKey, setShowStorageKey] = useState(false);
+  const [testingSmtp, setTestingSmtp] = useState(false);
+  const [testingSms, setTestingSms] = useState(false);
+  const [testingStorage, setTestingStorage] = useState(false);
+
+  // Cloud Storage settings
+  const [storageSettings, setStorageSettings] = useState({
+    endpoint: 'https://s3.ap-southeast-1.amazonaws.com',
+    bucket: 'soms-highschool-assets',
+    accessKey: 'AKIA_SOMS_PROD_2026',
+    secretKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'
+  });
+
+  // Tab 4 state: Backups & 2-Step Restore (ADM-25)
   const [backups, setBackups] = useState<BackupRecord[]>(schoolDataStore.getBackups());
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [selectedRestoreBackup, setSelectedRestoreBackup] = useState<BackupRecord | null>(null);
+  const [restoreConfirmCode, setRestoreConfirmCode] = useState('');
+  const [isRestoring, setIsRestoring] = useState(false);
 
   useEffect(() => {
     const update = () => {
@@ -118,10 +140,60 @@ export const SchoolConfigPage: React.FC = () => {
 
   const handleActivateYear = (yearId: string) => {
     schoolDataStore.activateAcademicYear(yearId);
-    showToast('Đã kích hoạt năm học làm việc hiện hành!', 'success');
+    showToast('Đã kích hoạt năm học làm việc hiện hành (chỉ 1 năm học active)!', 'success');
   };
 
-  // Tab 2 Handlers
+  const handleCloseYear = (yearId: string) => {
+    schoolDataStore.closeAcademicYear(yearId);
+    showToast('Đã đóng/khóa niên khóa và lưu trữ dữ liệu!', 'info');
+  };
+
+  const handleActivateSemester = (yearId: string, semId: string) => {
+    schoolDataStore.activateSemester(yearId, semId);
+    showToast('Đã kích hoạt học kỳ làm việc hiện tại!', 'success');
+  };
+
+  // Tab 3 Handlers (ADM-18)
+  const handleTestSmtp = () => {
+    setTestingSmtp(true);
+    setTimeout(() => {
+      setTestingSmtp(false);
+      showToast(`Kết nối máy chủ SMTP ${commSettings.smtpHost}:${commSettings.smtpPort} thành công! Độ trễ: 34ms`, 'success');
+    }, 1200);
+  };
+
+  const handleTestSms = () => {
+    setTestingSms(true);
+    setTimeout(() => {
+      setTestingSms(false);
+      showToast(`Kết nối Cổng SMS Brandname "${commSettings.smsBrandname}" thành công! Số dư khả dụng: 12,500 tin nhắn`, 'success');
+    }, 1000);
+  };
+
+  const handleTestStorage = () => {
+    setTestingStorage(true);
+    setTimeout(() => {
+      setTestingStorage(false);
+      showToast(`Kết nối Kho lưu trữ Đám mây (Bucket: ${storageSettings.bucket}) thành công! Dung lượng trống: 143.6 GB`, 'success');
+    }, 1100);
+  };
+
+  // Tab 4 Handlers: 2-step restore (ADM-25)
+  const handleConfirmRestoreStep2 = () => {
+    if (!selectedRestoreBackup) return;
+    if (restoreConfirmCode !== 'RESTORE-CONFIRM') {
+      showToast('Mã xác thực không chính xác. Vui lòng nhập đúng "RESTORE-CONFIRM"', 'error');
+      return;
+    }
+    setIsRestoring(true);
+    setTimeout(() => {
+      schoolDataStore.restoreBackup(selectedRestoreBackup.id);
+      setIsRestoring(false);
+      showToast(`Đã khôi phục dữ liệu từ bản sao lưu ${selectedRestoreBackup.fileName} thành công!`, 'success');
+      setSelectedRestoreBackup(null);
+      setRestoreConfirmCode('');
+    }, 1200);
+  };
   const handleToggleCategory = (id: string) => {
     schoolDataStore.toggleCategory(id);
     showToast('Đã thay đổi trạng thái danh mục!', 'info');
@@ -170,13 +242,6 @@ export const SchoolConfigPage: React.FC = () => {
       setIsBackingUp(false);
       showToast(`Đã hoàn thành sao lưu CSDL: ${b.fileName} (${b.sizeFormatted})`, 'success');
     }, 800);
-  };
-
-  const handleConfirmRestore = () => {
-    if (!selectedRestoreBackup) return;
-    schoolDataStore.restoreBackup(selectedRestoreBackup.id);
-    showToast(`Đã khôi phục dữ liệu từ bản sao lưu ${selectedRestoreBackup.fileName} thành công!`, 'success');
-    setSelectedRestoreBackup(null);
   };
 
   const filteredCategories = categoryTypeFilter === 'all'
@@ -393,16 +458,27 @@ export const SchoolConfigPage: React.FC = () => {
                     <div className="flex items-center gap-2.5">
                       <h4 className="font-bold text-slate-900 text-sm">{ay.name}</h4>
                       {ay.isActive ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-600 text-white flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3" />
-                          <span>Đang làm việc</span>
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white flex items-center gap-1">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Đang làm việc</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCloseYear(ay.id)}
+                            className="text-[11px] text-rose-600 hover:text-rose-800 font-semibold hover:underline"
+                            title="Đóng niên khóa này"
+                          >
+                            Đóng niên khóa
+                          </button>
+                        </div>
                       ) : (
                         <button
+                          type="button"
                           onClick={() => handleActivateYear(ay.id)}
-                          className="text-[11px] text-purple-600 hover:text-purple-800 font-semibold hover:underline"
+                          className="text-[11px] text-purple-600 hover:text-purple-800 font-semibold hover:underline bg-purple-50 px-2 py-0.5 rounded"
                         >
-                          Kích hoạt làm việc
+                          Kích hoạt làm việc (Duy nhất)
                         </button>
                       )}
                     </div>
@@ -424,13 +500,27 @@ export const SchoolConfigPage: React.FC = () => {
                         }`}
                       >
                         <div>
-                          <div>{sem.name}</div>
+                          <div className="flex items-center gap-1.5">
+                            <span>{sem.name}</span>
+                            {sem.isCurrent && (
+                              <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-purple-100 text-purple-700">
+                                Hiện tại
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[10px] text-slate-400 font-normal">
                             {new Date(sem.startDate).toLocaleDateString('vi-VN')} - {new Date(sem.endDate).toLocaleDateString('vi-VN')}
                           </div>
                         </div>
-                        {sem.isCurrent && (
-                          <span className="w-2 h-2 rounded-full bg-purple-600" title="Học kỳ hiện tại" />
+
+                        {!sem.isCurrent && (
+                          <button
+                            type="button"
+                            onClick={() => handleActivateSemester(ay.id, sem.id)}
+                            className="text-[10px] text-purple-600 hover:text-purple-800 hover:underline font-semibold"
+                          >
+                            Kích hoạt
+                          </button>
                         )}
                       </div>
                     ))}
@@ -556,8 +646,21 @@ export const SchoolConfigPage: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveCommSettings} className="space-y-4">
+              {/* 1. SMTP */}
               <div className="space-y-3">
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">1. Cấu hình Email SMTP</span>
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">1. Cấu hình Email SMTP (ADM-16)</span>
+                  <button
+                    type="button"
+                    onClick={handleTestSmtp}
+                    disabled={testingSmtp}
+                    className="text-[10px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1 bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded transition-colors disabled:opacity-50"
+                  >
+                    <Wifi className="w-3 h-3" />
+                    <span>{testingSmtp ? 'Đang test...' : 'Kiểm tra kết nối'}</span>
+                  </button>
+                </div>
+
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">SMTP Host</label>
                   <input
@@ -589,6 +692,7 @@ export const SchoolConfigPage: React.FC = () => {
                     </select>
                   </div>
                 </div>
+
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">Email gửi thông báo</label>
                   <input
@@ -598,10 +702,42 @@ export const SchoolConfigPage: React.FC = () => {
                     className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700"
                   />
                 </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Mật khẩu ứng dụng SMTP (Che bí mật)</label>
+                  <div className="relative">
+                    <input
+                      type={showSmtpPass ? 'text' : 'password'}
+                      value={commSettings.smtpPassword || 'app_pass_smtp_secure_2026'}
+                      onChange={e => setCommSettings({ ...commSettings, smtpPassword: e.target.value })}
+                      className="w-full pl-3 pr-8 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-700"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowSmtpPass(!showSmtpPass)}
+                      className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600"
+                    >
+                      {showSmtpPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
               </div>
 
+              {/* 2. SMS Brandname */}
               <div className="space-y-3 pt-3 border-t border-slate-100">
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">2. Cấu hình SMS Brandname</span>
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">2. Cấu hình SMS Brandname (ADM-17)</span>
+                  <button
+                    type="button"
+                    onClick={handleTestSms}
+                    disabled={testingSms}
+                    className="text-[10px] text-emerald-600 hover:text-emerald-800 font-bold flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded transition-colors disabled:opacity-50"
+                  >
+                    <Wifi className="w-3 h-3" />
+                    <span>{testingSms ? 'Đang test...' : 'Kiểm tra kết nối'}</span>
+                  </button>
+                </div>
+
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">Tên Brandname SMS</label>
                   <input
@@ -612,13 +748,66 @@ export const SchoolConfigPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">API Secret Key</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">API Secret Key (Che bí mật)</label>
+                  <div className="relative">
+                    <input
+                      type={showSmsKey ? 'text' : 'password'}
+                      value={commSettings.smsApiKey}
+                      onChange={e => setCommSettings({ ...commSettings, smsApiKey: e.target.value })}
+                      className="w-full pl-3 pr-8 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-700"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowSmsKey(!showSmsKey)}
+                      className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600"
+                    >
+                      {showSmsKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. Cloud Storage (ADM-18) */}
+              <div className="space-y-3 pt-3 border-t border-slate-100">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">3. Kho Lưu trữ Đám mây (ADM-18)</span>
+                  <button
+                    type="button"
+                    onClick={handleTestStorage}
+                    disabled={testingStorage}
+                    className="text-[10px] text-purple-600 hover:text-purple-800 font-bold flex items-center gap-1 bg-purple-50 hover:bg-purple-100 px-2 py-0.5 rounded transition-colors disabled:opacity-50"
+                  >
+                    <Cloud className="w-3 h-3" />
+                    <span>{testingStorage ? 'Đang test...' : 'Kiểm tra kết nối'}</span>
+                  </button>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">S3 Bucket Name</label>
                   <input
-                    type="password"
-                    value={commSettings.smsApiKey}
-                    onChange={e => setCommSettings({ ...commSettings, smsApiKey: e.target.value })}
+                    type="text"
+                    value={storageSettings.bucket}
+                    onChange={e => setStorageSettings({ ...storageSettings, bucket: e.target.value })}
                     className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-700"
                   />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Storage Secret Key (Che bí mật)</label>
+                  <div className="relative">
+                    <input
+                      type={showStorageKey ? 'text' : 'password'}
+                      value={storageSettings.secretKey}
+                      onChange={e => setStorageSettings({ ...storageSettings, secretKey: e.target.value })}
+                      className="w-full pl-3 pr-8 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-700"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowStorageKey(!showStorageKey)}
+                      className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600"
+                    >
+                      {showStorageKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -627,7 +816,7 @@ export const SchoolConfigPage: React.FC = () => {
                 className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5"
               >
                 <Save className="w-3.5 h-3.5" />
-                <span>Lưu thông số Cổng kết nối</span>
+                <span>Lưu toàn bộ thông số Dịch vụ tích hợp</span>
               </button>
             </form>
           </div>
@@ -849,16 +1038,88 @@ export const SchoolConfigPage: React.FC = () => {
         </div>
       )}
 
-      {/* Confirmation Modal khi Khôi phục Backup */}
-      <ConfirmationModal
-        isOpen={!!selectedRestoreBackup}
-        title="Xác nhận Khôi phục CSDL (Restore)"
-        message={`CẢNH BÁO: Bạn đang chuẩn bị khôi phục toàn bộ dữ liệu hệ thống từ bản sao lưu:\n"${selectedRestoreBackup?.fileName}" (${selectedRestoreBackup?.sizeFormatted}).\n\nMọi dữ liệu được tạo sau thời điểm ${selectedRestoreBackup ? new Date(selectedRestoreBackup.createdAt).toLocaleString('vi-VN') : ''} sẽ bị ghi đè hoàn toàn. Bạn có chắc chắn muốn tiến hành?`}
-        confirmText="Xác nhận Khôi phục ngay"
-        confirmVariant="danger"
-        onConfirm={handleConfirmRestore}
-        onCancel={() => setSelectedRestoreBackup(null)}
-      />
+      {/* 2-Step Confirmation Modal khi Khôi phục Backup (ADM-25) */}
+      {selectedRestoreBackup && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-rose-200 overflow-hidden animate-in zoom-in-95">
+            <div className="p-6 bg-rose-50/70 border-b border-rose-100 flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-rose-100 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <div className="flex-1">
+                <h3 className="font-extrabold text-slate-900 text-base">Xác nhận Phục hồi CSDL 2 bước (ADM-25)</h3>
+                <p className="text-xs text-rose-700 font-semibold mt-0.5">CẢNH BÁO: Hành động này có tính phá hủy và ghi đè dữ liệu</p>
+              </div>
+              <button
+                onClick={() => { setSelectedRestoreBackup(null); setRestoreConfirmCode(''); }}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 text-xs">
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 font-mono text-[11px]">
+                <div className="flex justify-between">
+                  <span className="text-slate-500 font-sans">Bản sao lưu:</span>
+                  <span className="font-bold text-slate-900">{selectedRestoreBackup.fileName}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500 font-sans">Dung lượng:</span>
+                  <span className="text-purple-600 font-bold">{selectedRestoreBackup.sizeFormatted}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500 font-sans">Thời điểm tạo:</span>
+                  <span className="text-slate-700">{new Date(selectedRestoreBackup.createdAt).toLocaleString('vi-VN')}</span>
+                </div>
+              </div>
+
+              <div className="text-slate-600 leading-relaxed space-y-2">
+                <p>
+                  Toàn bộ dữ liệu trường học hiện thời (hồ sơ học sinh, sổ điểm, đơn từ phát sinh sau ngày sao lưu) sẽ bị <strong>ghi đè hoàn toàn</strong> bằng nội dung của bản sao lưu này.
+                </p>
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-medium">
+                  Bước 2: Để xác nhận, vui lòng gõ chính xác cụm từ <strong className="font-mono text-rose-600 select-all">RESTORE-CONFIRM</strong> vào ô bên dưới:
+                </div>
+              </div>
+
+              <div>
+                <input
+                  type="text"
+                  placeholder="Gõ RESTORE-CONFIRM vào đây..."
+                  value={restoreConfirmCode}
+                  onChange={(e) => setRestoreConfirmCode(e.target.value.trim())}
+                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl font-mono text-center font-bold tracking-wider text-rose-600 focus:outline-none focus:border-rose-500 uppercase"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => { setSelectedRestoreBackup(null); setRestoreConfirmCode(''); }}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Hủy bỏ
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleConfirmRestoreStep2}
+                  disabled={restoreConfirmCode !== 'RESTORE-CONFIRM' || isRestoring}
+                  className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-2"
+                >
+                  {isRestoring ? (
+                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <RotateCcw className="w-4 h-4" />
+                  )}
+                  <span>{isRestoring ? 'Đang phục hồi CSDL...' : 'Xác nhận Phục hồi ngay'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Thêm Niên khóa mới */}
       {showAddYearModal && (

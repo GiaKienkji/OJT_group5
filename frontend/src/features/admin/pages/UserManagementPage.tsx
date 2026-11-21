@@ -211,7 +211,7 @@ export const UserManagementPage: React.FC = () => {
     });
   };
 
-  // Export CSV
+  // ADM-20: Export CSV filtered
   const exportExcelCSV = () => {
     try {
       const headers = ['Mã ID', 'Họ và tên', 'Email đăng nhập', 'Số điện thoại', 'Vai trò đảm nhiệm', 'Trạng thái', 'Ngày tạo'];
@@ -234,14 +234,41 @@ export const UserManagementPage: React.FC = () => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.setAttribute('href', url);
-      link.setAttribute('download', `danh_sach_tai_khoan_SOMS_${new Date().toISOString().slice(0, 10)}.csv`);
+      const roleSuffix = roleFilter ? `_${roleFilter}` : '';
+      const statusSuffix = statusFilter ? `_${statusFilter}` : '';
+      link.setAttribute('download', `danh_sach_tai_khoan_SOMS${roleSuffix}${statusSuffix}_${new Date().toISOString().slice(0, 10)}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      showToast('Đã xuất danh sách tài khoản ra file CSV thành công!', 'success');
+      showToast(`Đã xuất ${users.length} tài khoản theo bộ lọc ra file CSV thành công!`, 'success');
     } catch {
       showToast('Lỗi khi xuất danh sách', 'error');
     }
+  };
+
+  // ADM-19: Export error rows from CSV preview
+  const exportErrorRows = () => {
+    const errorRows = previewList.filter(p => !p.isValid);
+    if (errorRows.length === 0) {
+      showToast('Không có dòng lỗi nào cần tải về', 'info');
+      return;
+    }
+    const headers = ['Họ và tên', 'Email', 'Số điện thoại', 'Vai trò', 'Lý do không hợp lệ'];
+    const rows = errorRows.map(r => [
+      r.fullName,
+      r.email,
+      r.phone,
+      r.roles.join('; '),
+      r.validationError || 'Dữ liệu không hợp lệ'
+    ]);
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(row => row.map(v => `"${v}"`).join(','))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Danh_sach_dong_loi_import_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    showToast(`Đã xuất ${errorRows.length} dòng lỗi ra file CSV để bạn sửa lại!`, 'warning');
   };
 
   // Download Sample Template
@@ -783,9 +810,22 @@ export const UserManagementPage: React.FC = () => {
                     <span className="font-bold text-slate-800">
                       Xem trước dữ liệu ({previewList.length} dòng) - File: <span className="text-blue-600">{importFileName}</span>
                     </span>
-                    <span className="text-emerald-600 font-semibold">
-                      Hợp lệ: {previewList.filter(p => p.isValid).length} / {previewList.length}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-emerald-600 font-semibold">
+                        Hợp lệ: {previewList.filter(p => p.isValid).length} / {previewList.length}
+                      </span>
+                      {previewList.some(p => !p.isValid) && (
+                        <button
+                          type="button"
+                          onClick={exportErrorRows}
+                          className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors"
+                          title="Tải danh sách các dòng lỗi về máy để chỉnh sửa"
+                        >
+                          <Download className="w-3.5 h-3.5 text-rose-600" />
+                          <span>Tải {previewList.filter(p => !p.isValid).length} dòng lỗi (.csv)</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-xl overflow-hidden">

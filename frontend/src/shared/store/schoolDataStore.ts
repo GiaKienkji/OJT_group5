@@ -7,7 +7,8 @@ import {
   GeneralCategoryItem,
   NotificationTemplate,
   CommunicationSettings,
-  BackupRecord
+  BackupRecord,
+  UserSessionItem
 } from '../../features/admin/types/admin.types';
 import { 
   ApprovalRequestItem, 
@@ -527,6 +528,13 @@ const initialAcademicYears: AcademicYearItem[] = [
       { id: 'sem-4', academicYearId: 'ay-2026', code: 'HK2', name: 'Học kỳ II', termNumber: 2, startDate: '2027-01-16', endDate: '2027-05-31', isCurrent: false }
     ]
   }
+];
+
+const initialSessions: UserSessionItem[] = [
+  { id: 'sess_1', userId: 'u3', userFullName: 'Nguyễn Quản Trị (Admin)', ipAddress: '113.190.234.12', userAgent: 'Chrome 131.0 on Windows 11 Pro', isRevoked: false, createdAt: new Date(Date.now() - 35 * 60 * 1000).toISOString(), expiresAt: new Date(Date.now() + 86400 * 1000).toISOString() },
+  { id: 'sess_2', userId: 'u1', userFullName: 'Trần Hiệu Trưởng (BGH)', ipAddress: '14.241.120.45', userAgent: 'Safari 18.1 on macOS Sonoma', isRevoked: false, createdAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString(), expiresAt: new Date(Date.now() + 86400 * 1000).toISOString() },
+  { id: 'sess_3', userId: 'u6', userFullName: 'Nguyễn Thị Mai (GV Toán)', ipAddress: '42.116.89.201', userAgent: 'Mobile Safari on iPhone 15 Pro', isRevoked: false, createdAt: new Date(Date.now() - 4 * 3600 * 1000).toISOString(), expiresAt: new Date(Date.now() + 86400 * 1000).toISOString() },
+  { id: 'sess_4', userId: 'u4', userFullName: 'Lê Văn Giáo Vụ (Giáo vụ)', ipAddress: '113.190.234.12', userAgent: 'Edge 131.0 on Windows 10', isRevoked: false, createdAt: new Date(Date.now() - 6 * 3600 * 1000).toISOString(), expiresAt: new Date(Date.now() + 86400 * 1000).toISOString() }
 ];
 
 function getStored<T>(key: string, defaultValue: T): T {
@@ -1070,7 +1078,55 @@ class SchoolDataStore {
     const years = this.getAcademicYears();
     years.forEach(y => y.isActive = (y.id === id));
     setStored('academicYears', years);
-    this.addAuditLog('ACTIVATE_ACADEMIC_YEAR', `Kích hoạt năm học ID: ${id}`);
+    const active = years.find(y => y.id === id);
+    this.addAuditLog('ACTIVATE_ACADEMIC_YEAR', `Kích hoạt năm học chính thức: ${active?.name || id}`);
+    this.notify();
+  }
+
+  public closeAcademicYear(id: string): void {
+    const years = this.getAcademicYears();
+    const target = years.find(y => y.id === id);
+    if (target) {
+      target.isActive = false;
+      setStored('academicYears', years);
+      this.addAuditLog('CLOSE_ACADEMIC_YEAR', `Đóng/khóa niên khóa: ${target.name}`);
+      this.notify();
+    }
+  }
+
+  public activateSemester(yearId: string, semesterId: string): void {
+    const years = this.getAcademicYears();
+    const year = years.find(y => y.id === yearId);
+    if (year) {
+      year.semesters.forEach(s => s.isCurrent = (s.id === semesterId));
+      setStored('academicYears', years);
+      const sem = year.semesters.find(s => s.id === semesterId);
+      this.addAuditLog('ACTIVATE_SEMESTER', `Kích hoạt học kỳ hiện tại: ${sem?.name} (${year.name})`);
+      this.notify();
+    }
+  }
+
+  // --- ADM-21/24: User Sessions ---
+  public getUserSessions(): UserSessionItem[] {
+    return getStored<UserSessionItem[]>('user_sessions', initialSessions);
+  }
+
+  public revokeSession(sessionId: string): void {
+    let sessions = this.getUserSessions();
+    const target = sessions.find(s => s.id === sessionId);
+    sessions = sessions.filter(s => s.id !== sessionId);
+    setStored('user_sessions', sessions);
+    if (target) {
+      this.addAuditLog('SESSION_REVOKED', `Buộc đăng xuất phiên truy cập của ${target.userFullName} (IP: ${target.ipAddress})`);
+    }
+    this.notify();
+  }
+
+  public revokeAllOtherSessions(currentUserId?: string): void {
+    let sessions = this.getUserSessions();
+    sessions = sessions.filter(s => s.userId === currentUserId);
+    setStored('user_sessions', sessions);
+    this.addAuditLog('ALL_SESSIONS_REVOKED', 'Quản trị viên thu hồi toàn bộ các phiên đăng nhập khác trong hệ thống');
     this.notify();
   }
 

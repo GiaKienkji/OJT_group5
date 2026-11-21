@@ -179,6 +179,7 @@ export interface CommunicationSettings {
   smtpHost: string;
   smtpPort: number;
   smtpUser: string;
+  smtpPassword?: string;
   smtpSecure: boolean;
   senderEmail: string;
   senderName: string;

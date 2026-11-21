@@ -5,6 +5,8 @@ import { UserManagementPage } from '../pages/UserManagementPage';
 import { RolePermissionsPage } from '../pages/RolePermissionsPage';
 import { SchoolConfigPage } from '../pages/SchoolConfigPage';
 import { AuditLogsPage } from '../pages/AuditLogsPage';
+import { SystemHealthPage } from '../pages/SystemHealthPage';
+import { AdminProfilePage } from '../pages/AdminProfilePage';
 
 const pathToTabMap: Record<string, string> = {
   '/admin/dashboard': 'dashboard',
@@ -13,7 +15,10 @@ const pathToTabMap: Record<string, string> = {
   '/admin/settings': 'settings',
   '/admin/config': 'settings',
   '/admin/audit-logs': 'audit-logs',
-  '/admin/audit': 'audit-logs'
+  '/admin/audit': 'audit-logs',
+  '/admin/system-health': 'system-health',
+  '/admin/health': 'system-health',
+  '/admin/profile': 'profile'
 };
 
 const tabToPathMap: Record<string, string> = {
@@ -23,7 +28,9 @@ const tabToPathMap: Record<string, string> = {
   'settings': '/admin/settings',
   'config': '/admin/settings',
   'audit-logs': '/admin/audit-logs',
-  'audit': '/admin/audit-logs'
+  'audit': '/admin/audit-logs',
+  'system-health': '/admin/system-health',
+  'profile': '/admin/profile'
 };
 
 export const AdminRoutes: React.FC = () => {
@@ -77,8 +84,19 @@ export const AdminRoutes: React.FC = () => {
       case 'audit-logs':
       case 'audit':
         return {
-          title: 'Nhật ký Hệ thống & Giám sát An ninh',
+          title: 'Nhật ký Hệ thống & Giám sát An ninh (ADM-21, ADM-22, ADM-24)',
           subtitle: 'Theo dõi lịch sử đăng nhập, quản lý phiên truy cập và ghi nhận vết thay đổi dữ liệu'
+        };
+      case 'system-health':
+      case 'health':
+        return {
+          title: 'Tình trạng Hệ thống & Giám sát Hạ tầng (ADM-23)',
+          subtitle: 'Giám sát trực quan trạng thái dịch vụ lõi, tài nguyên máy chủ và lịch sử cảnh báo vận hành'
+        };
+      case 'profile':
+        return {
+          title: 'Hồ sơ Cá nhân & Bảo mật Quản trị viên (ADM-03)',
+          subtitle: 'Cập nhật thông tin định danh, cấu hình an toàn và đổi mật khẩu quản trị viên'
         };
       case 'dashboard':
       default:
@@ -103,6 +121,11 @@ export const AdminRoutes: React.FC = () => {
       case 'audit-logs':
       case 'audit':
         return <AuditLogsPage />;
+      case 'system-health':
+      case 'health':
+        return <SystemHealthPage />;
+      case 'profile':
+        return <AdminProfilePage />;
       case 'dashboard':
       default:
         return <AdminDashboardPage onNavigateTab={handleNavigate} />;

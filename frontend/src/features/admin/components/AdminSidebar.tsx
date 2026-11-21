@@ -7,7 +7,9 @@ import {
   LayoutDashboard, 
   LogOut,
   ChevronLeft,
-  Server
+  Server,
+  Activity,
+  UserCog
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { schoolDataStore } from '../../../shared/store/schoolDataStore';
@@ -36,6 +38,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ currentTab, onSelect
     { id: 'roles', label: 'Phân quyền vai trò', icon: ShieldCheck, badge: undefined },
     { id: 'settings', label: 'Cấu hình trường', icon: Building2, badge: undefined },
     { id: 'audit-logs', label: 'Nhật ký an ninh', icon: History, badge: undefined },
+    { id: 'system-health', label: 'Tình trạng hệ thống', icon: Activity, badge: undefined },
+    { id: 'profile', label: 'Hồ sơ cá nhân', icon: UserCog, badge: undefined }
   ];
 
   return (
