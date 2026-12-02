@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -5,6 +6,31 @@ namespace SOMS.Api.Controllers;
 
 public sealed partial class TeacherGradebookController
 {
+    [HttpPost("schools/{schoolId:guid}/homeroom/{classId:guid}/notifications")]
+    public async Task<IActionResult> NotifyGuardians(Guid schoolId, Guid classId, GuardianNoticeInput input, CancellationToken ct)
+    {
+        if (!await OwnsHomeroom(schoolId, classId, ct)) return NotFound();
+        var noticeId = Guid.NewGuid();
+        var recipients = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO public.notifications (user_id, title, message, kind, payload)
+            SELECT DISTINCT g.user_id, {input.Title.Trim()}, {input.Message.Trim()}, 'homeroom',
+                   jsonb_build_object('classId', {classId}, 'notificationId', {noticeId})
+            FROM public.class_enrollments e
+            JOIN public.students st ON st.id = e.student_id AND st.school_id = {schoolId}
+            JOIN public.student_guardians sg ON sg.student_id = st.id AND sg.verified_at IS NOT NULL
+            JOIN public.guardians g ON g.id = sg.guardian_id AND g.school_id = {schoolId} AND g.user_id IS NOT NULL
+            WHERE e.class_id = {classId} AND e.status = 'active'
+              AND NOT EXISTS (
+                  SELECT 1 FROM public.notifications n WHERE n.user_id = g.user_id
+                    AND n.payload ->> 'notificationId' = {noticeId.ToString()}
+              )
+            """, ct);
+        return Ok(new { recipients });
+    }
+
+    public sealed record GuardianNoticeInput([Required, StringLength(150)] string Title,
+        [Required, StringLength(2000)] string Message);
+
     [HttpGet("schools/{schoolId:guid}/homeroom/{classId:guid}/meetings")]
     public async Task<IActionResult> GetParentMeetings(Guid schoolId, Guid classId, CancellationToken ct)
     {

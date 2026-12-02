@@ -33,6 +33,17 @@ public class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("/api/department/11111111-1111-1111-1111-111111111111/substitutions")]
+    [InlineData("/api/department/11111111-1111-1111-1111-111111111111/requests/22222222-2222-2222-2222-222222222222/comments")]
+    [InlineData("/api/teacher/schools/11111111-1111-1111-1111-111111111111/homeroom/22222222-2222-2222-2222-222222222222/notifications")]
+    public async Task Tv3WriteEndpoints_RequireAuthentication(string path)
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.PostAsJsonAsync(path, new { });
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     [Fact]
     public async Task GetDatabaseHealth_DefaultConfiguration_Returns503WithSafeJson()
     {

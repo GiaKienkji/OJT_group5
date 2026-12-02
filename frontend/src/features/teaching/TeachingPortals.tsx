@@ -90,7 +90,8 @@ type Notice = { id: string; title: string; message: string; readAt?: string };
 type Asset = { id: string; code: string; name: string; status: string };
 type Loan = { id: string; name: string; status: string; dueAt?: string };
 type DepartmentRow = { departmentId: string; departmentName: string; staffId: string; teacherName: string; assignmentId?: string; className?: string; subjectName?: string; weeklyPeriods?: number };
-type DepartmentRequest = { id: string; teacherName: string; subject: string; status: string };
+type DepartmentRequest = { id: string; teacherName: string; subject: string; status: string; type: string };
+type DepartmentSlot = { id: string; originalStaffId: string; label: string };
 type GradeProgress = { assignmentId: string; teacherName: string; className: string; subjectName: string; assessments: number; enteredScores: number; meanOutOfTen?: number };
 type Meeting = { id: string; title: string; startsAt: string; location?: string; invited: number; accepted: number; declined: number; tentative: number };
 type Exam = { id: string; startsAt: string; endsAt: string };
@@ -132,6 +133,30 @@ function Meetings({ path, heading }: { path: string; heading: string }) {
       <p>{new Date(row.startsAt).toLocaleString('vi-VN')}{row.location && (' · ' + row.location)}</p>
       <p>{row.invited} lời mời · {row.accepted} xác nhận · {row.declined} từ chối · {row.tentative} chưa chắc</p>
     </article>) : <p>Chưa có lịch họp.</p>}</Panel>
+  </section>;
+}
+
+function SubstituteProposal({ department, teachers }: { department: string; teachers: Person[] }) {
+  const [date, setDate] = useState('');
+  const [slot, setSlot] = useState('');
+  const [staff, setStaff] = useState('');
+  const path = 'department/' + department;
+  const slots = useData<DepartmentSlot[]>(date ? path + '/substitution-slots?date=' + date : undefined);
+  const mutation = useMutation();
+  const original = slots?.data?.find(row => row.id === slot)?.originalStaffId;
+  return <section className="grid gap-2">
+    <h2 className="font-bold">Đề xuất dạy thay</h2>
+    <label>Ngày dạy thay <input className={control} type="date" value={date} onChange={event => {
+      setDate(event.target.value); setSlot(''); setStaff('');
+    }} /></label>
+    {date && <Panel result={slots}>{rows => <Choose label="Tiết cần dạy thay" value={slot}
+      onChange={value => { setSlot(value); setStaff(''); }}
+      options={rows.map(row => ({ id: row.id, name: row.label }))} />}</Panel>}
+    {slot && <Choose label="Giáo viên dạy thay" value={staff}
+      onChange={setStaff} options={teachers.filter(row => row.id !== original)} />}
+    <div><button className={button} disabled={!date || !slot || !staff || mutation.busy}
+      onClick={() => void mutation.save(path + '/substitutions', 'POST', { date, slotId: slot, staffId: staff })}>Gửi đề xuất</button></div>
+    <p role="status">{mutation.message}</p>
   </section>;
 }
 
@@ -336,6 +361,15 @@ function TeacherSchool({ id }: { id: string }) {
         </form>}
       </div>)}</Panel>
       <Meetings key={classId} path={base + '/homeroom/' + classId + '/meetings'} heading="Họp phụ huynh" />
+      <h3 className="font-semibold">Thông báo cho phụ huynh</h3>
+      <form className="flex flex-wrap gap-2" onSubmit={event => {
+        event.preventDefault();
+        void mutation.save(base + '/homeroom/' + classId + '/notifications', 'POST', Object.fromEntries(new FormData(event.currentTarget)));
+      }}>
+        <input className={control} name="title" aria-label="Tiêu đề thông báo phụ huynh" placeholder="Tiêu đề" maxLength={150} required />
+        <textarea className={control} name="message" aria-label="Nội dung thông báo phụ huynh" placeholder="Nội dung" maxLength={2000} required />
+        <button className={button} disabled={mutation.busy}>Gửi thông báo</button>
+      </form>
     </>}
     <h2 className="font-bold">Thiết bị</h2>
     <Panel result={assets}>{rows => <Choose label="Thiết bị" value={asset} onChange={setAsset}
@@ -450,8 +484,19 @@ export function DepartmentPortal() {
             <button className={button} disabled={mutation.busy}>Gửi thông báo</button>
           </form>
           <h2 className="font-bold">Đơn nghỉ và yêu cầu đổi tiết</h2>
-          <Panel result={requests}>{items => items.length ? items.map(item =>
-            <p key={item.id}>{item.teacherName} · {item.subject} · {item.status}</p>) : <p>Chưa có yêu cầu.</p>}</Panel>
+          <Panel result={requests}>{items => items.length ? items.map(item => <div key={item.id}>
+            <p>{item.teacherName} · {item.subject} · {item.status}</p>
+            {item.type === 'teacher_leave' && ['submitted', 'in_review'].includes(item.status) && <form className="flex gap-2" onSubmit={event => {
+              event.preventDefault();
+              void mutation.save('department/' + department + '/requests/' + item.id + '/comments', 'POST',
+                Object.fromEntries(new FormData(event.currentTarget)));
+            }}>
+              <input className={control} name="comment" aria-label="Nhận xét đơn nghỉ" placeholder="Nhận xét đơn nghỉ" required maxLength={2000} />
+              <button className={button} disabled={mutation.busy}>Gửi nhận xét</button>
+            </form>}
+          </div>) : <p>Chưa có yêu cầu.</p>}</Panel>
+          <SubstituteProposal key={department} department={department}
+            teachers={teachers.map(([id, name]) => ({ id, name }))} />
           <h2 className="font-bold">Tiến độ nhập điểm</h2>
           <div><button className={button} onClick={() => void downloadReport()}>Xuất CSV</button></div>
           {exportError && <p role="alert">{exportError}</p>}
