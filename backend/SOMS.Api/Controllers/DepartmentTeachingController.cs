@@ -10,7 +10,7 @@ namespace SOMS.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/department")]
-public sealed class DepartmentTeachingController(SomsDbContext db) : ControllerBase
+public sealed partial class DepartmentTeachingController(SomsDbContext db) : ControllerBase
 {
     [HttpGet("teaching")]
     public async Task<IActionResult> GetTeaching(CancellationToken ct)
