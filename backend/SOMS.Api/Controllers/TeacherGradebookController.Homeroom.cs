@@ -92,6 +92,48 @@ public sealed partial class TeacherGradebookController
     public sealed record HomeroomClass(Guid Id, string Name);
     public sealed record HomeroomStudent(Guid Id, string Name, string Code, string Status);
 
+    [HttpGet("schools/{schoolId:guid}/homeroom/{classId:guid}/notes")]
+    public async Task<IActionResult> GetStudentNotes(Guid schoolId, Guid classId, CancellationToken ct)
+    {
+        if (!await OwnsHomeroom(schoolId, classId, ct)) return NotFound();
+        return Ok(await db.Database.SqlQuery<HomeroomNote>($"""
+            SELECT n.id AS "Id", s.id AS "StudentId", s.full_name AS "StudentName",
+                   n.kind AS "Kind", n.body AS "Body", n.created_at AS "CreatedAt"
+            FROM public.student_notes n
+            JOIN public.students s ON s.id = n.student_id AND s.school_id = {schoolId}
+            WHERE EXISTS (
+                SELECT 1 FROM public.class_enrollments e
+                WHERE e.class_id = {classId} AND e.student_id = s.id AND e.status = 'active'
+                  AND e.enrolled_on <= n.created_at::date
+            )
+            ORDER BY n.created_at DESC, n.id
+            LIMIT 200
+            """).ToListAsync(ct));
+    }
+
+    [HttpPost("schools/{schoolId:guid}/homeroom/{classId:guid}/notes")]
+    public async Task<IActionResult> CreateStudentNote(Guid schoolId, Guid classId, StudentNoteInput input, CancellationToken ct)
+    {
+        if (input.Kind is not ("general" or "behavior" or "support" or "achievement"))
+            return BadRequest("Loại nhận xét không hợp lệ.");
+        if (!await OwnsHomeroom(schoolId, classId, ct)) return NotFound();
+        var id = Guid.NewGuid();
+        var count = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO public.student_notes (id, student_id, author_id, kind, body, visibility)
+            SELECT {id}, s.id, {ActorId}, {input.Kind}, {input.Body.Trim()}, 'staff_only'
+            FROM public.students s
+            WHERE s.id = {input.StudentId} AND s.school_id = {schoolId} AND EXISTS (
+                SELECT 1 FROM public.class_enrollments e
+                WHERE e.class_id = {classId} AND e.student_id = s.id AND e.status = 'active'
+            )
+            ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
+            """, ct);
+        return count == 0 ? NotFound() : StatusCode(201, new { id });
+    }
+
+    public sealed record StudentNoteInput(Guid StudentId, [Required] string Kind, [Required, StringLength(2000)] string Body);
+    public sealed record HomeroomNote(Guid Id, Guid StudentId, string StudentName, string Kind, string Body, DateTimeOffset CreatedAt);
+
     [HttpGet("schools/{schoolId:guid}/homeroom/{classId:guid}/leave-requests")]
     public async Task<IActionResult> GetHomeroomLeaveRequests(Guid schoolId, Guid classId, CancellationToken ct)
     {

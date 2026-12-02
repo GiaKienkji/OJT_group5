@@ -92,6 +92,48 @@ type Loan = { id: string; name: string; status: string; dueAt?: string };
 type DepartmentRow = { departmentId: string; departmentName: string; staffId: string; teacherName: string; assignmentId?: string; className?: string; subjectName?: string; weeklyPeriods?: number };
 type DepartmentRequest = { id: string; teacherName: string; subject: string; status: string };
 type GradeProgress = { assignmentId: string; teacherName: string; className: string; subjectName: string; assessments: number; enteredScores: number; meanOutOfTen?: number };
+type Meeting = { id: string; title: string; startsAt: string; location?: string; invited: number; accepted: number; declined: number; tentative: number };
+type Exam = { id: string; startsAt: string; endsAt: string };
+type Substitution = { id: string; date: string; className: string; subjectName: string; period: number; shift: string; status: string };
+type HomeroomSummary = {
+  attendance: { studentId: string; name: string; present: number; late: number; excused: number; unexcused: number }[];
+  grades: { studentId: string; name: string; subjectName: string; semesterId: string; semesterName: string; meanOutOfTen: number }[];
+};
+type StudentNote = { id: string; studentName: string; kind: string; body: string };
+const noteKinds: Record<string, string> = {
+  general: 'Nhận xét', behavior: 'Rèn luyện', support: 'Cần theo dõi', achievement: 'Thành tích',
+};
+
+function Meetings({ path, heading }: { path: string; heading: string }) {
+  const mutation = useMutation();
+  const meetings = useData<Meeting[]>(path, mutation.revision);
+  return <section className="grid gap-3 rounded-xl border border-slate-200 p-4">
+    <h2 className="font-bold">{heading}</h2>
+    <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      const startsAt = new Date(String(form.get('startsAt')));
+      const endsAt = new Date(String(form.get('endsAt')));
+      if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) return;
+      void mutation.save(path, 'POST', {
+        title: form.get('title'), startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString(), location: form.get('location'),
+      });
+    }}>
+      <input className={control} name="title" aria-label="Tên cuộc họp" placeholder="Tên cuộc họp" required maxLength={150} />
+      <label className="grid">Bắt đầu <input className={control} name="startsAt" type="datetime-local" required /></label>
+      <label className="grid">Kết thúc <input className={control} name="endsAt" type="datetime-local" required /></label>
+      <input className={control} name="location" aria-label="Địa điểm" placeholder="Địa điểm" maxLength={200} />
+      <button className={button} disabled={mutation.busy}>Tạo lịch và gửi lời mời</button>
+    </form>
+    <p role="status">{mutation.message}</p>
+    <Panel result={meetings}>{rows => rows.length ? rows.map(row => <article key={row.id}>
+      <h3 className="font-semibold">{row.title}</h3>
+      <p>{new Date(row.startsAt).toLocaleString('vi-VN')}{row.location && (' · ' + row.location)}</p>
+      <p>{row.invited} lời mời · {row.accepted} xác nhận · {row.declined} từ chối · {row.tentative} chưa chắc</p>
+    </article>) : <p>Chưa có lịch họp.</p>}</Panel>
+  </section>;
+}
 
 function TeachingClass({ id, schoolId }: { id: string; schoolId: string }) {
   const base = 'teacher/assignments/' + id;
@@ -99,6 +141,7 @@ function TeachingClass({ id, schoolId }: { id: string; schoolId: string }) {
   const book = useData<Gradebook>(base + '/gradebook', mutation.revision);
   const schedule = useData<Slot[]>(base + '/schedule');
   const attendance = useData<Mark[]>(base + '/attendance', mutation.revision);
+  const exams = useData<Exam[]>(base + '/exams');
   const swaps = useData<Swap[]>('teacher/schools/' + schoolId + '/schedule-changes', mutation.revision);
   const [slot, setSlot] = useState('');
   const [date, setDate] = useState('');
@@ -112,6 +155,12 @@ function TeachingClass({ id, schoolId }: { id: string; schoolId: string }) {
   }
   return <div className="grid gap-5">
     <p role="status">{mutation.message}</p>
+    <section className="grid gap-3 rounded-xl bg-white p-4">
+      <h2 className="font-bold">Lịch kiểm tra</h2>
+      <Panel result={exams}>{rows => rows.length ? rows.map(row => <p key={row.id}>
+        {new Date(row.startsAt).toLocaleString('vi-VN')} – {new Date(row.endsAt).toLocaleTimeString('vi-VN')}
+      </p>) : <p>Chưa có lịch kiểm tra đã công bố.</p>}</Panel>
+    </section>
     <section className="grid gap-3 rounded-xl bg-white p-4">
       <h2 className="font-bold">Sổ điểm</h2>
       <form className="flex flex-wrap gap-2" onSubmit={submitAssessment}>
@@ -202,14 +251,22 @@ function TeacherSchool({ id }: { id: string }) {
   const requests = useData<Leave[]>(base + '/requests', mutation.revision);
   const classes = useData<Person[]>(base + '/homeroom');
   const assets = useData<Asset[]>(base + '/assets');
+  const substitutions = useData<Substitution[]>(base + '/substitutions');
   const loans = useData<Loan[]>(base + '/asset-loans', mutation.revision);
   const [asset, setAsset] = useState('');
   const [classId, setClassId] = useState('');
   const students = useData<Person[]>(classId ? base + '/homeroom/' + classId + '/students' : undefined);
   const leavePath = base + '/homeroom/' + classId + '/leave-requests';
   const leave = useData<Leave[]>(classId ? leavePath : undefined, mutation.revision);
+  const summary = useData<HomeroomSummary>(classId ? base + '/homeroom/' + classId + '/summary' : undefined);
+  const notesPath = base + '/homeroom/' + classId + '/notes';
+  const notes = useData<StudentNote[]>(classId ? notesPath : undefined, mutation.revision);
   return <section className="grid gap-3 rounded-xl bg-white p-4">
     <p role="status">{mutation.message}</p>
+    <h2 className="font-bold">Phân công dạy thay</h2>
+    <Panel result={substitutions}>{rows => rows.length ? rows.map(row => <p key={row.id}>
+      {row.date} · {row.className} · {row.subjectName} · Tiết {row.period} · {row.shift} · {row.status}
+    </p>) : <p>Chưa có tiết dạy thay.</p>}</Panel>
     <h2 className="font-bold">Đơn xin nghỉ</h2>
     <form className="flex flex-wrap gap-2" onSubmit={event => {
       event.preventDefault(); const form = new FormData(event.currentTarget);
@@ -234,6 +291,30 @@ function TeacherSchool({ id }: { id: string }) {
     <Panel result={classes}>{rows => rows.length ? <Choose label="Lớp chủ nhiệm" value={classId} options={rows} onChange={setClassId} /> : <p>Chưa có lớp chủ nhiệm.</p>}</Panel>
     {classId && <>
       <Panel result={students}>{rows => <ul>{rows.map(row => <li key={row.id}>{row.name}</li>)}</ul>}</Panel>
+      <Panel result={summary}>{data => <>
+        <h3 className="font-semibold">Chuyên cần lớp chủ nhiệm</h3>
+        <ul>{data.attendance.map(row => <li key={row.studentId}>{row.name} · {row.present} có mặt · {row.late} đi muộn
+          · {row.excused} vắng có phép · {row.unexcused} vắng không phép</li>)}</ul>
+        <h3 className="font-semibold">Kết quả học tập theo môn</h3>
+        <ul>{data.grades.map(row => <li key={row.studentId + row.semesterId + row.subjectName}>
+          {row.name} · {row.semesterName} · {row.subjectName} · {row.meanOutOfTen}/10
+        </li>)}</ul>
+      </>}</Panel>
+      <h3 className="font-semibold">Nhận xét và theo dõi học sinh</h3>
+      <Panel result={students}>{rows => <form className="flex flex-wrap gap-2" onSubmit={event => {
+        event.preventDefault();
+        void mutation.save(notesPath, 'POST', Object.fromEntries(new FormData(event.currentTarget)));
+      }}>
+        <select name="studentId" className={control} required aria-label="Học sinh nhận xét">
+          <option value="">Chọn học sinh</option>{rows.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+        </select>
+        <select name="kind" className={control} aria-label="Loại nhận xét">
+          {Object.entries(noteKinds).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+        </select>
+        <textarea name="body" className={control} aria-label="Nội dung nhận xét" placeholder="Nội dung nhận xét" required maxLength={2000} />
+        <button className={button} disabled={mutation.busy}>Lưu nhận xét nội bộ</button>
+      </form>}</Panel>
+      <Panel result={notes}>{rows => rows.map(row => <p key={row.id}>{row.studentName} · {noteKinds[row.kind]} · {row.body}</p>)}</Panel>
       <h3 className="font-semibold">Đơn xin nghỉ của học sinh</h3>
       <Panel result={leave}>{rows => rows.map(row => <div key={row.id} className="grid gap-2">
         <p>{row.studentName} · {row.subject} · {row.status}</p>
@@ -250,6 +331,7 @@ function TeacherSchool({ id }: { id: string }) {
           <button className={button} value="rejected" disabled={mutation.busy}>Từ chối</button>
         </form>}
       </div>)}</Panel>
+      <Meetings key={classId} path={base + '/homeroom/' + classId + '/meetings'} heading="Họp phụ huynh" />
     </>}
     <h2 className="font-bold">Thiết bị</h2>
     <Panel result={assets}>{rows => <Choose label="Thiết bị" value={asset} onChange={setAsset}
@@ -353,6 +435,7 @@ export function DepartmentPortal() {
           <ul>{filtered.map(row => <li key={row.staffId + (row.assignmentId ?? '')}>
             {row.teacherName}{row.className && (' · ' + row.className + ' · ' + row.subjectName + ' · ' + row.weeklyPeriods + ' tiết/tuần')}
           </li>)}</ul>
+          <Meetings key={department} path={'department/' + department + '/meetings'} heading="Họp tổ chuyên môn" />
           <h2 className="font-bold">Đơn nghỉ và yêu cầu đổi tiết</h2>
           <Panel result={requests}>{items => items.length ? items.map(item =>
             <p key={item.id}>{item.teacherName} · {item.subject} · {item.status}</p>) : <p>Chưa có yêu cầu.</p>}</Panel>
