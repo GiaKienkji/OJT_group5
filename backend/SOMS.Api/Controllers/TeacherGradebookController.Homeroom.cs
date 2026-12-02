@@ -116,6 +116,73 @@ public sealed partial class TeacherGradebookController
 
     public sealed record HomeroomLeaveRow(Guid Id, Guid StudentId, string StudentName,
         string Subject, string? Description, string Status, DateOnly? StartsOn, DateOnly? EndsOn);
+
+    [HttpPut("schools/{schoolId:guid}/homeroom/{classId:guid}/leave-requests/{requestId:guid}/decision")]
+    public Task<IActionResult> DecideHomeroomLeave(
+        Guid schoolId, Guid classId, Guid requestId, LeaveDecision input, CancellationToken ct)
+    {
+        if (input.Decision is not ("approved" or "rejected"))
+            return Task.FromResult<IActionResult>(BadRequest("Quyết định không hợp lệ."));
+
+        return db.Database.CreateExecutionStrategy().ExecuteAsync(async token =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(token);
+            var staff = await TeachingSchools().SingleOrDefaultAsync(row => row.SchoolId == schoolId, token);
+            if (staff is null || !await HomeroomClasses(schoolId, staff.StaffId).AnyAsync(row => row.Id == classId, token))
+                return (IActionResult)NotFound();
+
+            var locked = await db.Database.SqlQuery<string>($"""
+                SELECT r.status AS "Value"
+                FROM public.workflow_requests r
+                JOIN public.students s ON s.id = r.student_id AND s.school_id = r.school_id
+                WHERE r.id = {requestId} AND r.school_id = {schoolId} AND r.request_type = 'student_leave'
+                  AND EXISTS (
+                      SELECT 1 FROM public.class_enrollments e
+                      WHERE e.class_id = {classId} AND e.student_id = s.id AND e.status = 'active'
+                  )
+                FOR UPDATE OF r
+                """).ToListAsync(token);
+            var previous = locked.SingleOrDefault();
+            if (previous is null) return NotFound();
+            if (previous is not ("submitted" or "in_review")) return Conflict("Đơn đã được xử lý.");
+
+            var decision = await db.Database.SqlQuery<Guid>($"""
+                WITH next_step AS (
+                    SELECT id, assigned_user_id, assigned_role_code FROM public.approval_steps
+                    WHERE request_id = {requestId} AND status = 'pending'
+                    ORDER BY step_no LIMIT 1 FOR UPDATE
+                ), changed AS (
+                    UPDATE public.approval_steps a SET status = {input.Decision}, comment = {input.Comment},
+                        acted_at = now(), acted_by = {ActorId}
+                    FROM next_step n
+                    WHERE a.id = n.id AND (n.assigned_user_id = {ActorId}
+                        OR (n.assigned_user_id IS NULL AND n.assigned_role_code = 'teacher'))
+                    RETURNING a.id
+                )
+                SELECT id AS "Value" FROM changed
+                """).ToListAsync(token);
+            if (decision.Count == 0) return Forbid();
+
+            var waiting = await db.Database.SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM public.approval_steps
+                WHERE request_id = {requestId} AND status = 'pending'
+                """).AnyAsync(token);
+            var status = input.Decision == "rejected" ? "rejected" : waiting ? "in_review" : "approved";
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE public.workflow_requests SET status = {status}, updated_at = now(),
+                    decided_at = CASE WHEN {status} IN ('approved', 'rejected') THEN now() ELSE NULL END
+                WHERE id = {requestId}
+                """, token);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO public.workflow_events (request_id, actor_id, event_type, old_status, new_status, note)
+                VALUES ({requestId}, {ActorId}, {input.Decision}, {previous}, {status}, {input.Comment})
+                """, token);
+            await tx.CommitAsync(token);
+            return Ok(new { status });
+        }, ct);
+    }
+
+    public sealed record LeaveDecision([Required] string Decision, [StringLength(2000)] string? Comment);
     public sealed record SwapInput(Guid SlotId, DateOnly ProposedDate, [Required, StringLength(2000)] string Reason);
     public sealed record ScheduleChangeRow(Guid Id, Guid? SlotId, DateOnly? ProposedDate, string Reason, string Status);
 }

@@ -12,14 +12,36 @@ public sealed partial class TeacherGradebookController
         if (!await Assignments().AnyAsync(row => row.Id == assignmentId, ct)) return NotFound();
         return Ok(await db.Database.SqlQuery<ScheduleSlot>($"""
             SELECT s.id AS "Id", s.weekday::integer AS "Weekday", s.period_id AS "PeriodId",
+                   p.period_no::integer AS "PeriodNumber", p.shift AS "Shift",
                    s.room_id AS "RoomId", term.start_date AS "StartsOn", term.end_date AS "EndsOn"
             FROM public.timetable_slots s
+            JOIN public.period_definitions p ON p.id = s.period_id
             JOIN public.timetable_versions v ON v.id = s.version_id
             JOIN public.semesters term ON term.id = v.semester_id
             JOIN public.teaching_assignments a ON a.id = s.teaching_assignment_id AND a.semester_id = term.id
             WHERE a.id = {assignmentId} AND v.status = 'published'
-            """).OrderBy(row => row.Weekday).ThenBy(row => row.PeriodId).ToListAsync(ct));
+            """).OrderBy(row => row.Weekday).ThenBy(row => row.Shift)
+            .ThenBy(row => row.PeriodNumber).ToListAsync(ct));
     }
+
+    [HttpGet("assignments/{assignmentId:guid}/attendance/roster/{date}")]
+    public async Task<IActionResult> GetAttendanceRoster(Guid assignmentId, DateOnly date, CancellationToken ct)
+    {
+        var assignment = await Assignments().SingleOrDefaultAsync(row => row.Id == assignmentId, ct);
+        if (assignment is null) return NotFound();
+        return Ok(await AttendanceRoster(assignment, date).OrderBy(row => row.Name).ToListAsync(ct));
+    }
+
+    private IQueryable<RosterStudent> AttendanceRoster(TeacherAssignment assignment, DateOnly date) =>
+        db.Database.SqlQuery<RosterStudent>($"""
+            SELECT DISTINCT st.id AS "Id", st.full_name AS "Name"
+            FROM public.class_enrollments e
+            JOIN public.students st ON st.id = e.student_id AND st.school_id = {assignment.SchoolId}
+            JOIN public.semesters term ON term.id = {assignment.SemesterId}
+            WHERE e.class_id = {assignment.ClassId} AND e.enrolled_on <= {date}
+                AND (e.left_on IS NULL OR e.left_on > {date})
+                AND {date} BETWEEN term.start_date AND term.end_date
+            """);
 
     [HttpGet("assignments/{assignmentId:guid}/attendance")]
     public async Task<IActionResult> GetAttendance(Guid assignmentId, CancellationToken ct)
@@ -67,11 +89,7 @@ public sealed partial class TeacherGradebookController
                 """).AnyAsync(token);
             if (!validSlot) return BadRequest("Tiết học hoặc ngày điểm danh không hợp lệ.");
 
-            var roster = await db.Database.SqlQuery<Guid>($"""
-                SELECT DISTINCT student_id AS "Value" FROM public.class_enrollments
-                WHERE class_id = {assignment.ClassId} AND enrolled_on <= {date}
-                    AND (left_on IS NULL OR left_on > {date})
-                """).ToListAsync(token);
+            var roster = await AttendanceRoster(assignment, date).Select(row => row.Id).ToListAsync(token);
             if (input.Marks.Any(mark => !roster.Contains(mark.StudentId)))
                 return BadRequest("Danh sách có học sinh ngoài lớp tại ngày điểm danh.");
             if (input.Finalize && input.Marks.Length != roster.Count)
@@ -114,7 +132,7 @@ public sealed partial class TeacherGradebookController
     public sealed record AttendanceInput([Required, MinLength(1), MaxLength(500)] AttendanceMark[] Marks, bool Finalize);
     public sealed record AttendanceMark(Guid StudentId, [Required] string Status, [StringLength(1000)] string? Note);
     public sealed record AttendanceSession(Guid Id, string Status);
-    public sealed record ScheduleSlot(Guid Id, int Weekday, Guid PeriodId, Guid RoomId,
+    public sealed record ScheduleSlot(Guid Id, int Weekday, Guid PeriodId, int PeriodNumber, string Shift, Guid RoomId,
         DateOnly StartsOn, DateOnly EndsOn);
     public sealed record AttendanceRow(Guid SessionId, DateOnly Date, Guid? SlotId, string SessionStatus,
         Guid? StudentId, string? Status, string? Note);

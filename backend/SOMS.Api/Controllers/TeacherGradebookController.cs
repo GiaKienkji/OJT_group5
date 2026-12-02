@@ -20,7 +20,7 @@ public sealed partial class TeacherGradebookController(SomsDbContext db) : Contr
     {
         return db.Database.SqlQuery<TeacherAssignment>($"""
             SELECT a.id AS "Id", c.id AS "ClassId", c.name AS "ClassName",
-                   s.name AS "SubjectName", a.semester_id AS "SemesterId"
+                   s.name AS "SubjectName", a.semester_id AS "SemesterId", c.school_id AS "SchoolId"
             FROM public.teaching_assignments a
             JOIN public.staff st ON st.id = a.staff_id
             JOIN public.classes c ON c.id = a.class_id AND c.school_id = st.school_id
@@ -133,7 +133,7 @@ public sealed partial class TeacherGradebookController(SomsDbContext db) : Contr
         [Range(typeof(decimal), "0.01", "100")] decimal Weight);
 
     public sealed record GradeInput(decimal? Score, [StringLength(1000)] string? Feedback);
-    public sealed record TeacherAssignment(Guid Id, Guid ClassId, string ClassName, string SubjectName, Guid SemesterId);
+    public sealed record TeacherAssignment(Guid Id, Guid ClassId, string ClassName, string SubjectName, Guid SemesterId, Guid SchoolId);
     public sealed record RosterStudent(Guid Id, string Name);
     public sealed record AssessmentRow(Guid Id, string Name, string Kind, DateOnly? AssessedOn, decimal MaxScore, decimal Weight, string Status);
     public sealed record GradeRow(Guid AssessmentId, Guid StudentId, decimal? Score, string? Feedback);
