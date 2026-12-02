@@ -94,7 +94,7 @@ type DepartmentRequest = { id: string; teacherName: string; subject: string; sta
 type GradeProgress = { assignmentId: string; teacherName: string; className: string; subjectName: string; assessments: number; enteredScores: number; meanOutOfTen?: number };
 type Meeting = { id: string; title: string; startsAt: string; location?: string; invited: number; accepted: number; declined: number; tentative: number };
 type Exam = { id: string; startsAt: string; endsAt: string };
-type Substitution = { id: string; date: string; className: string; subjectName: string; period: number; shift: string; status: string };
+type Substitution = { id: string; date: string; className: string; subjectName: string; period: number; shift: string; status: string; acknowledgedAt?: string };
 type HomeroomSummary = {
   attendance: { studentId: string; name: string; present: number; late: number; excused: number; unexcused: number }[];
   grades: { studentId: string; name: string; subjectName: string; semesterId: string; semesterName: string; meanOutOfTen: number }[];
@@ -251,7 +251,7 @@ function TeacherSchool({ id }: { id: string }) {
   const requests = useData<Leave[]>(base + '/requests', mutation.revision);
   const classes = useData<Person[]>(base + '/homeroom');
   const assets = useData<Asset[]>(base + '/assets');
-  const substitutions = useData<Substitution[]>(base + '/substitutions');
+  const substitutions = useData<Substitution[]>(base + '/substitutions', mutation.revision);
   const loans = useData<Loan[]>(base + '/asset-loans', mutation.revision);
   const [asset, setAsset] = useState('');
   const [classId, setClassId] = useState('');
@@ -264,9 +264,13 @@ function TeacherSchool({ id }: { id: string }) {
   return <section className="grid gap-3 rounded-xl bg-white p-4">
     <p role="status">{mutation.message}</p>
     <h2 className="font-bold">Phân công dạy thay</h2>
-    <Panel result={substitutions}>{rows => rows.length ? rows.map(row => <p key={row.id}>
-      {row.date} · {row.className} · {row.subjectName} · Tiết {row.period} · {row.shift} · {row.status}
-    </p>) : <p>Chưa có tiết dạy thay.</p>}</Panel>
+    <Panel result={substitutions}>{rows => rows.length ? rows.map(row => <div key={row.id} className="flex flex-wrap items-center gap-2">
+      <span>{row.date} · {row.className} · {row.subjectName} · Tiết {row.period} · {row.shift}</span>
+      {row.acknowledgedAt ? <span>Đã xác nhận</span> : row.status === 'confirmed' && <button className={button}
+        disabled={mutation.busy} onClick={() => void mutation.save(base + '/substitutions/' + row.id + '/acknowledge', 'PUT')}>
+        Xác nhận nhận ca
+      </button>}
+    </div>) : <p>Chưa có tiết dạy thay.</p>}</Panel>
     <h2 className="font-bold">Đơn xin nghỉ</h2>
     <form className="flex flex-wrap gap-2" onSubmit={event => {
       event.preventDefault(); const form = new FormData(event.currentTarget);
@@ -436,6 +440,15 @@ export function DepartmentPortal() {
             {row.teacherName}{row.className && (' · ' + row.className + ' · ' + row.subjectName + ' · ' + row.weeklyPeriods + ' tiết/tuần')}
           </li>)}</ul>
           <Meetings key={department} path={'department/' + department + '/meetings'} heading="Họp tổ chuyên môn" />
+          <h2 className="font-bold">Thông báo cho giáo viên trong tổ</h2>
+          <form className="flex flex-wrap gap-2" onSubmit={event => {
+            event.preventDefault();
+            void mutation.save('department/' + department + '/notifications', 'POST', Object.fromEntries(new FormData(event.currentTarget)));
+          }}>
+            <input className={control} name="title" aria-label="Tiêu đề thông báo tổ" placeholder="Tiêu đề" maxLength={150} required />
+            <textarea className={control} name="message" aria-label="Nội dung thông báo tổ" placeholder="Nội dung" maxLength={2000} required />
+            <button className={button} disabled={mutation.busy}>Gửi thông báo</button>
+          </form>
           <h2 className="font-bold">Đơn nghỉ và yêu cầu đổi tiết</h2>
           <Panel result={requests}>{items => items.length ? items.map(item =>
             <p key={item.id}>{item.teacherName} · {item.subject} · {item.status}</p>) : <p>Chưa có yêu cầu.</p>}</Panel>

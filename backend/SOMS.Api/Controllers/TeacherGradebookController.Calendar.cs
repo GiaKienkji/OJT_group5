@@ -127,7 +127,8 @@ public sealed partial class TeacherGradebookController
         if (staff is null) return NotFound();
         return Ok(await db.Database.SqlQuery<TeacherSubstitution>($"""
             SELECT s.id AS "Id", s.on_date AS "Date", c.name AS "ClassName", subject.name AS "SubjectName",
-                   p.period_no::integer AS "Period", p.shift AS "Shift", s.status AS "Status"
+                   p.period_no::integer AS "Period", p.shift AS "Shift", s.status AS "Status",
+                   (to_jsonb(s) ->> 'tv3_acknowledged_at')::timestamptz AS "AcknowledgedAt"
             FROM public.substitutions s
             JOIN public.timetable_slots slot ON slot.id = s.original_slot_id
             JOIN public.period_definitions p ON p.id = slot.period_id
@@ -139,9 +140,35 @@ public sealed partial class TeacherGradebookController
             """).ToListAsync(ct));
     }
 
+    [HttpPut("schools/{schoolId:guid}/substitutions/{substitutionId:guid}/acknowledge")]
+    public async Task<IActionResult> AcknowledgeSubstitution(Guid schoolId, Guid substitutionId, CancellationToken ct)
+    {
+        var staff = await TeachingSchools().SingleOrDefaultAsync(row => row.SchoolId == schoolId, ct);
+        if (staff is null) return NotFound();
+        var migrationsReady = await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'substitutions'
+                  AND column_name = 'tv3_acknowledged_at'
+            ) AS "Value"
+            """).SingleAsync(ct);
+        if (!migrationsReady) return Problem(statusCode: 503, title: "Cần cập nhật cơ sở dữ liệu để xác nhận dạy thay.");
+
+        var changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE public.substitutions s
+            SET tv3_acknowledged_at = COALESCE(s.tv3_acknowledged_at, now())
+            FROM public.timetable_slots slot
+            JOIN public.teaching_assignments a ON a.id = slot.teaching_assignment_id
+            JOIN public.classes c ON c.id = a.class_id AND c.school_id = {schoolId}
+            WHERE s.id = {substitutionId} AND s.original_slot_id = slot.id
+              AND s.substitute_staff_id = {staff.StaffId} AND s.status = 'confirmed'
+            """, ct);
+        return changed == 0 ? NotFound() : NoContent();
+    }
+
     public sealed record TeacherExam(Guid Id, DateTimeOffset StartsAt, DateTimeOffset EndsAt, Guid? RoomId);
     public sealed record TeacherSubstitution(Guid Id, DateOnly Date, string ClassName, string SubjectName,
-        int Period, string Shift, string Status);
+        int Period, string Shift, string Status, DateTimeOffset? AcknowledgedAt);
     public sealed record HomeroomAttendanceSummary(Guid StudentId, string Name, int Present, int Late, int Excused, int Unexcused);
     public sealed record HomeroomGradeSummary(Guid StudentId, string Name, string SubjectName, Guid SemesterId,
         string SemesterName, decimal MeanOutOfTen);
