@@ -509,6 +509,27 @@ export function TeacherPortal() {
 type ChatContact = { studentId: string; studentName: string; teacherId: string; teacherName: string; parentId: string; parentName: string };
 type ChatMessage = { id: string; isMine: boolean; body: string; sentAt: string };
 
+export function ParentMeetingInvitations() {
+  const mutation = useMutation();
+  const path = 'homeroom-chat/parent-meetings';
+  const meetings = useData<{ id: string; title: string; location?: string; startsAt: string; response: string }[]>(path, mutation.revision);
+  const replies = { pending: 'Chưa phản hồi', yes: 'Tham dự', no: 'Không tham dự', maybe: 'Chưa chắc' };
+  return <section className="grid gap-3 rounded-xl bg-white p-4">
+    <h2 className="font-bold">Lịch họp phụ huynh</h2>
+    <Panel result={meetings}>{rows => rows.length ? rows.map(row => <article key={row.id} className="grid gap-2">
+      <h3 className="font-semibold">{row.title}</h3>
+      <p>{new Date(row.startsAt).toLocaleString('vi-VN')}{row.location && (' · ' + row.location)}</p>
+      <p>{replies[row.response as keyof typeof replies]}</p>
+      {new Date(row.startsAt).getTime() > Date.now() && <div className="flex flex-wrap gap-2">
+        {(['yes', 'no', 'maybe'] as const).map(response => <button key={response} className={button}
+          disabled={mutation.busy || row.response === response}
+          onClick={() => void mutation.save(path + '/' + row.id + '/rsvp', 'PUT', { response })}>{replies[response]}</button>)}
+      </div>}
+    </article>) : <p>Chưa có lời mời họp.</p>}</Panel>
+    <p role="status">{mutation.message}</p>
+  </section>;
+}
+
 export function HomeroomChat({ mode }: { mode: 'teacher' | 'parent' }) {
   const [contact, setContact] = useState('');
   const [refresh, setRefresh] = useState(0);

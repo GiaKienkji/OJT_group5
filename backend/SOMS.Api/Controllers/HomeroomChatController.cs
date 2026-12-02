@@ -127,4 +127,46 @@ public sealed class HomeroomChatController(SomsDbContext db) : ControllerBase
         string TeacherName, Guid ParentId, string ParentName);
     public sealed record ChatMessage(Guid Id, bool IsMine, string Body, DateTimeOffset SentAt);
     public sealed record MessageInput([Required, StringLength(2000)] string Body);
+
+    [HttpGet("parent-meetings")]
+    public async Task<IActionResult> GetParentMeetings(CancellationToken ct)
+    {
+        return Ok(await db.Database.SqlQuery<ParentMeeting>($"""
+            SELECT m.id AS "Id", m.title AS "Title", m.location AS "Location",
+                   m.starts_at AS "StartsAt", m.ends_at AS "EndsAt", r.response AS "Response"
+            FROM public.meeting_rsvps r
+            JOIN public.meetings m ON m.id = r.meeting_id AND m.class_id IS NOT NULL AND m.department_id IS NULL
+            JOIN public.schools sc ON sc.id = m.school_id AND sc.status = 'active'
+            WHERE r.user_id = {ActorId} AND EXISTS (
+                SELECT 1 FROM public.school_memberships sm WHERE sm.user_id = r.user_id AND sm.school_id = sc.id
+                  AND sm.role_code = 'parent' AND sm.status = 'active'
+                  AND (sm.valid_from IS NULL OR sm.valid_from <= (now() AT TIME ZONE sc.timezone)::date)
+                  AND (sm.valid_to IS NULL OR sm.valid_to >= (now() AT TIME ZONE sc.timezone)::date)
+            )
+            """).OrderByDescending(row => row.StartsAt).Take(100).ToListAsync(ct));
+    }
+
+    [HttpPut("parent-meetings/{meetingId:guid}/rsvp")]
+    public async Task<IActionResult> SaveParentRsvp(Guid meetingId, MeetingResponse input, CancellationToken ct)
+    {
+        if (input.Response is not ("yes" or "no" or "maybe")) return BadRequest("Phản hồi không hợp lệ.");
+        var changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE public.meeting_rsvps r SET response = {input.Response},
+                responded_at = CASE WHEN r.response = {input.Response} THEN r.responded_at ELSE now() END
+            FROM public.meetings m JOIN public.schools sc ON sc.id = m.school_id AND sc.status = 'active'
+            WHERE m.id = {meetingId} AND r.meeting_id = m.id AND r.user_id = {ActorId}
+              AND m.class_id IS NOT NULL AND m.department_id IS NULL AND m.starts_at > now()
+              AND EXISTS (
+                  SELECT 1 FROM public.school_memberships sm WHERE sm.user_id = r.user_id AND sm.school_id = sc.id
+                    AND sm.role_code = 'parent' AND sm.status = 'active'
+                    AND (sm.valid_from IS NULL OR sm.valid_from <= (now() AT TIME ZONE sc.timezone)::date)
+                    AND (sm.valid_to IS NULL OR sm.valid_to >= (now() AT TIME ZONE sc.timezone)::date)
+              )
+            """, ct);
+        return changed == 0 ? NotFound() : NoContent();
+    }
+
+    public sealed record ParentMeeting(Guid Id, string Title, string? Location, DateTimeOffset StartsAt,
+        DateTimeOffset EndsAt, string Response);
+    public sealed record MeetingResponse([Required] string Response);
 }
