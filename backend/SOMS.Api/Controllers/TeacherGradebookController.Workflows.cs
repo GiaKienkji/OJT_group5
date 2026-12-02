@@ -71,6 +71,39 @@ public sealed partial class TeacherGradebookController
             """).OrderBy(task => task.DueAt).ThenBy(task => task.Title).ToListAsync(ct));
     }
 
+    [HttpPost("schools/{schoolId:guid}/requests/grade-change")]
+    public async Task<IActionResult> SubmitGradeChange(Guid schoolId, GradeChangeInput input, CancellationToken ct)
+    {
+        var staff = await TeachingSchools().SingleOrDefaultAsync(school => school.SchoolId == schoolId, ct);
+        if (staff is null) return NotFound();
+
+        var id = Guid.NewGuid();
+        var details = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            assessmentId = input.AssessmentId,
+            studentId = input.StudentId,
+            proposedScore = input.ProposedScore,
+            reason = input.Reason.Trim()
+        });
+        var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO public.workflow_requests
+                (id, school_id, requester_id, request_type, subject, description,
+                 staff_id, student_id, status, submitted_at)
+            SELECT {id}, {schoolId}, {ActorId}, 'grade_change', 'Yêu cầu chỉnh sửa điểm',
+                   {details}, {staff.StaffId}, g.student_id, 'submitted', now()
+            FROM public.grades g
+            JOIN public.assessments a ON a.id = g.assessment_id
+            JOIN public.teaching_assignments ta ON ta.id = a.teaching_assignment_id AND ta.staff_id = {staff.StaffId}
+            JOIN public.classes c ON c.id = ta.class_id AND c.school_id = {schoolId}
+            JOIN public.students st ON st.id = g.student_id AND st.school_id = c.school_id
+            WHERE a.id = {input.AssessmentId} AND g.student_id = {input.StudentId}
+              AND a.status = 'locked' AND {input.ProposedScore} BETWEEN 0 AND a.max_score
+            ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
+            """, ct);
+        return inserted == 0 ? BadRequest("Không tìm thấy điểm đã khóa hợp lệ trong phân công.")
+            : StatusCode(201, new { id });
+    }
+
     [HttpPut("schools/{schoolId:guid}/tasks/{taskId:guid}/progress")]
     public async Task<IActionResult> SaveTaskProgress(Guid schoolId, Guid taskId, TaskProgress input, CancellationToken ct)
     {
@@ -93,4 +126,6 @@ public sealed partial class TeacherGradebookController
     public sealed record TeacherTaskRow(Guid Id, string Title, string? Description, string Priority,
         string Status, DateTimeOffset? DueAt, DateTimeOffset? CompletedAt);
     public sealed record TaskProgress([Required] string Status);
+    public sealed record GradeChangeInput(Guid AssessmentId, Guid StudentId, decimal ProposedScore,
+        [Required, StringLength(2000)] string Reason);
 }
