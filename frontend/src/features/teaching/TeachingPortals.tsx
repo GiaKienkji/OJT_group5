@@ -92,6 +92,8 @@ type Loan = { id: string; name: string; status: string; dueAt?: string };
 type DepartmentRow = { departmentId: string; departmentName: string; staffId: string; teacherName: string; assignmentId?: string; className?: string; subjectName?: string; weeklyPeriods?: number };
 type DepartmentRequest = { id: string; teacherName: string; subject: string; status: string; type: string };
 type DepartmentSlot = { id: string; originalStaffId: string; label: string };
+type DepartmentPlan = { id: string; title: string; description?: string; startsOn: string; endsOn: string; status: string };
+type AssignmentProposal = { id: string; subject: string; teacherName: string; status: string };
 type GradeProgress = { assignmentId: string; teacherName: string; className: string; subjectName: string; assessments: number; enteredScores: number; meanOutOfTen?: number };
 type Meeting = { id: string; title: string; startsAt: string; location?: string; invited: number; accepted: number; declined: number; tentative: number };
 type Exam = { id: string; startsAt: string; endsAt: string };
@@ -157,6 +159,75 @@ function SubstituteProposal({ department, teachers }: { department: string; teac
     <div><button className={button} disabled={!date || !slot || !staff || mutation.busy}
       onClick={() => void mutation.save(path + '/substitutions', 'POST', { date, slotId: slot, staffId: staff })}>Gửi đề xuất</button></div>
     <p role="status">{mutation.message}</p>
+  </section>;
+}
+
+function DepartmentPlans({ department }: { department: string }) {
+  const path = 'department/' + department + '/plans';
+  const mutation = useMutation();
+  const plans = useData<DepartmentPlan[]>(path, mutation.revision);
+  return <section className="grid gap-2">
+    <h2 className="font-bold">Kế hoạch hoạt động tổ</h2>
+    <Panel result={plans}>{rows => <>
+      <form className="flex flex-wrap gap-2" onSubmit={event => {
+        event.preventDefault();
+        void mutation.save(path, 'POST', Object.fromEntries(new FormData(event.currentTarget)));
+      }}>
+        <input className={control} name="title" aria-label="Tên kế hoạch" placeholder="Tên kế hoạch" required maxLength={150} />
+        <label>Bắt đầu <input className={control} name="startsOn" type="date" required /></label>
+        <label>Kết thúc <input className={control} name="endsOn" type="date" required /></label>
+        <textarea className={control} name="description" aria-label="Nội dung kế hoạch" placeholder="Nội dung" maxLength={2000} />
+        <button className={button} disabled={mutation.busy}>Tạo kế hoạch</button>
+      </form>
+      {rows.map(row => <article key={row.id} className="grid gap-2">
+        <p>{row.title} · {row.startsOn} – {row.endsOn} · {row.status}</p>
+        {row.description && <p>{row.description}</p>}
+        <div className="flex flex-wrap gap-2">
+          {row.status === 'draft' && <button className={button} disabled={mutation.busy}
+            onClick={() => void mutation.save(path + '/' + row.id + '/status', 'PUT', { status: 'active' })}>Bắt đầu</button>}
+          {row.status === 'active' && <button className={button} disabled={mutation.busy}
+            onClick={() => void mutation.save(path + '/' + row.id + '/status', 'PUT', { status: 'completed' })}>Hoàn thành</button>}
+          {['draft', 'active'].includes(row.status) && <button className={button} disabled={mutation.busy}
+            onClick={() => void mutation.save(path + '/' + row.id + '/status', 'PUT', { status: 'cancelled' })}>Hủy kế hoạch</button>}
+        </div>
+      </article>)}
+    </>}</Panel>
+    <p role="status">{mutation.message}</p>
+  </section>;
+}
+
+function AssignmentProposals({ department, assignments, teachers }: {
+  department: string; assignments: DepartmentRow[]; teachers: Person[];
+}) {
+  const path = 'department/' + department + '/assignment-proposals';
+  const mutation = useMutation();
+  const proposals = useData<AssignmentProposal[]>(path, mutation.revision);
+  return <section className="grid gap-2">
+    <h2 className="font-bold">Đề xuất điều chỉnh phân công</h2>
+    <form className="flex flex-wrap gap-2" onSubmit={event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      void mutation.save(path, 'POST', {
+        assignmentId: form.get('assignmentId'), staffId: form.get('staffId'),
+        weeklyPeriods: Number(form.get('weeklyPeriods')), reason: form.get('reason'),
+      });
+    }}>
+      <select name="assignmentId" className={control} aria-label="Phân công hiện tại" required>
+        <option value="">Chọn phân công hiện tại</option>
+        {assignments.filter(row => row.assignmentId).map(row => <option key={row.assignmentId} value={row.assignmentId}>
+          {row.teacherName} · {row.className} · {row.subjectName} · {row.weeklyPeriods} tiết/tuần
+        </option>)}
+      </select>
+      <select name="staffId" className={control} aria-label="Giáo viên đề xuất" required>
+        <option value="">Chọn giáo viên đề xuất</option>
+        {teachers.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+      </select>
+      <label>Số tiết/tuần <input className={control} name="weeklyPeriods" type="number" min="1" max="50" required /></label>
+      <input className={control} name="reason" aria-label="Lý do điều chỉnh" placeholder="Lý do" maxLength={1500} required />
+      <button className={button} disabled={mutation.busy}>Gửi Giáo vụ</button>
+    </form>
+    <p role="status">{mutation.message}</p>
+    <Panel result={proposals}>{rows => rows.map(row => <p key={row.id}>{row.subject} · {row.teacherName} · {row.status}</p>)}</Panel>
   </section>;
 }
 
@@ -473,6 +544,9 @@ export function DepartmentPortal() {
           <ul>{filtered.map(row => <li key={row.staffId + (row.assignmentId ?? '')}>
             {row.teacherName}{row.className && (' · ' + row.className + ' · ' + row.subjectName + ' · ' + row.weeklyPeriods + ' tiết/tuần')}
           </li>)}</ul>
+          <AssignmentProposals key={'proposals-' + department} department={department} assignments={filtered}
+            teachers={teachers.map(([id, name]) => ({ id, name }))} />
+          <DepartmentPlans key={'plans-' + department} department={department} />
           <Meetings key={department} path={'department/' + department + '/meetings'} heading="Họp tổ chuyên môn" />
           <h2 className="font-bold">Thông báo cho giáo viên trong tổ</h2>
           <form className="flex flex-wrap gap-2" onSubmit={event => {
