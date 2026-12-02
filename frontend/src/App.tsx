@@ -2,7 +2,7 @@ import React from 'react';
 import { useAuth } from './context/AuthContext';
 import { LoginPage } from './components/LoginPage';
 import { DashboardLayout } from './components/DashboardLayout';
-import { DepartmentPortal, TeacherPortal } from './features/teaching/TeachingPortals';
+import { DepartmentPortal, HomeroomChat, TeacherPortal } from './features/teaching/TeachingPortals';
 import { StudentRoutes } from './features/student/routes/studentRoutes';
 import { 
   Users, 
@@ -257,6 +257,7 @@ export const App: React.FC = () => {
       );
 
     case '/parent/dashboard':
+      if (!userRoles.includes('parent')) return <LoginPage />;
       return (
         <DashboardLayout
           roleCode="parent"
@@ -281,6 +282,7 @@ export const App: React.FC = () => {
               <p className="text-sm text-slate-500">Tra cứu thông báo thu học phí, lịch sử giao dịch và biên lai thu tiền.</p>
             </div>
           </div>
+          <div className="mt-6"><HomeroomChat mode="parent" /></div>
         </DashboardLayout>
       );
 

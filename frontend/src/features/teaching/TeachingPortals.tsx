@@ -502,7 +502,49 @@ export function TeacherPortal() {
     {selectedAssignment && <TeachingClass key={assignment} id={assignment} schoolId={selectedAssignment.schoolId} />}
     {school && <TeacherSchool key={school} id={school} />}
     <TeacherNotifications />
+    <HomeroomChat mode="teacher" />
   </div>;
+}
+
+type ChatContact = { studentId: string; studentName: string; teacherId: string; teacherName: string; parentId: string; parentName: string };
+type ChatMessage = { id: string; isMine: boolean; body: string; sentAt: string };
+
+export function HomeroomChat({ mode }: { mode: 'teacher' | 'parent' }) {
+  const [contact, setContact] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const mutation = useMutation();
+  const contacts = useData<ChatContact[]>('homeroom-chat/contacts');
+  const options = (contacts?.data ?? []).map(row => {
+    const otherId = mode === 'teacher' ? row.parentId : row.teacherId;
+    const otherName = mode === 'teacher' ? row.parentName : row.teacherName;
+    return { id: row.studentId + '/' + otherId, name: row.studentName + ' · ' + otherName, studentId: row.studentId, otherId };
+  });
+  const selected = options.find(option => option.id === contact);
+  const path = selected ? 'homeroom-chat/students/' + selected.studentId + '/contacts/' + selected.otherId + '/messages' : undefined;
+  const messages = useData<ChatMessage[]>(path, mutation.revision + refresh);
+  return <section className="grid gap-3 rounded-xl bg-white p-4">
+    <h2 className="font-bold">{mode === 'teacher' ? 'Trao đổi với phụ huynh' : 'Trao đổi với giáo viên chủ nhiệm'}</h2>
+    <Panel result={contacts}>{() => options.length ?
+      <Choose label="Người liên hệ" options={options} value={contact} onChange={setContact} />
+      : <p>Chưa có người liên hệ được xác minh.</p>}</Panel>
+    {path && <>
+      <div><button className={button} onClick={() => setRefresh(value => value + 1)}>Làm mới tin nhắn</button></div>
+      <Panel result={messages}>{rows => rows.length ? <ul className="grid gap-2">
+        {rows.map(row => <li key={row.id} className={row.isMine ? 'rounded bg-blue-50 p-2' : 'rounded bg-slate-100 p-2'}>
+          <div className="text-sm text-slate-600">{row.isMine ? 'Bạn' : 'Người liên hệ'} · {new Date(row.sentAt).toLocaleString('vi-VN')}</div>
+          <p className="whitespace-pre-wrap break-words">{row.body}</p>
+        </li>)}
+      </ul> : <p>Chưa có tin nhắn.</p>}</Panel>
+      <form key={path + mutation.revision} className="flex flex-wrap gap-2" onSubmit={event => {
+        event.preventDefault();
+        void mutation.save(path, 'POST', { body: new FormData(event.currentTarget).get('body') });
+      }}>
+        <textarea className={control} name="body" aria-label="Tin nhắn" placeholder="Tin nhắn" required maxLength={2000} />
+        <button className={button} disabled={mutation.busy}>Gửi tin nhắn</button>
+      </form>
+      <p role="status">{mutation.message}</p>
+    </>}
+  </section>;
 }
 
 export function DepartmentPortal() {

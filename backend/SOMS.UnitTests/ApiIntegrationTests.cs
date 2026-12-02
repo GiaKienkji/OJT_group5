@@ -23,6 +23,7 @@ public class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
     [Theory]
     [InlineData("/api/teacher/assignments")]
     [InlineData("/api/teacher/notifications")]
+    [InlineData("/api/homeroom-chat/contacts")]
     [InlineData("/api/teacher/assignments/11111111-1111-1111-1111-111111111111/attendance")]
     [InlineData("/api/department/teaching")]
     [InlineData("/api/department/11111111-1111-1111-1111-111111111111/grade-progress")]
@@ -37,6 +38,7 @@ public class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
     [InlineData("/api/department/11111111-1111-1111-1111-111111111111/substitutions")]
     [InlineData("/api/department/11111111-1111-1111-1111-111111111111/requests/22222222-2222-2222-2222-222222222222/comments")]
     [InlineData("/api/teacher/schools/11111111-1111-1111-1111-111111111111/homeroom/22222222-2222-2222-2222-222222222222/notifications")]
+    [InlineData("/api/homeroom-chat/students/11111111-1111-1111-1111-111111111111/contacts/22222222-2222-2222-2222-222222222222/messages")]
     public async Task Tv3WriteEndpoints_RequireAuthentication(string path)
     {
         using var client = _factory.CreateClient();
