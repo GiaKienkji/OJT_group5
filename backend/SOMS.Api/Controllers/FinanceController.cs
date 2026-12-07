@@ -17,7 +17,7 @@ public sealed class FinanceController : Tv4Controller
     public Task<IActionResult> Profile(CancellationToken ct) => Execute(() => _service.Profile(null, ct));
     [HttpPut("me"), RequirePermission(PermissionCodes.FinanceManage)]
     public Task<IActionResult> UpdateProfile(ProfileUpdate input, CancellationToken ct) => Execute(() => _service.Profile(input, ct));
-    [HttpGet("lookups"), RequirePermission(PermissionCodes.FinanceManage)]
+    [HttpGet("lookups"), RequirePermission(PermissionCodes.FinanceManage, PermissionCodes.FeeCampaignsManage, PermissionCodes.DebtsTrack, PermissionCodes.PaymentsRecord, PermissionCodes.WorkflowApprove)]
     public Task<IActionResult> Lookups([FromQuery] LookupQuery query, CancellationToken ct) => Execute(() => _service.Lookups(query, ct));
     [HttpGet("dashboard"), RequirePermission(PermissionCodes.FinanceManage)]
     public Task<IActionResult> Dashboard(CancellationToken ct) => Execute(() => _service.Dashboard(ct));
@@ -39,11 +39,13 @@ public sealed class FinanceController : Tv4Controller
     public Task<IActionResult> SaveRules(Guid id, List<FeeRuleInput> input, CancellationToken ct) => Execute(() => _service.Rules(id, input, ct));
     [HttpPost("fee-campaigns/{id:guid}/assignments"), RequirePermission(PermissionCodes.FeeCampaignsManage)]
     public Task<IActionResult> Apply(Guid id, ApplyFeesInput input, CancellationToken ct) => Execute(() => _service.Apply(id, input, ct));
-    [HttpGet("fee-assignments"), RequirePermission(PermissionCodes.FeeCampaignsManage)]
+    [HttpGet("fee-assignments"), RequirePermission(PermissionCodes.FeeCampaignsManage, PermissionCodes.FinanceManage, PermissionCodes.DebtsTrack, PermissionCodes.PaymentsRecord, PermissionCodes.WorkflowApprove)]
     public Task<IActionResult> Charges([FromQuery] ChargeQuery query, CancellationToken ct) => Execute(() => _service.Charges(query, false, ct));
     [HttpGet("debts"), RequirePermission(PermissionCodes.DebtsTrack)]
     public Task<IActionResult> Debts([FromQuery] ChargeQuery query, CancellationToken ct) => Execute(() => _service.Charges(query, true, ct));
-    [HttpGet("fee-assignments/{id:guid}/exemptions"), RequirePermission(PermissionCodes.FinanceManage)]
+    [HttpGet("exemptions"), RequirePermission(PermissionCodes.FinanceManage, PermissionCodes.WorkflowApprove)]
+    public Task<IActionResult> AllExemptions([FromQuery] Guid? chargeId, CancellationToken ct) => Execute(() => _service.AllExemptions(chargeId, ct));
+    [HttpGet("fee-assignments/{id:guid}/exemptions"), RequirePermission(PermissionCodes.FinanceManage, PermissionCodes.WorkflowApprove)]
     public Task<IActionResult> Exemptions(Guid id, CancellationToken ct) => Execute(() => _service.Exemptions(id, null, ct));
     [HttpPost("fee-assignments/{id:guid}/exemptions"), RequirePermission(PermissionCodes.FinanceManage)]
     public Task<IActionResult> RequestExemption(Guid id, ExemptionInput input, CancellationToken ct) => Execute(() => _service.Exemptions(id, input, ct), true);
@@ -69,7 +71,7 @@ public sealed class FinanceController : Tv4Controller
     public Task<IActionResult> Import(BankImportInput input, CancellationToken ct) => Execute(() => _service.Import(input, ct));
     [HttpPost("payments/reconcile"), RequirePermission(PermissionCodes.PaymentsReconcile)]
     public Task<IActionResult> Reconcile(ReconcileInput input, CancellationToken ct) => Execute(() => _service.Reconcile(input, ct));
-    [HttpGet("adjustments"), RequirePermission(PermissionCodes.FinanceManage)]
+    [HttpGet("adjustments"), RequirePermission(PermissionCodes.FinanceManage, PermissionCodes.WorkflowApprove)]
     public Task<IActionResult> Adjustments(CancellationToken ct) => Execute(() => _service.Adjustments(null, ct));
     [HttpPost("adjustments"), RequirePermission(PermissionCodes.FinanceManage)]
     public Task<IActionResult> RequestAdjustment(AdjustmentInput input, CancellationToken ct) => Execute(() => _service.Adjustments(input, ct), true);

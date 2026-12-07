@@ -49,28 +49,32 @@ public sealed class FinanceService : IFinanceService
         return await s.Query("SELECT f.*,d.semester_id,y.name AS academic_year_name FROM public.fee_campaigns f JOIN public.academic_years y ON y.id=f.academic_year_id AND y.school_id=@school LEFT JOIN tv4.campaign_details d ON d.campaign_id=f.id WHERE f.school_id=@school ORDER BY y.start_date DESC,f.name");
     }, ct);
     private static Task<Tv4Row> Campaign(Tv4Session s, Guid id, bool locked = false) => s.One("SELECT f.*,d.semester_id FROM public.fee_campaigns f LEFT JOIN tv4.campaign_details d ON d.campaign_id=f.id WHERE f.id=@id AND f.school_id=@school" + (locked ? " FOR UPDATE OF f" : ""), ("id", id));
-    public Task<object> Rules(Guid campaignId, List<FeeRuleInput>? input, CancellationToken ct) => _store.Run<object>(input is not null, async s =>
+    public Task<object> Rules(Guid campaignId, List<FeeRuleInput>? input, CancellationToken ct)
     {
-        var campaign = await Campaign(s, campaignId, input is not null);
-        if (input is not null)
+        if (input is not null && input.Any(r => r is null)) throw new ArgumentException("Rule item is required.");
+        return _store.Run<object>(input is not null, async s =>
         {
-            if (campaign.Text("status") == "closed") throw new InvalidOperationException("Closed campaigns cannot change rules.");
-            var keys = new HashSet<string>();
-            foreach (var rule in input)
+            var campaign = await Campaign(s, campaignId, input is not null);
+            if (input is not null)
             {
-                Money(rule.Amount, true);
-                await s.One("SELECT id FROM public.fee_types WHERE id=@id AND school_id=@school AND is_active", ("id", rule.FeeCategoryId));
-                if (!rule.ClassId.HasValue && !rule.GradeLevelId.HasValue) throw new ArgumentException("A grade or class is required.");
-                if (rule.GradeLevelId.HasValue) await s.One("SELECT id FROM public.grade_levels WHERE id=@id AND school_id=@school", ("id", rule.GradeLevelId));
-                if (rule.ClassId.HasValue) await s.One("SELECT id FROM public.classes WHERE id=@id AND school_id=@school AND academic_year_id=@year AND (@grade::uuid IS NULL OR grade_level_id=@grade)", ("id", rule.ClassId), ("year", campaign.Get<Guid>("academic_year_id")), ("grade", rule.GradeLevelId));
-                if (!keys.Add($"{rule.FeeCategoryId}:{rule.ClassId?.ToString() ?? "g" + rule.GradeLevelId}")) throw new ArgumentException("Duplicate fee rule.");
+                if (campaign.Text("status") == "closed") throw new InvalidOperationException("Closed campaigns cannot change rules.");
+                var keys = new HashSet<string>();
+                foreach (var rule in input)
+                {
+                    Money(rule.Amount, true);
+                    await s.One("SELECT id FROM public.fee_types WHERE id=@id AND school_id=@school AND is_active", ("id", rule.FeeCategoryId));
+                    if (!rule.ClassId.HasValue && !rule.GradeLevelId.HasValue) throw new ArgumentException("A grade or class is required.");
+                    if (rule.GradeLevelId.HasValue) await s.One("SELECT id FROM public.grade_levels WHERE id=@id AND school_id=@school", ("id", rule.GradeLevelId));
+                    if (rule.ClassId.HasValue) await s.One("SELECT id FROM public.classes WHERE id=@id AND school_id=@school AND academic_year_id=@year AND (@grade::uuid IS NULL OR grade_level_id=@grade)", ("id", rule.ClassId), ("year", campaign.Get<Guid>("academic_year_id")), ("grade", rule.GradeLevelId));
+                    if (!keys.Add($"{rule.FeeCategoryId}:{rule.ClassId?.ToString() ?? "g" + rule.GradeLevelId}")) throw new ArgumentException("Duplicate fee rule.");
+                }
+                await s.Execute("DELETE FROM tv4.fee_rules WHERE campaign_id=@id AND school_id=@school", ("id", campaignId));
+                foreach (var rule in input) await s.Execute("INSERT INTO tv4.fee_rules(id,school_id,campaign_id,fee_type_id,grade_level_id,class_id,amount,due_on) VALUES(@id,@school,@campaign,@fee,@grade,@class,@amount,@due)", ("id", Guid.NewGuid()), ("campaign", campaignId), ("fee", rule.FeeCategoryId), ("grade", rule.GradeLevelId), ("class", rule.ClassId), ("amount", rule.Amount), ("due", rule.DueDate));
+                await s.Audit("fee_campaigns", campaignId, "rules_updated", null, input);
             }
-            await s.Execute("DELETE FROM tv4.fee_rules WHERE campaign_id=@id AND school_id=@school", ("id", campaignId));
-            foreach (var rule in input) await s.Execute("INSERT INTO tv4.fee_rules(id,school_id,campaign_id,fee_type_id,grade_level_id,class_id,amount,due_on) VALUES(@id,@school,@campaign,@fee,@grade,@class,@amount,@due)", ("id", Guid.NewGuid()), ("campaign", campaignId), ("fee", rule.FeeCategoryId), ("grade", rule.GradeLevelId), ("class", rule.ClassId), ("amount", rule.Amount), ("due", rule.DueDate));
-            await s.Audit("fee_campaigns", campaignId, "rules_updated", null, input);
-        }
-        return await s.Query("SELECT id,fee_type_id AS fee_category_id,grade_level_id,class_id,amount,due_on AS due_date FROM tv4.fee_rules WHERE campaign_id=@id AND school_id=@school ORDER BY id", ("id", campaignId));
-    }, ct);
+            return await s.Query("SELECT id,fee_type_id AS fee_category_id,grade_level_id,class_id,amount,due_on AS due_date FROM tv4.fee_rules WHERE campaign_id=@id AND school_id=@school ORDER BY id", ("id", campaignId));
+        }, ct);
+    }
     public Task<object> Apply(Guid campaignId, ApplyFeesInput input, CancellationToken ct) => _store.Run<object>(true, async s =>
     {
         ArgumentNullException.ThrowIfNull(input.StudentIds);
@@ -126,6 +130,23 @@ public sealed class FinanceService : IFinanceService
         return (await ChargeRows(s, new ChargeQuery(), id)).Single();
     }
     public Task<object> Charges(ChargeQuery query, bool debtsOnly, CancellationToken ct) => _store.Run<object>(false, async s => (await ChargeRows(s, query)).Where(r => !debtsOnly || r.Get<decimal>("balance") > 0).ToList(), ct);
+    private const string ExemptionSql = """
+        SELECT e.*,w.status,w.requester_id,w.created_at,w.decided_at,
+               st.full_name AS student_name,st.student_code,ft.name AS fee_name,
+               COALESCE((SELECT jsonb_agg(jsonb_build_object('actorId',ev.actor_id,'action',ev.event_type,'status',ev.new_status,'note',ev.note,'at',ev.created_at) ORDER BY ev.created_at) FROM public.workflow_events ev WHERE ev.request_id=w.id),'[]'::jsonb) AS history
+        FROM tv4.exemptions e
+        JOIN public.workflow_requests w ON w.id=e.workflow_id AND w.school_id=@school
+        JOIN public.student_charges c ON c.id=e.charge_id
+        JOIN public.students st ON st.id=c.student_id AND st.school_id=@school
+        JOIN public.fee_types ft ON ft.id=c.fee_type_id AND ft.school_id=@school
+        WHERE e.school_id=@school AND (@charge::uuid IS NULL OR e.charge_id=@charge)
+        ORDER BY w.created_at DESC
+        """;
+    public Task<object> AllExemptions(Guid? chargeId, CancellationToken ct) => _store.Run<object>(false, async s =>
+    {
+        if (chargeId.HasValue) _ = (await ChargeRows(s, new ChargeQuery(), chargeId)).SingleOrDefault() ?? throw new KeyNotFoundException("Charge was not found.");
+        return await s.Query(ExemptionSql, ("charge", chargeId));
+    }, ct);
     public Task<object> Exemptions(Guid chargeId, ExemptionInput? input, CancellationToken ct) => _store.Run<object>(input is not null, async s =>
     {
         var charge = input is null ? (await ChargeRows(s, new ChargeQuery(), chargeId)).SingleOrDefault() ?? throw new KeyNotFoundException("Charge was not found.") : await Charge(s, chargeId);
@@ -137,7 +158,7 @@ public sealed class FinanceService : IFinanceService
             await s.Execute("INSERT INTO tv4.exemptions(id,school_id,charge_id,amount,reason,workflow_id) VALUES(@id,@school,@charge,@amount,@reason,@workflow)", ("id", id), ("charge", chargeId), ("amount", input.Amount), ("reason", input.Reason.Trim()), ("workflow", workflow));
             await s.Audit("student_charges", chargeId, "exemption_requested", null, new { id, workflow, input.Amount });
         }
-        return await s.Query("SELECT e.*,w.status,w.requester_id,w.decided_at FROM tv4.exemptions e JOIN public.workflow_requests w ON w.id=e.workflow_id AND w.school_id=@school WHERE e.charge_id=@charge AND e.school_id=@school ORDER BY w.created_at DESC", ("charge", chargeId));
+        return await s.Query(ExemptionSql, ("charge", chargeId));
     }, ct);
     public Task<object> DecideExemption(Guid id, DecisionInput input, CancellationToken ct) => _store.Run<object>(true, async s =>
     {

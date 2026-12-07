@@ -33,7 +33,7 @@ public sealed class FacilityController : Tv4Controller
     public Task<IActionResult> CreateCategory(AssetCategoryInput input, CancellationToken ct) => Execute(() => _service.Categories(null, input, ct), true);
     [HttpPut("assets/categories/{id:guid}"), RequirePermission(PermissionCodes.AssetsManage)]
     public Task<IActionResult> UpdateCategory(Guid id, AssetCategoryInput input, CancellationToken ct) => Execute(() => _service.Categories(id, input, ct));
-    [HttpGet("assets"), RequirePermission(PermissionCodes.AssetsManage)]
+    [HttpGet("assets"), RequirePermission(PermissionCodes.AssetsManage, PermissionCodes.RepairsManage, PermissionCodes.WorkflowSubmit)]
     public Task<IActionResult> Assets([FromQuery] AssetQuery query, CancellationToken ct) => Execute(() => _service.Assets(null, null, query, ct));
     [HttpPost("assets"), RequirePermission(PermissionCodes.AssetsManage)]
     public Task<IActionResult> CreateAsset(AssetInput input, CancellationToken ct) => Execute(() => _service.Assets(null, input, new AssetQuery(), ct), true);
@@ -85,7 +85,7 @@ public sealed class FacilityController : Tv4Controller
     public Task<IActionResult> MaintenanceHandler(Guid id, HandlerInput input, CancellationToken ct) => Execute(() => _service.Handler(id, input, ct));
     [HttpPost("maintenance/{id:guid}/result"), RequirePermission(PermissionCodes.RepairsManage)]
     public Task<IActionResult> MaintenanceResult(Guid id, WorkResultInput input, CancellationToken ct) => Execute(() => _service.MaintenanceResult(id, input, ct));
-    [HttpGet("proposals"), RequirePermission(PermissionCodes.AssetsManage)]
+    [HttpGet("proposals"), RequirePermission(PermissionCodes.AssetsManage, PermissionCodes.FacilitiesApprovePurchase, PermissionCodes.WorkflowApprove)]
     public Task<IActionResult> Proposals(CancellationToken ct) => Execute(() => _service.Proposals(null, ct));
     [HttpPost("proposals"), RequirePermission(PermissionCodes.AssetsManage)]
     public Task<IActionResult> Propose(ProposalInput input, CancellationToken ct) => Execute(() => _service.Proposals(input, ct), true);

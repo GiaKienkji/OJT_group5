@@ -130,7 +130,12 @@ public sealed class FacilityService : IFacilityService
     private static async Task<List<Tv4Row>> JobRows(Tv4Session s, Guid? assetId, string? status, bool repairsOnly)
     {
         var rows = await s.Query("SELECT j.*,a.code AS asset_code,a.name AS asset_name,d.title,d.repeat_interval_months,d.result_condition,d.result_status,d.result_recorded_at,d.result_actor,d.completed_by,st.full_name AS handler_name FROM public.maintenance_jobs j JOIN public.assets a ON a.id=j.asset_id AND a.school_id=@school LEFT JOIN tv4.job_details d ON d.job_id=j.id AND d.school_id=@school LEFT JOIN public.staff st ON st.id=j.assigned_staff_id AND st.school_id=@school WHERE (@asset::uuid IS NULL OR j.asset_id=@asset) AND (@status::text IS NULL OR j.status=@status) AND (NOT @repairs OR j.incident_id IS NOT NULL) ORDER BY j.scheduled_for DESC NULLS LAST,j.id", ("asset", assetId), ("status", status), ("repairs", repairsOnly));
-        foreach (var row in rows) row["history"] = await Tv4Queries.History(s, "maintenance_jobs", row.Get<Guid>("id")); return rows;
+        if (rows.Count == 0) return rows;
+        var ids = rows.Select(r => r.Get<Guid>("id").ToString()).ToArray();
+        var logs = await s.Query("SELECT row_id,actor_id,operation,after_data,occurred_at FROM public.audit_logs WHERE school_id=@school AND table_name='maintenance_jobs' AND row_id = ANY(@ids) ORDER BY occurred_at,id", ("ids", ids));
+        var byJob = logs.GroupBy(l => l.Text("row_id")!).ToDictionary(g => g.Key, g => g.Select(l => { l.Remove("row_id"); return l; }).ToList());
+        foreach (var row in rows) row["history"] = byJob.TryGetValue(row.Get<Guid>("id").ToString(), out var history) ? history : new List<Tv4Row>();
+        return rows;
     }
     public Task<object> Repairs(RepairInput? input, Guid? assetId, CancellationToken ct) => _store.Run<object>(input is not null, async s =>
     {
@@ -195,7 +200,15 @@ public sealed class FacilityService : IFacilityService
             Choice(input.Type, "purchase", "replacement"); Required(input.Title, "Title"); Required(input.Description, "Description"); if (input.Quantity <= 0) throw new ArgumentException("Quantity must be positive."); if (input.EstimatedCost.HasValue) Money(input.EstimatedCost.Value, true); if (input.Type == "replacement" && !input.AssetId.HasValue) throw new ArgumentException("Replacement requires an asset."); if (input.AssetId.HasValue) await Asset(s, input.AssetId.Value);
             var workflow = await s.SubmitWorkflow("purchase", input.Title, input.Description); var id = Guid.NewGuid(); await s.Execute("INSERT INTO tv4.proposals(id,school_id,workflow_id,type,title,description,quantity,estimated_cost,asset_id) VALUES(@id,@school,@workflow,@type,@title,@description,@quantity,@cost,@asset)", ("id", id), ("workflow", workflow), ("type", input.Type), ("title", input.Title.Trim()), ("description", input.Description.Trim()), ("quantity", input.Quantity), ("cost", input.EstimatedCost), ("asset", input.AssetId)); await s.Audit("tv4.proposals", id, "submitted", null, input);
         }
-        var rows = await s.Query("SELECT p.*,w.status,w.requester_id,w.created_at,w.decided_at FROM tv4.proposals p JOIN public.workflow_requests w ON w.id=p.workflow_id AND w.school_id=@school WHERE p.school_id=@school ORDER BY w.created_at DESC"); foreach (var row in rows) row["history"] = await s.Query("SELECT actor_id,event_type,old_status,new_status,note,created_at FROM public.workflow_events WHERE request_id=@id ORDER BY created_at", ("id", row.Get<Guid>("workflow_id"))); return rows;
+        var rows = await s.Query("SELECT p.*,w.status,w.requester_id,w.created_at,w.decided_at FROM tv4.proposals p JOIN public.workflow_requests w ON w.id=p.workflow_id AND w.school_id=@school WHERE p.school_id=@school ORDER BY w.created_at DESC");
+        if (rows.Count > 0)
+        {
+            var wfIds = rows.Select(r => r.Get<Guid>("workflow_id")).ToArray();
+            var events = await s.Query("SELECT request_id,actor_id,event_type,old_status,new_status,note,created_at FROM public.workflow_events WHERE request_id = ANY(@ids) ORDER BY created_at", ("ids", wfIds));
+            var byWf = events.GroupBy(e => e.Get<Guid>("request_id")).ToDictionary(g => g.Key, g => g.Select(e => { e.Remove("request_id"); return e; }).ToList());
+            foreach (var row in rows) row["history"] = byWf.TryGetValue(row.Get<Guid>("workflow_id"), out var history) ? history : new List<Tv4Row>();
+        }
+        return rows;
     }, ct);
     public Task<object> DecideProposal(Guid id, DecisionInput input, CancellationToken ct) => _store.Run<object>(true, async s =>
     { var proposal = await s.One("SELECT * FROM tv4.proposals WHERE id=@id AND school_id=@school FOR UPDATE", ("id", id)); if (proposal.Optional<Guid>("asset_id").HasValue) await Asset(s, proposal.Get<Guid>("asset_id")); await s.DecideWorkflow(proposal.Get<Guid>("workflow_id"), input, "facilities.approve_purchase"); await s.Audit("tv4.proposals", id, "decision", null, input); return new { id, Status = input.Decision }; }, ct);

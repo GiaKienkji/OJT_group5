@@ -2,22 +2,29 @@ import React from 'react';
 import { useAuth } from './context/AuthContext';
 import { LoginPage } from './components/LoginPage';
 import { DashboardLayout } from './components/DashboardLayout';
-import { AccountantRoutes } from './features/accountant/routes/accountantRoutes';
-import { FacilityRoutes } from './features/facility/routes/facilityRoutes';
-import { StudentRoutes } from './features/student/routes/studentRoutes';
-import { 
-  Users, 
-  Settings, 
-  FileText, 
-  CheckCircle, 
-  Calendar, 
-  DollarSign, 
-  GraduationCap, 
+import {
+  Users,
+  Settings,
+  FileText,
+  CheckCircle,
+  Calendar,
+  DollarSign,
+  GraduationCap,
   Award,
   BookOpen,
   Clock,
-  ShieldCheck
+  ShieldCheck,
 } from 'lucide-react';
+
+const AccountantRoutes = React.lazy(() =>
+  import('./features/accountant/routes/accountantRoutes').then((m) => ({ default: m.AccountantRoutes })),
+);
+const FacilityRoutes = React.lazy(() =>
+  import('./features/facility/routes/facilityRoutes').then((m) => ({ default: m.FacilityRoutes })),
+);
+const StudentRoutes = React.lazy(() =>
+  import('./features/student/routes/studentRoutes').then((m) => ({ default: m.StudentRoutes })),
+);
 
 export const App: React.FC = () => {
   const { user, isAuthenticated, isLoading, currentDashboard } = useAuth();
@@ -47,7 +54,11 @@ export const App: React.FC = () => {
     (isStudent && !currentDashboard.startsWith('/admin') && !currentDashboard.startsWith('/management') && !currentDashboard.startsWith('/academic') && !currentDashboard.startsWith('/teacher') && !currentDashboard.startsWith('/accountant') && !currentDashboard.startsWith('/facilities') && !currentDashboard.startsWith('/department') && !currentDashboard.startsWith('/parent'));
 
   if (shouldRenderStudentPortal) {
-    return <StudentRoutes />;
+    return (
+      <React.Suspense fallback={<div className="py-12 text-center text-sm text-slate-500">Đang tải phân hệ…</div>}>
+        <StudentRoutes />
+      </React.Suspense>
+    );
   }
 
   // Render the appropriate dashboard based on currentDashboard route
@@ -207,10 +218,12 @@ export const App: React.FC = () => {
         <DashboardLayout
           roleCode="accountant"
           roleName="Kế toán"
-          title="Bảng quản lý Thu chi &amp; Học phí"
+          title="Bảng quản lý Thu chi & Học phí"
           description="Quản lý danh mục học phí, chiến dịch thu, ghi nhận thanh toán và đối soát giao dịch."
         >
-          <AccountantRoutes />
+          <React.Suspense fallback={<div className="py-12 text-center text-sm text-slate-600">Đang tải phân hệ...</div>}>
+            <AccountantRoutes />
+          </React.Suspense>
         </DashboardLayout>
       );
 
@@ -219,10 +232,12 @@ export const App: React.FC = () => {
         <DashboardLayout
           roleCode="facility_staff"
           roleName="Nhân viên CSVC"
-          title="Quản lý Cơ sở vật chất &amp; Thiết bị"
+          title="Quản lý Cơ sở vật chất & Thiết bị"
           description="Quản lý phòng học, mượn trả thiết bị, tiếp nhận sự cố và lập lịch bảo trì định kỳ."
         >
-          <FacilityRoutes />
+          <React.Suspense fallback={<div className="py-12 text-center text-sm text-slate-600">Đang tải phân hệ...</div>}>
+            <FacilityRoutes />
+          </React.Suspense>
         </DashboardLayout>
       );
 

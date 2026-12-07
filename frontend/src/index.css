@@ -2,9 +2,48 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --tv4-target-size: 24px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --tv4-target-size: 44px;
+  }
+}
+
 body {
   margin: 0;
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-wrap: break-word;
+}
+
+.tv4-shell :where(h1, h2, h3) {
+  text-wrap: balance;
+}
+
+.tv4-shell :where(p, li) {
+  text-wrap: pretty;
+}
+
+.tv4-shell :where(button, select, textarea, input:not([type='checkbox'], [type='radio']), [role='tab']) {
+  min-block-size: var(--tv4-target-size);
+  min-inline-size: var(--tv4-target-size);
+}
+
+.tv4-shell :where(label:has(input[type='checkbox'], input[type='radio'])) {
+  min-block-size: var(--tv4-target-size);
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(15 23 42 / 0.55);
+  backdrop-filter: blur(2px);
 }

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../../context/AuthContext';
-import { financeApi, FeeAssignment, FeeAssignmentFilters } from '../../../services/tv4Api';
+import { financeApi, FeeAssignment, FeeAssignmentFilters, FeeCampaign, LookupResult } from '../../../services/tv4Api';
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Select, Field, Textarea,
@@ -10,15 +10,27 @@ import {
 export const ChargesPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canTrackDebts = hasPermission('debts.track');
+  const canViewCharges = canTrackDebts || hasPermission('fee_campaigns.manage');
+  const canManageCampaigns = hasPermission('fee_campaigns.manage');
   const [list, setList] = useState<FeeAssignment[]>([]);
+  const [campaigns, setCampaigns] = useState<FeeCampaign[]>([]);
+  const [lookups, setLookups] = useState<LookupResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filters, setFilters] = useState<FeeAssignmentFilters>({});
   const [debtsOnly, setDebtsOnly] = useState(false);
+
   const [exemptOpen, setExemptOpen] = useState(false);
   const [exemptCharge, setExemptCharge] = useState<FeeAssignment | null>(null);
   const [exemptAmount, setExemptAmount] = useState('');
   const [exemptReason, setExemptReason] = useState('');
+  const [exemptError, setExemptError] = useState('');
+
+  const [remindOpen, setRemindOpen] = useState(false);
+  const [remindCharge, setRemindCharge] = useState<FeeAssignment | null>(null);
+  const [remindMessage, setRemindMessage] = useState('');
+  const [remindError, setRemindError] = useState('');
+  const [sendingReminder, setSendingReminder] = useState(false);
 
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
 
@@ -27,13 +39,34 @@ export const ChargesPage: React.FC = () => {
     setTimeout(() => setToast(null), 4000);
   };
 
+  const buildQueryParams = (): FeeAssignmentFilters => {
+    const out: FeeAssignmentFilters = {};
+    if (filters.campaignId) out.campaignId = filters.campaignId;
+    if (filters.classId) out.classId = filters.classId;
+    if (filters.status) out.status = filters.status;
+    if (filters.overdue !== undefined) out.overdue = filters.overdue;
+    return out;
+  };
+
   const load = async () => {
+    if (!canViewCharges) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setError('');
     try {
-      const data = debtsOnly
-        ? await financeApi.getDebts(filters)
-        : await financeApi.getFeeAssignments(filters);
+      const params = buildQueryParams();
+      const [data, campaignList, lk] = await Promise.all([
+        debtsOnly && canTrackDebts
+          ? financeApi.getDebts(params)
+          : financeApi.getFeeAssignments(params),
+        canManageCampaigns ? financeApi.getFeeCampaigns().catch(() => [] as FeeCampaign[]) : Promise.resolve([] as FeeCampaign[]),
+        financeApi.getLookups().catch(() => null),
+      ]);
       setList(data);
+      setCampaigns(campaignList);
+      setLookups(lk);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Không tải khoản thu');
     } finally {
@@ -43,38 +76,62 @@ export const ChargesPage: React.FC = () => {
 
   useEffect(() => { load(); }, [debtsOnly]);
 
-  if (!canTrackDebts) {
+  if (!canViewCharges) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-500">
-        Bạn không có quyền theo dõi công nợ.
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-600">
+        Bạn không có quyền theo dõi khoản thu và công nợ.
       </div>
     );
   }
 
-  if (loading) return <Loading text="Đang tải khoản thu…" />;
+  if (loading) return <Loading text="Đang tải khoản thu..." />;
   if (error) return <ErrorBox message={error} onRetry={load} />;
 
   const handleExemption = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!exemptCharge) return;
     const amount = Number(exemptAmount);
-    if (!amount || amount <= 0) { setError('Số tiền miễn giảm phải lớn hơn 0.'); return; }
-    if (!exemptReason.trim()) { setError('Lý do là bắt buộc.'); return; }
+    if (!amount || amount <= 0) { setExemptError('Số tiền miễn giảm phải lớn hơn 0.'); return; }
+    if (!exemptReason.trim()) { setExemptError('Lý do miễn giảm là bắt buộc.'); return; }
+    setExemptError('');
     try {
       await financeApi.createExemption(exemptCharge.id, { amount, reason: exemptReason.trim() });
       setExemptOpen(false); setExemptCharge(null); setExemptAmount(''); setExemptReason('');
       await load();
       showToast('Đã gửi yêu cầu miễn giảm.');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Gửi yêu cầu thất bại.');
+      setExemptError(e instanceof Error ? e.message : 'Gửi yêu cầu thất bại.');
+    }
+  };
+
+  const handleSendReminder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!remindCharge) return;
+    setRemindError('');
+    setSendingReminder(true);
+    try {
+      const res = await financeApi.sendReminder(remindCharge.id, {
+        channel: 'in_app',
+        message: remindMessage.trim() || undefined,
+        requestKey: crypto.randomUUID(),
+      });
+      setRemindOpen(false);
+      setRemindCharge(null);
+      setRemindMessage('');
+      setRemindError('');
+      showToast(`Đã gửi nhắc nhở (${res.recipientCount} phụ huynh nhận thông báo).`);
+    } catch (e: unknown) {
+      setRemindError(e instanceof Error ? e.message : 'Gửi nhắc nhở thất bại.');
+    } finally {
+      setSendingReminder(false);
     }
   };
 
   return (
     <div>
       <PageHeader
-        title="Khoản thu &amp; Công nợ"
-        subtitle={debtsOnly ? 'Danh sách học sinh còn nợ phải thu' : 'Danh sách tất cả khoản thu đã gói'}
+        title="Khoản thu & Công nợ"
+        subtitle={debtsOnly ? 'Danh sách học sinh còn nợ phải thu' : 'Danh sách tất cả khoản thu đã gán'}
         action={
           canTrackDebts && (
             <SecondaryButton onClick={() => setDebtsOnly(!debtsOnly)}>
@@ -90,7 +147,25 @@ export const ChargesPage: React.FC = () => {
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
           <h3 className="font-bold text-slate-900">Bộ lọc</h3>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 p-4">
+          {canManageCampaigns && (
+            <Field label="Chiến dịch">
+              <Select value={String(filters.campaignId ?? '')} onChange={(e) => setFilters({ ...filters, campaignId: e.target.value || undefined })}>
+                <option value="">Tất cả chiến dịch</option>
+                {campaigns.map((cp) => (
+                  <option key={cp.id} value={cp.id}>{cp.name}</option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          <Field label="Lớp học">
+            <Select value={String(filters.classId ?? '')} onChange={(e) => setFilters({ ...filters, classId: e.target.value || undefined })}>
+              <option value="">Tất cả các lớp</option>
+              {(lookups?.classes ?? []).map((cl) => (
+                <option key={cl.id} value={cl.id}>{cl.code} - {cl.name}</option>
+              ))}
+            </Select>
+          </Field>
           <Field label="Trạng thái">
             <Select value={String(filters.status ?? '')} onChange={(e) => setFilters({ ...filters, status: e.target.value || undefined })}>
               <option value="">Tất cả</option>
@@ -100,7 +175,10 @@ export const ChargesPage: React.FC = () => {
             </Select>
           </Field>
           <Field label="Quá hạn">
-            <Select value={filters.overdue ? 'true' : 'false'} onChange={(e) => setFilters({ ...filters, overdue: e.target.value === 'true' })}>
+            <Select
+              value={filters.overdue === undefined ? '' : String(filters.overdue)}
+              onChange={(e) => setFilters({ ...filters, overdue: e.target.value === '' ? undefined : e.target.value === 'true' })}
+            >
               <option value="">Tất cả</option>
               <option value="true">Có</option>
               <option value="false">Không</option>
@@ -111,9 +189,12 @@ export const ChargesPage: React.FC = () => {
           </div>
         </div>
         {list.length === 0 ? (
-          <Empty text={debtsOnly ? 'Không có công nợ.' : 'Không có khoản thu.'} />
+          <Empty
+            text={debtsOnly ? 'Không có công nợ phù hợp.' : 'Chưa có khoản thu phù hợp bộ lọc.'}
+            hint="Hãy thử thay đổi bộ lọc hoặc áp dụng gói phí trong mục Chiến dịch học phí."
+          />
         ) : (
-          <TableWrap>
+          <TableWrap label="Danh sách khoản thu và công nợ học sinh">
             <table className="min-w-full">
               <thead className="bg-slate-50">
                 <tr>
@@ -127,18 +208,42 @@ export const ChargesPage: React.FC = () => {
                     <Td className="font-semibold text-slate-900">{c.studentName}</Td>
                     <Td>{c.className}</Td>
                     <Td>{c.feeName}</Td>
-                    <Td className="text-xs text-slate-500">{c.campaignName}</Td>
-                    <Td>{fmtMoney(c.amountDue)}</Td>
-                    <Td>{fmtMoney(c.amountPaid)}</Td>
-                    <Td className={`font-semibold ${c.balance > 0 ? 'text-red-600' : 'text-emerald-600'}`}>{fmtMoney(c.balance)}</Td>
-                    <Td>{fmtDate(c.dueDate)}</Td>
+                    <Td className="text-xs text-slate-600">{c.campaignName}</Td>
+                    <Td className="tabular-nums">{fmtMoney(c.amountDue)}</Td>
+                    <Td className="tabular-nums">{fmtMoney(c.amountPaid)}</Td>
+                    <Td className={`font-semibold tabular-nums ${c.balance > 0 ? 'text-red-700' : 'text-emerald-700'}`}>{fmtMoney(c.balance)}</Td>
+                    <Td className="tabular-nums">{fmtDate(c.dueDate)}</Td>
                     <Td>
                       <Badge tone={statusTone(c.status)}>{statusLabel(c.status)}</Badge>
-                      {c.overdue && <span className="text-xs text-red-600 font-semibold ml-1">QH</span>}
+                      {c.overdue && <span className="text-xs text-red-700 font-semibold ml-1">QH</span>}
                     </Td>
                     <Td>
                       {c.balance > 0 && canTrackDebts && (
-                        <SecondaryButton size="sm" onClick={() => { setExemptCharge(c); setExemptOpen(true); }}>Miễn giảm</SecondaryButton>
+                        <div className="flex flex-wrap gap-1.5">
+                          <SecondaryButton
+                            size="sm"
+                            onClick={() => {
+                              setExemptCharge(c);
+                              setExemptAmount('');
+                              setExemptReason('');
+                              setExemptError('');
+                              setExemptOpen(true);
+                            }}
+                          >
+                            Miễn giảm
+                          </SecondaryButton>
+                          <SecondaryButton
+                            size="sm"
+                            onClick={() => {
+                              setRemindCharge(c);
+                              setRemindMessage(`${c.feeName}: còn phải nộp ${new Intl.NumberFormat('vi-VN').format(c.balance)} VND.`);
+                              setRemindError('');
+                              setRemindOpen(true);
+                            }}
+                          >
+                            Nhắc nợ
+                          </SecondaryButton>
+                        </div>
                       )}
                     </Td>
                   </tr>
@@ -150,10 +255,11 @@ export const ChargesPage: React.FC = () => {
       </Card>
 
       <Modal title={`Miễn giảm: ${exemptCharge?.studentName ?? ''}`} onClose={() => setExemptOpen(false)} open={exemptOpen}>
-        <form onSubmit={handleExemption} className="space-y-4">
-          <p className="text-sm text-slate-500">{exemptCharge?.feeName} – còn nợ {fmtMoney(exemptCharge?.balance)}</p>
+        <form noValidate onSubmit={handleExemption} className="space-y-4">
+          {exemptError && <ErrorBox message={exemptError} />}
+          <p className="text-sm text-slate-600">{exemptCharge?.feeName} (còn nợ {fmtMoney(exemptCharge?.balance)})</p>
           <Field label="Số tiền miễn giảm" required>
-            <Input type="number" value={exemptAmount} onChange={(e) => setExemptAmount(e.target.value)} required />
+            <Input type="number" min="1" autoFocus value={exemptAmount} onChange={(e) => setExemptAmount(e.target.value)} required />
           </Field>
           <Field label="Lý do" required>
             <Textarea value={exemptReason} onChange={(e) => setExemptReason(e.target.value)} required />
@@ -161,6 +267,31 @@ export const ChargesPage: React.FC = () => {
           <div className="flex justify-end gap-2">
             <SecondaryButton type="button" onClick={() => setExemptOpen(false)}>Hủy</SecondaryButton>
             <PrimaryButton type="submit">Gửi yêu cầu</PrimaryButton>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal title={`Nhắc nộp học phí: ${remindCharge?.studentName ?? ''}`} onClose={() => { setRemindOpen(false); setRemindError(''); }} open={remindOpen}>
+        <form noValidate onSubmit={handleSendReminder} className="space-y-4">
+          {remindError && <ErrorBox message={remindError} />}
+          <p className="text-sm text-slate-600">
+            Khoản thu <span className="font-semibold text-slate-900">{remindCharge?.feeName}</span>, còn nợ{' '}
+            <span className="font-semibold text-red-700">{fmtMoney(remindCharge?.balance)}</span>.
+          </p>
+          <Field label="Nội dung nhắc nhở (tùy chọn)">
+            <Textarea
+              rows={4}
+              autoFocus
+              placeholder="Để trống để hệ thống dùng mẫu nhắc nợ mặc định."
+              value={remindMessage}
+              onChange={(e) => setRemindMessage(e.target.value)}
+            />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <SecondaryButton type="button" onClick={() => { setRemindOpen(false); setRemindError(''); }}>Hủy</SecondaryButton>
+            <PrimaryButton type="submit" disabled={sendingReminder}>
+              {sendingReminder ? 'Đang gửi...' : 'Gửi thông báo'}
+            </PrimaryButton>
           </div>
         </form>
       </Modal>

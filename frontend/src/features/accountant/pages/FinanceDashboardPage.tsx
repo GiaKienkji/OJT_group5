@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { DollarSign, Wallet, TrendingUp, CalendarCheck, RefreshCcw } from 'lucide-react';
+import { Wallet, AlertTriangle, Megaphone, Receipt, Landmark, RefreshCcw } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { financeApi, FinanceDashboard, FeeAssignment, Payment, FeeCampaign } from '../../../services/tv4Api';
 import {
-  PageHeader, Stat, Card, CardHeader, TableWrap, Th, Td, Badge,
+  PageHeader, Stat, Card, CardHeader, TableWrap, Th, Td, Badge, SecondaryButton,
   fmtMoney, fmtDate, statusTone, statusLabel, Loading, ErrorBox, Empty,
 } from '../../shared/ui';
 
@@ -46,41 +46,50 @@ export const FinanceDashboardPage: React.FC = () => {
 
   if (!canView) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-500">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-600">
         Bạn không có quyền truy cập khu vực tài chính.
       </div>
     );
   }
 
-  if (loading) return <Loading text="Đang tải tổng quan tài chính…" />;
+  if (loading) return <Loading text="Đang tải tổng quan tài chính..." />;
   if (error) return <ErrorBox message={error} onRetry={load} />;
-  if (!data) return <Empty />;
+  if (!data) return <Empty text="Chưa có dữ liệu tổng quan tài chính." hint="Nhấn Làm mới để tải lại số liệu mới nhất." />;
 
   const indicator = (v: string | number | undefined): string => {
     const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
-    if (isNaN(n)) return '—';
+    if (isNaN(n)) return '-';
     return fmtMoney(n);
   };
 
   return (
     <div>
-      <PageHeader title="Tổng quan Tài chính" subtitle="Tình hình thu chi và công nợ học sinh" />
+      <PageHeader
+        title="Tổng quan Tài chính"
+        subtitle="Tình hình thu chi và công nợ học sinh"
+        action={
+          <SecondaryButton onClick={load}>
+            <RefreshCcw className="w-4 h-4" aria-hidden="true" />
+            Làm mới
+          </SecondaryButton>
+        }
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
-        <Stat label="Đã thu" value={indicator(data.dash.totalCollected)} icon={<DollarSign className="w-5 h-5" />} tone="text-emerald-600" />
-        <Stat label="Công nợ phải thu" value={indicator(data.dash.outstandingDebt)} icon={<Wallet className="w-5 h-5" />} tone="text-red-600" />
-        <Stat label="Chiến dịch đang chạy" value={String(data.dash.activeCampaigns ?? '—')} icon={<TrendingUp className="w-5 h-5" />} tone="text-[#0B4F8A]" />
-        <Stat label="Thanh toán hôm nay" value={String(data.dash.paymentsToday ?? '—')} icon={<CalendarCheck className="w-5 h-5" />} tone="text-amber-600" />
-        <Stat label="Giao dịch chưa đối soát" value={String(data.dash.unreconciledTransactions ?? '—')} icon={<RefreshCcw className="w-5 h-5" />} tone="text-purple-600" />
+        <Stat label="Đã thu" value={indicator(data.dash.totalCollected)} icon={<Wallet className="w-5 h-5" />} tone="text-emerald-600" />
+        <Stat label="Công nợ phải thu" value={indicator(data.dash.outstandingDebt)} icon={<AlertTriangle className="w-5 h-5" />} tone="text-red-600" />
+        <Stat label="Chiến dịch đang chạy" value={String(data.dash.activeCampaigns ?? '-')} icon={<Megaphone className="w-5 h-5" />} tone="text-[#0B4F8A]" />
+        <Stat label="Thanh toán hôm nay" value={String(data.dash.paymentsToday ?? '-')} icon={<Receipt className="w-5 h-5" />} tone="text-amber-600" />
+        <Stat label="Giao dịch chưa đối soát" value={String(data.dash.unreconciledTransactions ?? '-')} icon={<Landmark className="w-5 h-5" />} tone="text-purple-600" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
           <CardHeader title="Công nợ học sinh gần đây" />
           {data.debts.length === 0 ? (
-            <Empty text="Không có công nợ" />
+            <Empty text="Không có công nợ tồn đọng." hint="Các khoản thu chưa thanh toán hoặc thu một phần sẽ hiển thị tại đây." />
           ) : (
-            <TableWrap>
+            <TableWrap label="Công nợ học sinh gần đây">
               <table className="min-w-full">
                 <thead className="bg-slate-50">
                   <tr>
@@ -97,9 +106,9 @@ export const FinanceDashboardPage: React.FC = () => {
                     <tr key={d.id} className="hover:bg-slate-50">
                       <Td className="font-semibold text-slate-900">{d.studentName}</Td>
                       <Td>{d.feeName}</Td>
-                      <Td>{fmtMoney(d.amountDue)}</Td>
-                      <Td className="text-red-600 font-semibold">{fmtMoney(d.balance)}</Td>
-                      <Td>{fmtDate(d.dueDate)}</Td>
+                      <Td className="tabular-nums">{fmtMoney(d.amountDue)}</Td>
+                      <Td className="text-red-700 font-semibold tabular-nums">{fmtMoney(d.balance)}</Td>
+                      <Td className="tabular-nums">{fmtDate(d.dueDate)}</Td>
                       <Td>
                         <Badge tone={statusTone(d.status)}>{statusLabel(d.status)}</Badge>
                       </Td>
@@ -114,9 +123,9 @@ export const FinanceDashboardPage: React.FC = () => {
         <Card>
           <CardHeader title="Thanh toán gần đây" />
           {data.payments.length === 0 ? (
-            <Empty text="Chưa có giao dịch" />
+            <Empty text="Chưa có giao dịch thanh toán." hint="Các khoản thanh toán học phí mới ghi nhận sẽ hiển thị tại đây." />
           ) : (
-            <TableWrap>
+            <TableWrap label="Thanh toán gần đây">
               <table className="min-w-full">
                 <thead className="bg-slate-50">
                   <tr>
@@ -131,9 +140,9 @@ export const FinanceDashboardPage: React.FC = () => {
                   {data.payments.slice(0, 6).map((p) => (
                     <tr key={p.id} className="hover:bg-slate-50">
                       <Td className="font-semibold text-slate-900">{p.studentName}</Td>
-                      <Td>{fmtMoney(p.amount)}</Td>
+                      <Td className="tabular-nums">{fmtMoney(p.amount)}</Td>
                       <Td>{statusLabel(p.method)}</Td>
-                      <Td>{fmtDate(p.paidAt)}</Td>
+                      <Td className="tabular-nums">{fmtDate(p.paidAt)}</Td>
                       <Td>
                         <Badge tone={statusTone(p.status)}>{statusLabel(p.status)}</Badge>
                       </Td>

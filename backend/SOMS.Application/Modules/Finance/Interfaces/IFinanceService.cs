@@ -13,6 +13,7 @@ public interface IFinanceService
     Task<object> Rules(Guid campaignId, List<FeeRuleInput>? input, CancellationToken ct);
     Task<object> Apply(Guid campaignId, ApplyFeesInput input, CancellationToken ct);
     Task<object> Charges(ChargeQuery query, bool debtsOnly, CancellationToken ct);
+    Task<object> AllExemptions(Guid? chargeId, CancellationToken ct);
     Task<object> Exemptions(Guid chargeId, ExemptionInput? input, CancellationToken ct);
     Task<object> DecideExemption(Guid id, DecisionInput input, CancellationToken ct);
     Task<object> Notices(Guid campaignId, NoticeInput? input, CancellationToken ct);

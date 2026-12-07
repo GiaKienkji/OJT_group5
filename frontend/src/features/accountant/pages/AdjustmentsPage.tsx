@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
-import { financeApi, Adjustment } from '../../../services/tv4Api';
+import { financeApi, Adjustment, Payment } from '../../../services/tv4Api';
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Field, Textarea, Select,
@@ -11,18 +12,30 @@ export const AdjustmentsPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canManage = hasPermission('finance.manage');
   const canApprove = hasPermission('workflow.approve');
+  const canRecordPayments = hasPermission('payments.record');
+  const canAccess = canManage || canApprove;
+
   const [list, setList] = useState<Adjustment[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
   const [open, setOpen] = useState(false);
   const [paymentId, setPaymentId] = useState('');
   const [type, setType] = useState<'refund' | 'correction'>('refund');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const [decideOpen, setDecideOpen] = useState(false);
   const [decideAdjustment, setDecideAdjustment] = useState<Adjustment | null>(null);
   const [decision, setDecision] = useState<'approved' | 'rejected'>('approved');
+  const [decideNote, setDecideNote] = useState('');
+  const [decideError, setDecideError] = useState('');
+
+  const [executeTarget, setExecuteTarget] = useState<Adjustment | null>(null);
+  const [executing, setExecuting] = useState(false);
 
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
 
@@ -32,9 +45,19 @@ export const AdjustmentsPage: React.FC = () => {
   };
 
   const load = async () => {
+    if (!canAccess) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setError('');
     try {
-      setList(await financeApi.getAdjustments());
+      const [adjs, pays] = await Promise.all([
+        financeApi.getAdjustments(),
+        canRecordPayments ? financeApi.getPayments().catch(() => [] as Payment[]) : Promise.resolve([] as Payment[]),
+      ]);
+      setList(adjs);
+      setPayments(pays);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Không tải điều chỉnh');
     } finally {
@@ -44,51 +67,102 @@ export const AdjustmentsPage: React.FC = () => {
 
   useEffect(() => { load(); }, []);
 
-  if (!canManage) {
+  const paymentMap = useMemo(() => {
+    const map = new Map<string, Payment>();
+    for (const p of payments) map.set(p.id, p);
+    return map;
+  }, [payments]);
+
+  const verifiedPayments = useMemo(
+    () => payments.filter((p) => p.status === 'verified'),
+    [payments],
+  );
+
+  if (!canAccess) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-500">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-600">
         Bạn không có quyền quản lý điều chỉnh thanh toán.
       </div>
     );
   }
 
-  if (loading) return <Loading text="Đang tải điều chỉnh…" />;
+  if (loading) return <Loading text="Đang tải điều chỉnh..." />;
   if (error) return <ErrorBox message={error} onRetry={load} />;
+
+  const handleSelectPayment = (nextId: string) => {
+    setPaymentId(nextId);
+    const chosen = paymentMap.get(nextId);
+    if (chosen) setAmount(String(chosen.amount));
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!paymentId) {
+      setFormError('Vui lòng chọn giao dịch thanh toán đã xác nhận.');
+      return;
+    }
     const amt = Number(amount);
-    if (!amt || amt <= 0) { setError('Số tiền phải lớn hơn 0.'); return; }
+    if (!amt || amt <= 0) {
+      setFormError('Số tiền điều chỉnh phải lớn hơn 0.');
+      return;
+    }
+    const chosen = paymentMap.get(paymentId);
+    if (chosen && amt > chosen.amount) {
+      setFormError(`Số tiền điều chỉnh không được vượt quá giá trị giao dịch (${fmtMoney(chosen.amount)}).`);
+      return;
+    }
+    if (!reason.trim()) {
+      setFormError('Vui lòng nhập lý do điều chỉnh.');
+      return;
+    }
+    setSaving(true);
+    setFormError('');
     try {
       await financeApi.createAdjustment({ paymentId, type, amount: amt, reason: reason.trim() });
-      setOpen(false); setPaymentId(''); setType('refund'); setAmount(''); setReason('');
+      setOpen(false);
+      setPaymentId('');
+      setType('refund');
+      setAmount('');
+      setReason('');
       await load();
       showToast('Đã gửi yêu cầu điều chỉnh.');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Gửi điều chỉnh thất bại.');
+      setFormError(e instanceof Error ? e.message : 'Gửi điều chỉnh thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDecide = async () => {
     if (!decideAdjustment) return;
+    setDecideError('');
     try {
-      await financeApi.decideAdjustment(decideAdjustment.id, { decision, reason: '' });
-      setDecideOpen(false); setDecideAdjustment(null);
+      await financeApi.decideAdjustment(decideAdjustment.id, {
+        decision,
+        note: decideNote.trim() || undefined,
+      });
+      setDecideOpen(false);
+      setDecideAdjustment(null);
+      setDecideNote('');
       await load();
       showToast(decision === 'approved' ? 'Đã duyệt điều chỉnh.' : 'Đã từ chối điều chỉnh.');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Duyệt thất bại.');
+      setDecideError(e instanceof Error ? e.message : 'Duyệt thất bại.');
     }
   };
 
-  const handleExecute = async (id: string) => {
-    if (!confirm('Thực hiện điều chỉnh này sẽ áp dụng hoàn tiền/chỉnh sửa thanh toán. Tiếp tục?')) return;
+  const handleExecute = async () => {
+    if (!executeTarget) return;
+    setExecuting(true);
     try {
-      await financeApi.executeAdjustment(id);
+      await financeApi.executeAdjustment(executeTarget.id);
+      setExecuteTarget(null);
       await load();
       showToast('Đã thực hiện điều chỉnh.');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Thực hiện thất bại.');
+      showToast(e instanceof Error ? e.message : 'Thực hiện thất bại.', 'error');
+    } finally {
+      setExecuting(false);
     }
   };
 
@@ -101,13 +175,26 @@ export const AdjustmentsPage: React.FC = () => {
     <div>
       <PageHeader
         title="Điều chỉnh Thanh toán"
-        subtitle="Yêu cầu hoàn tiền hoặc điều chỉnh sai sót giao dịch đã ghi nhận"
+        subtitle="Yêu cầu hoàn tiền hoặc điều chỉnh sai sót giao dịch đã xác nhận (ACC-18, ACC-19)"
         action={
-          canManage && (
-            <PrimaryButton onClick={() => { setPaymentId(''); setType('refund'); setAmount(''); setReason(''); setOpen(true); }}>
-              ＋ Yêu cầu điều chỉnh
-            </PrimaryButton>
-          )
+          <div className="flex items-center gap-2">
+            <SecondaryButton onClick={load}>Làm mới</SecondaryButton>
+            {canManage && (
+              <PrimaryButton
+                onClick={() => {
+                  setPaymentId('');
+                  setType('refund');
+                  setAmount('');
+                  setReason('');
+                  setFormError('');
+                  setOpen(true);
+                }}
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                Yêu cầu điều chỉnh
+              </PrimaryButton>
+            )}
+          </div>
         }
       />
 
@@ -118,43 +205,70 @@ export const AdjustmentsPage: React.FC = () => {
           <h3 className="font-bold text-slate-900">Danh sách điều chỉnh</h3>
         </div>
         {list.length === 0 ? (
-          <Empty text="Chưa có yêu cầu điều chỉnh nào." />
+          <Empty text="Chưa có yêu cầu điều chỉnh nào." hint="Nhấn 'Yêu cầu điều chỉnh' để gửi đề xuất hoàn tiền hoặc điều chỉnh giao dịch đã xác nhận." />
         ) : (
-          <TableWrap>
+          <TableWrap label="Danh sách yêu cầu điều chỉnh thanh toán">
             <table className="min-w-full">
               <thead className="bg-slate-50">
                 <tr>
-                  <Th>Mã thanh toán</Th>
+                  <Th>Giao dịch thanh toán</Th>
                   <Th>Loại</Th>
                   <Th>Số tiền</Th>
-                  <Th>Lý do</Th>
+                  <Th>Lý do &amp; Ghi chú duyệt</Th>
                   <Th>Trạng thái</Th>
                   <Th>Hành động</Th>
                 </tr>
               </thead>
               <tbody>
-                {list.map((a) => (
-                  <tr key={a.id} className="hover:bg-slate-50">
-                    <Td className="font-semibold text-slate-900">{a.paymentId}</Td>
-                    <Td>{statusLabel(a.type)}</Td>
-                    <Td>{fmtMoney(a.amount)}</Td>
-                    <Td>{a.reason}</Td>
-                    <Td>
-                      <Badge tone={statusTone(a.status)}>{statusLabel(a.status)}</Badge>
-                    </Td>
-                    <Td className="flex gap-2">
-                      {a.status === 'submitted' && canApprove && (
-                        <SecondaryButton size="sm" onClick={() => { setDecideAdjustment(a); setDecision('approved'); setDecideOpen(true); }}>Duyệt</SecondaryButton>
-                      )}
-                      {a.status === 'submitted' && canApprove && (
-                        <SecondaryButton size="sm" onClick={() => { setDecideAdjustment(a); setDecision('rejected'); setDecideOpen(true); }}>Từ chối</SecondaryButton>
-                      )}
-                      {a.status === 'approved' && canManage && (
-                        <SecondaryButton size="sm" onClick={() => handleExecute(a.id)}>Thực hiện</SecondaryButton>
-                      )}
-                    </Td>
-                  </tr>
-                ))}
+                {list.map((a) => {
+                  const pay = paymentMap.get(a.paymentId);
+                  const pending = a.status === 'submitted' || a.status === 'in_review';
+                  const decisionNoteEntry = a.history?.find((h) => h.note);
+                  return (
+                    <tr key={a.id} className="hover:bg-slate-50">
+                      <Td>
+                        <div className="font-semibold text-slate-900">
+                          {pay ? `${pay.studentCode} - ${pay.studentName}` : a.paymentId.slice(0, 8)}
+                        </div>
+                        <div className="font-mono text-xs text-slate-600">
+                          {pay?.externalReference || a.paymentId}
+                        </div>
+                      </Td>
+                      <Td>{statusLabel(a.type)}</Td>
+                      <Td className="tabular-nums">{fmtMoney(a.amount)}</Td>
+                      <Td>
+                        <div>{a.reason}</div>
+                        {decisionNoteEntry?.note && (
+                          <div className="text-xs text-slate-600 mt-0.5">
+                            Ghi chú duyệt: {decisionNoteEntry.note}
+                          </div>
+                        )}
+                      </Td>
+                      <Td>
+                        <Badge tone={statusTone(a.status)}>{statusLabel(a.status)}</Badge>
+                      </Td>
+                      <Td>
+                        <div className="flex gap-2">
+                          {pending && canApprove && (
+                            <>
+                              <SecondaryButton size="sm" onClick={() => { setDecideAdjustment(a); setDecision('approved'); setDecideNote(''); setDecideError(''); setDecideOpen(true); }}>
+                                Duyệt
+                              </SecondaryButton>
+                              <SecondaryButton size="sm" onClick={() => { setDecideAdjustment(a); setDecision('rejected'); setDecideNote(''); setDecideError(''); setDecideOpen(true); }}>
+                                Từ chối
+                              </SecondaryButton>
+                            </>
+                          )}
+                          {a.status === 'approved' && canManage && (
+                            <PrimaryButton size="sm" onClick={() => setExecuteTarget(a)}>
+                              Thực hiện
+                            </PrimaryButton>
+                          )}
+                        </div>
+                      </Td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </TableWrap>
@@ -162,42 +276,83 @@ export const AdjustmentsPage: React.FC = () => {
       </Card>
 
       <Modal title="Yêu cầu điều chỉnh" onClose={() => setOpen(false)} open={open}>
-        <form onSubmit={handleCreate} className="space-y-4">
-          <Field label="Mã thanh toán" required>
-            <Input value={paymentId} onChange={(e) => setPaymentId(e.target.value)} required />
+        <form noValidate onSubmit={handleCreate} className="space-y-4">
+          {formError && <ErrorBox message={formError} />}
+          <Field label="Giao dịch thanh toán (đã xác nhận)" required>
+            <Select required autoFocus value={paymentId} onChange={(e) => handleSelectPayment(e.target.value)}>
+              <option value="">Chọn giao dịch đã xác nhận</option>
+              {verifiedPayments.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.studentCode} - {p.studentName} | {fmtMoney(p.amount)} ({p.externalReference || p.id.slice(0, 8)})
+                </option>
+              ))}
+            </Select>
           </Field>
+          {verifiedPayments.length === 0 && (
+            <p className="text-xs text-amber-800">
+              Hiện chưa có giao dịch nào ở trạng thái "Đã xác nhận". Hãy xác nhận giao dịch ở mục Thanh toán trước khi lập yêu cầu hoàn/điều chỉnh.
+            </p>
+          )}
           <Field label="Loại điều chỉnh">
             <Select value={type} onChange={(e) => setType(e.target.value as 'refund' | 'correction')}>
               {types.map((t) => (<option key={t.value} value={t.value}>{t.label}</option>))}
             </Select>
           </Field>
-          <Field label="Số tiền" required>
-            <Input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+          <Field label="Số tiền (VND)" required>
+            <Input type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} required />
           </Field>
           <Field label="Lý do" required>
             <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} required />
           </Field>
           <div className="flex justify-end gap-2">
             <SecondaryButton type="button" onClick={() => setOpen(false)}>Hủy</SecondaryButton>
-            <PrimaryButton type="submit" disabled={!canManage}>Gửi yêu cầu</PrimaryButton>
+            <PrimaryButton type="submit" disabled={!canManage || saving || verifiedPayments.length === 0}>
+              {saving ? 'Đang gửi...' : 'Gửi yêu cầu'}
+            </PrimaryButton>
           </div>
         </form>
       </Modal>
 
-      <Modal title={`Quyết định: ${decideAdjustment?.id ?? ''}`} onClose={() => setDecideOpen(false)} open={decideOpen}>
-        <form onSubmit={(e) => { e.preventDefault(); handleDecide(); }} className="space-y-4">
-          <p className="text-sm text-slate-500">{statusLabel(decideAdjustment?.type ?? '')} {fmtMoney(decideAdjustment?.amount)} – {decideAdjustment?.reason ?? ''}</p>
+      <Modal title="Quyết định điều chỉnh" onClose={() => setDecideOpen(false)} open={decideOpen}>
+        <form noValidate onSubmit={(e) => { e.preventDefault(); handleDecide(); }} className="space-y-4">
+          {decideError && <ErrorBox message={decideError} />}
+          <p className="text-sm text-slate-600">
+            {statusLabel(decideAdjustment?.type ?? '')} {fmtMoney(decideAdjustment?.amount)} ({decideAdjustment?.reason ?? ''})
+          </p>
           <Field label="Quyết định">
             <Select value={decision} onChange={(e) => setDecision(e.target.value as 'approved' | 'rejected')}>
               <option value="approved">Duyệt</option>
               <option value="rejected">Từ chối</option>
             </Select>
           </Field>
+          <Field label="Ghi chú phê duyệt">
+            <Textarea
+              rows={2}
+              placeholder="Ghi chú quyết định của người phê duyệt (tùy chọn)"
+              value={decideNote}
+              onChange={(e) => setDecideNote(e.target.value)}
+            />
+          </Field>
           <div className="flex justify-end gap-2">
             <SecondaryButton type="button" onClick={() => setDecideOpen(false)}>Hủy</SecondaryButton>
             <PrimaryButton type="submit" disabled={!canApprove}>{decision === 'approved' ? 'Duyệt' : 'Từ chối'}</PrimaryButton>
           </div>
         </form>
+      </Modal>
+
+      <Modal title="Xác nhận thực hiện điều chỉnh" onClose={() => setExecuteTarget(null)} open={Boolean(executeTarget)}>
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Thực hiện hoàn/điều chỉnh số tiền{' '}
+            <strong className="text-slate-900">{fmtMoney(executeTarget?.amount)}</strong> sẽ trừ trực tiếp vào số đã thu của học sinh.
+          </p>
+          <div className="flex justify-end gap-2">
+            <SecondaryButton type="button" onClick={() => setExecuteTarget(null)}>Hủy</SecondaryButton>
+            <PrimaryButton onClick={handleExecute} disabled={executing}>
+              {executing ? 'Đang thực hiện...' : 'Xác nhận thực hiện'}
+            </PrimaryButton>
+          </div>
+        </div>
       </Modal>
     </div>
   );

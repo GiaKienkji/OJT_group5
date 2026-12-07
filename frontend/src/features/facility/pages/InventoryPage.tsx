@@ -1,12 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
-  facilityApi, Inventory, Asset, Room,
+  facilityApi, Inventory, InventoryDetail, Asset, Room,
 } from '../../../services/tv4Api';
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Select, Field,
-  statusTone, statusLabel, Loading, ErrorBox, Empty, Toast,
+  statusTone, statusLabel, fmtDateTime, Loading, ErrorBox, Empty, Toast,
 } from '../../shared/ui';
 
 interface ObsRow {
@@ -31,22 +32,33 @@ export const InventoryPage: React.FC = () => {
   const [error, setError] = useState('');
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
 
-  // Modal Create Inventory
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [obsRows, setObsRows] = useState<ObsRow[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
 
-  // Modal Detail
   const [detailOpen, setDetailOpen] = useState(false);
-  const [selectedInv, setSelectedInv] = useState<Inventory | null>(null);
+  const [selectedInv, setSelectedInv] = useState<InventoryDetail | null>(null);
 
   const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
     setToast({ message, tone });
     setTimeout(() => setToast(null), 4000);
   };
 
+  const roomMap = useMemo(() => {
+    const m = new Map<string, Room>();
+    for (const r of rooms) m.set(r.id, r);
+    return m;
+  }, [rooms]);
+
   const load = async () => {
+    if (!canManage) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setError('');
     try {
       const [invRes, asts, rms] = await Promise.all([
         facilityApi.getInventory(),
@@ -67,8 +79,17 @@ export const InventoryPage: React.FC = () => {
     load();
   }, []);
 
+  if (!canManage) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-600">
+        Bạn không có quyền thực hiện kiểm kê tài sản.
+      </div>
+    );
+  }
+
   const openCreateModal = () => {
     setTitle(`Đợt kiểm kê tài sản ngày ${new Date().toLocaleDateString('vi-VN')}`);
+    setFormError('');
     setObsRows(
       assets.map((a) => ({
         assetId: a.id,
@@ -95,9 +116,15 @@ export const InventoryPage: React.FC = () => {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      setError('Vui lòng nhập tên đợt kiểm kê.');
+      setFormError('Vui lòng nhập tên đợt kiểm kê.');
       return;
     }
+    if (obsRows.length === 0) {
+      setFormError('Chưa có thiết bị nào để kiểm kê.');
+      return;
+    }
+    setSaving(true);
+    setFormError('');
     try {
       await facilityApi.createInventory({
         title: title.trim(),
@@ -114,7 +141,9 @@ export const InventoryPage: React.FC = () => {
       await load();
       showToast('Đã lưu kết quả kiểm kê tài sản thành công.');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Lưu kết quả kiểm kê thất bại.');
+      setFormError(e instanceof Error ? e.message : 'Lưu kết quả kiểm kê thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -124,11 +153,11 @@ export const InventoryPage: React.FC = () => {
       setSelectedInv(detail);
       setDetailOpen(true);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Không tải được chi tiết kiểm kê.');
+      showToast(e instanceof Error ? e.message : 'Không tải được chi tiết kiểm kê.', 'error');
     }
   };
 
-  if (loading) return <Loading text="Đang tải dữ liệu kiểm kê tài sản…" />;
+  if (loading) return <Loading text="Đang tải dữ liệu kiểm kê tài sản..." />;
   if (error) return <ErrorBox message={error} onRetry={load} />;
 
   return (
@@ -138,7 +167,10 @@ export const InventoryPage: React.FC = () => {
         subtitle="Đối chiếu số lượng thực tế, tình trạng tài sản và phát hiện bất thường (FAC-09)"
         action={
           canManage && (
-            <PrimaryButton onClick={openCreateModal}>＋ Tạo đợt kiểm kê mới</PrimaryButton>
+            <PrimaryButton onClick={openCreateModal}>
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Tạo đợt kiểm kê mới
+            </PrimaryButton>
           )
         }
       />
@@ -147,24 +179,24 @@ export const InventoryPage: React.FC = () => {
 
       <Card>
         {list.length === 0 ? (
-          <Empty text="Chưa có đợt kiểm kê nào được thực hiện." />
+          <Empty text="Chưa có đợt kiểm kê nào được thực hiện." hint="Nhấn 'Tạo đợt kiểm kê mới' để đối chiếu tài sản thực tế theo từng phòng." />
         ) : (
-          <TableWrap>
+          <TableWrap label="Danh sách đợt kiểm kê tài sản">
             <table className="min-w-full">
               <thead className="bg-slate-50">
                 <tr>
                   <Th>Mã phiên</Th>
                   <Th>Tên đợt kiểm kê</Th>
-                  <Th>Số lượng quan sát</Th>
+                  <Th>Thời gian kiểm kê</Th>
                   <Th>Thao tác</Th>
                 </tr>
               </thead>
               <tbody>
                 {list.map((inv) => (
                   <tr key={inv.id} className="hover:bg-slate-50">
-                    <Td className="font-semibold text-slate-900">{inv.id.slice(0, 8)}...</Td>
+                    <Td className="font-mono text-xs font-semibold text-slate-900">{inv.id.slice(0, 8)}...</Td>
                     <Td className="font-medium text-slate-900">{inv.title}</Td>
-                    <Td>{inv.observations?.length ?? 0} tài sản</Td>
+                    <Td className="text-xs text-slate-600 tabular-nums">{fmtDateTime(inv.countedAt)}</Td>
                     <Td>
                       <SecondaryButton size="sm" onClick={() => viewDetail(inv.id)}>
                         Xem chi tiết
@@ -178,125 +210,148 @@ export const InventoryPage: React.FC = () => {
         )}
       </Card>
 
-      {/* Modal Tạo phiên kiểm kê */}
       <Modal title="Tạo phiên kiểm kê thực tế" onClose={() => setCreateOpen(false)} open={createOpen}>
-        <form onSubmit={handleCreate} className="space-y-4 max-h-[80vh] flex flex-col">
+        <form noValidate onSubmit={handleCreate} className="space-y-4 max-h-[80vh] flex flex-col">
+          {formError && <ErrorBox message={formError} />}
           <Field label="Tiêu đề phiên kiểm kê" required>
             <Input
               required
+              autoFocus
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
           </Field>
           <div className="flex-1 overflow-y-auto border border-slate-200 rounded-xl">
-            <table className="min-w-full text-xs">
-              <thead className="bg-slate-50 sticky top-0">
-                <tr>
-                  <Th>Có mặt</Th>
-                  <Th>Mã - Tên thiết bị</Th>
-                  <Th>Phòng ghi nhận</Th>
-                  <Th>Tình trạng</Th>
-                  <Th>Trạng thái</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {obsRows.map((o, idx) => (
-                  <tr key={o.assetId} className="hover:bg-slate-50 border-t border-slate-100">
-                    <Td>
-                      <input
-                        type="checkbox"
-                        checked={o.present}
-                        onChange={(e) => updateObs(idx, { present: e.target.checked })}
-                        className="rounded text-[#0B4F8A] focus:ring-[#0B4F8A]"
-                      />
-                    </Td>
-                    <Td>
-                      <div className="font-medium text-slate-900">{o.assetCode}</div>
-                      <div className="text-slate-500">{o.assetName}</div>
-                    </Td>
-                    <Td>
-                      <Select
-                        value={o.observedRoomId}
-                        onChange={(e) => updateObs(idx, { observedRoomId: e.target.value })}
-                        className="text-xs py-1"
-                      >
-                        <option value="">-- Chưa gán phòng --</option>
-                        {rooms.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.code} ({r.name || 'Phòng'})
-                          </option>
-                        ))}
-                      </Select>
-                    </Td>
-                    <Td>
-                      <Input
-                        value={o.condition}
-                        onChange={(e) => updateObs(idx, { condition: e.target.value })}
-                        className="text-xs py-1"
-                      />
-                    </Td>
-                    <Td>
-                      <Select
-                        value={o.status}
-                        onChange={(e) => updateObs(idx, { status: e.target.value })}
-                        className="text-xs py-1"
-                      >
-                        <option value="working">Hoạt động</option>
-                        <option value="damaged">Hỏng</option>
-                        <option value="maintenance">Bảo trì</option>
-                        <option value="lost">Mất</option>
-                      </Select>
-                    </Td>
+            <TableWrap label="Bảng ghi nhận kiểm kê thiết bị">
+              <table className="min-w-full text-xs">
+                <thead className="bg-slate-50 sticky top-0">
+                  <tr>
+                    <Th>Có mặt</Th>
+                    <Th>Mã - Tên thiết bị</Th>
+                    <Th>Phòng ghi nhận</Th>
+                    <Th>Tình trạng</Th>
+                    <Th>Trạng thái</Th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {obsRows.map((o, idx) => (
+                    <tr key={o.assetId} className="hover:bg-slate-50 border-t border-slate-100">
+                      <Td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Có mặt ${o.assetCode} - ${o.assetName}`}
+                          checked={o.present}
+                          onChange={(e) => updateObs(idx, { present: e.target.checked })}
+                          className="rounded text-[#0B4F8A] focus:ring-[#0B4F8A]"
+                        />
+                      </Td>
+                      <Td>
+                        <div className="font-medium text-slate-900">{o.assetCode}</div>
+                        <div className="text-slate-600">{o.assetName}</div>
+                      </Td>
+                      <Td>
+                        <Select
+                          aria-label={`Phòng ghi nhận ${o.assetCode}`}
+                          value={o.observedRoomId}
+                          onChange={(e) => updateObs(idx, { observedRoomId: e.target.value })}
+                          className="text-xs py-1"
+                        >
+                          <option value="">Chưa xếp phòng</option>
+                          {rooms.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.code} ({r.name || 'Phòng'})
+                            </option>
+                          ))}
+                        </Select>
+                      </Td>
+                      <Td>
+                        <Input
+                          aria-label={`Tình trạng ${o.assetCode}`}
+                          value={o.condition}
+                          onChange={(e) => updateObs(idx, { condition: e.target.value })}
+                          className="text-xs py-1"
+                        />
+                      </Td>
+                      <Td>
+                        <Select
+                          aria-label={`Trạng thái ${o.assetCode}`}
+                          value={o.status}
+                          onChange={(e) => updateObs(idx, { status: e.target.value })}
+                          className="text-xs py-1"
+                        >
+                          <option value="working">Hoạt động</option>
+                          <option value="damaged">Hỏng</option>
+                          <option value="maintenance">Bảo trì</option>
+                          <option value="retired">Thanh lý</option>
+                          <option value="lost">Mất</option>
+                        </Select>
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <SecondaryButton type="button" onClick={() => setCreateOpen(false)}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Lưu đợt kiểm kê</PrimaryButton>
+            <PrimaryButton type="submit" disabled={saving}>
+              {saving ? 'Đang lưu...' : 'Lưu đợt kiểm kê'}
+            </PrimaryButton>
           </div>
         </form>
       </Modal>
 
-      {/* Modal Xem chi tiết */}
       <Modal title="Chi tiết đợt kiểm kê" onClose={() => setDetailOpen(false)} open={detailOpen}>
         <div className="space-y-4 max-h-[80vh] flex flex-col">
-          <div className="font-bold text-slate-900 text-base">{selectedInv?.title}</div>
+          <div>
+            <div className="font-bold text-slate-900 text-base">{selectedInv?.session?.title}</div>
+            <div className="text-xs text-slate-600 mt-0.5 tabular-nums">{fmtDateTime(selectedInv?.session?.countedAt)}</div>
+          </div>
           <div className="flex-1 overflow-y-auto border border-slate-200 rounded-xl">
-            <table className="min-w-full text-xs">
-              <thead className="bg-slate-50 sticky top-0">
-                <tr>
-                  <Th>Mã tài sản</Th>
-                  <Th>Hiện diện</Th>
-                  <Th>Phòng kiểm tra</Th>
-                  <Th>Tình trạng</Th>
-                  <Th>Trạng thái</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {selectedInv?.observations?.map((o) => (
-                  <tr key={o.assetId} className="hover:bg-slate-50 border-t border-slate-100">
-                    <Td className="font-semibold text-slate-900">{o.assetId.slice(0, 8)}...</Td>
-                    <Td>
-                      <Badge tone={o.present ? 'green' : 'red'}>
-                        {o.present ? 'Có mặt' : 'Vắng mặt / Thất lạc'}
-                      </Badge>
-                    </Td>
-                    <Td>{o.observedRoomId ? o.observedRoomId.slice(0, 8) + '...' : '—'}</Td>
-                    <Td>{o.condition || '—'}</Td>
-                    <Td>
-                      <Badge tone={statusTone(o.status)}>{statusLabel(o.status)}</Badge>
-                    </Td>
+            <TableWrap label="Chi tiết đối chiếu kiểm kê">
+              <table className="min-w-full text-xs">
+                <thead className="bg-slate-50 sticky top-0">
+                  <tr>
+                    <Th>Thiết bị</Th>
+                    <Th>Hiện diện</Th>
+                    <Th>Phòng kiểm tra</Th>
+                    <Th>Tình trạng</Th>
+                    <Th>Trạng thái</Th>
+                    <Th>Đối chiếu</Th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {(selectedInv?.observations || []).map((o) => {
+                    const room = o.observedRoomId ? roomMap.get(o.observedRoomId) : undefined;
+                    return (
+                      <tr key={o.assetId} className="hover:bg-slate-50 border-t border-slate-100">
+                        <Td className="font-semibold text-slate-900">{o.code} - {o.name}</Td>
+                        <Td>
+                          <Badge tone={o.present ? 'green' : 'red'}>
+                            {o.present ? 'Có mặt' : 'Vắng mặt'}
+                          </Badge>
+                        </Td>
+                        <Td>{room ? room.code : (o.observedRoomId ? o.observedRoomId.slice(0, 8) : 'Chưa xếp phòng')}</Td>
+                        <Td>{o.condition || '-'}</Td>
+                        <Td>
+                          <Badge tone={statusTone(o.status)}>{statusLabel(o.status)}</Badge>
+                        </Td>
+                        <Td>
+                          <Badge tone={o.discrepancy ? 'amber' : 'green'}>
+                            {o.discrepancy ? 'Lệch kiểm kê' : 'Khớp'}
+                          </Badge>
+                        </Td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableWrap>
           </div>
           <div className="flex justify-end pt-2">
-            <SecondaryButton onClick={() => setDetailOpen(false)}>Đóng</SecondaryButton>
+            <SecondaryButton type="button" onClick={() => setDetailOpen(false)}>Đóng</SecondaryButton>
           </div>
         </div>
       </Modal>

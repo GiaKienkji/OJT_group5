@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
   facilityApi, Maintenance, Handler, Asset,
@@ -20,25 +21,25 @@ export const MaintenancePage: React.FC = () => {
   const [error, setError] = useState('');
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
 
-  // Modal Schedule
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [assetId, setAssetId] = useState('');
   const [title, setTitle] = useState('');
   const [maintenanceDate, setMaintenanceDate] = useState('');
   const [repeatMonths, setRepeatMonths] = useState('0');
 
-  // Modal Assign Handler
   const [assignOpen, setAssignOpen] = useState(false);
   const [selectedMaint, setSelectedMaint] = useState<Maintenance | null>(null);
   const [selectedStaffId, setSelectedStaffId] = useState('');
   const [assignNote, setAssignNote] = useState('');
 
-  // Modal Result
   const [resultOpen, setResultOpen] = useState(false);
   const [resultText, setResultText] = useState('');
   const [cost, setCost] = useState('0');
   const [resCondition, setResCondition] = useState('Đã bảo dưỡng định kỳ, thiết bị vận hành tốt');
   const [resStatus, setResStatus] = useState('working');
+  const [scheduleError, setScheduleError] = useState('');
+  const [assignError, setAssignError] = useState('');
+  const [resultError, setResultError] = useState('');
 
   const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
     setToast({ message, tone });
@@ -47,6 +48,7 @@ export const MaintenancePage: React.FC = () => {
 
   const load = async () => {
     setLoading(true);
+    setError('');
     try {
       const [maints, hnds, asts] = await Promise.all([
         facilityApi.getMaintenance(),
@@ -70,17 +72,18 @@ export const MaintenancePage: React.FC = () => {
   const handleSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!assetId) {
-      setError('Vui lòng chọn thiết bị.');
+      setScheduleError('Vui lòng chọn thiết bị.');
       return;
     }
     if (!title.trim()) {
-      setError('Vui lòng nhập tiêu đề bảo trì.');
+      setScheduleError('Vui lòng nhập tiêu đề bảo trì.');
       return;
     }
     if (!maintenanceDate) {
-      setError('Vui lòng chọn ngày bảo trì.');
+      setScheduleError('Vui lòng chọn ngày bảo trì.');
       return;
     }
+    setScheduleError('');
     try {
       await facilityApi.createMaintenance({
         assetId,
@@ -96,16 +99,17 @@ export const MaintenancePage: React.FC = () => {
       await load();
       showToast('Đã tạo lịch bảo trì định kỳ thành công.');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Lập lịch bảo trì thất bại.');
+      setScheduleError(e instanceof Error ? e.message : 'Lập lịch bảo trì thất bại.');
     }
   };
 
   const handleAssign = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMaint || !selectedStaffId) {
-      setError('Vui lòng chọn nhân sự.');
+      setAssignError('Vui lòng chọn nhân sự.');
       return;
     }
+    setAssignError('');
     try {
       await facilityApi.assignMaintenanceHandler(selectedMaint.id, {
         staffId: selectedStaffId,
@@ -118,16 +122,17 @@ export const MaintenancePage: React.FC = () => {
       await load();
       showToast('Đã phân công nhân sự bảo trì.');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Phân công nhân sự thất bại.');
+      setAssignError(e instanceof Error ? e.message : 'Phân công nhân sự thất bại.');
     }
   };
 
   const handleResult = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMaint || !resultText.trim()) {
-      setError('Vui lòng nhập kết quả bảo trì.');
+      setResultError('Vui lòng nhập kết quả bảo trì.');
       return;
     }
+    setResultError('');
     try {
       await facilityApi.setMaintenanceResult(selectedMaint.id, {
         result: resultText.trim(),
@@ -142,11 +147,11 @@ export const MaintenancePage: React.FC = () => {
       await load();
       showToast('Đã ghi nhận kết quả bảo trì thành công.');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Ghi nhận kết quả bảo trì thất bại.');
+      setResultError(e instanceof Error ? e.message : 'Ghi nhận kết quả bảo trì thất bại.');
     }
   };
 
-  if (loading) return <Loading text="Đang tải lịch bảo trì định kỳ…" />;
+  if (loading) return <Loading text="Đang tải lịch bảo trì định kỳ..." />;
   if (error) return <ErrorBox message={error} onRetry={load} />;
 
   return (
@@ -156,7 +161,10 @@ export const MaintenancePage: React.FC = () => {
         subtitle="Quản lý kế hoạch bảo dưỡng định kỳ, phân công nhân sự và ghi nhận kết quả (FAC-20, FAC-21)"
         action={
           canManageRepairs && (
-            <PrimaryButton onClick={() => setScheduleOpen(true)}>＋ Lập lịch bảo trì</PrimaryButton>
+            <PrimaryButton onClick={() => { setScheduleError(''); setScheduleOpen(true); }}>
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Lập lịch bảo trì
+            </PrimaryButton>
           )
         }
       />
@@ -165,15 +173,15 @@ export const MaintenancePage: React.FC = () => {
 
       <Card>
         {list.length === 0 ? (
-          <Empty text="Chưa có lịch bảo trì định kỳ nào." />
+          <Empty text="Chưa có lịch bảo trì định kỳ nào." hint="Nhấn 'Lập lịch bảo trì' để lên kế hoạch kiểm tra thiết bị một lần hoặc theo chu kỳ." />
         ) : (
-          <TableWrap>
+          <TableWrap label="Danh sách lịch bảo trì định kỳ">
             <table className="min-w-full">
               <thead className="bg-slate-50">
                 <tr>
-                  <Th>Mã lịch</Th>
                   <Th>Tiêu đề bảo trì</Th>
-                  <Th>Mã thiết bị</Th>
+                  <Th>Thiết bị</Th>
+                  <Th>Người phụ trách</Th>
                   <Th>Ngày bảo trì</Th>
                   <Th>Chu kỳ lặp</Th>
                   <Th>Trạng thái</Th>
@@ -181,58 +189,65 @@ export const MaintenancePage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {list.map((m) => (
-                  <tr key={m.id} className="hover:bg-slate-50">
-                    <Td className="font-semibold text-slate-900">{m.id.slice(0, 8)}...</Td>
-                    <Td>{m.title}</Td>
-                    <Td className="text-xs text-slate-600">{m.assetCode ? `${m.assetCode} - ${m.assetName}` : (m.assetId ? m.assetId.slice(0, 8) + '...' : '—')}</Td>
-                    <Td>{m.scheduledFor ? fmtDate(m.scheduledFor) : '—'}</Td>
-                    <Td className="text-xs text-slate-500">
-                      {m.repeatIntervalMonths ? `${m.repeatIntervalMonths} tháng/lần` : 'Một lần'}
-                    </Td>
-                    <Td>
-                      <Badge tone={statusTone(m.status)}>{statusLabel(m.status)}</Badge>
-                    </Td>
-                    <Td>
-                      <div className="flex items-center gap-1.5">
-                        {canManageRepairs && (
-                          <>
-                            <SecondaryButton
-                              size="sm"
-                              onClick={() => {
-                                setSelectedMaint(m);
-                                setAssignOpen(true);
-                              }}
-                            >
-                              Phân công
-                            </SecondaryButton>
-                            <SecondaryButton
-                              size="sm"
-                              onClick={() => {
-                                setSelectedMaint(m);
-                                setResultOpen(true);
-                              }}
-                            >
-                              Kết quả
-                            </SecondaryButton>
-                          </>
-                        )}
-                      </div>
-                    </Td>
-                  </tr>
-                ))}
+                {list.map((m) => {
+                  const isOpen = m.status !== 'done' && m.status !== 'cancelled';
+                  return (
+                    <tr key={m.id} className="hover:bg-slate-50">
+                      <Td className="font-semibold text-slate-900">{m.title}</Td>
+                      <Td className="text-xs text-slate-600">{m.assetCode ? `${m.assetCode} - ${m.assetName}` : (m.assetId ? m.assetId.slice(0, 8) + '...' : '-')}</Td>
+                      <Td className="text-xs text-slate-600">{m.handlerName || 'Chưa phân công'}</Td>
+                      <Td className="tabular-nums">{m.scheduledFor ? fmtDate(m.scheduledFor) : '-'}</Td>
+                      <Td className="text-xs text-slate-600">
+                        {m.repeatIntervalMonths ? `${m.repeatIntervalMonths} tháng/lần` : 'Một lần'}
+                      </Td>
+                      <Td>
+                        <Badge tone={statusTone(m.status)}>{statusLabel(m.status)}</Badge>
+                      </Td>
+                      <Td>
+                        <div className="flex items-center gap-1.5">
+                          {canManageRepairs && isOpen && (
+                            <>
+                              <SecondaryButton
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedMaint(m);
+                                  setAssignError('');
+                                  setAssignOpen(true);
+                                }}
+                              >
+                                Phân công
+                              </SecondaryButton>
+                              {Boolean(m.handlerName) && (
+                                <SecondaryButton
+                                  size="sm"
+                                  onClick={() => {
+                                    setSelectedMaint(m);
+                                    setResultError('');
+                                    setResultOpen(true);
+                                  }}
+                                >
+                                  Kết quả
+                                </SecondaryButton>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </Td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </TableWrap>
         )}
       </Card>
 
-      {/* Modal Lập lịch bảo trì */}
       <Modal title="Lập lịch bảo trì định kỳ" onClose={() => setScheduleOpen(false)} open={scheduleOpen}>
-        <form onSubmit={handleSchedule} className="space-y-4">
+        <form noValidate onSubmit={handleSchedule} className="space-y-4">
+          {scheduleError && <ErrorBox message={scheduleError} />}
           <Field label="Thiết bị cần bảo trì" required>
             <Select value={assetId} onChange={(e) => setAssetId(e.target.value)} required>
-              <option value="">-- Chọn thiết bị --</option>
+              <option value="">Chọn thiết bị</option>
               {assets.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.code} - {a.name} ({a.category})
@@ -274,12 +289,12 @@ export const MaintenancePage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Modal Phân công nhân sự */}
       <Modal title="Phân công nhân sự bảo trì" onClose={() => setAssignOpen(false)} open={assignOpen}>
-        <form onSubmit={handleAssign} className="space-y-4">
+        <form noValidate onSubmit={handleAssign} className="space-y-4">
+          {assignError && <ErrorBox message={assignError} />}
           <Field label="Nhân sự thực hiện" required>
             <Select value={selectedStaffId} onChange={(e) => setSelectedStaffId(e.target.value)} required>
-              <option value="">-- Chọn nhân sự CSVC --</option>
+              <option value="">Chọn nhân sự CSVC</option>
               {handlers.map((h) => (
                 <option key={h.id} value={h.id}>
                   {h.code} - {h.name}
@@ -303,9 +318,9 @@ export const MaintenancePage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Modal Ghi nhận kết quả */}
       <Modal title="Ghi nhận kết quả bảo trì" onClose={() => setResultOpen(false)} open={resultOpen}>
-        <form onSubmit={handleResult} className="space-y-4">
+        <form noValidate onSubmit={handleResult} className="space-y-4">
+          {resultError && <ErrorBox message={resultError} />}
           <Field label="Kết quả bảo trì" required>
             <Textarea
               required

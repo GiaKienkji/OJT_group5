@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { facilityApi, BorrowRequest, Asset } from '../../../services/tv4Api';
 import {
@@ -18,22 +19,22 @@ export const BorrowRequestsPage: React.FC = () => {
   const [error, setError] = useState('');
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
 
-  // Create modal state
   const [createOpen, setCreateOpen] = useState(false);
   const [assetId, setAssetId] = useState('');
   const [purpose, setPurpose] = useState('');
   const [dueAt, setDueAt] = useState('');
+  const [createError, setCreateError] = useState('');
 
-  // Handover modal state
   const [handoverOpen, setHandoverOpen] = useState(false);
   const [selectedReq, setSelectedReq] = useState<BorrowRequest | null>(null);
   const [handoverNote, setHandoverNote] = useState('');
+  const [handoverError, setHandoverError] = useState('');
 
-  // Return modal state
   const [returnOpen, setReturnOpen] = useState(false);
   const [returnCondition, setReturnCondition] = useState('Tốt');
   const [returnStatus, setReturnStatus] = useState('working');
   const [returnNote, setReturnNote] = useState('');
+  const [returnError, setReturnError] = useState('');
 
   const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
     setToast({ message, tone });
@@ -41,10 +42,15 @@ export const BorrowRequestsPage: React.FC = () => {
   };
 
   const load = async () => {
+    if (!canManage && !canSubmit) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setError('');
     try {
       const [reqs, asts] = await Promise.all([
-        facilityApi.getBorrowRequests(),
+        canManage ? facilityApi.getBorrowRequests() : Promise.resolve([] as BorrowRequest[]),
         facilityApi.getAssets({ status: 'working' }),
       ]);
       setList(reqs);
@@ -63,18 +69,23 @@ export const BorrowRequestsPage: React.FC = () => {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!assetId) {
-      setError('Vui lòng chọn thiết bị.');
+      setCreateError('Vui lòng chọn thiết bị.');
       return;
     }
     if (!purpose.trim()) {
-      setError('Vui lòng nhập mục đích mượn.');
+      setCreateError('Vui lòng nhập mục đích mượn.');
       return;
     }
+    if (dueAt && new Date(dueAt) <= new Date()) {
+      setCreateError('Hạn trả dự kiến phải ở thời điểm trong tương lai.');
+      return;
+    }
+    setCreateError('');
     try {
       await facilityApi.createBorrowRequest({
         assetId,
         purpose: purpose.trim(),
-        dueAt: dueAt || undefined,
+        dueAt: dueAt ? new Date(dueAt).toISOString() : undefined,
       });
       setCreateOpen(false);
       setAssetId('');
@@ -83,13 +94,14 @@ export const BorrowRequestsPage: React.FC = () => {
       await load();
       showToast('Đã tạo yêu cầu mượn thiết bị thành công.');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Tạo yêu cầu mượn thất bại.');
+      setCreateError(e instanceof Error ? e.message : 'Tạo yêu cầu mượn thất bại.');
     }
   };
 
   const handleHandover = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedReq) return;
+    setHandoverError('');
     try {
       await facilityApi.handoverBorrow(selectedReq.id, { note: handoverNote.trim() || undefined });
       setHandoverOpen(false);
@@ -98,13 +110,14 @@ export const BorrowRequestsPage: React.FC = () => {
       await load();
       showToast('Đã xác nhận bàn giao thiết bị.');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Bàn giao thiết bị thất bại.');
+      setHandoverError(e instanceof Error ? e.message : 'Bàn giao thiết bị thất bại.');
     }
   };
 
   const handleReturn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedReq) return;
+    setReturnError('');
     try {
       await facilityApi.returnBorrow(selectedReq.id, {
         condition: returnCondition.trim() || 'Tốt',
@@ -119,11 +132,19 @@ export const BorrowRequestsPage: React.FC = () => {
       await load();
       showToast('Đã xác nhận thu hồi / trả thiết bị.');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Xác nhận trả thiết bị thất bại.');
+      setReturnError(e instanceof Error ? e.message : 'Xác nhận trả thiết bị thất bại.');
     }
   };
 
-  if (loading) return <Loading text="Đang tải danh sách mượn trả thiết bị…" />;
+  if (!canManage && !canSubmit) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-600">
+        Bạn không có quyền truy cập chức năng mượn trả thiết bị.
+      </div>
+    );
+  }
+
+  if (loading) return <Loading text="Đang tải danh sách mượn trả thiết bị..." />;
   if (error) return <ErrorBox message={error} onRetry={load} />;
 
   return (
@@ -133,7 +154,10 @@ export const BorrowRequestsPage: React.FC = () => {
         subtitle="Tiếp nhận yêu cầu mượn, bàn giao và xác nhận trả thiết bị (FAC-10, FAC-11, FAC-12)"
         action={
           canSubmit && (
-            <PrimaryButton onClick={() => setCreateOpen(true)}>＋ Mượn thiết bị</PrimaryButton>
+            <PrimaryButton onClick={() => { setCreateError(''); setCreateOpen(true); }}>
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Mượn thiết bị
+            </PrimaryButton>
           )
         }
       />
@@ -141,15 +165,20 @@ export const BorrowRequestsPage: React.FC = () => {
       {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
 
       <Card>
-        {list.length === 0 ? (
-          <Empty text="Chưa có yêu cầu mượn thiết bị nào." />
+        {!canManage ? (
+          <Empty
+            text="Bạn có thể tạo yêu cầu mượn thiết bị mới bằng nút 'Mượn thiết bị'."
+            hint="Danh sách theo dõi bàn giao toàn trường chỉ hiển thị cho nhân viên quản lý CSVC."
+          />
+        ) : list.length === 0 ? (
+          <Empty text="Chưa có yêu cầu mượn thiết bị nào." hint="Nhấn 'Mượn thiết bị' để gửi yêu cầu mượn thiết bị đang hoạt động." />
         ) : (
-          <TableWrap>
+          <TableWrap label="Danh sách yêu cầu mượn trả thiết bị">
             <table className="min-w-full">
               <thead className="bg-slate-50">
                 <tr>
-                  <Th>Mã yêu cầu</Th>
-                  <Th>Mã thiết bị</Th>
+                  <Th>Thiết bị</Th>
+                  <Th>Người yêu cầu</Th>
                   <Th>Mục đích</Th>
                   <Th>Hạn trả dự kiến</Th>
                   <Th>Trạng thái</Th>
@@ -159,31 +188,39 @@ export const BorrowRequestsPage: React.FC = () => {
               <tbody>
                 {list.map((req) => (
                   <tr key={req.id} className="hover:bg-slate-50">
-                    <Td className="font-semibold text-slate-900">{req.id.slice(0, 8)}...</Td>
-                    <Td className="text-xs text-slate-600">{req.assetCode ? `${req.assetCode} - ${req.assetName}` : `${req.assetId.slice(0, 8)}...`}</Td>
+                    <Td className="font-semibold text-slate-900">
+                      {req.assetCode ? `${req.assetCode} - ${req.assetName}` : `${req.assetId.slice(0, 8)}...`}
+                    </Td>
+                    <Td>{req.requesterName || '-'}</Td>
                     <Td>{req.purpose}</Td>
-                    <Td>{req.dueAt ? fmtDateTime(req.dueAt) : '—'}</Td>
+                    <Td className="tabular-nums">{req.dueAt ? fmtDateTime(req.dueAt) : '-'}</Td>
                     <Td>
                       <Badge tone={statusTone(req.status)}>{statusLabel(req.status)}</Badge>
                     </Td>
                     <Td>
                       <div className="flex items-center gap-1.5">
-                        {canManage && req.status === 'pending' && (
+                        {canManage && (req.status === 'requested' || req.status === 'approved') && (
                           <PrimaryButton
                             size="sm"
                             onClick={() => {
                               setSelectedReq(req);
+                              setHandoverNote('');
+                              setHandoverError('');
                               setHandoverOpen(true);
                             }}
                           >
                             Bàn giao
                           </PrimaryButton>
                         )}
-                        {canManage && (req.status === 'in_progress' || req.status === 'handed_over') && (
+                        {canManage && req.status === 'checked_out' && (
                           <SecondaryButton
                             size="sm"
                             onClick={() => {
                               setSelectedReq(req);
+                              setReturnCondition('Tốt');
+                              setReturnStatus('working');
+                              setReturnNote('');
+                              setReturnError('');
                               setReturnOpen(true);
                             }}
                           >
@@ -200,12 +237,12 @@ export const BorrowRequestsPage: React.FC = () => {
         )}
       </Card>
 
-      {/* Modal Tạo yêu cầu mượn */}
       <Modal title="Tạo yêu cầu mượn thiết bị" onClose={() => setCreateOpen(false)} open={createOpen}>
-        <form onSubmit={handleCreate} className="space-y-4">
+        <form noValidate onSubmit={handleCreate} className="space-y-4">
+          {createError && <ErrorBox message={createError} />}
           <Field label="Thiết bị" required>
             <Select value={assetId} onChange={(e) => setAssetId(e.target.value)} required>
-              <option value="">-- Chọn thiết bị đang hoạt động --</option>
+              <option value="">Chọn thiết bị đang hoạt động</option>
               {assets.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.code} - {a.name} ({a.category})
@@ -237,12 +274,12 @@ export const BorrowRequestsPage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Modal Bàn giao */}
       <Modal title="Xác nhận bàn giao thiết bị" onClose={() => setHandoverOpen(false)} open={handoverOpen}>
         <form onSubmit={handleHandover} className="space-y-4">
+          {handoverError && <ErrorBox message={handoverError} />}
           <p className="text-sm text-slate-600">
-            Bạn đang xác nhận bàn giao thiết bị cho yêu cầu{' '}
-            <strong className="text-slate-900">{selectedReq?.id.slice(0, 8)}</strong>.
+            Bạn đang xác nhận bàn giao thiết bị{' '}
+            <strong className="text-slate-900">{selectedReq?.assetCode ? `${selectedReq.assetCode} - ${selectedReq.assetName}` : selectedReq?.id.slice(0, 8)}</strong>.
           </p>
           <Field label="Ghi chú bàn giao">
             <Textarea
@@ -260,12 +297,12 @@ export const BorrowRequestsPage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Modal Thu hồi / Trả */}
       <Modal title="Xác nhận trả thiết bị" onClose={() => setReturnOpen(false)} open={returnOpen}>
         <form onSubmit={handleReturn} className="space-y-4">
+          {returnError && <ErrorBox message={returnError} />}
           <p className="text-sm text-slate-600">
-            Kiểm tra và xác nhận thu hồi thiết bị cho yêu cầu{' '}
-            <strong className="text-slate-900">{selectedReq?.id.slice(0, 8)}</strong>.
+            Kiểm tra và xác nhận thu hồi thiết bị{' '}
+            <strong className="text-slate-900">{selectedReq?.assetCode ? `${selectedReq.assetCode} - ${selectedReq.assetName}` : selectedReq?.id.slice(0, 8)}</strong>.
           </p>
           <Field label="Tình trạng khi nhận lại" required>
             <Input

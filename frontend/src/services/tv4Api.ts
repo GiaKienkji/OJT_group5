@@ -17,16 +17,42 @@ class ApiError extends Error {
   }
 }
 
+async function extractErrorMessage(res: Response): Promise<string> {
+  try {
+    const text = await res.text();
+    if (!text) return res.statusText || `Lỗi HTTP ${res.status}`;
+    try {
+      const body = JSON.parse(text) as Record<string, unknown>;
+      if (typeof body === 'string') return body;
+      if (typeof body.message === 'string' && body.message) return body.message;
+      if (body.errors && typeof body.errors === 'object') {
+        const parts: string[] = [];
+        for (const [key, val] of Object.entries(body.errors as Record<string, unknown>)) {
+          if (!Array.isArray(val)) continue;
+          for (const msg of val) {
+            if (typeof msg !== 'string') continue;
+            if (msg.includes('could not be converted')) {
+              parts.push(`Giá trị trường "${key.replace(/^\$\./, '')}" không đúng định dạng.`);
+            } else {
+              parts.push(msg);
+            }
+          }
+        }
+        if (parts.length > 0) return parts.join(' ');
+      }
+      if (typeof body.title === 'string' && body.title) return body.title;
+    } catch {
+      return text;
+    }
+  } catch {
+    // Fallback to HTTP status below
+  }
+  return res.statusText || `Lỗi HTTP ${res.status}`;
+}
+
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
-    let detail = '';
-    try {
-      const body = await res.json();
-      detail = typeof body === 'string' ? body : JSON.stringify(body);
-    } catch {
-      detail = res.statusText;
-    }
-    throw new ApiError(detail || res.statusText, res.status);
+    throw new ApiError(await extractErrorMessage(res), res.status);
   }
   if (res.status === 204) return undefined as unknown as T;
   const ct = res.headers.get('content-type') || '';
@@ -40,9 +66,19 @@ const request = <T>(path: string, init?: RequestInit): Promise<T> =>
     headers: { ...getAuthHeaders(), ...(init?.headers || {}) },
   }).then((r) => handleResponse<T>(r));
 
-// ================= TYPES =================
+type Params = Record<string, string | number | boolean | null | undefined>;
 
-type Params = Record<string, string | number | boolean | undefined>;
+const buildQueryString = (params?: Params): string => {
+  if (!params) return '';
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') {
+      search.set(key, String(value));
+    }
+  }
+  const qs = search.toString();
+  return qs ? `?${qs}` : '';
+};
 
 export interface FinanceMe {
   userId: string;
@@ -127,15 +163,34 @@ export interface FeeAssignment {
 }
 export interface FeeAssignmentFilters extends Params {}
 
+export interface WorkflowHistoryEntry {
+  actorId?: string | null;
+  action?: string | null;
+  eventType?: string | null;
+  oldStatus?: string | null;
+  status?: string | null;
+  newStatus?: string | null;
+  note?: string | null;
+  at?: string | null;
+  createdAt?: string | null;
+}
+
 export interface Exemption {
   id: string;
+  chargeId: string;
+  studentName?: string | null;
+  studentCode?: string | null;
+  feeName?: string | null;
   amount: number;
   reason: string;
   status: string;
-  createdAt: string;
+  requesterId?: string;
+  createdAt?: string | null;
+  decidedAt?: string | null;
+  history?: WorkflowHistoryEntry[];
 }
 export interface ExemptionCreate { amount: number; reason: string; }
-export interface ExemptionDecision { decision: 'approved' | 'rejected'; reason?: string; }
+export interface ExemptionDecision { decision: 'approved' | 'rejected'; note?: string; }
 
 export interface Notice {
   id: string;
@@ -154,12 +209,14 @@ export interface Payment {
   className: string;
   amount: number;
   method: 'cash' | 'bank_transfer' | 'gateway';
+  externalReference?: string | null;
   status: 'pending' | 'verified' | 'rejected' | 'refunded';
   paidAt?: string | null;
   recordedByName?: string | null;
   verifiedByName?: string | null;
   allocations: { chargeId: string; amount: number }[];
   adjustments: unknown[];
+  history?: { actorId: string; action: string; at: string }[];
 }
 export interface PaymentCreate {
   studentId: string;
@@ -168,16 +225,19 @@ export interface PaymentCreate {
   paidAt?: string;
   allocations: { chargeId: string; amount: number }[];
 }
-export interface PaymentVerify { decision: 'verified' | 'rejected'; reason?: string; }
+export interface PaymentVerify { decision: 'verified' | 'rejected'; note?: string; }
 
 export interface BankTransaction {
   id: string;
-  transactionId?: string;
-  reference?: string | null;
+  source: string;
+  transactionId: string;
+  reference: string;
   amount: number;
-  transactionAt?: string | null;
+  transactionAt: string;
   description?: string | null;
-  status: string;
+  paymentId?: string | null;
+  importedAt?: string;
+  reconciledAt?: string | null;
 }
 export interface BankTxImport {
   source: string;
@@ -189,6 +249,10 @@ export interface BankTxImport {
     description?: string;
   }[];
 }
+export interface BankImportResult {
+  importedCount: number;
+  duplicateCount: number;
+}
 export interface ReconcileMatch { bankTransactionId: string; paymentId: string; }
 
 export interface Adjustment {
@@ -198,11 +262,19 @@ export interface Adjustment {
   amount: number;
   reason: string;
   status: string;
+  history?: WorkflowHistoryEntry[];
 }
 export interface AdjustmentCreate { paymentId: string; type: 'refund' | 'correction'; amount: number; reason: string; }
-export interface AdjustmentDecision { decision: string; reason?: string; }
+export interface AdjustmentDecision { decision: string; note?: string; }
 
-export interface Receipt { id: string; paymentId: string; receiptNo?: string; createdAt: string; }
+export interface Receipt {
+  id: string;
+  paymentId: string;
+  receiptCode: string;
+  studentId: string;
+  amount: number;
+  issuedAt: string;
+}
 
 export type ReportRow = Record<string, unknown>;
 export interface FinanceReportResponse {
@@ -212,8 +284,6 @@ export interface FinanceReportResponse {
   totalDebt: number;
 }
 export interface ReportExport { reportType: string; format: string; filters: Params; }
-
-// ================= FACILITY =================
 
 export interface Room {
   id: string;
@@ -251,13 +321,33 @@ export interface AssetCreate {
 }
 export interface AssetAssign { assetId: string; roomId?: string; note?: string; }
 export interface AssetCondition { condition: string; status: string; note?: string; }
-export type AssetHistoryRow = Record<string, unknown>;
+export interface AssetHistoryRow {
+  actorId?: string | null;
+  operation: string;
+  afterData?: unknown;
+  occurredAt: string;
+}
 
 export interface Inventory {
   id: string;
   title: string;
-  createdAt?: string;
-  observations?: { assetId: string; observedRoomId?: string; condition: string; status: string; present: boolean }[];
+  countedBy?: string;
+  countedAt?: string | null;
+}
+export interface InventoryObservationDetail {
+  assetId: string;
+  code: string;
+  name: string;
+  expectedRoomId?: string | null;
+  observedRoomId?: string | null;
+  condition: string;
+  status: string;
+  present: boolean;
+  discrepancy: boolean;
+}
+export interface InventoryDetail {
+  session: Inventory;
+  observations: InventoryObservationDetail[];
 }
 export interface InventoryResponse {
   assets: Asset[];
@@ -306,8 +396,12 @@ export interface RepairRequest {
   repeatIntervalMonths?: number | null;
   resultCondition?: string | null;
   resultStatus?: string | null;
+  resultNotes?: string | null;
+  cost?: number;
+  completedAt?: string | null;
   completedBy?: string | null;
   handlerName?: string | null;
+  history?: AssetHistoryRow[];
 }
 export interface RepairRequestCreate { incidentId: string; title: string; scheduledFor?: string; }
 
@@ -338,9 +432,10 @@ export interface Proposal {
   estimatedCost?: number | null;
   assetId?: string | null;
   status: string;
+  history?: WorkflowHistoryEntry[];
 }
 export interface ProposalCreate { type: string; title: string; description: string; quantity: number; estimatedCost?: number; assetId?: string; }
-export interface ProposalDecision { decision: 'approved' | 'rejected'; reason?: string; }
+export interface ProposalDecision { decision: 'approved' | 'rejected'; note?: string; }
 
 export interface FacilityStats {
   summary: {
@@ -354,17 +449,13 @@ export interface FacilityStats {
   incidents: { severity: string; status: string; count: number }[];
 }
 
-// ================= FINANCE API =================
-
 export const financeApi = {
   getMe: (): Promise<FinanceMe> => request<FinanceMe>('/finance/me'),
   updateMe: (body: { fullName: string; phone: string }): Promise<FinanceMe> =>
     request<FinanceMe>('/finance/me', { method: 'PUT', body: JSON.stringify(body) }),
 
-  getLookups: (params?: Params): Promise<LookupResult> => {
-    const qs = new URLSearchParams(params as Record<string, string>).toString();
-    return request<LookupResult>(`/finance/lookups${qs ? '?' + qs : ''}`);
-  },
+  getLookups: (params?: Params): Promise<LookupResult> =>
+    request<LookupResult>(`/finance/lookups${buildQueryString(params)}`),
 
   getDashboard: (): Promise<FinanceDashboard> => request<FinanceDashboard>('/finance/dashboard'),
 
@@ -396,19 +487,17 @@ export const financeApi = {
       body: JSON.stringify(body),
     }),
 
-  getFeeAssignments: (filters?: FeeAssignmentFilters): Promise<FeeAssignment[]> => {
-    const qs = new URLSearchParams(filters as Record<string, string>).toString();
-    return request<FeeAssignment[]>(`/finance/fee-assignments${qs ? '?' + qs : ''}`);
-  },
-  getDebts: (filters?: FeeAssignmentFilters): Promise<FeeAssignment[]> => {
-    const qs = new URLSearchParams(filters as Record<string, string>).toString();
-    return request<FeeAssignment[]>(`/finance/debts${qs ? '?' + qs : ''}`);
-  },
+  getFeeAssignments: (filters?: FeeAssignmentFilters): Promise<FeeAssignment[]> =>
+    request<FeeAssignment[]>(`/finance/fee-assignments${buildQueryString(filters)}`),
+  getDebts: (filters?: FeeAssignmentFilters): Promise<FeeAssignment[]> =>
+    request<FeeAssignment[]>(`/finance/debts${buildQueryString(filters)}`),
 
+  getAllExemptions: (chargeId?: string): Promise<Exemption[]> =>
+    request<Exemption[]>(`/finance/exemptions${buildQueryString({ chargeId })}`),
   getExemptions: (chargeId: string): Promise<Exemption[]> =>
     request<Exemption[]>(`/finance/fee-assignments/${chargeId}/exemptions`),
-  createExemption: (chargeId: string, body: ExemptionCreate): Promise<Exemption> =>
-    request<Exemption>(`/finance/fee-assignments/${chargeId}/exemptions`, {
+  createExemption: (chargeId: string, body: ExemptionCreate): Promise<Exemption[]> =>
+    request<Exemption[]>(`/finance/fee-assignments/${chargeId}/exemptions`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),
@@ -417,8 +506,8 @@ export const financeApi = {
 
   getNotices: (campaignId: string): Promise<Notice[]> =>
     request<Notice[]>(`/finance/fee-campaigns/${campaignId}/notices`),
-  createNotice: (campaignId: string, body: NoticeCreate): Promise<Notice> =>
-    request<Notice>(`/finance/fee-campaigns/${campaignId}/notices`, {
+  createNotice: (campaignId: string, body: NoticeCreate): Promise<Notice[]> =>
+    request<Notice[]>(`/finance/fee-campaigns/${campaignId}/notices`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),
@@ -430,23 +519,19 @@ export const financeApi = {
   ): Promise<{ recipientCount: number; notificationIds: string[] }> =>
     request(`/finance/debts/${chargeId}/reminder`, { method: 'POST', body: JSON.stringify(body) }),
 
-  getPayments: (params?: { studentId?: string; status?: string }): Promise<Payment[]> => {
-    const qs = new URLSearchParams(params as Record<string, string>).toString();
-    return request<Payment[]>(`/finance/payments${qs ? '?' + qs : ''}`);
-  },
+  getPayments: (params?: { studentId?: string; status?: string }): Promise<Payment[]> =>
+    request<Payment[]>(`/finance/payments${buildQueryString(params)}`),
   createPayment: (body: PaymentCreate): Promise<Payment> =>
     request<Payment>('/finance/payments', { method: 'POST', body: JSON.stringify(body) }),
   verifyPayment: (paymentId: string, body: PaymentVerify): Promise<Payment> =>
     request<Payment>(`/finance/payments/${paymentId}/verify`, { method: 'POST', body: JSON.stringify(body) }),
 
-  getBankTransactions: (params?: { status?: string }): Promise<BankTransaction[]> => {
-    const qs = new URLSearchParams(params as Record<string, string>).toString();
-    return request<BankTransaction[]>(`/finance/bank-transactions${qs ? '?' + qs : ''}`);
-  },
-  importBankTransactions: (body: BankTxImport): Promise<unknown> =>
-    request('/finance/bank-transactions/import', { method: 'POST', body: JSON.stringify(body) }),
-  reconcile: (matches: ReconcileMatch[]): Promise<unknown> =>
-    request('/finance/payments/reconcile', { method: 'POST', body: JSON.stringify({ matches }) }),
+  getBankTransactions: (params?: { status?: string }): Promise<BankTransaction[]> =>
+    request<BankTransaction[]>(`/finance/bank-transactions${buildQueryString(params)}`),
+  importBankTransactions: (body: BankTxImport): Promise<BankImportResult> =>
+    request<BankImportResult>('/finance/bank-transactions/import', { method: 'POST', body: JSON.stringify(body) }),
+  reconcile: (matches: ReconcileMatch[]): Promise<{ matchedCount: number }> =>
+    request<{ matchedCount: number }>('/finance/payments/reconcile', { method: 'POST', body: JSON.stringify({ matches }) }),
 
   getAdjustments: (): Promise<Adjustment[]> => request<Adjustment[]>('/finance/adjustments'),
   createAdjustment: (body: AdjustmentCreate): Promise<Adjustment> =>
@@ -456,38 +541,36 @@ export const financeApi = {
   executeAdjustment: (id: string): Promise<unknown> =>
     request(`/finance/adjustments/${id}/execute`, { method: 'POST' }),
 
-  getReceipt: (paymentId: string): Promise<Receipt> => request<Receipt>(`/finance/receipts/${paymentId}`),
+  getReceipt: (receiptId: string): Promise<Receipt> => request<Receipt>(`/finance/receipts/${receiptId}`),
   createReceipt: (paymentId: string): Promise<Receipt> =>
     request<Receipt>(`/finance/receipts/${paymentId}`, { method: 'POST' }),
-  downloadReceipt: (id: string): Promise<Blob> =>
-    fetch(`${API_BASE}/finance/receipts/${id}/download`, { headers: getAuthHeaders() }).then((r) => {
-      if (!r.ok) throw new ApiError(r.statusText, r.status);
+  downloadReceipt: (receiptId: string): Promise<Blob> =>
+    fetch(`${API_BASE}/finance/receipts/${receiptId}/download`, { headers: getAuthHeaders() }).then(async (r) => {
+      if (!r.ok) throw new ApiError(await extractErrorMessage(r), r.status);
       return r.blob();
     }),
 
-  getPaymentHistory: (params?: { studentId?: string }): Promise<Payment[]> => {
-    const qs = new URLSearchParams(params as Record<string, string>).toString();
-    return request<Payment[]>(`/finance/payment-history${qs ? '?' + qs : ''}`);
-  },
+  getPaymentHistory: (params?: { studentId?: string }): Promise<Payment[]> =>
+    request<Payment[]>(`/finance/payment-history${buildQueryString(params)}`),
 
-  getReports: (filters?: Params): Promise<FinanceReportResponse> => {
-    const qs = new URLSearchParams(filters as Record<string, string>).toString();
-    return request<FinanceReportResponse>(`/finance/reports${qs ? '?' + qs : ''}`);
-  },
+  getReports: (filters?: Params): Promise<FinanceReportResponse> =>
+    request<FinanceReportResponse>(`/finance/reports${buildQueryString(filters)}`),
   exportReport: (body: ReportExport): Promise<Blob> =>
     fetch(`${API_BASE}/finance/reports/export`, {
       method: 'POST',
       headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    }).then((r) => {
-      if (!r.ok) throw new ApiError(r.statusText, r.status);
+    }).then(async (r) => {
+      if (!r.ok) throw new ApiError(await extractErrorMessage(r), r.status);
       return r.blob();
     }),
 };
 
-// ================= FACILITY API =================
-
 export const facilityApi = {
+  getMe: (): Promise<FinanceMe> => request<FinanceMe>('/facility/me'),
+  updateMe: (body: { fullName: string; phone: string }): Promise<FinanceMe> =>
+    request<FinanceMe>('/facility/me', { method: 'PUT', body: JSON.stringify(body) }),
+
   getRooms: (): Promise<Room[]> => request<Room[]>('/facility/rooms'),
   createRoom: (body: RoomCreate): Promise<Room> =>
     request<Room>('/facility/rooms', { method: 'POST', body: JSON.stringify(body) }),
@@ -500,10 +583,8 @@ export const facilityApi = {
   updateAssetCategory: (id: string, body: { name: string; isActive?: boolean }): Promise<AssetCategory> =>
     request<AssetCategory>(`/facility/assets/categories/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
 
-  getAssets: (params?: { roomId?: string; category?: string; status?: string }): Promise<Asset[]> => {
-    const qs = new URLSearchParams(params as Record<string, string>).toString();
-    return request<Asset[]>(`/facility/assets${qs ? '?' + qs : ''}`);
-  },
+  getAssets: (params?: { roomId?: string; category?: string; status?: string }): Promise<Asset[]> =>
+    request<Asset[]>(`/facility/assets${buildQueryString(params)}`),
   createAsset: (body: AssetCreate): Promise<Asset> =>
     request<Asset>('/facility/assets', { method: 'POST', body: JSON.stringify(body) }),
   updateAsset: (id: string, body: AssetCreate): Promise<Asset> =>
@@ -515,14 +596,12 @@ export const facilityApi = {
   getAssetHistory: (id: string): Promise<AssetHistoryRow[]> =>
     request<AssetHistoryRow[]>(`/facility/assets/${id}/history`),
 
-  getInventory: (params?: { roomId?: string; category?: string; status?: string }): Promise<InventoryResponse> => {
-    const qs = new URLSearchParams(params as Record<string, string>).toString();
-    return request<InventoryResponse>(`/facility/inventory${qs ? '?' + qs : ''}`);
-  },
-  createInventory: (body: InventoryCreate): Promise<Inventory> =>
-    request<Inventory>('/facility/inventory', { method: 'POST', body: JSON.stringify(body) }),
-  getInventoryDetail: (id: string): Promise<Inventory> =>
-    request<Inventory>(`/facility/inventory/${id}`),
+  getInventory: (params?: { roomId?: string; category?: string; status?: string }): Promise<InventoryResponse> =>
+    request<InventoryResponse>(`/facility/inventory${buildQueryString(params)}`),
+  createInventory: (body: InventoryCreate): Promise<InventoryDetail> =>
+    request<InventoryDetail>('/facility/inventory', { method: 'POST', body: JSON.stringify(body) }),
+  getInventoryDetail: (id: string): Promise<InventoryDetail> =>
+    request<InventoryDetail>(`/facility/inventory/${id}`),
 
   getBorrowRequests: (): Promise<BorrowRequest[]> => request<BorrowRequest[]>('/facility/borrow-requests'),
   createBorrowRequest: (body: BorrowRequestCreate): Promise<BorrowRequest> =>
@@ -541,10 +620,8 @@ export const facilityApi = {
   ): Promise<Incident> =>
     request<Incident>(`/facility/incidents/${id}/severity`, { method: 'POST', body: JSON.stringify(body) }),
 
-  getRepairRequests: (params?: { assetId?: string }): Promise<RepairRequest[]> => {
-    const qs = new URLSearchParams(params as Record<string, string>).toString();
-    return request<RepairRequest[]>(`/facility/repair-requests${qs ? '?' + qs : ''}`);
-  },
+  getRepairRequests: (params?: { assetId?: string }): Promise<RepairRequest[]> =>
+    request<RepairRequest[]>(`/facility/repair-requests${buildQueryString(params)}`),
   createRepairRequest: (body: RepairRequestCreate): Promise<RepairRequest> =>
     request<RepairRequest>('/facility/repair-requests', { method: 'POST', body: JSON.stringify(body) }),
   assignRepairHandler: (id: string, body: RepairHandler): Promise<Handler> =>
@@ -556,10 +633,8 @@ export const facilityApi = {
   completeRepairRequest: (id: string): Promise<unknown> =>
     request(`/facility/repair-requests/${id}/complete`, { method: 'POST' }),
 
-  getMaintenance: (params?: { assetId?: string; status?: string }): Promise<Maintenance[]> => {
-    const qs = new URLSearchParams(params as Record<string, string>).toString();
-    return request<Maintenance[]>(`/facility/maintenance${qs ? '?' + qs : ''}`);
-  },
+  getMaintenance: (params?: { assetId?: string; status?: string }): Promise<Maintenance[]> =>
+    request<Maintenance[]>(`/facility/maintenance${buildQueryString(params)}`),
   createMaintenance: (body: MaintenanceCreate): Promise<Maintenance> =>
     request<Maintenance>('/facility/maintenance', { method: 'POST', body: JSON.stringify(body) }),
   assignMaintenanceHandler: (id: string, body: RepairHandler): Promise<Handler> =>
@@ -573,10 +648,8 @@ export const facilityApi = {
   decideProposal: (id: string, body: ProposalDecision): Promise<{ id: string; status: string }> =>
     request(`/facility/proposals/${id}/decision`, { method: 'POST', body: JSON.stringify(body) }),
 
-  getRepairHistory: (params?: { assetId?: string }): Promise<RepairRequest[]> => {
-    const qs = new URLSearchParams(params as Record<string, string>).toString();
-    return request<RepairRequest[]>(`/facility/repair-history${qs ? '?' + qs : ''}`);
-  },
+  getRepairHistory: (params?: { assetId?: string }): Promise<RepairRequest[]> =>
+    request<RepairRequest[]>(`/facility/repair-history${buildQueryString(params)}`),
 
   getStats: (): Promise<FacilityStats> => request<FacilityStats>('/facility/stats'),
   getHandlers: (): Promise<Handler[]> => request<Handler[]>('/facility/handlers'),
@@ -593,8 +666,8 @@ export const facilityApi = {
       method: 'POST',
       headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    }).then((r) => {
-      if (!r.ok) throw new ApiError(r.statusText, r.status);
+    }).then(async (r) => {
+      if (!r.ok) throw new ApiError(await extractErrorMessage(r), r.status);
       return r.blob();
     }),
 };

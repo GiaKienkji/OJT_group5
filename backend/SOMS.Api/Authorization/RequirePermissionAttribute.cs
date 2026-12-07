@@ -9,13 +9,19 @@ public class RequirePermissionAttribute : AuthorizeAttribute
 {
     public const string PolicyPrefix = "PERMISSION_";
 
-    public RequirePermissionAttribute(string permission)
+    public RequirePermissionAttribute(params string[] permissions)
     {
-        Permission = permission;
-        Policy = $"{PolicyPrefix}{permission}";
+        var items = permissions
+            .SelectMany(p => p.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (items.Length == 0) throw new ArgumentException("At least one permission is required.", nameof(permissions));
+        Permissions = items;
+        Policy = $"{PolicyPrefix}{string.Join(",", items)}";
     }
 
-    public string Permission { get; }
+    public string Permission => Permissions[0];
+    public IReadOnlyList<string> Permissions { get; }
 }
 
 public class PermissionPolicyProvider : IAuthorizationPolicyProvider
@@ -35,10 +41,11 @@ public class PermissionPolicyProvider : IAuthorizationPolicyProvider
     {
         if (policyName.StartsWith(RequirePermissionAttribute.PolicyPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            var permission = policyName[RequirePermissionAttribute.PolicyPrefix.Length..];
+            var permissions = policyName[RequirePermissionAttribute.PolicyPrefix.Length..]
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var policy = new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser()
-                .AddRequirements(new PermissionRequirement(permission))
+                .AddRequirements(new PermissionRequirement(permissions))
                 .Build();
 
             return Task.FromResult<AuthorizationPolicy?>(policy);

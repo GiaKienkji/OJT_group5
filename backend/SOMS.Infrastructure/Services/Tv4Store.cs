@@ -91,9 +91,11 @@ public sealed class Tv4Session
     public async Task<bool> Exists(string sql, params (string, object?)[] values) => (await Query(sql, values)).Count != 0;
     public async Task<int> Execute(string sql, params (string, object?)[] values)
     { await using var command = Command(sql, values); return await command.ExecuteNonQueryAsync(_ct); }
-    public async Task RequirePermission(string permission)
+    public Task RequirePermission(string permission) => RequireAnyPermission(new[] { permission });
+    public async Task RequireAnyPermission(IReadOnlyCollection<string> permissions)
     {
-        if (!await Exists("SELECT 1 FROM public.school_memberships m JOIN public.role_permissions p ON p.role_code=m.role_code WHERE m.school_id=@school AND m.user_id=@actor AND m.status='active' AND (m.valid_from IS NULL OR m.valid_from<=CURRENT_DATE) AND (m.valid_to IS NULL OR m.valid_to>=CURRENT_DATE) AND p.permission_code=@permission", ("permission", permission)))
+        if (permissions.Count == 0) return;
+        if (!await Exists("SELECT 1 FROM public.school_memberships m JOIN public.role_permissions p ON p.role_code=m.role_code WHERE m.school_id=@school AND m.user_id=@actor AND m.status='active' AND (m.valid_from IS NULL OR m.valid_from<=CURRENT_DATE) AND (m.valid_to IS NULL OR m.valid_to>=CURRENT_DATE) AND p.permission_code=ANY(@permissions)", ("permissions", permissions.ToArray())))
             throw new Tv4ForbiddenException("This action requires an approval permission in this school.");
     }
     public Task Audit(string table, Guid id, string action, object? before, object? after) => Execute("INSERT INTO public.audit_logs(school_id,actor_id,table_name,row_id,operation,before_data,after_data) VALUES(@school,@actor,@table,@id,@action,@before::jsonb,@after::jsonb)",

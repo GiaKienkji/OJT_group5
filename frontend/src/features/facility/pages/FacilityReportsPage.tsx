@@ -33,6 +33,7 @@ export const FacilityReportsPage: React.FC = () => {
 
   const load = async () => {
     setLoading(true);
+    setError('');
     try {
       const [rms, cats] = await Promise.all([
         facilityApi.getRooms(),
@@ -74,7 +75,7 @@ export const FacilityReportsPage: React.FC = () => {
       window.URL.revokeObjectURL(url);
       showToast('Đã xuất báo cáo thành công.');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Xuất báo cáo thất bại.');
+      showToast(e instanceof Error ? e.message : 'Xuất báo cáo thất bại.', 'error');
     } finally {
       setExporting(false);
     }
@@ -82,13 +83,13 @@ export const FacilityReportsPage: React.FC = () => {
 
   if (!canManage) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-500">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-600">
         Bạn không có quyền xuất báo cáo cơ sở vật chất.
       </div>
     );
   }
 
-  if (loading) return <Loading text="Đang tải dữ liệu báo cáo…" />;
+  if (loading) return <Loading text="Đang tải dữ liệu báo cáo..." />;
   if (error) return <ErrorBox message={error} onRetry={load} />;
 
   return (
@@ -124,7 +125,7 @@ export const FacilityReportsPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Theo phòng học">
                 <Select value={roomId} onChange={(e) => setRoomId(e.target.value)}>
-                  <option value="">-- Tất cả phòng học --</option>
+                  <option value="">Tất cả phòng học</option>
                   {rooms.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.code} ({r.name || 'Phòng'})
@@ -134,7 +135,7 @@ export const FacilityReportsPage: React.FC = () => {
               </Field>
               <Field label="Theo loại thiết bị">
                 <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-                  <option value="">-- Tất cả loại thiết bị --</option>
+                  <option value="">Tất cả loại thiết bị</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.name}>
                       {c.name}
@@ -155,8 +156,8 @@ export const FacilityReportsPage: React.FC = () => {
               </div>
             )}
 
-            <div className="pt-4 flex items-center justify-between border-t border-slate-100">
-              <div className="text-xs text-slate-500">
+            <div className="pt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
+              <div className="text-xs text-slate-600">
                 {reportType === 'inventory'
                   ? 'Báo cáo kiểm kê phản ánh hiện trạng số lượng và tình trạng tài sản tại thời điểm hiện tại.'
                   : 'Báo cáo bảo trì liệt kê chi phí, kết quả và nhân sự thực hiện theo khung thời gian đã chọn.'}

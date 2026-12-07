@@ -32,9 +32,9 @@ public abstract class Tv4Controller : Controller
     {
         try
         {
-            var permission = context.ActionDescriptor.EndpointMetadata.OfType<RequirePermissionAttribute>().Select(a => a.Permission).ToArray();
+            var attributes = context.ActionDescriptor.EndpointMetadata.OfType<RequirePermissionAttribute>().ToArray();
             var store = HttpContext.RequestServices.GetRequiredService<Tv4Store>();
-            await store.Run(false, async s => { foreach (var code in permission) await s.RequirePermission(code); return true; }, HttpContext.RequestAborted);
+            await store.Run(false, async s => { foreach (var attr in attributes) await s.RequireAnyPermission(attr.Permissions); return true; }, HttpContext.RequestAborted);
             await next();
         }
         catch (Tv4ForbiddenException ex) { context.Result = StatusCode(403, new { message = ex.Message }); }

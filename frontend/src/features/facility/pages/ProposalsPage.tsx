@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
   facilityApi, Proposal, Asset,
@@ -13,6 +14,7 @@ export const ProposalsPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const canManage = hasPermission('assets.manage');
   const canApprove = hasPermission('facilities.approve_purchase') || hasPermission('workflow.approve');
+  const canAccess = canManage || canApprove;
 
   const [list, setList] = useState<Proposal[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -20,7 +22,6 @@ export const ProposalsPage: React.FC = () => {
   const [error, setError] = useState('');
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
 
-  // Modal Create Proposal
   const [createOpen, setCreateOpen] = useState(false);
   const [propType, setPropType] = useState<'purchase' | 'replacement'>('purchase');
   const [title, setTitle] = useState('');
@@ -28,12 +29,13 @@ export const ProposalsPage: React.FC = () => {
   const [quantity, setQuantity] = useState('1');
   const [estimatedCost, setEstimatedCost] = useState('');
   const [assetId, setAssetId] = useState('');
+  const [createError, setCreateError] = useState('');
 
-  // Modal Decision
   const [decisionOpen, setDecisionOpen] = useState(false);
   const [selectedProp, setSelectedProp] = useState<Proposal | null>(null);
   const [decisionType, setDecisionType] = useState<'approved' | 'rejected'>('approved');
-  const [decisionReason, setDecisionReason] = useState('');
+  const [decisionNote, setDecisionNote] = useState('');
+  const [decisionError, setDecisionError] = useState('');
 
   const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
     setToast({ message, tone });
@@ -41,11 +43,16 @@ export const ProposalsPage: React.FC = () => {
   };
 
   const load = async () => {
+    if (!canAccess) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setError('');
     try {
       const [props, asts] = await Promise.all([
         facilityApi.getProposals(),
-        facilityApi.getAssets(),
+        canManage ? facilityApi.getAssets().catch(() => [] as Asset[]) : Promise.resolve([] as Asset[]),
       ]);
       setList(props);
       setAssets(asts);
@@ -63,13 +70,18 @@ export const ProposalsPage: React.FC = () => {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      setError('Vui lòng nhập tiêu đề đề xuất.');
+      setCreateError('Vui lòng nhập tiêu đề đề xuất.');
+      return;
+    }
+    if (!desc.trim()) {
+      setCreateError('Vui lòng nhập mô tả nhu cầu & lý do.');
       return;
     }
     if (propType === 'replacement' && !assetId) {
-      setError('Đề xuất thay thế bắt buộc phải chọn thiết bị hiện có.');
+      setCreateError('Đề xuất thay thế bắt buộc phải chọn thiết bị hiện có.');
       return;
     }
+    setCreateError('');
     try {
       await facilityApi.createProposal({
         type: propType,
@@ -88,29 +100,38 @@ export const ProposalsPage: React.FC = () => {
       await load();
       showToast('Đã gửi đề xuất lên Ban giám hiệu thành công.');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Gửi đề xuất thất bại.');
+      setCreateError(e instanceof Error ? e.message : 'Gửi đề xuất thất bại.');
     }
   };
 
   const handleDecision = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProp) return;
+    setDecisionError('');
     try {
       await facilityApi.decideProposal(selectedProp.id, {
         decision: decisionType,
-        reason: decisionReason.trim() || undefined,
+        note: decisionNote.trim() || undefined,
       });
       setDecisionOpen(false);
       setSelectedProp(null);
-      setDecisionReason('');
+      setDecisionNote('');
       await load();
       showToast(`Đã ${decisionType === 'approved' ? 'phê duyệt' : 'từ chối'} đề xuất.`);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Xử lý đề xuất thất bại.');
+      setDecisionError(e instanceof Error ? e.message : 'Xử lý đề xuất thất bại.');
     }
   };
 
-  if (loading) return <Loading text="Đang tải đề xuất mua sắm & thay thế…" />;
+  if (!canAccess) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-600">
+        Bạn không có quyền truy cập đề xuất mua sắm & thay thế.
+      </div>
+    );
+  }
+
+  if (loading) return <Loading text="Đang tải đề xuất mua sắm & thay thế..." />;
   if (error) return <ErrorBox message={error} onRetry={load} />;
 
   return (
@@ -119,9 +140,15 @@ export const ProposalsPage: React.FC = () => {
         title="Đề xuất Mua sắm & Thay thế Thiết bị"
         subtitle="Lập tờ trình mua sắm, đề xuất thay thế thiết bị hỏng và theo dõi phê duyệt của BGH (FAC-22, FAC-23, FAC-24)"
         action={
-          canManage && (
-            <PrimaryButton onClick={() => setCreateOpen(true)}>＋ Lập đề xuất mới</PrimaryButton>
-          )
+          <div className="flex items-center gap-2">
+            <SecondaryButton onClick={load}>Làm mới</SecondaryButton>
+            {canManage && (
+              <PrimaryButton onClick={() => { setCreateError(''); setCreateOpen(true); }}>
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                Lập đề xuất mới
+              </PrimaryButton>
+            )}
+          </div>
         }
       />
 
@@ -129,9 +156,9 @@ export const ProposalsPage: React.FC = () => {
 
       <Card>
         {list.length === 0 ? (
-          <Empty text="Chưa có đề xuất nào được tạo." />
+          <Empty text="Chưa có đề xuất nào được tạo." hint="Nhấn 'Lập đề xuất mới' để gửi tờ trình mua sắm hoặc thay thế thiết bị tới Ban giám hiệu." />
         ) : (
-          <TableWrap>
+          <TableWrap label="Danh sách đề xuất mua sắm và thay thế">
             <table className="min-w-full">
               <thead className="bg-slate-50">
                 <tr>
@@ -145,56 +172,66 @@ export const ProposalsPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {list.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50">
-                    <Td className="font-semibold text-slate-900">{p.id.slice(0, 8)}...</Td>
-                    <Td>
-                      <span className="font-medium text-slate-800">
-                        {p.type === 'purchase' ? 'Mua sắm mới' : 'Thay thế thiết bị'}
-                      </span>
-                    </Td>
-                    <Td>
-                      <div>
-                        <div className="font-medium text-slate-900">{p.title}</div>
-                        {p.description && (
-                          <div className="text-xs text-slate-500 mt-0.5 line-clamp-1">{p.description}</div>
-                        )}
-                      </div>
-                    </Td>
-                    <Td>{p.quantity}</Td>
-                    <Td className="font-semibold text-slate-900">
-                      {p.estimatedCost ? fmtMoney(p.estimatedCost) : '—'}
-                    </Td>
-                    <Td>
-                      <Badge tone={statusTone(p.status)}>{statusLabel(p.status)}</Badge>
-                    </Td>
-                    <Td>
-                      <div className="flex items-center gap-1.5">
-                        {canApprove && (p.status === 'submitted' || p.status === 'in_review' || p.status === 'pending') && (
-                          <SecondaryButton
-                            size="sm"
-                            onClick={() => {
-                              setSelectedProp(p);
-                              setDecisionType('approved');
-                              setDecisionOpen(true);
-                            }}
-                          >
-                            Xét duyệt
-                          </SecondaryButton>
-                        )}
-                      </div>
-                    </Td>
-                  </tr>
-                ))}
+                {list.map((p) => {
+                  const decisionNoteEntry = p.history?.find((h) => h.note);
+                  return (
+                    <tr key={p.id} className="hover:bg-slate-50">
+                      <Td className="font-semibold text-slate-900 font-mono text-xs">{p.id.slice(0, 8)}...</Td>
+                      <Td>
+                        <span className="font-medium text-slate-800">
+                          {p.type === 'purchase' ? 'Mua sắm mới' : 'Thay thế thiết bị'}
+                        </span>
+                      </Td>
+                      <Td>
+                        <div>
+                          <div className="font-medium text-slate-900">{p.title}</div>
+                          {p.description && (
+                            <div className="text-xs text-slate-600 mt-0.5 line-clamp-1">{p.description}</div>
+                          )}
+                          {decisionNoteEntry?.note && (
+                            <div className="text-xs text-slate-600 mt-0.5">
+                              Ý kiến duyệt: {decisionNoteEntry.note}
+                            </div>
+                          )}
+                        </div>
+                      </Td>
+                      <Td className="tabular-nums">{p.quantity}</Td>
+                      <Td className="font-semibold text-slate-900 tabular-nums">
+                        {p.estimatedCost ? fmtMoney(p.estimatedCost) : '-'}
+                      </Td>
+                      <Td>
+                        <Badge tone={statusTone(p.status)}>{statusLabel(p.status)}</Badge>
+                      </Td>
+                      <Td>
+                        <div className="flex items-center gap-1.5">
+                          {canApprove && (p.status === 'submitted' || p.status === 'in_review' || p.status === 'pending') && (
+                            <SecondaryButton
+                              size="sm"
+                              onClick={() => {
+                                setSelectedProp(p);
+                                setDecisionType('approved');
+                                setDecisionNote('');
+                                setDecisionError('');
+                                setDecisionOpen(true);
+                              }}
+                            >
+                              Xét duyệt
+                            </SecondaryButton>
+                          )}
+                        </div>
+                      </Td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </TableWrap>
         )}
       </Card>
 
-      {/* Modal Lập đề xuất */}
       <Modal title="Lập đề xuất mua sắm / thay thế" onClose={() => setCreateOpen(false)} open={createOpen}>
-        <form onSubmit={handleCreate} className="space-y-4">
+        <form noValidate onSubmit={handleCreate} className="space-y-4">
+          {createError && <ErrorBox message={createError} />}
           <Field label="Loại đề xuất" required>
             <Select value={propType} onChange={(e) => setPropType(e.target.value as 'purchase' | 'replacement')}>
               <option value="purchase">Mua sắm thiết bị mới</option>
@@ -204,7 +241,7 @@ export const ProposalsPage: React.FC = () => {
           {propType === 'replacement' && (
             <Field label="Thiết bị cũ cần thay thế" required>
               <Select value={assetId} onChange={(e) => setAssetId(e.target.value)} required>
-                <option value="">-- Chọn thiết bị cần thay thế --</option>
+                <option value="">Chọn thiết bị cần thay thế</option>
                 {assets.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.code} - {a.name} ({statusLabel(a.status)})
@@ -221,8 +258,9 @@ export const ProposalsPage: React.FC = () => {
               onChange={(e) => setTitle(e.target.value)}
             />
           </Field>
-          <Field label="Mô tả nhu cầu & lý do">
+          <Field label="Mô tả nhu cầu & lý do" required>
             <Textarea
+              required
               placeholder="Giải trình nhu cầu thực tế phục vụ công tác giảng dạy..."
               value={desc}
               onChange={(e) => setDesc(e.target.value)}
@@ -257,9 +295,9 @@ export const ProposalsPage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Modal Duyệt đề xuất */}
       <Modal title="Phê duyệt đề xuất" onClose={() => setDecisionOpen(false)} open={decisionOpen}>
-        <form onSubmit={handleDecision} className="space-y-4">
+        <form noValidate onSubmit={handleDecision} className="space-y-4">
+          {decisionError && <ErrorBox message={decisionError} />}
           <p className="text-sm text-slate-600">
             Xem xét đề xuất: <strong className="text-slate-900">{selectedProp?.title}</strong>
           </p>
@@ -272,8 +310,8 @@ export const ProposalsPage: React.FC = () => {
           <Field label="Ghi chú / Nhận xét lý do">
             <Textarea
               placeholder="Ý kiến chỉ đạo của Ban giám hiệu..."
-              value={decisionReason}
-              onChange={(e) => setDecisionReason(e.target.value)}
+              value={decisionNote}
+              onChange={(e) => setDecisionNote(e.target.value)}
             />
           </Field>
           <div className="flex justify-end gap-2 pt-2">

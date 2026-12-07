@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { DollarSign, Wallet, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
-  financeApi, LookupResult, ReportRow,
+  financeApi, LookupResult, FinanceReportResponse,
 } from '../../../services/tv4Api';
 import {
-  PageHeader, Card, TableWrap, Th, Td, PrimaryButton, SecondaryButton,
-  Select, Field, Input, fmtMoney, Loading, ErrorBox, Toast,
+  PageHeader, Card, TableWrap, Th, Td, Badge, Stat, PrimaryButton, SecondaryButton,
+  Select, Field, Input, fmtMoney, fmtDate, statusTone, statusLabel, Loading, ErrorBox, Empty, Toast,
 } from '../../shared/ui';
 
 export const FinanceReportsPage: React.FC = () => {
@@ -25,7 +26,7 @@ export const FinanceReportsPage: React.FC = () => {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
-  const [reportData, setReportData] = useState<ReportRow[]>([]);
+  const [reportSummary, setReportSummary] = useState<FinanceReportResponse | null>(null);
   const [fetchingData, setFetchingData] = useState(false);
   const [exporting, setExporting] = useState(false);
 
@@ -36,6 +37,7 @@ export const FinanceReportsPage: React.FC = () => {
 
   const load = async () => {
     setLoading(true);
+    setError('');
     try {
       const lk = await financeApi.getLookups();
       setLookups(lk);
@@ -50,26 +52,26 @@ export const FinanceReportsPage: React.FC = () => {
     load();
   }, []);
 
+  const buildFilters = (): Record<string, string> => {
+    const filters: Record<string, string> = { reportType };
+    if (academicYearId) filters.academicYearId = academicYearId;
+    if (semesterId) filters.semesterId = semesterId;
+    if (classId) filters.classId = classId;
+    if (reportType === 'collection') {
+      if (fromDate) filters.fromDate = fromDate;
+      if (toDate) filters.toDate = toDate;
+    }
+    return filters;
+  };
+
   const handleQuery = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setFetchingData(true);
-    setError('');
     try {
-      const filters: Record<string, string> = {
-        reportType,
-      };
-      if (academicYearId) filters.academicYearId = academicYearId;
-      if (semesterId) filters.semesterId = semesterId;
-      if (classId) filters.classId = classId;
-      if (reportType === 'collection') {
-        if (fromDate) filters.fromDate = fromDate;
-        if (toDate) filters.toDate = toDate;
-      }
-
-      const res = await financeApi.getReports(filters);
-      setReportData(res.rows || []);
+      const res = await financeApi.getReports(buildFilters());
+      setReportSummary(res);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Truy vấn báo cáo thất bại.');
+      showToast(e instanceof Error ? e.message : 'Truy vấn báo cáo thất bại.', 'error');
     } finally {
       setFetchingData(false);
     }
@@ -78,21 +80,10 @@ export const FinanceReportsPage: React.FC = () => {
   const handleExport = async () => {
     setExporting(true);
     try {
-      const filters: Record<string, string> = {
-        reportType,
-      };
-      if (academicYearId) filters.academicYearId = academicYearId;
-      if (semesterId) filters.semesterId = semesterId;
-      if (classId) filters.classId = classId;
-      if (reportType === 'collection') {
-        if (fromDate) filters.fromDate = fromDate;
-        if (toDate) filters.toDate = toDate;
-      }
-
       const blob = await financeApi.exportReport({
         reportType,
         format,
-        filters,
+        filters: buildFilters(),
       });
 
       const url = window.URL.createObjectURL(blob);
@@ -105,22 +96,42 @@ export const FinanceReportsPage: React.FC = () => {
       window.URL.revokeObjectURL(url);
       showToast('Đã xuất báo cáo thành công.');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Xuất báo cáo thất bại.');
+      showToast(e instanceof Error ? e.message : 'Xuất báo cáo thất bại.', 'error');
     } finally {
       setExporting(false);
     }
   };
 
+  const yearNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const y of lookups?.academicYears ?? []) map.set(y.id, y.name);
+    return map;
+  }, [lookups]);
+
+  const filteredSemesters = useMemo(() => {
+    const items = lookups?.semesters ?? [];
+    if (!academicYearId) return items;
+    return items.filter((s) => s.academicYearId === academicYearId);
+  }, [lookups, academicYearId]);
+
+  const filteredClasses = useMemo(() => {
+    const items = lookups?.classes ?? [];
+    if (!academicYearId) return items;
+    return items.filter((c) => c.academicYearId === academicYearId);
+  }, [lookups, academicYearId]);
+
   if (!canManage) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-500">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-600">
         Bạn không có quyền truy cập báo cáo tài chính.
       </div>
     );
   }
 
-  if (loading) return <Loading text="Đang tải dữ liệu bộ lọc báo cáo…" />;
-  if (error && !reportData.length) return <ErrorBox message={error} onRetry={load} />;
+  if (loading) return <Loading text="Đang tải dữ liệu bộ lọc báo cáo..." />;
+  if (error) return <ErrorBox message={error} onRetry={load} />;
+
+  const rows = reportSummary?.rows || [];
 
   return (
     <div>
@@ -140,7 +151,7 @@ export const FinanceReportsPage: React.FC = () => {
                   value={reportType}
                   onChange={(e) => {
                     setReportType(e.target.value as 'collection' | 'debt');
-                    setReportData([]);
+                    setReportSummary(null);
                   }}
                 >
                   <option value="collection">Báo cáo Thu học phí / Khoản phí</option>
@@ -149,8 +160,15 @@ export const FinanceReportsPage: React.FC = () => {
               </Field>
 
               <Field label="Năm học">
-                <Select value={academicYearId} onChange={(e) => setAcademicYearId(e.target.value)}>
-                  <option value="">-- Tất cả năm học --</option>
+                <Select
+                  value={academicYearId}
+                  onChange={(e) => {
+                    setAcademicYearId(e.target.value);
+                    setSemesterId('');
+                    setClassId('');
+                  }}
+                >
+                  <option value="">Tất cả năm học</option>
                   {lookups?.academicYears?.map((y) => (
                     <option key={y.id} value={y.id}>
                       {y.name}
@@ -161,10 +179,10 @@ export const FinanceReportsPage: React.FC = () => {
 
               <Field label="Học kỳ">
                 <Select value={semesterId} onChange={(e) => setSemesterId(e.target.value)}>
-                  <option value="">-- Tất cả học kỳ --</option>
-                  {lookups?.semesters?.map((s) => (
+                  <option value="">Tất cả học kỳ</option>
+                  {filteredSemesters.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.name}
+                      {academicYearId ? s.name : `${s.name} (${yearNameMap.get(s.academicYearId) || ''})`}
                     </option>
                   ))}
                 </Select>
@@ -174,10 +192,10 @@ export const FinanceReportsPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Field label="Lớp học">
                 <Select value={classId} onChange={(e) => setClassId(e.target.value)}>
-                  <option value="">-- Tất cả các lớp --</option>
-                  {lookups?.classes?.map((c) => (
+                  <option value="">Tất cả các lớp</option>
+                  {filteredClasses.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name}
+                      {academicYearId ? `${c.code} - ${c.name}` : `${c.code} - ${c.name} (${yearNameMap.get(c.academicYearId) || ''})`}
                     </option>
                   ))}
                 </Select>
@@ -198,13 +216,14 @@ export const FinanceReportsPage: React.FC = () => {
             <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
               <div className="flex items-center gap-2">
                 <PrimaryButton type="submit" disabled={fetchingData}>
-                  {fetchingData ? 'Đang truy vấn...' : '🔍 Xem trước số liệu'}
+                  {fetchingData ? 'Đang truy vấn...' : 'Xem trước số liệu'}
                 </PrimaryButton>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-500">Định dạng:</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-slate-600">Định dạng:</span>
                 <Select
+                  aria-label="Định dạng tệp báo cáo"
                   value={format}
                   onChange={(e) => setFormat(e.target.value as 'xlsx' | 'pdf')}
                   className="w-28 text-xs py-1"
@@ -213,7 +232,7 @@ export const FinanceReportsPage: React.FC = () => {
                   <option value="pdf">PDF (.pdf)</option>
                 </Select>
                 <SecondaryButton type="button" onClick={handleExport} disabled={exporting}>
-                  {exporting ? 'Đang xuất...' : `📥 Xuất tệp ${format.toUpperCase()}`}
+                  {exporting ? 'Đang xuất...' : `Xuất tệp ${format.toUpperCase()}`}
                 </SecondaryButton>
               </div>
             </div>
@@ -221,38 +240,62 @@ export const FinanceReportsPage: React.FC = () => {
         </div>
       </Card>
 
-      {/* Bảng xem trước dữ liệu */}
-      {reportData.length > 0 && (
+      {reportSummary && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6">
+          <Stat label="Tổng phải thu" value={fmtMoney(reportSummary.totalDue)} icon={<DollarSign className="w-5 h-5" />} />
+          <Stat label="Tổng đã thu" value={fmtMoney(reportSummary.totalPaid)} icon={<CheckCircle2 className="w-5 h-5" />} tone="text-emerald-600" />
+          <Stat label="Tổng còn nợ" value={fmtMoney(reportSummary.totalDebt)} icon={<Wallet className="w-5 h-5" />} tone="text-red-600" />
+        </div>
+      )}
+
+      {reportSummary && (
         <Card className="mt-6">
           <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
             <h3 className="font-bold text-slate-900">
-              Kết quả xem trước ({reportData.length} bản ghi)
+              Kết quả xem trước ({rows.length} bản ghi)
             </h3>
           </div>
-          <TableWrap>
-            <table className="min-w-full text-xs">
-              <thead className="bg-slate-50">
-                <tr>
-                  {Object.keys(reportData[0] || {}).map((col) => (
-                    <Th key={col}>{col}</Th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {reportData.slice(0, 50).map((row, idx) => (
-                  <tr key={idx} className="hover:bg-slate-50 border-t border-slate-100">
-                    {Object.entries(row).map(([k, val]) => (
-                      <Td key={k}>
-                        {typeof val === 'number' && (k.toLowerCase().includes('amount') || k.toLowerCase().includes('debt') || k.toLowerCase().includes('paid') || k.toLowerCase().includes('due') || k.toLowerCase().includes('balance'))
-                          ? fmtMoney(val)
-                          : String(val ?? '—')}
-                      </Td>
-                    ))}
+          {rows.length === 0 ? (
+            <Empty text="Không có bản ghi phù hợp điều kiện lọc." hint="Hãy mở rộng khoảng thời gian hoặc đặt lại bộ lọc Năm học / Lớp." />
+          ) : (
+            <TableWrap label="Bảng xem trước báo cáo tài chính">
+              <table className="min-w-full text-xs">
+                <thead className="bg-slate-50">
+                  <tr>
+                    <Th>Mã HS</Th>
+                    <Th>Học sinh</Th>
+                    <Th>Lớp</Th>
+                    <Th>Khoản thu</Th>
+                    <Th>Chiến dịch</Th>
+                    <Th>Phải nộp</Th>
+                    <Th>Đã nộp</Th>
+                    <Th>Còn nợ</Th>
+                    <Th>Hạn nộp</Th>
+                    <Th>Trạng thái</Th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableWrap>
+                </thead>
+                <tbody>
+                  {rows.slice(0, 100).map((row, idx) => {
+                    const statusVal = String(row.status ?? '');
+                    return (
+                      <tr key={String(row.id ?? idx)} className="hover:bg-slate-50 border-t border-slate-100">
+                        <Td className="font-mono text-xs">{String(row.studentCode ?? '-')}</Td>
+                        <Td className="font-semibold text-slate-900">{String(row.studentName ?? '-')}</Td>
+                        <Td>{String(row.className ?? '-')}</Td>
+                        <Td>{String(row.feeName ?? '-')}</Td>
+                        <Td>{String(row.campaignName ?? '-')}</Td>
+                        <Td className="tabular-nums">{fmtMoney(row.amountDue as number | string | null)}</Td>
+                        <Td className="text-emerald-700 font-medium tabular-nums">{fmtMoney(row.amountPaid as number | string | null)}</Td>
+                        <Td className="text-red-700 font-semibold tabular-nums">{fmtMoney(row.balance as number | string | null)}</Td>
+                        <Td className="tabular-nums">{fmtDate(row.dueDate as string | null)}</Td>
+                        <Td><Badge tone={statusTone(statusVal)}>{statusLabel(statusVal)}</Badge></Td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableWrap>
+          )}
         </Card>
       )}
     </div>

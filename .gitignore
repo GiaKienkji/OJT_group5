@@ -25,6 +25,7 @@ appsettings.*.local.json
 .zcode/
 skills-lock.json
 $env
+graphify-out/
 
 # Build outputs
 [Dd]ebug/
