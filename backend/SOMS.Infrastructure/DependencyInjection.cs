@@ -6,9 +6,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using SOMS.Application.Common.Interfaces;
+using SOMS.Application.Common.Models;
 using SOMS.Application.Modules.Admin.Interfaces;
 using SOMS.Application.Modules.Management.Interfaces;
 using SOMS.Application.Modules.StudentPortal.Interfaces;
+using SOMS.Application.Modules.ParentPortal.Interfaces;
+using SOMS.Application.Modules.AccountantPortal.Interfaces;
 using SOMS.Infrastructure.Authorization;
 using SOMS.Infrastructure.Data;
 using SOMS.Infrastructure.Services;
@@ -41,10 +44,20 @@ public static class DependencyInjection
             }
         });
 
+        // Register Options
+        services.Configure<PaymentSettings>(configuration.GetSection(PaymentSettings.SectionName));
+        services.Configure<GeminiSettings>(configuration.GetSection(GeminiSettings.SectionName));
+
         // Register Core Services
+        services.AddSingleton<IPayOsClient, PayOsClient>();
+        services.AddSingleton<IGeminiAiService, GeminiAiService>();
         services.AddScoped<IDatabaseHealthService, DatabaseHealthService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IStudentPortalService, StudentPortalService>();
+        services.AddScoped<IGradeCalculationService, GradeCalculationService>();
+        services.AddScoped<IStudentTimetableNoteService, StudentTimetableNoteService>();
+        services.AddScoped<IParentPortalService, ParentPortalService>();
+        services.AddScoped<IAccountantFeeService, AccountantFeeService>();
 
         // Register Admin Services (TV1)
         services.AddScoped<IUserManagementService, UserManagementService>();

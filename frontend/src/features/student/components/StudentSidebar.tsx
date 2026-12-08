@@ -3,6 +3,7 @@ import {
   GraduationCap, 
   LogOut, 
   ChevronLeft, 
+  ChevronRight,
   X
 } from 'lucide-react';
 import { STUDENT_NAV_ITEMS } from '../constants/studentNavigation';
@@ -32,7 +33,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
   unreadCount
 }) => {
   const { user, logout } = useAuth();
-  const displaySchool = schoolName || user?.schoolName || 'Trường THPT Nguyễn Trãi';
+  const displaySchool = schoolName || user?.schoolName || 'Trường THPT Chuyên “Học Lại”';
 
   const handleItemClick = (route: string) => {
     onNavigate(route);
@@ -50,13 +51,20 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
       }}
     >
       {/* Brand & Logo Header without dividing line */}
-      <div className={`h-20 flex items-center justify-between px-4 shrink-0 transition-all duration-300 ${isCollapsed ? 'justify-center px-2' : ''}`}>
+      <div className={`h-20 flex shrink-0 transition-all duration-300 ${
+        isCollapsed 
+          ? 'flex-col items-center justify-center gap-1.5 px-2' 
+          : 'items-center justify-between px-4'
+      }`}>
         <div 
           onClick={() => handleItemClick('/student/dashboard')}
           className="flex items-center gap-3 cursor-pointer group min-w-0"
+          title="Trang chủ SOMS"
         >
-          <div className="w-10 h-10 rounded-xl bg-blue-500/25 border border-white/20 backdrop-blur-xs text-white flex items-center justify-center shadow-inner shrink-0 group-hover:bg-blue-500/35 transition-colors">
-            <GraduationCap className="w-6 h-6 text-white" />
+          <div className={`${
+            isCollapsed ? 'w-9 h-9' : 'w-10 h-10'
+          } rounded-xl bg-blue-500/25 border border-white/20 backdrop-blur-xs text-white flex items-center justify-center shadow-inner shrink-0 group-hover:bg-blue-500/35 transition-all`}>
+            <GraduationCap className={`${isCollapsed ? 'w-5 h-5' : 'w-6 h-6'} text-white`} />
           </div>
           <div className={`min-w-0 transition-all duration-300 ease-in-out ${
             isCollapsed ? 'opacity-0 w-0 max-w-0 overflow-hidden pointer-events-none' : 'opacity-100 max-w-[150px]'
@@ -71,23 +79,28 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
         {/* Mobile Close Button */}
         <button
           onClick={onCloseMobile}
-          className="md:hidden p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10"
+          className="md:hidden p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 cursor-pointer"
           aria-label="Đóng thanh menu"
         >
           <X className="w-5 h-5" />
         </button>
 
-        {/* Desktop Collapse Toggle */}
+        {/* Single Desktop Collapse / Expand Toggle Button */}
         <button
           onClick={onToggleCollapse}
-          className={`hidden md:flex p-1.5 rounded-xl text-white/70 hover:text-white hover:bg-white/15 active:scale-95 transition-all duration-300 cursor-pointer shadow-2xs ${
-            isCollapsed ? 'mt-0' : ''
+          className={`hidden md:flex items-center justify-center rounded-xl text-white/80 hover:text-white hover:bg-white/20 active:scale-95 transition-all duration-200 cursor-pointer ${
+            isCollapsed 
+              ? 'w-9 h-6 bg-white/15 border border-white/20 shadow-xs' 
+              : 'p-1.5 hover:bg-white/15 shadow-2xs'
           }`}
-          title={isCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+          title={isCollapsed ? 'Phóng ra (Mở rộng thanh bên)' : 'Thu gọn thanh bên'}
+          aria-label={isCollapsed ? 'Phóng ra (Mở rộng thanh bên)' : 'Thu gọn thanh bên'}
         >
-          <div className={`transition-transform duration-300 ease-in-out ${isCollapsed ? 'rotate-180' : 'rotate-0'}`}>
-            <ChevronLeft className="w-4 h-4" />
-          </div>
+          {isCollapsed ? (
+            <ChevronRight className="w-4 h-4 text-white" />
+          ) : (
+            <ChevronLeft className="w-4 h-4 text-white" />
+          )}
         </button>
       </div>
 
