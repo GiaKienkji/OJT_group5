@@ -35,6 +35,8 @@ function restoredDashboard(user: CurrentUser) {
   }
   if (window.location.pathname === '/management/adjustments' && user.permissions.includes('scheduling.approve'))
     return '/management/adjustments';
+  if (window.location.pathname === '/academic/schedule-exceptions' && user.permissions.includes('scheduling.manage'))
+    return '/academic/schedule-exceptions';
   if (window.location.pathname === '/academic/reports' && user.permissions.includes('academic.manage'))
     return '/academic/reports';
   if (window.location.pathname === '/academic/account' && user.roles.includes('academic_affairs'))

@@ -12,6 +12,7 @@ const navigation = [
   { label: 'Môn học', path: '/academic/subjects', icon: BookOpen, permissions: ['subjects.manage'] },
   { label: 'Thời khóa biểu', path: '/academic/timetables', icon: CalendarDays, permissions: ['timetables.draft'] },
   { label: 'Dạy thay và đổi tiết', path: '/academic/adjustments', icon: CalendarRange, permissions: ['scheduling.manage'] },
+  { label: 'Ngoại lệ lịch', path: '/academic/schedule-exceptions', icon: CalendarRange, permissions: ['scheduling.manage'] },
   { label: 'Lịch kiểm tra', path: '/academic/exams', icon: CalendarDays, permissions: ['exams.manage'] },
   { label: 'Báo cáo Giáo vụ', path: '/academic/reports', icon: ChartNoAxesColumnIncreasing, permissions: ['academic.manage'] },
   { label: 'Tài khoản', path: '/academic/account', icon: Settings, permissions: [] },

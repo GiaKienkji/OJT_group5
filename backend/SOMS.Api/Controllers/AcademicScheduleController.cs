@@ -67,8 +67,11 @@ public sealed class AcademicScheduleController(SomsDbContext db, TimeProvider cl
                 JOIN public.classes c ON c.id = a.class_id AND c.school_id = {school}
                 WHERE a.staff_id = ANY({teacherIds.ToArray()}) AND a.status = 'active'
                 """).ToListAsync(ct)).ToHashSet() : [];
+        var invigilatedExamIds = teacherIds.Count == 0 ? new HashSet<Guid>()
+            : (await schedule.Invigilators(school, filtered.Where(item => item.Kind == "exam").Select(item => item.Id).ToArray(), ct))
+                .Where(entry => teacherIds.Contains(entry.StaffId)).Select(entry => entry.ExamId).ToHashSet();
         return Ok(filtered.Where(item => item.StaffId.HasValue && teacherIds.Contains(item.StaffId.Value)
-            || item.Kind == "exam" && examAssignments.Contains(new ScheduleTeaching(item.ClassId, item.SubjectId, item.SemesterId))
+            || item.Kind == "exam" && (invigilatedExamIds.Contains(item.Id) || examAssignments.Contains(new ScheduleTeaching(item.ClassId, item.SubjectId, item.SemesterId)))
             || enrollments.Any(enrollment => enrollment.ClassId == item.ClassId && enrollment.EnrolledOn <= item.OnDate
                 && (enrollment.LeftOn == null || enrollment.LeftOn > item.OnDate))).ToList());
     }

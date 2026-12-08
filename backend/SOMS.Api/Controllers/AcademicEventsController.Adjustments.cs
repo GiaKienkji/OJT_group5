@@ -206,6 +206,9 @@ public sealed partial class AcademicEventsController
             SELECT id AS "Id", code AS "Code", name AS "Name", capacity AS "Capacity"
             FROM public.rooms WHERE school_id = {school} AND status = 'available' AND id = ANY({after.Select(item => item.RoomId!.Value).Distinct().ToArray()})
             """).ToListAsync(ct);
+        var exceptions = await schedule.Exceptions(school, row.OnDate, row.OnDate, ct);
+        var invigilators = (await schedule.Invigilators(school, events.Where(item => item.Kind == "exam")
+            .Select(item => item.Id).ToArray(), ct)).ToLookup(item => item.ExamId, item => item.StaffId);
         foreach (var item in after)
         {
             var room = rooms.SingleOrDefault(room => room.Id == item.RoomId);
@@ -215,10 +218,16 @@ public sealed partial class AcademicEventsController
                     .CountAsync(enrollment => enrollment.ClassId == item.ClassId && enrollment.EnrolledOn <= row.OnDate
                         && (enrollment.LeftOn == null || enrollment.LeftOn > row.OnDate), ct) > capacity)
                 return Problem(statusCode: 409, title: "Giáo viên hoặc phòng không khả dụng.");
+            var start = TimeOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(item.StartsAt, item.Timezone).DateTime);
+            var end = TimeOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(item.EndsAt, item.Timezone).DateTime);
+            if (exceptions.Any(exception => exception.RoomId == null ||
+                exception.RoomId == item.RoomId && exception.StartsAt < end && start < exception.EndsAt))
+                return Problem(statusCode: 409, title: "Phương án rơi vào ngày nghỉ hoặc giờ khóa phòng.");
             var conflict = events.Where(existing => existing.Kind != "lesson" || !ids.Contains(existing.Id))
                 .Concat(after.Where(existing => existing.Id != item.Id))
                 .FirstOrDefault(existing => (existing.ClassId == item.ClassId || existing.StaffId == item.StaffId
-                    || existing.RoomId == item.RoomId) && AcademicScheduleStore.Overlaps(item.StartsAt, item.EndsAt, existing));
+                    || existing.RoomId == item.RoomId || existing.Kind == "exam" && item.StaffId is Guid staff
+                        && invigilators[existing.Id].Contains(staff)) && AcademicScheduleStore.Overlaps(item.StartsAt, item.EndsAt, existing));
             if (conflict != null) return ConflictWith(conflict);
         }
         if (other == null)

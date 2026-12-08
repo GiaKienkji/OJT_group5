@@ -7,6 +7,9 @@ const executablePath = process.env.SOMS_CHROME_BIN;
 if (!password || !executablePath) throw new Error('Set SOMS_ACADEMIC_DEMO_PASSWORD and SOMS_CHROME_BIN for the isolated demo.');
 const { chromium } = require(process.env.SOMS_PLAYWRIGHT_MODULE ?? 'playwright-core');
 
+const semesterId = '60760000-0000-0000-0000-000000000021';
+const linkedAccountId = '60760000-0000-0000-0000-000000000014';
+
 const code = randomBytes(3).toString('hex').toUpperCase();
 const firstClass = `6A-${code}`;
 const secondClass = `6B-${code}`;
@@ -74,7 +77,7 @@ async function run() {
     const profile = academic.getByRole('region', { name: 'Chi tiết hồ sơ' });
     await profile.getByLabel('Tìm tài khoản theo họ tên').fill('Học sinh Demo');
     await button(profile, 'Tìm tài khoản').click();
-    await profile.locator('select').selectOption('60760000-0000-0000-0000-000000000014');
+    await profile.locator('select:has(option[value="' + linkedAccountId + '"])').selectOption(linkedAccountId);
     await button(profile, 'Liên kết').click();
     await profile.getByText('Đã liên kết tài khoản học sinh.').waitFor();
 
@@ -103,6 +106,7 @@ async function run() {
     await button(academic, 'Lớp học').click();
     await button(row(academic, secondClass), 'Phân công').click();
     const assignments = academic.getByRole('region', { name: `Phân công lớp ${secondClass}` });
+    await select(assignments, 'Học kỳ').selectOption(semesterId);
     await assignments.getByLabel('Tìm môn đang hoạt động').fill(subject);
     await button(assignments, 'Tìm môn').click();
     await select(assignments, 'Môn để thêm').selectOption({ label: `${subject} · ${subjectName}` });
@@ -124,11 +128,25 @@ async function run() {
 
     await button(academic, 'Tổng quan').click();
     await button(academic, 'Thời khóa biểu').click();
-    const selectSemester = page => select(page, 'Chọn học kỳ').selectOption('60760000-0000-0000-0000-000000000021');
+    const selectSemester = page => select(page, 'Chọn học kỳ').selectOption(semesterId);
     await selectSemester(academic);
+    const options = await academic.evaluate(async term => {
+      const response = await fetch('/api/academic/timetables/options?semesterId=' + term, {
+        headers: { Authorization: 'Bearer ' + localStorage.getItem('soms_access_token') },
+      });
+      if (!response.ok) throw new Error('Không tải được dữ liệu xếp lịch: HTTP ' + response.status);
+      return response.json();
+    }, semesterId);
+    assert.ok(options.assignments.some(item => item.classCode === secondClass && item.subjectName === subjectName), 'Thiếu phân công hoạt động đúng học kỳ');
+    assert.ok(options.rooms.some(item => item.code === 'P101'), 'Thiếu phòng khả dụng P101');
+    assert.ok(options.periods.length > 0, 'Thiếu định nghĩa tiết học');
+    const draftResponse = academic.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/academic/timetables' && response.request().method() === 'POST');
     await button(academic, 'Tạo bản nháp').click();
+    const draft = await draftResponse;
+    assert.ok(draft.ok(), 'Tạo nháp thất bại: HTTP ' + draft.status());
+    const { version: { id: versionId } } = await draft.json();
     await academic.getByText('Đã tạo bản nháp.').waitFor();
-    const versionId = await select(academic, 'Phiên bản').inputValue();
     await button(academic, 'Thêm ô lịch').click();
     const form = academic.locator('form').filter({ hasText: 'Lưu ô lịch' });
     await select(form, 'Phân công').selectOption({ label: `${secondClass} · ${subjectName} · Giáo viên Demo` });
@@ -183,16 +201,36 @@ async function run() {
 
     await button(academic, 'Lịch kiểm tra').click();
     const exams = academic.getByRole('region', { name: 'Lịch kiểm tra' });
-    await select(exams, 'Học kỳ kiểm tra').selectOption('60760000-0000-0000-0000-000000000021');
+    await select(exams, 'Học kỳ kiểm tra').selectOption(semesterId);
     await button(exams, 'Thêm ca kiểm tra').click();
     await select(exams, 'Lớp kiểm tra').selectOption({ label: `${secondClass} · ${secondClass}` });
     await select(exams, 'Môn kiểm tra').selectOption({ label: `${subject} · ${subjectName}` });
     await select(exams, 'Phòng kiểm tra').selectOption({ label: 'P101' });
     await exams.getByLabel('Bắt đầu theo giờ thiết bị').fill(tomorrow + 'T09:00');
     await exams.getByLabel('Kết thúc theo giờ thiết bị').fill(tomorrow + 'T10:00');
+    await exams.getByLabel('GVDEMO1 · Giáo viên Demo', { exact: true }).check();
     await button(exams, 'Lưu lịch kiểm tra').click();
     await button(exams, 'Công bố').click();
     await exams.getByText('Đã công bố ca kiểm tra.').waitFor();
+
+    const exceptions = await academic.evaluate(async ({ day, roomId }) => {
+      const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('soms_access_token') };
+      const request = async (path, input) => {
+        const response = await fetch('/api/academic/schedule-exceptions' + path, {
+          method: 'POST', headers, body: JSON.stringify({ onDate: day, reason: 'Kiểm tra khóa phòng', ...input }),
+        });
+        return { status: response.status, data: await response.json() };
+      };
+      const blocked = await request('/preview', { roomId, startsAt: '09:00:00', endsAt: '10:00:00' });
+      const adjacent = await request('', { roomId, startsAt: '10:00:00', endsAt: '10:30:00' });
+      const holiday = await request('', {});
+      return { blocked, adjacent, holiday };
+    }, { day: tomorrow, roomId: options.rooms.find(item => item.code === 'P101').id });
+    assert.equal(exceptions.blocked.status, 200);
+    assert.equal(exceptions.blocked.data.blocked, true, JSON.stringify(exceptions.blocked));
+    assert.equal(exceptions.adjacent.status, 200, JSON.stringify(exceptions.adjacent));
+    assert.equal(exceptions.holiday.status, 409, JSON.stringify(exceptions.holiday));
+    console.log('Ngoại lệ lịch chặn ca công bố và cho phép hai khoảng giờ tiếp giáp.');
 
     page = studentPage;
     await studentPage.reload();

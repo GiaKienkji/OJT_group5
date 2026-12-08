@@ -51,3 +51,7 @@ Toàn bộ API Giáo vụ dưới `/api/academic`. Gửi Bearer JWT và `schoolI
 Đã xác minh schema-only của Supabase trên PostgreSQL thử. Dùng Supabase CLI để áp hai migration cho staging hoặc database thử có baseline. Thử hoàn tác theo thứ tự [M5](M5-timetable-lifecycle-rollback.sql) rồi [M3](M3-curriculum-homeroom-rollback.sql). Sao lưu dữ liệu chương trình, lịch sử chủ nhiệm, duyệt và khoảng hiệu lực trước khi hoàn tác sau khi đã có sử dụng. Quản lý phiên bản migration và triển khai app cùng đợt để API đọc được schema mới.
 
 Xem [bằng chứng kiểm thử](M1-M2-verification.md) và [đối chiếu baseline](M0-postgres-verification.md).
+
+## Bàn giao sau merge
+
+Xem [ma trận bàn giao, ví dụ API và cách chạy lại](TV2-release.md).
