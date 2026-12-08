@@ -2,6 +2,7 @@ import React from 'react';
 import { X, Clock, CheckCircle2, XCircle, AlertCircle, Trash2, Plus, MessageSquare } from 'lucide-react';
 import { StudentGradeDispute } from '../types/student.types';
 import { studentApi } from '../services/studentApi';
+import { studentConfirm, studentToast } from './StudentFeedbackHost';
 
 interface GradeDisputesListModalProps {
   isOpen: boolean;
@@ -23,13 +24,20 @@ export const GradeDisputesListModal: React.FC<GradeDisputesListModalProps> = ({
   if (!isOpen) return null;
 
   const handleCancel = async (id: string) => {
-    if (!window.confirm('Bạn có chắc chắn muốn hủy đơn phúc khảo này không?')) return;
+    const ok = await studentConfirm({
+      title: 'Hủy đơn phúc khảo',
+      message: 'Bạn có chắc chắn muốn hủy đơn phúc khảo này không?',
+      confirmText: 'Hủy đơn',
+      tone: 'danger'
+    });
+    if (!ok) return;
     try {
       setCancellingId(id);
       await studentApi.cancelGradeDispute(id);
       onDisputeCancelled(id);
+      studentToast('Đã hủy đơn phúc khảo thành công.', 'success');
     } catch (err: any) {
-      alert(err.message || 'Không thể hủy đơn phúc khảo.');
+      studentToast(err.message || 'Không thể hủy đơn phúc khảo.', 'error');
     } finally {
       setCancellingId(null);
     }

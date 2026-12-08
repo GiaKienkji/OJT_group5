@@ -63,6 +63,7 @@ import {
   TimetableHomework
 } from '../types/student.types';
 import { studentApi } from '../services/studentApi';
+import { studentConfirm, studentToast } from '../components/StudentFeedbackHost';
 import { PersonalNoteModal } from '../components/PersonalNoteModal';
 import { PersonalNotesDrawer } from '../components/PersonalNotesDrawer';
 import { generateTimetableIcs, downloadIcsFile, getGoogleCalendarUrl } from '../utils/calendarExport';
@@ -1173,7 +1174,7 @@ export const StudentTimetablePage: React.FC = () => {
   const [submissionTab, setSubmissionTab] = useState<'file' | 'text' | 'link'>('file');
   const [submitText, setSubmitText] = useState('');
   const [submitLink, setSubmitLink] = useState('');
-  const [submitFile, setSubmitFile] = useState<{ name: string; size: string; url: string } | null>(null);
+  const [submitFile, setSubmitFile] = useState<{ name: string; size: string; url: string; rawFile?: File } | null>(null);
   const [studentNote, setStudentNote] = useState('');
   const [isSubmittingHw, setIsSubmittingHw] = useState(false);
   const [hwSuccessMsg, setHwSuccessMsg] = useState<string | null>(null);
@@ -1340,27 +1341,35 @@ export const StudentTimetablePage: React.FC = () => {
     if (!activeHomework) return;
 
     if (submissionTab === 'file' && !submitFile) {
-      alert('Vui lòng chọn hoặc tải lên tệp tin bài làm của bạn.');
+      studentToast('Vui lòng chọn hoặc tải lên tệp tin bài làm của bạn.', 'warning');
       return;
     }
     if (submissionTab === 'text' && !submitText.trim()) {
-      alert('Vui lòng nhập nội dung bài làm của bạn.');
+      studentToast('Vui lòng nhập nội dung bài làm của bạn.', 'warning');
       return;
     }
     if (submissionTab === 'link' && !submitLink.trim()) {
-      alert('Vui lòng nhập đường dẫn liên kết bài làm của bạn.');
+      studentToast('Vui lòng nhập đường dẫn liên kết bài làm của bạn.', 'warning');
       return;
     }
 
     setIsSubmittingHw(true);
     try {
+      let uploadedFileUrl = submitFile?.url;
+      let uploadedFileName = submitFile?.name;
+      if (submissionTab === 'file' && submitFile?.rawFile) {
+        const uploaded = await studentApi.uploadFile(submitFile.rawFile, 'homework');
+        uploadedFileUrl = uploaded.url;
+        uploadedFileName = uploaded.fileName;
+      }
+
       const updatedHw = await studentApi.submitHomework({
         homeworkId: activeHomework.id,
         submissionType: submissionTab,
         textContent: submissionTab === 'text' ? submitText.trim() : undefined,
-        fileName: submissionTab === 'file' ? (submitFile?.name || 'BaiTap_NopTrucTuyen.pdf') : undefined,
-        fileSize: submissionTab === 'file' ? (submitFile?.size || '1.8 MB') : undefined,
-        fileUrl: submissionTab === 'file' ? (submitFile?.url || 'https://example.com/submissions/file.pdf') : undefined,
+        fileName: submissionTab === 'file' ? uploadedFileName : undefined,
+        fileSize: submissionTab === 'file' ? (submitFile?.size || '1.0 MB') : undefined,
+        fileUrl: submissionTab === 'file' ? uploadedFileUrl : undefined,
         linkUrl: submissionTab === 'link' ? submitLink.trim() : undefined,
         studentNote: studentNote.trim() || undefined
       });
@@ -1388,7 +1397,7 @@ export const StudentTimetablePage: React.FC = () => {
         setHwSuccessMsg(null);
       }, 1500);
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi nộp bài tập.');
+      studentToast(err.message || 'Lỗi khi nộp bài tập.', 'error');
     } finally {
       setIsSubmittingHw(false);
     }
@@ -1396,7 +1405,13 @@ export const StudentTimetablePage: React.FC = () => {
 
   const handleUnsubmitHomework = async () => {
     if (!activeHomework) return;
-    if (!confirm('Bạn có chắc chắn muốn hủy nộp bài tập này để nộp lại bài khác không?')) return;
+    const ok = await studentConfirm({
+      title: 'Hủy nộp bài tập',
+      message: 'Bạn có chắc chắn muốn hủy nộp bài tập này để nộp lại bài khác không?',
+      confirmText: 'Hủy nộp',
+      tone: 'danger'
+    });
+    if (!ok) return;
 
     setIsSubmittingHw(true);
     try {
@@ -1424,7 +1439,7 @@ export const StudentTimetablePage: React.FC = () => {
       setHwSuccessMsg('Đã hủy nộp bài thành công. Bạn có thể nộp lại bài mới.');
       setTimeout(() => setHwSuccessMsg(null), 2000);
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi hủy nộp bài.');
+      studentToast(err.message || 'Lỗi khi hủy nộp bài.', 'error');
     } finally {
       setIsSubmittingHw(false);
     }
@@ -1436,7 +1451,7 @@ export const StudentTimetablePage: React.FC = () => {
   const handleSubmitLeave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!leaveReason.trim()) {
-      alert('Vui lòng nhập lý do xin nghỉ');
+      studentToast('Vui lòng nhập lý do xin nghỉ', 'warning');
       return;
     }
     setIsSubmittingLeave(true);
@@ -1463,7 +1478,7 @@ export const StudentTimetablePage: React.FC = () => {
         setLeaveSuccessMsg(null);
       }, 1500);
     } catch (err: any) {
-      alert(err.message || 'Có lỗi xảy ra khi gửi đơn xin nghỉ.');
+      studentToast(err.message || 'Có lỗi xảy ra khi gửi đơn xin nghỉ.', 'error');
     } finally {
       setIsSubmittingLeave(false);
     }
@@ -3398,8 +3413,15 @@ export const StudentTimetablePage: React.FC = () => {
                             <button
                               type="button"
                               onClick={async () => {
-                                if (confirm('Bạn có chắc chắn muốn xóa ghi chú này không?')) {
+                                const ok = await studentConfirm({
+                                  title: 'Xóa ghi chú cá nhân',
+                                  message: 'Bạn có chắc chắn muốn xóa ghi chú này không?',
+                                  confirmText: 'Xóa ghi chú',
+                                  tone: 'danger'
+                                });
+                                if (ok) {
                                   await studentApi.deleteNote(note.id);
+                                  studentToast('Đã xóa ghi chú cá nhân.', 'success');
                                   fetchNotes();
                                 }
                               }}
@@ -4362,11 +4384,12 @@ export const StudentTimetablePage: React.FC = () => {
                           onChange={(e) => {
                             const file = e.target.files?.[0];
                             if (file) {
-                              const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+                              const sizeMb = Math.max(0.1, file.size / (1024 * 1024)).toFixed(1);
                               setSubmitFile({
                                 name: file.name,
                                 size: `${sizeMb} MB`,
-                                url: URL.createObjectURL(file)
+                                url: URL.createObjectURL(file),
+                                rawFile: file
                               });
                             }
                           }}

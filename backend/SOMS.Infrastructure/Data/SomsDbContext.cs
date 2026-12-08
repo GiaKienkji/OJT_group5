@@ -38,6 +38,10 @@ public class SomsDbContext : DbContext
     public DbSet<ElectronicReceipt> ElectronicReceipts => Set<ElectronicReceipt>();
     public DbSet<StudentFeeExemptionRequest> StudentFeeExemptionRequests => Set<StudentFeeExemptionRequest>();
 
+    // AI Assistant Chat History (Lịch sử trò chuyện Trợ lý ảo SOMS AI)
+    public DbSet<StudentAiConversation> StudentAiConversations => Set<StudentAiConversation>();
+    public DbSet<StudentAiMessage> StudentAiMessages => Set<StudentAiMessage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

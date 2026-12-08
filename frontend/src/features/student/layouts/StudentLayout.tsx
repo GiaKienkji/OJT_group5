@@ -3,6 +3,7 @@ import { Bell, X } from 'lucide-react';
 import { StudentSidebar } from '../components/StudentSidebar';
 import { StudentHeader } from '../components/StudentHeader';
 import { StudentBottomNav } from '../components/StudentBottomNav';
+import { StudentFeedbackHost } from '../components/StudentFeedbackHost';
 import { useStudentProfile } from '../hooks/useStudentProfile';
 import { useStudentAnnouncements } from '../context/StudentAnnouncementsContext';
 
@@ -122,6 +123,9 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
           unreadCount={effectiveUnreadCount}
         />
       </div>
+
+      {/* Global Student Toast & Confirm Modal Host */}
+      <StudentFeedbackHost />
 
       {/* Real-time SSE Toast Notification */}
       {liveToast && (

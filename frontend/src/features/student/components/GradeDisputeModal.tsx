@@ -28,6 +28,7 @@ export const GradeDisputeModal: React.FC<GradeDisputeModalProps> = ({
   const [expectedScore, setExpectedScore] = useState<string>('9.0');
   const [reason, setReason] = useState<string>('');
   const [attachmentName, setAttachmentName] = useState<string>('');
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
@@ -56,6 +57,7 @@ export const GradeDisputeModal: React.FC<GradeDisputeModalProps> = ({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
+      setAttachmentFile(e.target.files[0]);
       setAttachmentName(e.target.files[0].name);
     }
   };
@@ -71,6 +73,12 @@ export const GradeDisputeModal: React.FC<GradeDisputeModalProps> = ({
       setIsSubmitting(true);
       setErrorMsg('');
 
+      let uploadedName = attachmentName || undefined;
+      if (attachmentFile) {
+        const uploaded = await studentApi.uploadFile(attachmentFile, 'grade-disputes');
+        uploadedName = uploaded.fileName;
+      }
+
       const payload: CreateGradeDisputePayload = {
         subjectCode: currentSubjectObj.subjectCode,
         subjectName: currentSubjectObj.subjectName,
@@ -80,7 +88,7 @@ export const GradeDisputeModal: React.FC<GradeDisputeModalProps> = ({
         currentScore: currentScore || '0',
         expectedScore: expectedScore || undefined,
         reason: reason.trim(),
-        attachmentFileName: attachmentName || undefined
+        attachmentFileName: uploadedName
       };
 
       const created = await studentApi.createGradeDispute(payload);

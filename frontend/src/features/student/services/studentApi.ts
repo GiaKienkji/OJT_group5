@@ -53,6 +53,8 @@ import {
   AdministrativeFormTemplate,
   AiAssistantMessageInput,
   AiAssistantResponse,
+  AiConversationSummary,
+  AiConversationDetail,
   KnowledgeBaseArticle,
   RateKnowledgeArticleInput
 } from '../types/student.types';
@@ -467,6 +469,36 @@ export const studentApi = {
     return handleResponse<AiAssistantResponse>(res);
   },
 
+  async getAiConversations(): Promise<AiConversationSummary[]> {
+    const res = await fetch('/api/student/support-requests/ai-chat/conversations', {
+      headers: getAuthHeaders()
+    });
+    return handleResponse<AiConversationSummary[]>(res);
+  },
+
+  async getAiConversationDetail(conversationId: string): Promise<AiConversationDetail> {
+    const res = await fetch(`/api/student/support-requests/ai-chat/conversations/${conversationId}`, {
+      headers: getAuthHeaders()
+    });
+    return handleResponse<AiConversationDetail>(res);
+  },
+
+  async deleteAiConversation(conversationId: string): Promise<void> {
+    const res = await fetch(`/api/student/support-requests/ai-chat/conversations/${conversationId}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) throw new Error('Không thể xóa cuộc trò chuyện');
+  },
+
+  async clearAiConversations(): Promise<void> {
+    const res = await fetch('/api/student/support-requests/ai-chat/conversations', {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) throw new Error('Không thể xóa lịch sử trò chuyện');
+  },
+
   async getKnowledgeArticles(category?: string, query?: string): Promise<KnowledgeBaseArticle[]> {
     const params = new URLSearchParams();
     if (category && category !== 'all') params.append('category', category);
@@ -511,6 +543,33 @@ export const studentApi = {
       body: JSON.stringify(data)
     });
     return handleResponse<any>(res);
+  },
+
+  async uploadAvatar(file: File): Promise<{ avatarUrl: string; message?: string }> {
+    const token = localStorage.getItem('soms_access_token') || sessionStorage.getItem('soms_access_token');
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch('/api/student/profile/avatar', {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData
+    });
+    return handleResponse<{ avatarUrl: string; message?: string }>(res);
+  },
+
+  async uploadFile(
+    file: File,
+    category: 'general' | 'homework' | 'postponements' | 'grade-disputes' | 'support' | 'exemptions' = 'general'
+  ): Promise<{ url: string; fileName: string; size: number }> {
+    const token = localStorage.getItem('soms_access_token') || sessionStorage.getItem('soms_access_token');
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`/api/student/uploads?category=${encodeURIComponent(category)}`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData
+    });
+    return handleResponse<{ url: string; fileName: string; size: number }>(res);
   },
 
   async changePassword(data: any): Promise<any> {

@@ -1553,7 +1553,23 @@ export const StudentExamsPage: React.FC = () => {
                     </span>
                     <button
                       type="button"
-                      onClick={() => alert(`Đang tải trọn bộ tài liệu ôn tập và đề mẫu môn ${plan.subjectName} (PDF)...`)}
+                      onClick={() => {
+                        const topicsHtml = plan.topics
+                          .map((t, i) => `<li><strong>${i + 1}. ${t.topicName}</strong> (${t.weightPercent}%) — ${t.description} <em>[${t.isCompleted ? 'Đã ôn' : 'Chưa ôn'}]</em></li>`)
+                          .join('');
+                        const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8" /><title>Đề cương ôn tập ${plan.subjectName}</title><style>body{font-family:"Times New Roman",serif;font-size:13pt;line-height:1.6;margin:2cm}h1{text-align:center;font-size:16pt;text-transform:uppercase}ul{padding-left:20px}li{margin-bottom:8px}</style></head><body><h1>ĐỀ CƯƠNG ÔN TẬP MÔN ${plan.subjectName.toUpperCase()}</h1><p><strong>Hình thức thi:</strong> ${plan.examFormat} | <strong>Tiến độ:</strong> ${plan.completedTopics}/${plan.totalTopics} chuyên đề (${plan.readinessPercent}%)</p><ul>${topicsHtml}</ul></body></html>`;
+                        const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `De_cuong_${plan.subjectCode || plan.subjectName}.doc`;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                        setSyncToast(`Đã tải đề cương ôn tập môn ${plan.subjectName} (.doc)!`);
+                        setTimeout(() => setSyncToast(null), 4000);
+                      }}
                       className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -1814,11 +1830,23 @@ export const StudentExamsPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    alert(`Đã thêm lịch kiểm tra môn ${selectedExamDetail.subjectName} vào thông báo.`);
-                    setSelectedExamDetail(null);
+                  onClick={async () => {
+                    try {
+                      await studentApi.createNote({
+                        noteTitle: `Nhắc lịch thi ${selectedExamDetail.subjectName} (${selectedExamDetail.examType})`,
+                        content: `Phòng thi: ${selectedExamDetail.roomName} • SBD: ${selectedExamDetail.studentIdNumber} • Thời gian: ${selectedExamDetail.examDateFormatted} (${selectedExamDetail.durationFormatted})`,
+                        subjectName: selectedExamDetail.subjectName,
+                        reminderAt: selectedExamDetail.startsAt
+                      });
+                      setSyncToast(`Đã lưu nhắc nhở lịch thi môn ${selectedExamDetail.subjectName} vào Ghi chú cá nhân!`);
+                    } catch {
+                      setSyncToast(`Đã đặt nhắc nhở lịch thi môn ${selectedExamDetail.subjectName}.`);
+                    } finally {
+                      setTimeout(() => setSyncToast(null), 5000);
+                      setSelectedExamDetail(null);
+                    }
                   }}
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-colors"
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
                 >
                   Đặt nhắc nhở
                 </button>

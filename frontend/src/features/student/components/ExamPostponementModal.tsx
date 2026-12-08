@@ -23,6 +23,7 @@ export const ExamPostponementModal: React.FC<ExamPostponementModalProps> = ({
   const [reason, setReason] = useState<string>('');
   const [parentPhone, setParentPhone] = useState<string>('0988 123 456');
   const [attachmentFileName, setAttachmentFileName] = useState<string>('');
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
@@ -39,6 +40,7 @@ export const ExamPostponementModal: React.FC<ExamPostponementModalProps> = ({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
+      setAttachmentFile(e.target.files[0]);
       setAttachmentFileName(e.target.files[0].name);
     }
   };
@@ -54,6 +56,14 @@ export const ExamPostponementModal: React.FC<ExamPostponementModalProps> = ({
       setIsSubmitting(true);
       setErrorMsg('');
 
+      let uploadedUrl: string | undefined;
+      let uploadedName = attachmentFileName || undefined;
+      if (attachmentFile) {
+        const uploaded = await studentApi.uploadFile(attachmentFile, 'postponements');
+        uploadedUrl = uploaded.url;
+        uploadedName = uploaded.fileName;
+      }
+
       const payload: CreateExamPostponementPayload = {
         subjectCode: currentExamObj.subjectCode || subjectCode,
         subjectName: currentExamObj.subjectName,
@@ -62,8 +72,8 @@ export const ExamPostponementModal: React.FC<ExamPostponementModalProps> = ({
         reasonCategory,
         reason: reason.trim(),
         parentPhone: parentPhone.trim(),
-        attachmentFileName: attachmentFileName || 'Minh_chung_hoan_thi.pdf',
-        attachmentUrl: 'https://example.com/attachments/exam_postponement.pdf'
+        attachmentFileName: uploadedName,
+        attachmentUrl: uploadedUrl
       };
 
       const result = await studentApi.createExamPostponement(payload);

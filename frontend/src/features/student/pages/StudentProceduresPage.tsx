@@ -431,7 +431,7 @@ export const StudentProceduresPage: React.FC<StudentProceduresPageProps> = ({ on
       {/* TAB 1: SERVICES & QUICK GUIDE */}
       {activeTab === 'services' ? (
         <div className="space-y-6">
-          <AdministrativeServicesSection />
+          <AdministrativeServicesSection onRequestCreated={loadAllProcedures} />
         </div>
       ) : activeTab === 'guide' ? (
         /* TAB 3: DEDICATED PROCEDURE GUIDE & REGULATIONS */

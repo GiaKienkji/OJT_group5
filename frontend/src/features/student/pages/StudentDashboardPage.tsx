@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useStudentDashboard } from '../hooks/useStudentDashboard';
+import { useStudentAnnouncements } from '../context/StudentAnnouncementsContext';
 import { StudentProfileCard } from '../components/StudentProfileCard';
 import { StudentOverviewCards } from '../components/StudentOverviewCard';
 import { TimetablePreview } from '../components/TimetablePreview';
@@ -44,6 +45,7 @@ interface StudentDashboardPageProps {
 
 export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({ onNavigate }) => {
   const { data, isLoading, error, refetch } = useStudentDashboard();
+  const { unreadCount: contextUnreadCount } = useStudentAnnouncements();
   const [showCustomizeMenu, setShowCustomizeMenu] = useState(false);
   const [visibleWidgets, setVisibleWidgets] = useState<Record<WidgetKey, boolean>>(() => {
     try {
@@ -148,10 +150,11 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({ onNa
       tone: 'rose'
     });
   }
-  if ((data.unreadAnnouncementsCount ?? 0) > 0) {
+  const effectiveUnreadCount = contextUnreadCount ?? data.unreadAnnouncementsCount ?? 0;
+  if (effectiveUnreadCount > 0) {
     priorityItems.push({
       id: 'ann',
-      text: `Bạn có ${data.unreadAnnouncementsCount} thông báo mới chưa đọc từ nhà trường`,
+      text: `Bạn có ${effectiveUnreadCount} thông báo mới chưa đọc từ nhà trường`,
       actionLabel: 'Đọc ngay',
       route: '/student/announcements',
       tone: 'blue'
@@ -240,7 +243,7 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({ onNa
           todayLessonsCount={data.todayLessonsCount}
           attendanceRate={data.attendanceRate}
           averageScore={data.academicSummary?.overallGpa ?? 8.6}
-          unreadAnnouncementsCount={data.unreadAnnouncementsCount}
+          unreadAnnouncementsCount={effectiveUnreadCount}
           onNavigate={onNavigate}
         />
       </div>

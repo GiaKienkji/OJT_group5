@@ -44,9 +44,11 @@ public static class DependencyInjection
 
         // Register Options
         services.Configure<PaymentSettings>(configuration.GetSection(PaymentSettings.SectionName));
+        services.Configure<GeminiSettings>(configuration.GetSection(GeminiSettings.SectionName));
 
         // Register Core Services
         services.AddSingleton<IPayOsClient, PayOsClient>();
+        services.AddSingleton<IGeminiAiService, GeminiAiService>();
         services.AddScoped<IDatabaseHealthService, DatabaseHealthService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IStudentPortalService, StudentPortalService>();

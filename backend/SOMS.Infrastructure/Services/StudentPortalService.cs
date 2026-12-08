@@ -418,19 +418,22 @@ public class StudentPortalService : IStudentPortalService
     private readonly IGradeCalculationService _gradeCalculationService;
     private readonly SOMS.Application.Common.Models.PaymentSettings _paymentSettings;
     private readonly SOMS.Application.Common.Interfaces.IPayOsClient? _payOsClient;
+    private readonly SOMS.Application.Common.Interfaces.IGeminiAiService? _geminiAiService;
 
     public StudentPortalService(
         SomsDbContext dbContext,
         ILogger<StudentPortalService> logger,
         IGradeCalculationService? gradeCalculationService = null,
         IOptions<SOMS.Application.Common.Models.PaymentSettings>? paymentSettings = null,
-        SOMS.Application.Common.Interfaces.IPayOsClient? payOsClient = null)
+        SOMS.Application.Common.Interfaces.IPayOsClient? payOsClient = null,
+        SOMS.Application.Common.Interfaces.IGeminiAiService? geminiAiService = null)
     {
         _dbContext = dbContext;
         _logger = logger;
         _gradeCalculationService = gradeCalculationService ?? new GradeCalculationService();
         _paymentSettings = paymentSettings?.Value ?? new SOMS.Application.Common.Models.PaymentSettings();
         _payOsClient = payOsClient;
+        _geminiAiService = geminiAiService;
     }
 
     /// <summary>
@@ -1062,6 +1065,30 @@ public class StudentPortalService : IStudentPortalService
             if (!rdr.IsDBNull(11) && !string.IsNullOrWhiteSpace(rdr.GetString(11))) profile.AcademicYear = rdr.GetString(11);
         }
 
+        await rdr.CloseAsync();
+
+        try
+        {
+            await EnsureProfileExtrasTableAsync(ct);
+            await using var extraCmd = conn.CreateCommand();
+            extraCmd.CommandText = "SELECT contact_address FROM public.student_profile_extras WHERE user_id = @userId LIMIT 1;";
+            var pExtraUser = extraCmd.CreateParameter();
+            pExtraUser.ParameterName = "userId";
+            pExtraUser.Value = userId;
+            extraCmd.Parameters.Add(pExtraUser);
+
+            var addrObj = await extraCmd.ExecuteScalarAsync(ct);
+            if (addrObj != null && addrObj != DBNull.Value && !string.IsNullOrWhiteSpace(addrObj.ToString()))
+            {
+                profile.ContactAddress = addrObj.ToString()!;
+                profile.Address = profile.ContactAddress;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Không thể đọc địa chỉ liên hệ mở rộng cho user {UserId}", userId);
+        }
+
         return profile;
     }
 
@@ -1085,7 +1112,7 @@ public class StudentPortalService : IStudentPortalService
         int currentDayOfWeek = (int)DateTime.Today.DayOfWeek;
         int targetWeekday = currentDayOfWeek == 0 ? 2 : (currentDayOfWeek == 6 ? 6 : currentDayOfWeek + 1);
 
-        var todayTimetable = await GetTimetableAsync(userId, targetWeekday, "morning", null, null, ct);
+        var todayTimetable = await GetTimetableAsync(userId, targetWeekday, null, null, null, ct);
         var exams = await GetExamsAsync(userId, ct);
         var announcements = await GetAnnouncementsAsync(userId, ct);
         var attendance = await GetAttendanceAsync(userId, null, null, null, ct);
@@ -1094,10 +1121,16 @@ public class StudentPortalService : IStudentPortalService
 
         var unpaidFeeItems = fees.FeeItems.Where(f => f.Status != "paid").ToList();
 
+        // Tính tuần học thực tế dựa trên mốc khai giảng 05/09
+        var today = DateTime.Today;
+        var schoolYearStart = today.Month >= 9 ? new DateTime(today.Year, 9, 5) : new DateTime(today.Year - 1, 9, 5);
+        var weekNumber = Math.Clamp((int)Math.Floor((today - schoolYearStart).TotalDays / 7.0) + 1, 1, 35);
+        var semesterLabel = weekNumber <= 18 ? "Học kỳ I" : "Học kỳ II";
+
         return new StudentDashboardDto
         {
             Profile = profile,
-            TodayLessonsCount = todayTimetable.Count > 0 ? todayTimetable.Count : 5,
+            TodayLessonsCount = todayTimetable.Count,
             AttendanceRate = attendance.AttendanceRate,
             UpcomingExamsCount = exams.Count,
             UnreadAnnouncementsCount = announcements.Count(a => !a.IsRead),
@@ -1109,7 +1142,7 @@ public class StudentPortalService : IStudentPortalService
             LatestFee = unpaidFeeItems.FirstOrDefault() ?? fees.FeeItems.FirstOrDefault(),
             TotalUnpaidFeeBalance = unpaidFeeItems.Sum(f => f.RemainingAmount > 0 ? f.RemainingAmount : f.FinalAmount),
             UnpaidFeesCount = unpaidFeeItems.Count,
-            CurrentSchoolWeek = "Tuần 11 – Học kỳ I",
+            CurrentSchoolWeek = $"Tuần {weekNumber} – {semesterLabel}",
             PendingHomeworkCount = todayTimetable.Sum(t => t.HomeworkList?.Count(h => !h.IsSubmitted) ?? 0)
         };
     }
@@ -1131,7 +1164,7 @@ public class StudentPortalService : IStudentPortalService
         };
     }
 
-    public Task<List<TimetableItemDto>> GetTimetableAsync(Guid userId, int? weekday = null, string? session = null, int? weekNo = null, string? semester = null, CancellationToken ct = default)
+    public async Task<List<TimetableItemDto>> GetTimetableAsync(Guid userId, int? weekday = null, string? session = null, int? weekNo = null, string? semester = null, CancellationToken ct = default)
     {
         const string defaultClassroom = "Phòng 302 - Nhà A";
 
@@ -1411,31 +1444,56 @@ public class StudentPortalService : IStudentPortalService
         }
 
         var list = query.OrderBy(t => t.Weekday).ThenBy(t => t.Session == "afternoon" ? 1 : 0).ThenBy(t => t.PeriodNo).ToList();
-        lock (_homeworkStore)
+
+        var savedHomeworkMap = new Dictionary<string, TimetableHomeworkDto>(StringComparer.OrdinalIgnoreCase);
+        if (userId != Guid.Empty)
         {
-            foreach (var slot in list)
+            try
             {
-                foreach (var hw in slot.HomeworkList)
+                await EnsureHomeworkSubmissionsTableAsync(ct);
+                var conn = _dbContext.Database.GetDbConnection();
+                if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT homework_id, payload_json FROM public.student_homework_submissions WHERE user_id = @userId;";
+                var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+
+                await using var rdr = await cmd.ExecuteReaderAsync(ct);
+                while (await rdr.ReadAsync(ct))
                 {
-                    if (_homeworkStore.TryGetValue(hw.Id, out var stored))
-                    {
-                        hw.IsSubmitted = stored.IsSubmitted;
-                        hw.Status = stored.Status;
-                        hw.SubmissionType = stored.SubmissionType;
-                        hw.SubmittedAt = stored.SubmittedAt;
-                        hw.SubmissionText = stored.SubmissionText;
-                        hw.SubmissionFileName = stored.SubmissionFileName;
-                        hw.SubmissionFileSize = stored.SubmissionFileSize;
-                        hw.SubmissionFileUrl = stored.SubmissionFileUrl;
-                        hw.SubmissionLinkUrl = stored.SubmissionLinkUrl;
-                        hw.StudentNote = stored.StudentNote;
-                        hw.Grade = stored.Grade;
-                        hw.TeacherFeedback = stored.TeacherFeedback;
-                    }
+                    var dto = JsonSerializer.Deserialize<TimetableHomeworkDto>(rdr.GetString(1));
+                    if (dto != null) savedHomeworkMap[rdr.GetString(0)] = dto;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Không thể tải bài tập đã nộp từ DB cho user {UserId}.", userId);
+            }
+        }
+
+        foreach (var slot in list)
+        {
+            foreach (var hw in slot.HomeworkList)
+            {
+                if (savedHomeworkMap.TryGetValue(hw.Id, out var stored))
+                {
+                    hw.IsSubmitted = stored.IsSubmitted;
+                    hw.Status = stored.Status;
+                    hw.SubmissionType = stored.SubmissionType;
+                    hw.SubmittedAt = stored.SubmittedAt;
+                    hw.SubmissionText = stored.SubmissionText;
+                    hw.SubmissionFileName = stored.SubmissionFileName;
+                    hw.SubmissionFileSize = stored.SubmissionFileSize;
+                    hw.SubmissionFileUrl = stored.SubmissionFileUrl;
+                    hw.SubmissionLinkUrl = stored.SubmissionLinkUrl;
+                    hw.StudentNote = stored.StudentNote;
+                    hw.Grade = stored.Grade;
+                    hw.TeacherFeedback = stored.TeacherFeedback;
                 }
             }
         }
-        return Task.FromResult(list);
+
+        return list;
     }
 
     public Task<List<TimetableChangeNotificationDto>> GetTimetableChangesAsync(Guid userId, CancellationToken ct = default)
@@ -3652,22 +3710,180 @@ public class StudentPortalService : IStudentPortalService
             index++;
         }
 
+        // Overlay persisted read / acknowledge / RSVP states from DB
+        if (userId != Guid.Empty && list.Count > 0)
+        {
+            try
+            {
+                await EnsureAnnouncementPersistenceTablesAsync(ct);
+                var stateConn = _dbContext.Database.GetDbConnection();
+                if (stateConn.State != ConnectionState.Open) await stateConn.OpenAsync(ct);
+
+                await using var stateCmd = stateConn.CreateCommand();
+                stateCmd.CommandText = @"
+                    SELECT announcement_id, is_read, is_acknowledged, rsvp_status
+                    FROM public.student_announcement_states
+                    WHERE user_id = @userId;";
+                var pStateUser = stateCmd.CreateParameter(); pStateUser.ParameterName = "userId"; pStateUser.Value = userId; stateCmd.Parameters.Add(pStateUser);
+
+                var stateMap = new Dictionary<Guid, (bool IsRead, bool IsAck, string? Rsvp)>();
+                await using var stateRdr = await stateCmd.ExecuteReaderAsync(ct);
+                while (await stateRdr.ReadAsync(ct))
+                {
+                    stateMap[stateRdr.GetGuid(0)] = (
+                        stateRdr.GetBoolean(1),
+                        stateRdr.GetBoolean(2),
+                        stateRdr.IsDBNull(3) ? null : stateRdr.GetString(3)
+                    );
+                }
+
+                foreach (var item in list)
+                {
+                    if (stateMap.TryGetValue(item.Id, out var st))
+                    {
+                        item.IsRead = st.IsRead;
+                        if (st.IsAck) item.IsAcknowledged = true;
+                        if (!string.IsNullOrWhiteSpace(st.Rsvp))
+                        {
+                            item.IsRsvpSubmitted = true;
+                            item.RsvpData = new AnnouncementRsvpDataDto
+                            {
+                                ParticipationType = st.Rsvp,
+                                ActivityName = item.Title
+                            };
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Không thể áp dụng trạng thái thông báo đã lưu từ DB.");
+            }
+        }
+
         return list;
     }
 
-    public Task<bool> MarkAnnouncementAsReadAsync(Guid userId, Guid announcementId, CancellationToken ct = default)
+    private static bool _announcementTablesEnsured = false;
+
+    private async Task EnsureAnnouncementPersistenceTablesAsync(CancellationToken ct)
     {
-        return Task.FromResult(true);
+        if (_announcementTablesEnsured) return;
+        try
+        {
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                CREATE TABLE IF NOT EXISTS public.student_announcement_states (
+                    user_id UUID NOT NULL,
+                    announcement_id UUID NOT NULL,
+                    is_read BOOLEAN NOT NULL DEFAULT false,
+                    is_acknowledged BOOLEAN NOT NULL DEFAULT false,
+                    rsvp_status VARCHAR(30) NULL,
+                    rsvp_note TEXT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (user_id, announcement_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS public.student_announcement_inquiries (
+                    id UUID PRIMARY KEY,
+                    announcement_id VARCHAR(100) NOT NULL,
+                    user_id UUID NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_sai_ann_created
+                    ON public.student_announcement_inquiries (announcement_id, created_at DESC);";
+            await cmd.ExecuteNonQueryAsync(ct);
+            _announcementTablesEnsured = true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể tạo bảng lưu trạng thái & hỏi đáp thông báo.");
+        }
     }
 
-    public Task<bool> AcknowledgeAnnouncementAsync(Guid userId, Guid announcementId, CancellationToken ct = default)
+    public async Task<bool> MarkAnnouncementAsReadAsync(Guid userId, Guid announcementId, CancellationToken ct = default)
     {
-        return Task.FromResult(true);
+        if (userId == Guid.Empty) return true;
+        try
+        {
+            await EnsureAnnouncementPersistenceTablesAsync(ct);
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO public.student_announcement_states (user_id, announcement_id, is_read, updated_at)
+                VALUES (@userId, @annId, true, now())
+                ON CONFLICT (user_id, announcement_id)
+                DO UPDATE SET is_read = true, updated_at = now();";
+            var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+            var pAnn = cmd.CreateParameter(); pAnn.ParameterName = "annId"; pAnn.Value = announcementId; cmd.Parameters.Add(pAnn);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể lưu trạng thái đã đọc thông báo {AnnouncementId}.", announcementId);
+        }
+        return true;
     }
 
-    public Task<bool> RsvpAnnouncementAsync(Guid userId, Guid announcementId, AnnouncementRsvpInput input, CancellationToken ct = default)
+    public async Task<bool> AcknowledgeAnnouncementAsync(Guid userId, Guid announcementId, CancellationToken ct = default)
     {
-        return Task.FromResult(true);
+        if (userId == Guid.Empty) return true;
+        try
+        {
+            await EnsureAnnouncementPersistenceTablesAsync(ct);
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO public.student_announcement_states (user_id, announcement_id, is_read, is_acknowledged, updated_at)
+                VALUES (@userId, @annId, true, true, now())
+                ON CONFLICT (user_id, announcement_id)
+                DO UPDATE SET is_read = true, is_acknowledged = true, updated_at = now();";
+            var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+            var pAnn = cmd.CreateParameter(); pAnn.ParameterName = "annId"; pAnn.Value = announcementId; cmd.Parameters.Add(pAnn);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể lưu xác nhận đã đọc thông báo {AnnouncementId}.", announcementId);
+        }
+        return true;
+    }
+
+    public async Task<bool> RsvpAnnouncementAsync(Guid userId, Guid announcementId, AnnouncementRsvpInput input, CancellationToken ct = default)
+    {
+        if (userId == Guid.Empty) return true;
+        try
+        {
+            await EnsureAnnouncementPersistenceTablesAsync(ct);
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO public.student_announcement_states (user_id, announcement_id, is_read, rsvp_status, rsvp_note, updated_at)
+                VALUES (@userId, @annId, true, @status, @note, now())
+                ON CONFLICT (user_id, announcement_id)
+                DO UPDATE SET is_read = true, rsvp_status = EXCLUDED.rsvp_status, rsvp_note = EXCLUDED.rsvp_note, updated_at = now();";
+            var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+            var pAnn = cmd.CreateParameter(); pAnn.ParameterName = "annId"; pAnn.Value = announcementId; cmd.Parameters.Add(pAnn);
+            var pStatus = cmd.CreateParameter(); pStatus.ParameterName = "status"; pStatus.Value = (object?)input.ParticipationType ?? "individual"; cmd.Parameters.Add(pStatus);
+            var pNote = cmd.CreateParameter(); pNote.ParameterName = "note"; pNote.Value = (object?)input.Notes ?? DBNull.Value; cmd.Parameters.Add(pNote);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể lưu RSVP thông báo {AnnouncementId}.", announcementId);
+        }
+        return true;
     }
 
     private static StudentNotificationPreferencesDto _notificationPreferences = new();
@@ -3701,48 +3917,170 @@ public class StudentPortalService : IStudentPortalService
         }
     };
 
-    public Task<StudentNotificationPreferencesDto> GetNotificationPreferencesAsync(Guid userId, CancellationToken ct = default)
+    private static bool _notifPrefsTableEnsured = false;
+
+    private async Task EnsureNotificationPreferencesTableAsync(CancellationToken ct)
     {
-        return Task.FromResult(_notificationPreferences);
+        if (_notifPrefsTableEnsured) return;
+        try
+        {
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                CREATE TABLE IF NOT EXISTS public.student_notification_preferences (
+                    user_id UUID PRIMARY KEY,
+                    payload_json TEXT NOT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );";
+            await cmd.ExecuteNonQueryAsync(ct);
+            _notifPrefsTableEnsured = true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể tạo bảng public.student_notification_preferences.");
+        }
     }
 
-    public Task<bool> UpdateNotificationPreferencesAsync(Guid userId, UpdateNotificationPreferencesInput input, CancellationToken ct = default)
+    public async Task<StudentNotificationPreferencesDto> GetNotificationPreferencesAsync(Guid userId, CancellationToken ct = default)
     {
-        _notificationPreferences.InAppNotifications = input.InAppNotifications;
-        _notificationPreferences.InAppSound = input.InAppSound;
-        _notificationPreferences.EmailNotifications = input.EmailNotifications;
-        _notificationPreferences.EmailInstantUrgent = input.EmailInstantUrgent;
-        _notificationPreferences.EmailDailyDigest = input.EmailDailyDigest;
-        _notificationPreferences.SmsNotifications = input.SmsNotifications;
-        _notificationPreferences.NotifyExamSchedule = input.NotifyExamSchedule;
-        _notificationPreferences.NotifyGrades = input.NotifyGrades;
-        _notificationPreferences.NotifyAttendance = input.NotifyAttendance;
-        _notificationPreferences.NotifyFeeTuition = input.NotifyFeeTuition;
-        _notificationPreferences.NotifyActivities = input.NotifyActivities;
-        _notificationPreferences.EnableQuietHours = input.EnableQuietHours;
-        return Task.FromResult(true);
+        if (userId == Guid.Empty) return new StudentNotificationPreferencesDto();
+
+        try
+        {
+            await EnsureNotificationPreferencesTableAsync(ct);
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT payload_json FROM public.student_notification_preferences WHERE user_id = @userId LIMIT 1;";
+            var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+
+            var jsonObj = await cmd.ExecuteScalarAsync(ct);
+            if (jsonObj != null && jsonObj != DBNull.Value)
+            {
+                var dto = JsonSerializer.Deserialize<StudentNotificationPreferencesDto>(jsonObj.ToString()!);
+                if (dto != null) return dto;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể đọc cài đặt thông báo từ DB cho user {UserId}.", userId);
+        }
+
+        return new StudentNotificationPreferencesDto();
     }
 
-    public Task<List<AnnouncementInquiryDto>> GetAnnouncementInquiriesAsync(string announcementId, CancellationToken ct = default)
+    public async Task<bool> UpdateNotificationPreferencesAsync(Guid userId, UpdateNotificationPreferencesInput input, CancellationToken ct = default)
     {
-        var list = _announcementInquiries.Where(q => q.AnnouncementId == announcementId).ToList();
-        return Task.FromResult(list);
+        var pref = new StudentNotificationPreferencesDto
+        {
+            InAppPopupEnabled = input.InAppPopupEnabled,
+            InAppSoundEnabled = input.InAppSoundEnabled,
+            EmailNotificationEnabled = input.EmailNotificationEnabled,
+            EmailDigestFrequency = string.IsNullOrWhiteSpace(input.EmailDigestFrequency) ? "instant_urgent" : input.EmailDigestFrequency,
+            SmsNotificationEnabled = input.SmsNotificationEnabled,
+            ZaloNotificationEnabled = input.ZaloNotificationEnabled,
+            SubscribeExams = input.SubscribeExams,
+            SubscribeGrades = input.SubscribeGrades,
+            SubscribeAttendance = input.SubscribeAttendance,
+            SubscribeFees = input.SubscribeFees,
+            SubscribeActivities = input.SubscribeActivities,
+            QuietHoursEnabled = input.QuietHoursEnabled,
+            QuietHoursStart = string.IsNullOrWhiteSpace(input.QuietHoursStart) ? "22:00" : input.QuietHoursStart,
+            QuietHoursEnd = string.IsNullOrWhiteSpace(input.QuietHoursEnd) ? "06:00" : input.QuietHoursEnd
+        };
+
+        await EnsureNotificationPreferencesTableAsync(ct);
+        var conn = _dbContext.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            INSERT INTO public.student_notification_preferences (user_id, payload_json, updated_at)
+            VALUES (@userId, @payload, now())
+            ON CONFLICT (user_id) DO UPDATE SET payload_json = EXCLUDED.payload_json, updated_at = now();";
+        var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+        var pPayload = cmd.CreateParameter(); pPayload.ParameterName = "payload"; pPayload.Value = JsonSerializer.Serialize(pref); cmd.Parameters.Add(pPayload);
+        await cmd.ExecuteNonQueryAsync(ct);
+        return true;
     }
 
-    public Task<AnnouncementInquiryDto> CreateAnnouncementInquiryAsync(Guid userId, string announcementId, CreateAnnouncementInquiryInput input, CancellationToken ct = default)
+    public async Task<List<AnnouncementInquiryDto>> GetAnnouncementInquiriesAsync(string announcementId, CancellationToken ct = default)
     {
+        var merged = new Dictionary<Guid, AnnouncementInquiryDto>();
+
+        try
+        {
+            await EnsureAnnouncementPersistenceTablesAsync(ct);
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT payload_json
+                FROM public.student_announcement_inquiries
+                WHERE announcement_id = @annId
+                ORDER BY created_at DESC;";
+            var pAnn = cmd.CreateParameter(); pAnn.ParameterName = "annId"; pAnn.Value = announcementId; cmd.Parameters.Add(pAnn);
+
+            await using var rdr = await cmd.ExecuteReaderAsync(ct);
+            while (await rdr.ReadAsync(ct))
+            {
+                var dto = JsonSerializer.Deserialize<AnnouncementInquiryDto>(rdr.GetString(0));
+                if (dto != null) merged[dto.Id] = dto;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể tải câu hỏi thông báo từ DB.");
+        }
+
+        foreach (var seed in _announcementInquiries.Where(q => q.AnnouncementId == announcementId))
+        {
+            if (!merged.ContainsKey(seed.Id)) merged[seed.Id] = seed;
+        }
+
+        return merged.Values.ToList();
+    }
+
+    public async Task<AnnouncementInquiryDto> CreateAnnouncementInquiryAsync(Guid userId, string announcementId, CreateAnnouncementInquiryInput input, CancellationToken ct = default)
+    {
+        var profile = await GetProfileAsync(userId, ct);
         var inquiry = new AnnouncementInquiryDto
         {
             Id = Guid.NewGuid(),
             AnnouncementId = announcementId,
-            StudentName = input.IsAnonymous ? "Học sinh ẩn danh" : "Nguyễn Minh Anh",
-            StudentClass = "11A1",
+            StudentName = input.IsAnonymous ? "Học sinh ẩn danh" : (profile?.FullName ?? "Nguyễn Minh Anh"),
+            StudentClass = profile?.ClassName ?? "11A1",
             Question = input.Question,
             IsAnonymous = input.IsAnonymous,
             AskedAt = DateTime.Now.ToString("HH:mm") + " ngày " + DateTime.Now.ToString("dd/MM/yyyy")
         };
-        _announcementInquiries.Add(inquiry);
-        return Task.FromResult(inquiry);
+
+        try
+        {
+            await EnsureAnnouncementPersistenceTablesAsync(ct);
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO public.student_announcement_inquiries (id, announcement_id, user_id, payload_json, created_at)
+                VALUES (@id, @annId, @userId, @payload, now());";
+            var pId = cmd.CreateParameter(); pId.ParameterName = "id"; pId.Value = inquiry.Id; cmd.Parameters.Add(pId);
+            var pAnn = cmd.CreateParameter(); pAnn.ParameterName = "annId"; pAnn.Value = announcementId; cmd.Parameters.Add(pAnn);
+            var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+            var pPayload = cmd.CreateParameter(); pPayload.ParameterName = "payload"; pPayload.Value = JsonSerializer.Serialize(inquiry); cmd.Parameters.Add(pPayload);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể lưu câu hỏi thông báo vào DB.");
+        }
+
+        return inquiry;
     }
 
     public Task<StudentFeeSummaryDto> GetFeesAsync(Guid userId, CancellationToken ct = default)
@@ -4854,126 +5192,192 @@ public class StudentPortalService : IStudentPortalService
         return merged.Values.OrderByDescending(r => r.CreatedAt).ToList();
     }
 
-    public Task<SupportRequestDto?> GetSupportRequestDetailAsync(Guid userId, Guid requestId, CancellationToken ct = default)
+    private async Task<SupportRequestDto?> LoadSupportRequestByIdAsync(Guid userId, Guid requestId, CancellationToken ct)
     {
+        try
+        {
+            await EnsureSupportRequestsTableAsync(ct);
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT payload_json
+                FROM public.student_support_requests
+                WHERE id = @id AND student_id = @userId
+                LIMIT 1;";
+            var pId = cmd.CreateParameter(); pId.ParameterName = "id"; pId.Value = requestId; cmd.Parameters.Add(pId);
+            var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+
+            var jsonObj = await cmd.ExecuteScalarAsync(ct);
+            if (jsonObj != null && jsonObj != DBNull.Value)
+            {
+                var dto = JsonSerializer.Deserialize<SupportRequestDto>(jsonObj.ToString()!);
+                if (dto != null) return dto;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể đọc chi tiết phiếu hỗ trợ {RequestId} từ DB.", requestId);
+        }
+
         lock (_syncLock)
         {
-            var req = _mockSupportRequests.FirstOrDefault(r => r.Id == requestId);
-            return Task.FromResult(req);
+            return _mockSupportRequests.FirstOrDefault(r => r.Id == requestId);
         }
     }
 
-    public Task<SupportRequestMessageDto> AddSupportRequestMessageAsync(Guid userId, Guid requestId, AddSupportRequestMessageInput input, CancellationToken ct = default)
+    private async Task SaveSupportRequestToDbAsync(Guid userId, SupportRequestDto dto, CancellationToken ct)
     {
         lock (_syncLock)
         {
-            var req = _mockSupportRequests.FirstOrDefault(r => r.Id == requestId);
-            if (req == null)
-            {
-                throw new KeyNotFoundException("Không tìm thấy yêu cầu hỗ trợ.");
-            }
+            var idx = _mockSupportRequests.FindIndex(r => r.Id == dto.Id);
+            if (idx >= 0) _mockSupportRequests[idx] = dto;
+        }
 
-            var msg = new SupportRequestMessageDto
+        try
+        {
+            await EnsureSupportRequestsTableAsync(ct);
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+            await using var persistCmd = conn.CreateCommand();
+            persistCmd.CommandText = @"
+                INSERT INTO public.student_support_requests (id, student_id, request_code, payload_json, created_at, updated_at)
+                VALUES (@id, @studentId, @code, @payload, @createdAt, @now)
+                ON CONFLICT (id) DO UPDATE SET payload_json = EXCLUDED.payload_json, updated_at = EXCLUDED.updated_at;";
+            var ppId = persistCmd.CreateParameter(); ppId.ParameterName = "id"; ppId.Value = dto.Id; persistCmd.Parameters.Add(ppId);
+            var ppStudent = persistCmd.CreateParameter(); ppStudent.ParameterName = "studentId"; ppStudent.Value = userId; persistCmd.Parameters.Add(ppStudent);
+            var ppCode = persistCmd.CreateParameter(); ppCode.ParameterName = "code"; ppCode.Value = dto.RequestCode; persistCmd.Parameters.Add(ppCode);
+            var ppPayload = persistCmd.CreateParameter(); ppPayload.ParameterName = "payload"; ppPayload.Value = JsonSerializer.Serialize(dto); persistCmd.Parameters.Add(ppPayload);
+            var ppCreated = persistCmd.CreateParameter(); ppCreated.ParameterName = "createdAt"; ppCreated.Value = dto.CreatedAt.Kind == DateTimeKind.Utc ? dto.CreatedAt : dto.CreatedAt.ToUniversalTime(); persistCmd.Parameters.Add(ppCreated);
+            var ppNow = persistCmd.CreateParameter(); ppNow.ParameterName = "now"; ppNow.Value = DateTime.UtcNow; persistCmd.Parameters.Add(ppNow);
+            await persistCmd.ExecuteNonQueryAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể lưu cập nhật phiếu hỗ trợ {RequestId} vào DB.", dto.Id);
+        }
+    }
+
+    public async Task<SupportRequestDto?> GetSupportRequestDetailAsync(Guid userId, Guid requestId, CancellationToken ct = default)
+    {
+        return await LoadSupportRequestByIdAsync(userId, requestId, ct);
+    }
+
+    public async Task<SupportRequestMessageDto> AddSupportRequestMessageAsync(Guid userId, Guid requestId, AddSupportRequestMessageInput input, CancellationToken ct = default)
+    {
+        var req = await LoadSupportRequestByIdAsync(userId, requestId, ct);
+        if (req == null)
+        {
+            throw new KeyNotFoundException("Không tìm thấy yêu cầu hỗ trợ.");
+        }
+
+        var profile = await GetProfileAsync(userId, ct);
+        var senderLabel = profile != null
+            ? $"{profile.FullName} ({profile.ClassName})"
+            : "Học sinh SOMS";
+
+        var msg = new SupportRequestMessageDto
+        {
+            Id = Guid.NewGuid().ToString(),
+            SenderRole = "student",
+            SenderName = senderLabel,
+            Message = input.Message,
+            CreatedAt = DateTime.Now,
+            AttachmentFileName = input.AttachmentFileName
+        };
+
+        req.Messages.Add(msg);
+
+        if (req.Status == "resolved")
+        {
+            req.Status = "processing";
+            req.StatusTextVi = "Đang xử lý tiếp";
+        }
+
+        await SaveSupportRequestToDbAsync(userId, req, ct);
+        return msg;
+    }
+
+    public async Task<SupportRequestDto> CloseSupportRequestAsync(Guid userId, Guid requestId, CloseSupportRequestInput input, CancellationToken ct = default)
+    {
+        var req = await LoadSupportRequestByIdAsync(userId, requestId, ct);
+        if (req == null)
+        {
+            throw new KeyNotFoundException("Không tìm thấy yêu cầu hỗ trợ.");
+        }
+
+        req.Status = "completed";
+        req.StatusTextVi = "Đã hoàn tất";
+        req.DecidedAt = DateTime.Now;
+        req.Rating = new SupportRequestRatingDto
+        {
+            RatingScore = input.RatingScore,
+            Tags = input.Tags ?? new(),
+            Feedback = input.Feedback,
+            RatedAt = DateTime.Now
+        };
+
+        var lastStep = req.Timeline.FirstOrDefault(s => s.StepKey == "completed");
+        if (lastStep != null)
+        {
+            lastStep.IsCompleted = true;
+            lastStep.IsCurrent = true;
+            lastStep.Timestamp = DateTime.Now;
+        }
+        foreach (var step in req.Timeline.Where(s => s.StepKey != "completed"))
+        {
+            step.IsCompleted = true;
+            step.IsCurrent = false;
+        }
+
+        await SaveSupportRequestToDbAsync(userId, req, ct);
+        return req;
+    }
+
+    public async Task<SupportRequestDto> ReopenSupportRequestAsync(Guid userId, Guid requestId, ReopenSupportRequestInput input, CancellationToken ct = default)
+    {
+        var req = await LoadSupportRequestByIdAsync(userId, requestId, ct);
+        if (req == null)
+        {
+            throw new KeyNotFoundException("Không tìm thấy yêu cầu hỗ trợ.");
+        }
+
+        var profile = await GetProfileAsync(userId, ct);
+        var senderLabel = profile != null
+            ? $"{profile.FullName} ({profile.ClassName})"
+            : "Học sinh SOMS";
+
+        req.Status = "processing";
+        req.StatusTextVi = "Đang xử lý lại";
+
+        if (!string.IsNullOrWhiteSpace(input.Reason))
+        {
+            req.Messages.Add(new SupportRequestMessageDto
             {
                 Id = Guid.NewGuid().ToString(),
                 SenderRole = "student",
-                SenderName = "Nguyễn Minh Anh (11A1)",
-                Message = input.Message,
-                CreatedAt = DateTime.Now,
-                AttachmentFileName = input.AttachmentFileName
-            };
-
-            req.Messages.Add(msg);
-
-            if (req.Status == "resolved")
-            {
-                req.Status = "processing";
-                req.StatusTextVi = "Đang xử lý tiếp";
-            }
-
-            return Task.FromResult(msg);
+                SenderName = senderLabel,
+                Message = $"[Yêu cầu giải thích thêm / Mở lại phiếu]: {input.Reason}",
+                CreatedAt = DateTime.Now
+            });
         }
-    }
 
-    public Task<SupportRequestDto> CloseSupportRequestAsync(Guid userId, Guid requestId, CloseSupportRequestInput input, CancellationToken ct = default)
-    {
-        lock (_syncLock)
+        var procStep = req.Timeline.FirstOrDefault(s => s.StepKey == "processing");
+        if (procStep != null)
         {
-            var req = _mockSupportRequests.FirstOrDefault(r => r.Id == requestId);
-            if (req == null)
-            {
-                throw new KeyNotFoundException("Không tìm thấy yêu cầu hỗ trợ.");
-            }
-
-            req.Status = "completed";
-            req.StatusTextVi = "Đã hoàn tất";
-            req.DecidedAt = DateTime.Now;
-            req.Rating = new SupportRequestRatingDto
-            {
-                RatingScore = input.RatingScore,
-                Tags = input.Tags ?? new(),
-                Feedback = input.Feedback,
-                RatedAt = DateTime.Now
-            };
-
-            var lastStep = req.Timeline.FirstOrDefault(s => s.StepKey == "completed");
-            if (lastStep != null)
-            {
-                lastStep.IsCompleted = true;
-                lastStep.IsCurrent = true;
-                lastStep.Timestamp = DateTime.Now;
-            }
-            foreach (var step in req.Timeline.Where(s => s.StepKey != "completed"))
-            {
-                step.IsCompleted = true;
-                step.IsCurrent = false;
-            }
-
-            return Task.FromResult(req);
+            procStep.IsCurrent = true;
+            procStep.IsCompleted = false;
+            procStep.Description = "Học sinh yêu cầu làm rõ thêm nội dung";
         }
-    }
-
-    public Task<SupportRequestDto> ReopenSupportRequestAsync(Guid userId, Guid requestId, ReopenSupportRequestInput input, CancellationToken ct = default)
-    {
-        lock (_syncLock)
+        var compStep = req.Timeline.FirstOrDefault(s => s.StepKey == "completed");
+        if (compStep != null)
         {
-            var req = _mockSupportRequests.FirstOrDefault(r => r.Id == requestId);
-            if (req == null)
-            {
-                throw new KeyNotFoundException("Không tìm thấy yêu cầu hỗ trợ.");
-            }
-
-            req.Status = "processing";
-            req.StatusTextVi = "Đang xử lý lại";
-
-            if (!string.IsNullOrWhiteSpace(input.Reason))
-            {
-                req.Messages.Add(new SupportRequestMessageDto
-                {
-                    Id = Guid.NewGuid().ToString(),
-                    SenderRole = "student",
-                    SenderName = "Nguyễn Minh Anh (11A1)",
-                    Message = $"[Yêu cầu giải thích thêm / Mở lại phiếu]: {input.Reason}",
-                    CreatedAt = DateTime.Now
-                });
-            }
-
-            var procStep = req.Timeline.FirstOrDefault(s => s.StepKey == "processing");
-            if (procStep != null)
-            {
-                procStep.IsCurrent = true;
-                procStep.IsCompleted = false;
-                procStep.Description = "Học sinh yêu cầu làm rõ thêm nội dung";
-            }
-            var compStep = req.Timeline.FirstOrDefault(s => s.StepKey == "completed");
-            if (compStep != null)
-            {
-                compStep.IsCurrent = false;
-                compStep.IsCompleted = false;
-            }
-
-            return Task.FromResult(req);
+            compStep.IsCurrent = false;
+            compStep.IsCompleted = false;
         }
+
+        await SaveSupportRequestToDbAsync(userId, req, ct);
+        return req;
     }
 
     public Task<List<StudentAdministrativeServiceDto>> GetAdministrativeServicesAsync(CancellationToken ct = default)
@@ -4984,59 +5388,151 @@ public class StudentPortalService : IStudentPortalService
         }
     }
 
-    public Task<List<StudentDocumentRequestDto>> GetDocumentRequestsAsync(Guid userId, CancellationToken ct = default)
+    private static bool _docRequestsTableEnsured = false;
+
+    private async Task EnsureDocumentRequestsTableAsync(CancellationToken ct)
     {
-        lock (_syncLock)
+        if (_docRequestsTableEnsured) return;
+        try
         {
-            return Task.FromResult(_mockDocumentRequests.OrderByDescending(r => r.CreatedAt).ToList());
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                CREATE TABLE IF NOT EXISTS public.student_document_requests (
+                    id VARCHAR(64) PRIMARY KEY,
+                    student_id UUID NOT NULL,
+                    request_code VARCHAR(50) NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE INDEX IF NOT EXISTS idx_sdr_student_created
+                    ON public.student_document_requests (student_id, created_at DESC);";
+            await cmd.ExecuteNonQueryAsync(ct);
+            _docRequestsTableEnsured = true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể tạo bảng public.student_document_requests.");
         }
     }
 
-    public Task<StudentDocumentRequestDto> CreateDocumentRequestAsync(Guid userId, CreateStudentDocumentRequestInput input, CancellationToken ct = default)
+    public async Task<List<StudentDocumentRequestDto>> GetDocumentRequestsAsync(Guid userId, CancellationToken ct = default)
     {
+        var merged = new Dictionary<string, StudentDocumentRequestDto>(StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            await EnsureDocumentRequestsTableAsync(ct);
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT payload_json
+                FROM public.student_document_requests
+                WHERE student_id = @userId
+                ORDER BY created_at DESC;";
+            var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+
+            await using var rdr = await cmd.ExecuteReaderAsync(ct);
+            while (await rdr.ReadAsync(ct))
+            {
+                var dto = JsonSerializer.Deserialize<StudentDocumentRequestDto>(rdr.GetString(0));
+                if (dto != null) merged[dto.Id] = dto;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể đọc đơn cấp giấy tờ từ DB.");
+        }
+
         lock (_syncLock)
         {
-            var srv = _mockAdministrativeServices.FirstOrDefault(s => s.Code == input.ServiceCode)
-                ?? _mockAdministrativeServices.First();
-
-            var now = DateTime.Now;
-            var nextNum = 90 + Math.Max(0, _mockDocumentRequests.Count - 2);
-            var reqCode = $"MC{now.Year}-{nextNum:D4}";
-
-            DateTime? apptDate = null;
-            if (DateTime.TryParse(input.AppointmentDate, out var parsedDate))
+            foreach (var item in _mockDocumentRequests)
             {
-                apptDate = parsedDate;
+                if (!merged.ContainsKey(item.Id))
+                {
+                    merged[item.Id] = item;
+                }
             }
-            else if (input.DeliveryMethod == "in_person")
-            {
-                apptDate = now.AddDays(srv.ProcessingDays);
-            }
-
-            var newDoc = new StudentDocumentRequestDto
-            {
-                Id = "doc-req-" + Guid.NewGuid().ToString("N")[..8],
-                RequestCode = reqCode,
-                ServiceCode = srv.Code,
-                ServiceTitle = srv.Title,
-                StudentName = "Nguyễn Minh Anh",
-                StudentCode = "HS230145",
-                ClassName = "11A1",
-                Purpose = input.Purpose,
-                Quantity = Math.Max(1, input.Quantity),
-                DeliveryMethod = input.DeliveryMethod,
-                AppointmentDate = apptDate,
-                AppointmentTimeSlot = !string.IsNullOrWhiteSpace(input.AppointmentTimeSlot) ? input.AppointmentTimeSlot : "09:00 - 11:00",
-                Status = "processing",
-                StatusTextVi = "Đang xử lý (Chờ ký duyệt)",
-                DocumentNumber = $"XN-{now.Month:D2}/{now.Year}/THPT-{nextNum:D3}",
-                DocumentPdfContent = "BẢN ĐIỆN TỬ CÓ DẤU MỘC & CHỮ KÝ SỐ CỦA HIỆU TRƯỞNG TRƯỜNG THPT SOMS",
-                CreatedAt = now
-            };
-
-            _mockDocumentRequests.Insert(0, newDoc);
-            return Task.FromResult(newDoc);
         }
+
+        return merged.Values.OrderByDescending(r => r.CreatedAt).ToList();
+    }
+
+    public async Task<StudentDocumentRequestDto> CreateDocumentRequestAsync(Guid userId, CreateStudentDocumentRequestInput input, CancellationToken ct = default)
+    {
+        var profile = await GetProfileAsync(userId, ct);
+        StudentAdministrativeServiceDto srv;
+        string reqCode;
+        int nextNum;
+        var now = DateTime.Now;
+
+        lock (_syncLock)
+        {
+            srv = _mockAdministrativeServices.FirstOrDefault(s => s.Code == input.ServiceCode)
+                ?? _mockAdministrativeServices.First();
+            nextNum = 90 + Math.Max(0, _mockDocumentRequests.Count - 2) + Random.Shared.Next(1, 900);
+            reqCode = $"MC{now.Year}-{nextNum:D4}";
+        }
+
+        DateTime? apptDate = null;
+        if (DateTime.TryParse(input.AppointmentDate, out var parsedDate))
+        {
+            apptDate = parsedDate;
+        }
+        else if (input.DeliveryMethod == "in_person")
+        {
+            apptDate = now.AddDays(srv.ProcessingDays);
+        }
+
+        var newDoc = new StudentDocumentRequestDto
+        {
+            Id = "doc-req-" + Guid.NewGuid().ToString("N")[..8],
+            RequestCode = reqCode,
+            ServiceCode = srv.Code,
+            ServiceTitle = srv.Title,
+            StudentName = profile?.FullName ?? "Nguyễn Minh Anh",
+            StudentCode = profile?.StudentCode ?? "HS230145",
+            ClassName = profile?.ClassName ?? "11A1",
+            Purpose = input.Purpose,
+            Quantity = Math.Max(1, input.Quantity),
+            DeliveryMethod = input.DeliveryMethod,
+            AppointmentDate = apptDate,
+            AppointmentTimeSlot = !string.IsNullOrWhiteSpace(input.AppointmentTimeSlot) ? input.AppointmentTimeSlot : "09:00 - 11:00",
+            Status = "processing",
+            StatusTextVi = "Đang xử lý (Chờ ký duyệt)",
+            DocumentNumber = $"XN-{now.Month:D2}/{now.Year}/THPT-{nextNum:D3}",
+            DocumentPdfContent = "BẢN ĐIỆN TỬ CÓ DẤU MỘC & CHỮ KÝ SỐ CỦA HIỆU TRƯỞNG TRƯỜNG THPT SOMS",
+            CreatedAt = now
+        };
+
+        try
+        {
+            await EnsureDocumentRequestsTableAsync(ct);
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO public.student_document_requests (id, student_id, request_code, payload_json, created_at)
+                VALUES (@id, @studentId, @code, @payload, @createdAt)
+                ON CONFLICT (id) DO UPDATE SET payload_json = EXCLUDED.payload_json;";
+            var pId = cmd.CreateParameter(); pId.ParameterName = "id"; pId.Value = newDoc.Id; cmd.Parameters.Add(pId);
+            var pStudent = cmd.CreateParameter(); pStudent.ParameterName = "studentId"; pStudent.Value = userId; cmd.Parameters.Add(pStudent);
+            var pCode = cmd.CreateParameter(); pCode.ParameterName = "code"; pCode.Value = newDoc.RequestCode; cmd.Parameters.Add(pCode);
+            var pPayload = cmd.CreateParameter(); pPayload.ParameterName = "payload"; pPayload.Value = JsonSerializer.Serialize(newDoc); cmd.Parameters.Add(pPayload);
+            var pCreated = cmd.CreateParameter(); pCreated.ParameterName = "createdAt"; pCreated.Value = DateTime.UtcNow; cmd.Parameters.Add(pCreated);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể lưu đơn cấp giấy tờ vào DB.");
+        }
+
+        return newDoc;
     }
 
     public Task<List<AdministrativeFormTemplateDto>> GetFormTemplatesAsync(CancellationToken ct = default)
@@ -5170,27 +5666,114 @@ public class StudentPortalService : IStudentPortalService
         }
     }
 
+    private static bool _profileExtrasTableEnsured = false;
+
+    private async Task EnsureProfileExtrasTableAsync(CancellationToken ct)
+    {
+        if (_profileExtrasTableEnsured) return;
+        try
+        {
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                CREATE TABLE IF NOT EXISTS public.student_profile_extras (
+                    user_id UUID PRIMARY KEY,
+                    contact_address TEXT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );";
+            await cmd.ExecuteNonQueryAsync(ct);
+            _profileExtrasTableEnsured = true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể tạo bảng public.student_profile_extras.");
+        }
+    }
+
     public async Task<bool> UpdateContactAsync(Guid userId, UpdateStudentContactDto input, CancellationToken ct = default)
     {
         var conn = _dbContext.Database.GetDbConnection();
         if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "UPDATE public.profiles SET phone = @phone WHERE id = @userId;";
-        var pPhone = cmd.CreateParameter(); pPhone.ParameterName = "phone"; pPhone.Value = (object?)input.Phone ?? DBNull.Value; cmd.Parameters.Add(pPhone);
-        var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "UPDATE public.profiles SET phone = @phone WHERE id = @userId;";
+            var pPhone = cmd.CreateParameter(); pPhone.ParameterName = "phone"; pPhone.Value = (object?)input.Phone?.Trim() ?? DBNull.Value; cmd.Parameters.Add(pPhone);
+            var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+
+        if (input.ContactAddress != null)
+        {
+            await EnsureProfileExtrasTableAsync(ct);
+            await using var addrCmd = conn.CreateCommand();
+            addrCmd.CommandText = @"
+                INSERT INTO public.student_profile_extras (user_id, contact_address, updated_at)
+                VALUES (@userId, @contactAddress, now())
+                ON CONFLICT (user_id)
+                DO UPDATE SET contact_address = EXCLUDED.contact_address, updated_at = now();";
+            var pUser = addrCmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; addrCmd.Parameters.Add(pUser);
+            var pAddr = addrCmd.CreateParameter(); pAddr.ParameterName = "contactAddress"; pAddr.Value = input.ContactAddress.Trim(); addrCmd.Parameters.Add(pAddr);
+            await addrCmd.ExecuteNonQueryAsync(ct);
+        }
+
         return true;
     }
 
-    public Task<bool> ChangePasswordAsync(Guid userId, ChangePasswordRequest input, CancellationToken ct = default)
+    public async Task<string> UpdateAvatarAsync(Guid userId, string avatarUrl, CancellationToken ct = default)
     {
-        // Simple password change verification
+        var conn = _dbContext.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE public.profiles SET avatar_path = @avatarPath WHERE id = @userId;";
+        var pAvatar = cmd.CreateParameter(); pAvatar.ParameterName = "avatarPath"; pAvatar.Value = avatarUrl; cmd.Parameters.Add(pAvatar);
+        var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+        await cmd.ExecuteNonQueryAsync(ct);
+        return avatarUrl;
+    }
+
+    public async Task<bool> ChangePasswordAsync(Guid userId, ChangePasswordRequest input, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(input.CurrentPassword))
+        {
+            throw new ArgumentException("Vui lòng nhập mật khẩu hiện tại.");
+        }
+
         if (string.IsNullOrWhiteSpace(input.NewPassword) || input.NewPassword.Length < 6)
         {
             throw new ArgumentException("Mật khẩu mới phải có ít nhất 6 ký tự.");
         }
-        return Task.FromResult(true);
+
+        if (string.Equals(input.CurrentPassword, input.NewPassword, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Mật khẩu mới phải khác mật khẩu hiện tại.");
+        }
+
+        var isCurrentValid = await VerifyProfilePasswordAsync(userId, input.CurrentPassword, ct);
+        if (!isCurrentValid)
+        {
+            throw new ArgumentException("Mật khẩu hiện tại không chính xác.");
+        }
+
+        var newHash = BCrypt.Net.BCrypt.HashPassword(input.NewPassword);
+        var conn = _dbContext.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE auth.users SET encrypted_password = @hash, updated_at = now() WHERE id = @userId;";
+        var pHash = cmd.CreateParameter(); pHash.ParameterName = "hash"; pHash.Value = newHash; cmd.Parameters.Add(pHash);
+        var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+
+        var rows = await cmd.ExecuteNonQueryAsync(ct);
+        if (rows == 0)
+        {
+            throw new ArgumentException("Không tìm thấy tài khoản để cập nhật mật khẩu.");
+        }
+
+        return true;
     }
 
     public async Task<bool> VerifyProfilePasswordAsync(Guid userId, string password, CancellationToken ct = default)
@@ -5720,115 +6303,137 @@ public class StudentPortalService : IStudentPortalService
         };
     }
 
-    public Task<TimetableHomeworkDto> SubmitHomeworkAsync(Guid userId, SubmitHomeworkInput input, CancellationToken ct = default)
+    private static bool _homeworkTableEnsured = false;
+
+    private async Task EnsureHomeworkSubmissionsTableAsync(CancellationToken ct)
     {
-        lock (_homeworkStore)
+        if (_homeworkTableEnsured) return;
+        try
         {
-            if (!_homeworkStore.TryGetValue(input.HomeworkId, out var hw))
-            {
-                hw = new TimetableHomeworkDto { Id = input.HomeworkId };
-                // Populate default metadata from seeded homework if available
-                if (input.HomeworkId == "hw-toan-11")
-                {
-                    hw.Title = "Bài tập 1 đến 5 SGK Đại số trang 29";
-                    hw.DueDate = "14/01/2026";
-                    hw.DueTime = "07:00";
-                }
-                else if (input.HomeworkId == "hw-van-11")
-                {
-                    hw.Title = "Soạn câu hỏi 1, 2, 3 phần Đọc hiểu (SGK trang 38)";
-                    hw.DueDate = "16/01/2026";
-                    hw.DueTime = "23:59";
-                }
-                else if (input.HomeworkId == "hw-ly-11")
-                {
-                    hw.Title = "Hoàn thành bảng số liệu đo chu kỳ T";
-                    hw.DueDate = "18/01/2026";
-                    hw.DueTime = "23:59";
-                }
-            }
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
-            hw.IsSubmitted = true;
-            hw.Status = "submitted";
-            hw.SubmissionType = input.SubmissionType;
-            hw.SubmittedAt = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
-            hw.StudentNote = input.StudentNote;
-
-            if (input.SubmissionType == "text")
-            {
-                hw.SubmissionText = input.TextContent;
-                hw.SubmissionFileName = null;
-                hw.SubmissionFileSize = null;
-                hw.SubmissionFileUrl = null;
-                hw.SubmissionLinkUrl = null;
-            }
-            else if (input.SubmissionType == "link")
-            {
-                hw.SubmissionLinkUrl = input.LinkUrl;
-                hw.SubmissionText = null;
-                hw.SubmissionFileName = null;
-                hw.SubmissionFileSize = null;
-                hw.SubmissionFileUrl = null;
-            }
-            else // "file"
-            {
-                hw.SubmissionFileName = input.FileName ?? "BaiLam_TrucTuyen.pdf";
-                hw.SubmissionFileSize = input.FileSize ?? "1.5 MB";
-                hw.SubmissionFileUrl = !string.IsNullOrWhiteSpace(input.FileUrl) ? input.FileUrl : "https://example.com/submissions/uploaded_file.pdf";
-                hw.SubmissionText = null;
-                hw.SubmissionLinkUrl = null;
-            }
-
-            _homeworkStore[input.HomeworkId] = hw;
-            return Task.FromResult(hw);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                CREATE TABLE IF NOT EXISTS public.student_homework_submissions (
+                    user_id UUID NOT NULL,
+                    homework_id VARCHAR(100) NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (user_id, homework_id)
+                );";
+            await cmd.ExecuteNonQueryAsync(ct);
+            _homeworkTableEnsured = true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể tạo bảng public.student_homework_submissions.");
         }
     }
 
-    public Task<TimetableHomeworkDto> UnsubmitHomeworkAsync(Guid userId, string homeworkId, CancellationToken ct = default)
+    private async Task SaveHomeworkSubmissionToDbAsync(Guid userId, TimetableHomeworkDto hw, CancellationToken ct)
     {
-        lock (_homeworkStore)
+        if (userId == Guid.Empty) return;
+        try
         {
-            if (!_homeworkStore.TryGetValue(homeworkId, out var hw))
-            {
-                hw = new TimetableHomeworkDto
-                {
-                    Id = homeworkId
-                };
-                if (homeworkId == "hw-toan-11")
-                {
-                    hw.Title = "Bài tập 1 đến 5 SGK Đại số trang 29";
-                    hw.DueDate = "14/01/2026";
-                    hw.DueTime = "07:00";
-                }
-                else if (homeworkId == "hw-van-11")
-                {
-                    hw.Title = "Soạn câu hỏi 1, 2, 3 phần Đọc hiểu (SGK trang 38)";
-                    hw.DueDate = "16/01/2026";
-                    hw.DueTime = "23:59";
-                }
-                else if (homeworkId == "hw-ly-11")
-                {
-                    hw.Title = "Hoàn thành bảng số liệu đo chu kỳ T";
-                    hw.DueDate = "18/01/2026";
-                    hw.DueTime = "23:59";
-                }
-            }
+            await EnsureHomeworkSubmissionsTableAsync(ct);
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
-            hw.IsSubmitted = false;
-            hw.Status = "pending";
-            hw.SubmittedAt = null;
-            hw.SubmissionText = null;
-            hw.SubmissionFileName = null;
-            hw.SubmissionFileSize = null;
-            hw.SubmissionFileUrl = null;
-            hw.SubmissionLinkUrl = null;
-            hw.StudentNote = null;
-            hw.Grade = null;
-            hw.TeacherFeedback = null;
-
-            _homeworkStore[homeworkId] = hw;
-            return Task.FromResult(hw);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO public.student_homework_submissions (user_id, homework_id, payload_json, updated_at)
+                VALUES (@userId, @hwId, @payload, now())
+                ON CONFLICT (user_id, homework_id)
+                DO UPDATE SET payload_json = EXCLUDED.payload_json, updated_at = now();";
+            var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+            var pHw = cmd.CreateParameter(); pHw.ParameterName = "hwId"; pHw.Value = hw.Id; cmd.Parameters.Add(pHw);
+            var pPayload = cmd.CreateParameter(); pPayload.ParameterName = "payload"; pPayload.Value = JsonSerializer.Serialize(hw); cmd.Parameters.Add(pPayload);
+            await cmd.ExecuteNonQueryAsync(ct);
         }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể lưu bài tập {HomeworkId} vào DB.", hw.Id);
+        }
+    }
+
+    public async Task<TimetableHomeworkDto> SubmitHomeworkAsync(Guid userId, SubmitHomeworkInput input, CancellationToken ct = default)
+    {
+        var hw = new TimetableHomeworkDto { Id = input.HomeworkId };
+        if (input.HomeworkId == "hw-toan-11")
+        {
+            hw.Title = "Bài tập 1 đến 5 SGK Đại số trang 29";
+            hw.DueDate = "14/01/2026";
+            hw.DueTime = "07:00";
+        }
+        else if (input.HomeworkId == "hw-van-11")
+        {
+            hw.Title = "Soạn câu hỏi 1, 2, 3 phần Đọc hiểu (SGK trang 38)";
+            hw.DueDate = "16/01/2026";
+            hw.DueTime = "23:59";
+        }
+        else if (input.HomeworkId == "hw-ly-11")
+        {
+            hw.Title = "Hoàn thành bảng số liệu đo chu kỳ T";
+            hw.DueDate = "18/01/2026";
+            hw.DueTime = "23:59";
+        }
+
+        hw.IsSubmitted = true;
+        hw.Status = "submitted";
+        hw.SubmissionType = input.SubmissionType;
+        hw.SubmittedAt = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+        hw.StudentNote = input.StudentNote;
+
+        if (input.SubmissionType == "text")
+        {
+            hw.SubmissionText = input.TextContent;
+        }
+        else if (input.SubmissionType == "link")
+        {
+            hw.SubmissionLinkUrl = input.LinkUrl;
+        }
+        else
+        {
+            hw.SubmissionFileName = input.FileName;
+            hw.SubmissionFileSize = input.FileSize;
+            hw.SubmissionFileUrl = input.FileUrl;
+        }
+
+        await SaveHomeworkSubmissionToDbAsync(userId, hw, ct);
+        return hw;
+    }
+
+    public async Task<TimetableHomeworkDto> UnsubmitHomeworkAsync(Guid userId, string homeworkId, CancellationToken ct = default)
+    {
+        var hw = new TimetableHomeworkDto
+        {
+            Id = homeworkId,
+            IsSubmitted = false,
+            Status = "pending"
+        };
+
+        if (homeworkId == "hw-toan-11")
+        {
+            hw.Title = "Bài tập 1 đến 5 SGK Đại số trang 29";
+            hw.DueDate = "14/01/2026";
+            hw.DueTime = "07:00";
+        }
+        else if (homeworkId == "hw-van-11")
+        {
+            hw.Title = "Soạn câu hỏi 1, 2, 3 phần Đọc hiểu (SGK trang 38)";
+            hw.DueDate = "16/01/2026";
+            hw.DueTime = "23:59";
+        }
+        else if (homeworkId == "hw-ly-11")
+        {
+            hw.Title = "Hoàn thành bảng số liệu đo chu kỳ T";
+            hw.DueDate = "18/01/2026";
+            hw.DueTime = "23:59";
+        }
+
+        await SaveHomeworkSubmissionToDbAsync(userId, hw, ct);
+        return hw;
     }
 
     private static string MapRequestTypeVi(string type) => type.ToLowerInvariant() switch
@@ -5990,8 +6595,61 @@ public class StudentPortalService : IStudentPortalService
         };
     }
 
-    public Task<List<SubjectExamStudyPlanDto>> GetExamStudyPlansAsync(Guid userId, string? semester = null, string? academicYear = null, CancellationToken ct = default)
+    private static bool _studyTopicTableEnsured = false;
+
+    private async Task EnsureStudyTopicTableAsync(CancellationToken ct)
     {
+        if (_studyTopicTableEnsured) return;
+        try
+        {
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                CREATE TABLE IF NOT EXISTS public.student_study_topic_progress (
+                    user_id UUID NOT NULL,
+                    topic_id VARCHAR(64) NOT NULL,
+                    is_completed BOOLEAN NOT NULL DEFAULT false,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (user_id, topic_id)
+                );";
+            await cmd.ExecuteNonQueryAsync(ct);
+            _studyTopicTableEnsured = true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể tạo bảng public.student_study_topic_progress.");
+        }
+    }
+
+    public async Task<List<SubjectExamStudyPlanDto>> GetExamStudyPlansAsync(Guid userId, string? semester = null, string? academicYear = null, CancellationToken ct = default)
+    {
+        var userProgress = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        if (userId != Guid.Empty)
+        {
+            try
+            {
+                await EnsureStudyTopicTableAsync(ct);
+                var conn = _dbContext.Database.GetDbConnection();
+                if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT topic_id, is_completed FROM public.student_study_topic_progress WHERE user_id = @userId;";
+                var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+
+                await using var rdr = await cmd.ExecuteReaderAsync(ct);
+                while (await rdr.ReadAsync(ct))
+                {
+                    userProgress[rdr.GetString(0)] = rdr.GetBoolean(1);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Không thể tải tiến độ ôn tập từ DB cho user {UserId}.", userId);
+            }
+        }
+
         var plans = new List<SubjectExamStudyPlanDto>
         {
             new()
@@ -6089,18 +6747,48 @@ public class StudentPortalService : IStudentPortalService
 
         foreach (var p in plans)
         {
+            foreach (var t in p.Topics)
+            {
+                if (userProgress.TryGetValue(t.Id, out var savedState))
+                {
+                    t.IsCompleted = savedState;
+                }
+            }
             p.TotalTopics = p.Topics.Count;
             p.CompletedTopics = p.Topics.Count(t => t.IsCompleted);
             p.ReadinessPercent = p.TotalTopics > 0 ? (int)Math.Round((double)p.CompletedTopics / p.TotalTopics * 100) : 0;
         }
 
-        return Task.FromResult(plans);
+        return plans;
     }
 
-    public Task<bool> ToggleStudyTopicAsync(Guid userId, string topicId, bool isCompleted, CancellationToken ct = default)
+    public async Task<bool> ToggleStudyTopicAsync(Guid userId, string topicId, bool isCompleted, CancellationToken ct = default)
     {
-        _completedStudyTopics[topicId] = isCompleted;
-        return Task.FromResult(true);
+        if (userId == Guid.Empty || string.IsNullOrWhiteSpace(topicId)) return false;
+
+        try
+        {
+            await EnsureStudyTopicTableAsync(ct);
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO public.student_study_topic_progress (user_id, topic_id, is_completed, updated_at)
+                VALUES (@userId, @topicId, @isCompleted, now())
+                ON CONFLICT (user_id, topic_id)
+                DO UPDATE SET is_completed = EXCLUDED.is_completed, updated_at = now();";
+            var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+            var pTopic = cmd.CreateParameter(); pTopic.ParameterName = "topicId"; pTopic.Value = topicId.Trim(); cmd.Parameters.Add(pTopic);
+            var pComp = cmd.CreateParameter(); pComp.ParameterName = "isCompleted"; pComp.Value = isCompleted; cmd.Parameters.Add(pComp);
+            await cmd.ExecuteNonQueryAsync(ct);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể lưu tiến độ ôn tập topic {TopicId} vào DB.", topicId);
+            return false;
+        }
     }
 
     // =========================================================================
@@ -6270,101 +6958,485 @@ Nếu học sinh đăng ký nhận trực tiếp tại trường:
         }
     };
 
-    public Task<AiAssistantResponseDto> AskAiAssistantAsync(Guid userId, AiAssistantMessageInput input, CancellationToken ct = default)
+    private static bool _aiChatTablesEnsured = false;
+
+    private async Task EnsureAiChatTablesExistAsync(CancellationToken ct)
     {
-        var rawMsg = (input.Message ?? string.Empty).Trim().ToLowerInvariant();
+        if (_aiChatTablesEnsured) return;
+
+        try
+        {
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                CREATE TABLE IF NOT EXISTS public.student_ai_conversations (
+                    id UUID PRIMARY KEY,
+                    user_id UUID NOT NULL,
+                    title VARCHAR(200) NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+
+                CREATE TABLE IF NOT EXISTS public.student_ai_messages (
+                    id UUID PRIMARY KEY,
+                    conversation_id UUID NOT NULL REFERENCES public.student_ai_conversations(id) ON DELETE CASCADE,
+                    sender VARCHAR(20) NOT NULL,
+                    content TEXT NOT NULL,
+                    action_link VARCHAR(255) NULL,
+                    action_text VARCHAR(255) NULL,
+                    suggested_questions_json TEXT NULL,
+                    source VARCHAR(30) NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_ai_conv_user_updated
+                    ON public.student_ai_conversations (user_id, updated_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_ai_msg_conv_created
+                    ON public.student_ai_messages (conversation_id, created_at ASC);
+            ";
+            await cmd.ExecuteNonQueryAsync(ct);
+            _aiChatTablesEnsured = true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể tự động tạo bảng lịch sử SOMS AI.");
+        }
+    }
+
+    private static string BuildConversationTitle(string message)
+    {
+        var cleaned = (message ?? string.Empty).Replace("\r", " ").Replace("\n", " ").Trim();
+        while (cleaned.Contains("  ")) cleaned = cleaned.Replace("  ", " ");
+        if (string.IsNullOrWhiteSpace(cleaned)) return "Cuộc trò chuyện mới";
+        return cleaned.Length <= 65 ? cleaned : cleaned[..62].TrimEnd() + "...";
+    }
+
+    public async Task<AiAssistantResponseDto> AskAiAssistantAsync(Guid userId, AiAssistantMessageInput input, CancellationToken ct = default)
+    {
+        var trimmedMessage = (input.Message ?? string.Empty).Trim();
+        await EnsureAiChatTablesExistAsync(ct);
+
+        StudentAiConversation? conversation = null;
+        var historyToUse = input.History;
+
+        if (userId != Guid.Empty && !string.IsNullOrWhiteSpace(trimmedMessage))
+        {
+            try
+            {
+                if (Guid.TryParse(input.ConversationId, out var existingConvId))
+                {
+                    conversation = await _dbContext.StudentAiConversations
+                        .FirstOrDefaultAsync(c => c.Id == existingConvId && c.UserId == userId, ct);
+
+                    if (conversation != null && (historyToUse == null || historyToUse.Count == 0))
+                    {
+                        var recentMsgs = await _dbContext.StudentAiMessages
+                            .AsNoTracking()
+                            .Where(m => m.ConversationId == conversation.Id)
+                            .OrderByDescending(m => m.CreatedAt)
+                            .Take(10)
+                            .ToListAsync(ct);
+
+                        historyToUse = recentMsgs
+                            .OrderBy(m => m.CreatedAt)
+                            .Select(m => new AiChatHistoryItemDto
+                            {
+                                Role = m.Sender == "user" ? "user" : "model",
+                                Text = m.Content
+                            })
+                            .ToList();
+                    }
+                }
+
+                if (conversation == null)
+                {
+                    conversation = new StudentAiConversation
+                    {
+                        Id = Guid.NewGuid(),
+                        UserId = userId,
+                        Title = BuildConversationTitle(trimmedMessage),
+                        CreatedAt = DateTime.UtcNow,
+                        UpdatedAt = DateTime.UtcNow
+                    };
+                    _dbContext.StudentAiConversations.Add(conversation);
+                }
+
+                _dbContext.StudentAiMessages.Add(new StudentAiMessage
+                {
+                    Id = Guid.NewGuid(),
+                    ConversationId = conversation.Id,
+                    Sender = "user",
+                    Content = trimmedMessage,
+                    CreatedAt = DateTime.UtcNow
+                });
+
+                conversation.UpdatedAt = DateTime.UtcNow;
+                await _dbContext.SaveChangesAsync(ct);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Không thể lưu tin nhắn người dùng vào DB lịch sử AI.");
+                conversation = null;
+            }
+        }
+
+        AiAssistantResponseDto reply;
+        if (_geminiAiService is { IsConfigured: true } && !string.IsNullOrWhiteSpace(trimmedMessage))
+        {
+            var studentContext = await BuildStudentAiContextAsync(userId, ct);
+            var aiReply = await _geminiAiService.GenerateStudentAssistantReplyAsync(
+                trimmedMessage,
+                historyToUse,
+                studentContext,
+                ct);
+
+            reply = aiReply ?? BuildRuleBasedAiFallback(trimmedMessage);
+        }
+        else
+        {
+            reply = BuildRuleBasedAiFallback(trimmedMessage);
+        }
+
+        if (conversation != null)
+        {
+            try
+            {
+                _dbContext.StudentAiMessages.Add(new StudentAiMessage
+                {
+                    Id = Guid.NewGuid(),
+                    ConversationId = conversation.Id,
+                    Sender = "ai",
+                    Content = reply.Response,
+                    ActionLink = reply.ActionLink,
+                    ActionText = reply.ActionText,
+                    SuggestedQuestionsJson = reply.SuggestedQuestions is { Count: > 0 }
+                        ? JsonSerializer.Serialize(reply.SuggestedQuestions)
+                        : null,
+                    Source = reply.Source,
+                    CreatedAt = DateTime.UtcNow
+                });
+
+                conversation.UpdatedAt = DateTime.UtcNow;
+                await _dbContext.SaveChangesAsync(ct);
+
+                reply.ConversationId = conversation.Id;
+                reply.ConversationTitle = conversation.Title;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Không thể lưu phản hồi AI vào DB lịch sử.");
+            }
+        }
+
+        return reply;
+    }
+
+    public async Task<List<AiConversationSummaryDto>> GetAiConversationsAsync(Guid userId, CancellationToken ct = default)
+    {
+        if (userId == Guid.Empty) return new List<AiConversationSummaryDto>();
+        await EnsureAiChatTablesExistAsync(ct);
+
+        try
+        {
+            var conversations = await _dbContext.StudentAiConversations
+                .AsNoTracking()
+                .Where(c => c.UserId == userId)
+                .OrderByDescending(c => c.UpdatedAt)
+                .Take(30)
+                .Select(c => new AiConversationSummaryDto
+                {
+                    Id = c.Id,
+                    Title = c.Title,
+                    MessageCount = c.Messages.Count,
+                    LastMessagePreview = c.Messages
+                        .OrderByDescending(m => m.CreatedAt)
+                        .Select(m => m.Content)
+                        .FirstOrDefault() ?? string.Empty,
+                    CreatedAt = c.CreatedAt,
+                    UpdatedAt = c.UpdatedAt
+                })
+                .ToListAsync(ct);
+
+            foreach (var conv in conversations)
+            {
+                var cleanPreview = conv.LastMessagePreview.Replace("**", "").Replace("\n", " ").Trim();
+                conv.LastMessagePreview = cleanPreview.Length <= 80 ? cleanPreview : cleanPreview[..77] + "...";
+            }
+
+            return conversations;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể tải danh sách lịch sử trò chuyện AI.");
+            return new List<AiConversationSummaryDto>();
+        }
+    }
+
+    public async Task<AiConversationDetailDto?> GetAiConversationDetailAsync(Guid userId, Guid conversationId, CancellationToken ct = default)
+    {
+        if (userId == Guid.Empty) return null;
+        await EnsureAiChatTablesExistAsync(ct);
+
+        try
+        {
+            var conv = await _dbContext.StudentAiConversations
+                .AsNoTracking()
+                .Include(c => c.Messages.OrderBy(m => m.CreatedAt))
+                .FirstOrDefaultAsync(c => c.Id == conversationId && c.UserId == userId, ct);
+
+            if (conv == null) return null;
+
+            return new AiConversationDetailDto
+            {
+                Id = conv.Id,
+                Title = conv.Title,
+                CreatedAt = conv.CreatedAt,
+                UpdatedAt = conv.UpdatedAt,
+                Messages = conv.Messages.Select(m =>
+                {
+                    var suggestions = new List<string>();
+                    if (!string.IsNullOrWhiteSpace(m.SuggestedQuestionsJson))
+                    {
+                        try
+                        {
+                            suggestions = JsonSerializer.Deserialize<List<string>>(m.SuggestedQuestionsJson) ?? new List<string>();
+                        }
+                        catch { }
+                    }
+
+                    return new AiChatMessageDto
+                    {
+                        Id = m.Id,
+                        Sender = m.Sender,
+                        Text = m.Content,
+                        ActionLink = m.ActionLink,
+                        ActionText = m.ActionText,
+                        SuggestedQuestions = suggestions,
+                        Source = m.Source,
+                        Timestamp = m.CreatedAt
+                    };
+                }).ToList()
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể tải chi tiết cuộc trò chuyện AI {ConversationId}.", conversationId);
+            return null;
+        }
+    }
+
+    public async Task<bool> DeleteAiConversationAsync(Guid userId, Guid conversationId, CancellationToken ct = default)
+    {
+        if (userId == Guid.Empty) return false;
+        await EnsureAiChatTablesExistAsync(ct);
+
+        var conv = await _dbContext.StudentAiConversations
+            .FirstOrDefaultAsync(c => c.Id == conversationId && c.UserId == userId, ct);
+
+        if (conv == null) return false;
+
+        _dbContext.StudentAiConversations.Remove(conv);
+        await _dbContext.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<bool> ClearAiConversationsAsync(Guid userId, CancellationToken ct = default)
+    {
+        if (userId == Guid.Empty) return false;
+        await EnsureAiChatTablesExistAsync(ct);
+
+        var convs = await _dbContext.StudentAiConversations
+            .Where(c => c.UserId == userId)
+            .ToListAsync(ct);
+
+        if (convs.Count == 0) return true;
+
+        _dbContext.StudentAiConversations.RemoveRange(convs);
+        await _dbContext.SaveChangesAsync(ct);
+        return true;
+    }
+
+    private async Task<string> BuildStudentAiContextAsync(Guid userId, CancellationToken ct)
+    {
+        var sb = new System.Text.StringBuilder();
+
+        try
+        {
+            var profile = await GetProfileAsync(userId, ct);
+            if (profile != null)
+            {
+                sb.AppendLine($"- Học sinh: {profile.FullName} (Mã HS: {profile.StudentCode}), Lớp: {profile.ClassName}, Năm học: {profile.AcademicYear}, GVCN: {profile.HomeroomTeacher}.");
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Không thể lấy hồ sơ học sinh cho ngữ cảnh AI.");
+        }
+
+        try
+        {
+            var grades = await GetGradesAsync(userId, ct: ct);
+            if (grades != null)
+            {
+                sb.AppendLine($"- Kết quả học tập ({grades.Semester} - {grades.AcademicYear}): ĐTB chung = {grades.OverallGpa?.ToString("0.00") ?? "chưa có"}, Học lực = {grades.AcademicRank}, Hạnh kiểm = {grades.ConductRank}, Xếp hạng lớp = {grades.ClassRank}.");
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Không thể lấy điểm số học sinh cho ngữ cảnh AI.");
+        }
+
+        try
+        {
+            var fees = await GetFeesAsync(userId, ct);
+            if (fees != null)
+            {
+                var unpaidItems = fees.FeeItems
+                    .Where(f => !string.Equals(f.Status, "paid", StringComparison.OrdinalIgnoreCase))
+                    .Take(5)
+                    .Select(f => $"{f.Title} ({f.RemainingAmount:N0}đ, hạn {f.DueDateFormatted}, trạng thái: {f.StatusTextVi})")
+                    .ToList();
+
+                sb.AppendLine($"- Học phí ({fees.Semester} - {fees.AcademicYear}): Tổng phải nộp = {fees.TotalPayableFormatted}, Đã nộp = {fees.TotalPaidFormatted}, Còn nợ = {fees.RemainingBalanceFormatted}.");
+                if (unpaidItems.Count > 0)
+                {
+                    sb.AppendLine($"  + Các khoản chưa hoàn tất: {string.Join("; ", unpaidItems)}.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Không thể lấy học phí học sinh cho ngữ cảnh AI.");
+        }
+
+        try
+        {
+            var exams = await GetExamsAsync(userId, ct);
+            var upcomingExams = exams
+                .Where(e => !string.Equals(e.Status, "completed", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(e => e.StartsAt)
+                .Take(4)
+                .Select(e => $"{e.SubjectName} ({e.ExamType}, ngày {e.ExamDateFormatted}, phòng {e.RoomName}, SBD {e.StudentIdNumber})")
+                .ToList();
+
+            if (upcomingExams.Count > 0)
+            {
+                sb.AppendLine($"- Lịch thi sắp tới: {string.Join("; ", upcomingExams)}.");
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Không thể lấy lịch thi học sinh cho ngữ cảnh AI.");
+        }
+
+        return sb.Length > 0
+            ? sb.ToString()
+            : "- Không có dữ liệu cá nhân bổ sung; hãy trả lời theo quy chế và hướng dẫn chung của SOMS.";
+    }
+
+    private static AiAssistantResponseDto BuildRuleBasedAiFallback(string? message)
+    {
+        var rawMsg = (message ?? string.Empty).Trim().ToLowerInvariant();
 
         // 1. Intent: Giấy xác nhận, Cấp thẻ, Dịch vụ một cửa
         if (rawMsg.Contains("xác nhận") || rawMsg.Contains("giấy tờ") || rawMsg.Contains("thẻ học sinh") || rawMsg.Contains("một cửa") || rawMsg.Contains("sao bạ") || rawMsg.Contains("học bạ"))
         {
-            return Task.FromResult(new AiAssistantResponseDto
+            return new AiAssistantResponseDto
             {
                 Response = "Chào em! Nhà trường hiện đã hỗ trợ **Cổng Dịch vụ Một cửa điện tử 24/7** ngay trên hệ thống SOMS. Em có thể đăng ký trực tuyến cấp:\n\n1. **Giấy xác nhận học sinh** (Dùng vay vốn ngân hàng, giảm vé xe buýt, hoãn NVQS...)\n2. **Cấp lại Thẻ học sinh thông minh**\n3. **Bản sao Học bạ & Bảng điểm có xác nhận của BGH**\n\nEm có thể lựa chọn nhận **Bản PDF có chữ ký số điện tử** (tải về ngay trên cổng sau 24h) hoặc **Nhận trực tiếp bản giấy** có dấu đỏ tại Văn phòng Một cửa.",
-                ActionLink = "/student/support?tab=services",
+                ActionLink = "/student/procedures",
                 ActionText = "Đến Cổng Một Cửa đăng ký ngay",
+                Source = "fallback",
                 SuggestedQuestions = new List<string>
                 {
                     "Thời gian cấp Giấy xác nhận là bao lâu?",
                     "Cấp lại thẻ học sinh mất phí bao nhiêu?",
                     "Cách tải bản sao học bạ điện tử?"
                 }
-            });
+            };
         }
 
         // 2. Intent: Lịch thi, Phòng thi, Số báo danh, Hoãn thi, Phúc khảo
         if (rawMsg.Contains("lịch thi") || rawMsg.Contains("phòng thi") || rawMsg.Contains("số báo danh") || rawMsg.Contains("sbd") || rawMsg.Contains("hoãn thi") || rawMsg.Contains("phúc khảo") || rawMsg.Contains("kiểm tra"))
         {
-            return Task.FromResult(new AiAssistantResponseDto
+            return new AiAssistantResponseDto
             {
                 Response = "Chào em! Về kỳ thi và kiểm tra định kỳ tại THPT Chuyên SOMS:\n\n* **Lịch thi & SBD:** Em vào phân hệ **Lịch thi & Khảo thí** để tra cứu chính xác phòng thi, số báo danh và ca thi của từng môn.\n* **Xin hoãn thi:** Nếu gặp vấn đề sức khỏe đột xuất, em có thể nộp **Đơn xin hoãn thi trực tuyến** trước giờ thi kèm minh chứng y tế.\n* **Phúc khảo điểm:** Sau khi công bố điểm chính thức, học sinh có **05 ngày làm việc** để gửi yêu cầu phúc khảo bài thi trên hệ thống.",
                 ActionLink = "/student/exams",
                 ActionText = "Xem Lịch thi & Phòng thi của em",
+                Source = "fallback",
                 SuggestedQuestions = new List<string>
                 {
                     "Quy chế phòng thi mang theo những gì?",
                     "Bao lâu sau khi thi thì có điểm số?",
                     "Thủ tục xin hoãn thi môn kiểm tra chung?"
                 }
-            });
+            };
         }
 
         // 3. Intent: Cách tính điểm, Học lực, Thông tư 22, Xếp loại
         if (rawMsg.Contains("tính điểm") || rawMsg.Contains("thông tư 22") || rawMsg.Contains("học lực") || rawMsg.Contains("giỏi") || rawMsg.Contains("xuất sắc") || rawMsg.Contains("điểm trung bình") || rawMsg.Contains("đtb"))
         {
-            return Task.FromResult(new AiAssistantResponseDto
+            return new AiAssistantResponseDto
             {
-                Response = "Theo **Thông tư 22/2021/TT-BGDĐT** của Bộ GD&ĐT, điểm trung bình môn học kỳ được tính theo công thức:\n\n$$\\text{ĐTBmhk} = \\frac{\\sum ĐĐG_{tx} + 2 \\times ĐĐG_{gk} + 3 \\times ĐĐG_{ck}}{\\text{Số cột } ĐĐG_{tx} + 5}$$\n\n* **Danh hiệu Học sinh Giỏi (Mức Tốt):** Tất cả các môn nhận xét đạt Đạt; tất cả các môn tính điểm có ĐTB từ 6.5 trở lên, và có ít nhất 06 môn đạt từ **8.0 trở lên**.\n* **Danh hiệu Học sinh Xuất sắc:** Đạt mức Tốt và có ít nhất 06 môn có ĐTB từ **9.0 trở lên**.\n\nEm có thể sử dụng công cụ **Dự tính điểm mục tiêu (Simulator)** tại trang Kết quả học tập để tính toán điểm số cần đạt nhé!",
+                Response = "Theo **Thông tư 22/2021/TT-BGDĐT** của Bộ GD&ĐT, điểm trung bình môn học kỳ được tính theo công thức:\n\n**ĐTBmhk = (Tổng ĐĐGtx + 2 × ĐĐGgk + 3 × ĐĐGck) / (Số cột ĐĐGtx + 5)**\n\n* **Danh hiệu Học sinh Giỏi (Mức Tốt):** Tất cả các môn nhận xét đạt Đạt; tất cả các môn tính điểm có ĐTB từ 6.5 trở lên, và có ít nhất 06 môn đạt từ **8.0 trở lên**.\n* **Danh hiệu Học sinh Xuất sắc:** Đạt mức Tốt và có ít nhất 06 môn có ĐTB từ **9.0 trở lên**.\n\nEm có thể sử dụng công cụ **Dự tính điểm mục tiêu (Simulator)** tại trang Kết quả học tập để tính toán điểm số cần đạt nhé!",
                 ActionLink = "/student/grades",
                 ActionText = "Mở Bảng tính điểm mục tiêu",
+                Source = "fallback",
                 SuggestedQuestions = new List<string>
                 {
                     "Có môn dưới 5.0 thì có được học sinh Khá không?",
                     "Môn Thể dục và GDQP được đánh giá như thế nào?",
                     "Khi nào thì phải thi lại hoặc rèn luyện hè?"
                 }
-            });
+            };
         }
 
         // 4. Intent: Học phí, Nộp tiền, Biên lai, VietQR
         if (rawMsg.Contains("học phí") || rawMsg.Contains("nộp tiền") || rawMsg.Contains("khoản thu") || rawMsg.Contains("biên lai") || rawMsg.Contains("vietqr") || rawMsg.Contains("ngân hàng"))
         {
-            return Task.FromResult(new AiAssistantResponseDto
+            return new AiAssistantResponseDto
             {
                 Response = "Chào em! Nhà trường hỗ trợ nộp học phí và các khoản thu hoàn toàn trực tuyến qua chuẩn **Napas 247 VietQR**:\n\n1. Vào mục **Học phí & Khoản thu** trên cổng SOMS.\n2. Chọn hóa đơn cần nộp và nhấn **'Thanh toán VietQR'**.\n3. Dùng App ngân hàng hoặc Ví điện tử quét mã QR để chuyển khoản. Hệ thống tự động gạch nợ sau 5 - 10 giây.\n4. Sau khi thanh toán, em có thể tải ngay **Biên lai thu tiền điện tử** hợp lệ.",
                 ActionLink = "/student/fees",
                 ActionText = "Kiểm tra Học phí & Nộp ngay",
+                Source = "fallback",
                 SuggestedQuestions = new List<string>
                 {
                     "Hạn nộp học phí học kỳ này là ngày nào?",
                     "Có thể thanh toán qua MoMo hoặc ZaloPay không?",
                     "Cách xin cấp lại biên lai học phí đã nộp?"
                 }
-            });
+            };
         }
 
         // 5. Intent: Mật khẩu, Tài khoản, Bảo mật, Quên mật khẩu
         if (rawMsg.Contains("mật khẩu") || rawMsg.Contains("tài khoản") || rawMsg.Contains("đăng nhập") || rawMsg.Contains("bảo mật") || rawMsg.Contains("quên pass"))
         {
-            return Task.FromResult(new AiAssistantResponseDto
+            return new AiAssistantResponseDto
             {
                 Response = "Để bảo vệ tài khoản SOMS của em:\n\n* **Đổi mật khẩu:** Em có thể vào mục **Hồ sơ cá nhân -> Cài đặt tài khoản** để chủ động đổi mật khẩu định kỳ.\n* **Quên mật khẩu:** Nhấn vào liên kết 'Quên mật khẩu' tại màn hình đăng nhập để nhận mã OTP khôi phục gửi về số điện thoại/email phụ huynh.\n* Nếu cần hỗ trợ khẩn cấp, em hãy gửi tin nhắn cho **Phòng Công nghệ thông tin** hoặc liên hệ giáo viên chủ nhiệm.",
                 ActionLink = "/student/profile",
                 ActionText = "Đến trang Cài đặt tài khoản",
+                Source = "fallback",
                 SuggestedQuestions = new List<string>
                 {
                     "Mật khẩu cần đáp ứng yêu cầu gì?",
                     "Làm sao để liên hệ Phòng CNTT trường?",
                     "Có thể đăng nhập bằng VNeID không?"
                 }
-            });
+            };
         }
 
         // 6. Default response
-        return Task.FromResult(new AiAssistantResponseDto
+        return new AiAssistantResponseDto
         {
-            Response = $"Chào em! Tôi là **Trợ lý ảo SOMS AI (24/7)** của Trường THPT Chuyên SOMS.\n\nTôi có thể giải đáp ngay lập tức cho em các thông tin về:\n\n* 📋 **Quy chế & Cách tính điểm** học kỳ theo Thông tư 22.\n* 📅 **Lịch thi, Phòng thi** và thủ tục phúc khảo / xin hoãn thi.\n* 🏛️ **Cổng Dịch vụ một cửa:** Đăng ký Giấy xác nhận học sinh, cấp lại thẻ học sinh trực tuyến.\n* 💳 **Học phí & Thanh toán VietQR** tự động.\n* 📞 **Gửi yêu cầu hỗ trợ** trực tiếp đến các Phòng ban nhà trường.\n\nEm cần tôi hỗ trợ nội dung gì hôm nay?",
+            Response = "Chào em! Tôi là **Trợ lý ảo SOMS AI (24/7)** của Trường THPT Chuyên SOMS.\n\nTôi có thể giải đáp ngay lập tức cho em các thông tin về:\n\n* 📋 **Quy chế & Cách tính điểm** học kỳ theo Thông tư 22.\n* 📅 **Lịch thi, Phòng thi** và thủ tục phúc khảo / xin hoãn thi.\n* 🏛️ **Cổng Dịch vụ một cửa:** Đăng ký Giấy xác nhận học sinh, cấp lại thẻ học sinh trực tuyến.\n* 💳 **Học phí & Thanh toán VietQR** tự động.\n* 📞 **Gửi yêu cầu hỗ trợ** trực tiếp đến các Phòng ban nhà trường.\n\nEm cần tôi hỗ trợ nội dung gì hôm nay?",
             ActionLink = "/student/support",
             ActionText = "Xem Tổng quan Cổng Hỗ trợ",
+            Source = "fallback",
             SuggestedQuestions = new List<string>
             {
                 "Cách xin Giấy xác nhận học sinh trực tuyến?",
@@ -6372,7 +7444,7 @@ Nếu học sinh đăng ký nhận trực tiếp tại trường:
                 "Lịch thi giữa kỳ I bắt đầu khi nào?",
                 "Làm sao để thanh toán học phí qua VietQR?"
             }
-        });
+        };
     }
 
     public Task<List<KnowledgeBaseArticleDto>> GetKnowledgeArticlesAsync(string? category = null, string? query = null, CancellationToken ct = default)

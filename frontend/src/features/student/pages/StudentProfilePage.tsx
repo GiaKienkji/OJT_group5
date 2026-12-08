@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useStudentProfile } from '../hooks/useStudentProfile';
 import { studentApi } from '../services/studentApi';
+import { studentToast } from '../components/StudentFeedbackHost';
 import {
   IdCard,
   Users,
@@ -26,7 +27,8 @@ import {
   Eye,
   EyeOff,
   KeyRound,
-  QrCode
+  QrCode,
+  Camera
 } from 'lucide-react';
 import { CreateProfileUpdateRequestPayload, StudentDocument } from '../types/student.types';
 
@@ -70,26 +72,46 @@ export const StudentProfilePage: React.FC = () => {
 
   // Quick edit contact inline
   const [isEditingContact, setIsEditingContact] = useState(false);
-  const [contactPhone, setContactPhone] = useState(profile?.phone || '0987 654 321');
-  const [contactAddress, setContactAddress] = useState(profile?.contactAddress || 'Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội');
+  const [contactPhone, setContactPhone] = useState(profile?.phone || '');
+  const [contactAddress, setContactAddress] = useState(profile?.contactAddress || '');
   const [isSavingContact, setIsSavingContact] = useState(false);
   const [contactSaveSuccess, setContactSaveSuccess] = useState(false);
 
-  if (isLoading) {
-    return (
-      <div className="space-y-6 animate-pulse">
-        <div className="h-44 bg-white rounded-3xl border border-slate-100" />
-        <div className="h-14 bg-white rounded-2xl border border-slate-100" />
-        <div className="h-96 bg-white rounded-3xl border border-slate-100" />
-      </div>
-    );
-  }
+  // Avatar upload
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+
+  useEffect(() => {
+    if (profile) {
+      setContactPhone(profile.phone || '');
+      setContactAddress(profile.contactAddress || profile.address || '');
+    }
+  }, [profile]);
+
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      studentToast('Ảnh đại diện tối đa 3MB.', 'warning');
+      return;
+    }
+    setIsUploadingAvatar(true);
+    try {
+      await studentApi.uploadAvatar(file);
+      await refetch();
+    } catch (err: any) {
+      studentToast(err?.message || 'Không thể tải ảnh đại diện lên.', 'error');
+    } finally {
+      setIsUploadingAvatar(false);
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+    }
+  };
 
   // Handle submit update request
   const handleCreateUpdateRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!requestContent.trim()) {
-      alert('Vui lòng nhập nội dung đề xuất cập nhật.');
+      studentToast('Vui lòng nhập nội dung đề xuất cập nhật.', 'warning');
       return;
     }
 
@@ -110,7 +132,7 @@ export const StudentProfilePage: React.FC = () => {
         setRequestSuccessMsg(null);
       }, 1500);
     } catch (err: any) {
-      alert(err.message || 'Không thể gửi yêu cầu cập nhật.');
+      studentToast(err.message || 'Không thể gửi yêu cầu cập nhật.', 'error');
     } finally {
       setIsSubmittingRequest(false);
     }
@@ -160,7 +182,7 @@ export const StudentProfilePage: React.FC = () => {
       await refetch();
       setTimeout(() => setContactSaveSuccess(false), 3000);
     } catch (err) {
-      alert('Không thể lưu thông tin liên hệ.');
+      studentToast('Không thể lưu thông tin liên hệ.', 'error');
     } finally {
       setIsSavingContact(false);
     }
@@ -348,13 +370,29 @@ export const StudentProfilePage: React.FC = () => {
         {/* Content of Hero Card */}
         <div className="relative z-10 p-6 sm:p-8 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 sm:gap-6">
-            {/* Avatar Circle */}
+            {/* Avatar Circle with Upload */}
             <div className="relative group shrink-0">
               <img
                 src={avatarUrl}
                 alt={fullName}
-                className="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover ring-4 ring-white shadow-md"
+                className={`w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover ring-4 ring-white shadow-md ${isUploadingAvatar ? 'opacity-60' : ''}`}
               />
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleAvatarChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={isUploadingAvatar}
+                onClick={() => avatarInputRef.current?.click()}
+                title="Đổi ảnh đại diện"
+                className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-blue-600 hover:bg-blue-700 text-white border-2 border-white shadow-md flex items-center justify-center transition-transform hover:scale-105 cursor-pointer disabled:opacity-60"
+              >
+                <Camera className="w-3.5 h-3.5" />
+              </button>
             </div>
 
             {/* Name, Status, Badges */}
@@ -1212,7 +1250,7 @@ export const StudentProfilePage: React.FC = () => {
               </button>
 
               <button
-                onClick={() => alert('Phiên đăng nhập hiện tại trên thiết bị này là an toàn.')}
+                onClick={() => studentToast('Phiên đăng nhập hiện tại trên thiết bị này đang hoạt động an toàn.', 'success')}
                 className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-xs sm:text-sm flex items-center gap-2 transition-all cursor-pointer"
               >
                 <KeyRound className="w-4 h-4 text-slate-500" />

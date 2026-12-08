@@ -36,6 +36,7 @@ import {
   Download
 } from 'lucide-react';
 import { studentApi } from '../services/studentApi';
+import { studentToast } from '../components/StudentFeedbackHost';
 import { CreatePaymentResponse, StudentFeeExemptionRequest, CreateFeeExemptionInput } from '../types/student.types';
 
 interface FeeItemView {
@@ -456,7 +457,7 @@ export const StudentFeesPage: React.FC = () => {
   const handleSubmitExemption = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!exemptionFormData.reason.trim()) {
-      alert('Vui lòng nhập rõ lý do và căn cứ chính sách theo Nghị định 81/2021/NĐ-CP');
+      studentToast('Vui lòng nhập rõ lý do và căn cứ chính sách theo Nghị định 81/2021/NĐ-CP', 'warning');
       return;
     }
     setIsSubmittingExemption(true);
@@ -473,31 +474,15 @@ export const StudentFeesPage: React.FC = () => {
       setPaymentSuccessAlert('Đã gửi hồ sơ đề nghị miễn giảm học phí NĐ 81 thành công! Hồ sơ đang chờ phòng Kế toán duyệt.');
       setTimeout(() => setPaymentSuccessAlert(null), 5000);
     } catch {
-      alert('Không thể gửi hồ sơ miễn giảm lúc này. Vui lòng thử lại.');
+      studentToast('Không thể gửi hồ sơ miễn giảm lúc này. Vui lòng thử lại.', 'error');
     } finally {
       setIsSubmittingExemption(false);
     }
   };
 
-  const handleSimulateApproveExemption = async (requestId: string) => {
-    try {
-      await studentApi.reviewFeeExemption(requestId, {
-        approve: true,
-        reviewerName: 'Nguyễn Văn Tuấn (Kế toán trưởng)',
-        reviewNotes: 'Đã kiểm tra hồ sơ thực tế. Chấp thuận miễn giảm theo Nghị định 81/2021/NĐ-CP.'
-      });
-      await loadExemptions();
-      reloadFees();
-      setPaymentSuccessAlert('Đã phê duyệt hồ sơ miễn giảm! Công nợ học phí đã được tự động giảm trừ vào số dư.');
-      setTimeout(() => setPaymentSuccessAlert(null), 5000);
-    } catch {
-      alert('Không thể duyệt hồ sơ.');
-    }
-  };
-
   const handlePrintReceipt = (receiptCode?: string) => {
     const code = receiptCode || selectedFeeForReceipt?.receiptCode || 'BL-2025-10-8542';
-    const printUrl = `http://localhost:5062/api/student/fees/receipts/${encodeURIComponent(code)}/print`;
+    const printUrl = `/api/student/fees/receipts/${encodeURIComponent(code)}/print`;
     window.open(printUrl, '_blank', 'width=920,height=960,scrollbars=yes,status=no,toolbar=no');
   };
 
@@ -2034,21 +2019,10 @@ export const StudentFeesPage: React.FC = () => {
                               Từ chối
                             </span>
                           ) : (
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1">
-                                <Clock className="w-3 h-3 text-amber-600" />
-                                <span>{req.statusTextVi}</span>
-                              </span>
-                              {/* Quick Test Approve button for testing / verification */}
-                              <button
-                                type="button"
-                                title="Bấm để mô phỏng Kế toán duyệt ngay lập tức và cấn trừ học phí"
-                                onClick={() => handleSimulateApproveExemption(req.id)}
-                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] shadow-2xs transition-colors cursor-pointer"
-                              >
-                                Duyệt thử nghiệm
-                              </button>
-                            </div>
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1 shrink-0">
+                              <Clock className="w-3 h-3 text-amber-600" />
+                              <span>{req.statusTextVi}</span>
+                            </span>
                           )}
                         </div>
                       </div>

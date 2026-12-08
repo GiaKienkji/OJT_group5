@@ -31,6 +31,7 @@ import {
   Download
 } from 'lucide-react';
 import { studentApi } from '../services/studentApi';
+import { studentToast } from '../components/StudentFeedbackHost';
 import {
   AttendanceSummary,
   AttendanceDailyDetail,
@@ -92,8 +93,6 @@ export const StudentAttendancePage: React.FC = () => {
   const [disputeSuccessMsg, setDisputeSuccessMsg] = useState<string | null>(null);
   const [disputedRecordKeys, setDisputedRecordKeys] = useState<string[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [processingLeaveId, setProcessingLeaveId] = useState<string | null>(null);
-  const [processingDisputeId, setProcessingDisputeId] = useState<string | null>(null);
   const [isNotificationModalOpen, setIsNotificationModalOpen] = useState(false);
 
   const showToast = (msg: string) => {
@@ -209,7 +208,7 @@ export const StudentAttendancePage: React.FC = () => {
   const handleSubmitLeaveRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!leaveReason.trim()) {
-      alert('Vui lòng nhập lý do xin nghỉ');
+      studentToast('Vui lòng nhập lý do xin nghỉ', 'warning');
       return;
     }
     setIsSubmittingLeave(true);
@@ -240,7 +239,7 @@ export const StudentAttendancePage: React.FC = () => {
         setLeaveNote('');
       }, 1500);
     } catch (err: any) {
-      alert(err.message || 'Có lỗi xảy ra khi gửi đơn xin nghỉ phép.');
+      studentToast(err.message || 'Có lỗi xảy ra khi gửi đơn xin nghỉ phép.', 'error');
     } finally {
       setIsSubmittingLeave(false);
     }
@@ -259,7 +258,7 @@ export const StudentAttendancePage: React.FC = () => {
     e.preventDefault();
     if (!selectedDisputeRow) return;
     if (!disputeReason.trim()) {
-      alert('Vui lòng nhập nội dung giải trình khiếu nại');
+      studentToast('Vui lòng nhập nội dung giải trình khiếu nại', 'warning');
       return;
     }
 
@@ -285,43 +284,9 @@ export const StudentAttendancePage: React.FC = () => {
         setDisputeSuccessMsg(null);
       }, 1500);
     } catch (err: any) {
-      alert(err.message || 'Có lỗi xảy ra khi gửi khiếu nại điểm danh.');
+      studentToast(err.message || 'Có lỗi xảy ra khi gửi khiếu nại điểm danh.', 'error');
     } finally {
       setIsSubmittingDispute(false);
-    }
-  };
-
-  // Thao tác duyệt/từ chối đơn xin nghỉ phép (Workflow tự động hóa)
-  const handleUpdateLeaveStatus = async (id: string, approve: boolean) => {
-    try {
-      setProcessingLeaveId(id);
-      const note = approve ? 'Đã duyệt phép bởi GVCN' : 'Không chấp thuận đơn nghỉ phép';
-      const updated = await studentApi.updateLeaveRequestStatus(id, approve, note);
-      setLeaveRequests(prev => prev.map(r => r.id === id ? updated : r));
-      showToast(approve ? 'Đã duyệt đơn nghỉ phép! Nhật ký điểm danh đã được cập nhật thành Có phép.' : 'Đã từ chối đơn nghỉ phép.');
-      await fetchAttendance();
-    } catch (error) {
-      console.error('Failed to update leave request status', error);
-      showToast('Có lỗi xảy ra khi cập nhật trạng thái đơn.');
-    } finally {
-      setProcessingLeaveId(null);
-    }
-  };
-
-  // Thao tác xử lý chấp thuận/bác bỏ khiếu nại báo sai điểm danh (Workflow tự động hóa)
-  const handleResolveDispute = async (id: string, approve: boolean) => {
-    try {
-      setProcessingDisputeId(id);
-      const note = approve ? 'Đã xác minh học sinh có mặt đúng giờ, đã điều chỉnh điểm danh.' : 'Qua kiểm tra camera giám sát lớp học, học sinh vắng mặt không lý do.';
-      const resolved = await studentApi.resolveAttendanceDispute(id, approve, note);
-      setAttendanceDisputes(prev => prev.map(d => d.id === id ? resolved : d));
-      showToast(approve ? 'Đã chấp thuận khiếu nại! Nhật ký điểm danh đã đổi thành Có mặt.' : 'Đã bác bỏ khiếu nại.');
-      await fetchAttendance();
-    } catch (error) {
-      console.error('Failed to resolve attendance dispute', error);
-      showToast('Có lỗi xảy ra khi xử lý khiếu nại.');
-    } finally {
-      setProcessingDisputeId(null);
     }
   };
 
@@ -2048,35 +2013,11 @@ export const StudentAttendancePage: React.FC = () => {
                       </div>
 
                       {req.status === 'pending' && (
-                        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-amber-50/60 p-2.5 rounded-xl border border-amber-200/60">
-                          <span className="text-[11px] text-amber-800 font-bold flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                            <span>Thao tác xét duyệt nhanh (Dành cho GVCN):</span>
+                        <div className="pt-2 border-t border-slate-100 flex items-center gap-2 bg-amber-50/60 p-2.5 rounded-xl border border-amber-200/60">
+                          <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          <span className="text-[11px] text-amber-800 font-semibold">
+                            Đơn đang chờ Giáo viên chủ nhiệm xác nhận và xét duyệt.
                           </span>
-                          <div className="flex items-center gap-1.5 ml-auto">
-                            <button
-                              type="button"
-                              disabled={processingLeaveId === req.id}
-                              onClick={() => handleUpdateLeaveStatus(req.id, true)}
-                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer shadow-2xs"
-                            >
-                              {processingLeaveId === req.id ? (
-                                <RotateCw className="w-3 h-3 animate-spin" />
-                              ) : (
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                              )}
-                              <span>Duyệt đơn (Có phép)</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={processingLeaveId === req.id}
-                              onClick={() => handleUpdateLeaveStatus(req.id, false)}
-                              className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[11px] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer shadow-2xs"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                              <span>Từ chối</span>
-                            </button>
-                          </div>
                         </div>
                       )}
                     </div>
@@ -2364,35 +2305,11 @@ export const StudentAttendancePage: React.FC = () => {
                       </div>
 
                       {dispute.status === 'pending' && (
-                        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-amber-50/60 p-2.5 rounded-xl border border-amber-200/60">
-                          <span className="text-[11px] text-amber-800 font-bold flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                            <span>Thao tác xử lý khiếu nại (Dành cho GVCN/Giám thị):</span>
+                        <div className="pt-2 border-t border-slate-100 flex items-center gap-2 bg-amber-50/60 p-2.5 rounded-xl border border-amber-200/60">
+                          <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          <span className="text-[11px] text-amber-800 font-semibold">
+                            Khiếu nại đang chờ Giáo viên chủ nhiệm / Giám thị xác minh.
                           </span>
-                          <div className="flex items-center gap-1.5 ml-auto">
-                            <button
-                              type="button"
-                              disabled={processingDisputeId === dispute.id}
-                              onClick={() => handleResolveDispute(dispute.id, true)}
-                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer shadow-2xs"
-                            >
-                              {processingDisputeId === dispute.id ? (
-                                <RotateCw className="w-3 h-3 animate-spin" />
-                              ) : (
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                              )}
-                              <span>Chấp thuận &amp; Sửa thành Có mặt</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={processingDisputeId === dispute.id}
-                              onClick={() => handleResolveDispute(dispute.id, false)}
-                              className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[11px] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer shadow-2xs"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                              <span>Bác bỏ</span>
-                            </button>
-                          </div>
                         </div>
                       )}
                     </div>
