@@ -9,11 +9,12 @@ import { ParentProceduresPage } from '../pages/ParentProceduresPage';
 import { ParentAnnouncementsPage } from '../pages/ParentAnnouncementsPage';
 import { ParentMessagesPage } from '../pages/ParentMessagesPage';
 import { ParentSupportPage } from '../pages/ParentSupportPage';
+import { PublishedSchedulePage } from '../../academic/pages/PublishedSchedulePage';
 import { useAuth } from '../../../context/AuthContext';
 import { ShieldAlert } from 'lucide-react';
 
 export const ParentRoutes: React.FC = () => {
-  const { user, hasRole, logout, setCurrentDashboard } = useAuth();
+  const { user, hasRole, hasPermission, logout, setCurrentDashboard } = useAuth();
 
   // Initialize route from window.location.pathname
   const [currentRoute, setCurrentRoute] = useState<string>(() => {
@@ -91,7 +92,18 @@ export const ParentRoutes: React.FC = () => {
         return <ChildrenProfilePage onNavigate={handleNavigate} />;
 
       case '/parent/academic':
-        return <ParentAcademicPage onNavigate={handleNavigate} />;
+        return <>
+          {hasPermission('parent_academics.view') && (
+            <button className="mb-4 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white"
+              onClick={() => handleNavigate('/parent/schedule')}>Lịch đã công bố</button>
+          )}
+          <ParentAcademicPage onNavigate={handleNavigate} />
+        </>;
+
+      case '/parent/schedule':
+        return hasPermission('parent_academics.view')
+          ? <PublishedSchedulePage />
+          : <ParentAcademicPage onNavigate={handleNavigate} />;
 
       case '/parent/attendance':
         return <ParentAttendancePage />;

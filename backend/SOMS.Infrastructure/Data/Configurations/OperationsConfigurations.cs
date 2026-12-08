@@ -4,49 +4,6 @@ using SOMS.Domain.Entities;
 
 namespace SOMS.Infrastructure.Data.Configurations;
 
-public class AcademicYearConfiguration : IEntityTypeConfiguration<AcademicYear>
-{
-    public void Configure(EntityTypeBuilder<AcademicYear> builder)
-    {
-        builder.ToTable("academic_years", "public");
-        builder.HasKey(y => y.Id);
-        builder.Property(y => y.Id).HasColumnName("id");
-        builder.Property(y => y.SchoolId).HasColumnName("school_id");
-        builder.Property(y => y.Code).HasColumnName("code");
-        builder.Property(y => y.Name).HasColumnName("name");
-        builder.Property(y => y.StartDate).HasColumnName("start_date");
-        builder.Property(y => y.EndDate).HasColumnName("end_date");
-        builder.Property(y => y.IsActive).HasColumnName("is_active");
-        builder.Property(y => y.CreatedAt).HasColumnName("created_at");
-
-        builder.HasOne(y => y.School)
-            .WithMany()
-            .HasForeignKey(y => y.SchoolId);
-    }
-}
-
-public class SemesterConfiguration : IEntityTypeConfiguration<Semester>
-{
-    public void Configure(EntityTypeBuilder<Semester> builder)
-    {
-        builder.ToTable("semesters", "public");
-        builder.HasKey(s => s.Id);
-        builder.Property(s => s.Id).HasColumnName("id");
-        builder.Property(s => s.AcademicYearId).HasColumnName("academic_year_id");
-        builder.Property(s => s.Code).HasColumnName("code");
-        builder.Property(s => s.Name).HasColumnName("name");
-        builder.Property(s => s.TermNumber).HasColumnName("term_number");
-        builder.Property(s => s.StartDate).HasColumnName("start_date");
-        builder.Property(s => s.EndDate).HasColumnName("end_date");
-        builder.Property(s => s.IsCurrent).HasColumnName("is_current");
-        builder.Property(s => s.CreatedAt).HasColumnName("created_at");
-
-        builder.HasOne(s => s.AcademicYear)
-            .WithMany(y => y.Semesters)
-            .HasForeignKey(s => s.AcademicYearId);
-    }
-}
-
 public class ApprovalRequestConfiguration : IEntityTypeConfiguration<ApprovalRequest>
 {
     public void Configure(EntityTypeBuilder<ApprovalRequest> builder)

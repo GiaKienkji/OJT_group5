@@ -129,9 +129,9 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleQuickFill = (email: string) => {
+  const handleQuickFill = (email: string, quickFillPassword = 'Soms@2026') => {
     setEmailOrCode(email);
-    setPassword('Soms@2026');
+    setPassword(quickFillPassword);
     setErrorMessage(null);
   };
 
@@ -404,13 +404,17 @@ export const LoginPage: React.FC = () => {
             {/* Quick-test 9 Roles Helper Pill */}
             <div className="mt-6 pt-4 border-t border-slate-100">
               <div className="text-[11px] font-bold text-slate-500 mb-2.5 flex items-center justify-between">
-                <span>Chọn nhanh tài khoản test (nhấn để tự điền form):</span>
+                <span>Chọn nhanh tài khoản thử nghiệm</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {[
                   { label: 'Admin', email: 'admin@soms.edu.vn', role: 'Quản trị hệ thống' },
                   { label: 'BGH', email: 'bgh@soms.edu.vn', role: 'Ban Giám hiệu' },
-                  { label: 'Giáo vụ', email: 'giaovu@soms.edu.vn', role: 'Giáo vụ' },
+                  { label: 'Giáo vụ 1', email: 'giaovu@soms.edu.vn', role: 'Giáo vụ THPT Nguyễn Trãi' },
+                  {
+                    label: 'Giáo vụ 2', email: 'giaovu@tv2-workflow.invalid', role: 'Giáo vụ THCS Lê Quý Đôn',
+                    password: import.meta.env.DEV ? import.meta.env.VITE_ACADEMIC_DEMO_PASSWORD || '' : '',
+                  },
                   { label: 'Tổ trưởng', email: 'totruong@soms.edu.vn', role: 'Tổ trưởng chuyên môn' },
                   { label: 'Giáo viên', email: 'giaovien@soms.edu.vn', role: 'Giáo viên bộ môn' },
                   { label: 'Kế toán', email: 'ketoan@soms.edu.vn', role: 'Kế toán tài chính' },
@@ -423,7 +427,8 @@ export const LoginPage: React.FC = () => {
                     <button
                       key={acc.email}
                       type="button"
-                      onClick={() => handleQuickFill(acc.email)}
+                      onClick={() => handleQuickFill(acc.email, acc.password)}
+                      aria-pressed={isSelected}
                       title={`Điền thông tin ${acc.role} (${acc.email})`}
                       className={`text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition-all cursor-pointer shadow-2xs hover:scale-105 active:scale-95 ${
                         isSelected

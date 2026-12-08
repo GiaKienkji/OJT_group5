@@ -58,6 +58,7 @@ public static class DependencyInjection
         services.AddScoped<IDatabaseHealthService, DatabaseHealthService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IStudentPortalService, StudentPortalService>();
+        services.AddScoped<AcademicScheduleStore>();
         services.AddScoped<Tv4Store>();
         services.AddScoped<IFinanceService, FinanceService>();
         services.AddScoped<IFacilityService, FacilityService>();

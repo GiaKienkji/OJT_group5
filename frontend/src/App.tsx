@@ -3,6 +3,17 @@ import { useAuth } from './context/AuthContext';
 import { LoginPage } from './components/LoginPage';
 import { Forbidden403Page } from './components/Forbidden403Page';
 import { DashboardLayout } from './components/DashboardLayout';
+import { ClassesPage } from './features/academic/pages/ClassesPage';
+import { SubjectsPage } from './features/academic/pages/SubjectsPage';
+import { TimetablesPage } from './features/academic/pages/TimetablesPage';
+import { PublishedSchedulePage } from './features/academic/pages/PublishedSchedulePage';
+import { AcademicEventsPage } from './features/academic/pages/AcademicEventsPage';
+import { AcademicDashboardSummary } from './features/academic/pages/AcademicDashboardSummary';
+import { StudentsPage } from './features/academic/pages/StudentsPage';
+import { TeachersPage } from './features/academic/pages/TeachersPage';
+import { AcademicAccount } from './features/academic/pages/AcademicDataTools';
+import { AcademicReportsPage } from './features/academic/pages/AcademicReportsPage';
+import { AcademicWorkspace } from './features/academic/AcademicWorkspace';
 import { AdminRoutes } from './features/admin/routes/adminRoutes';
 import { ManagementRoutes } from './features/management/routes/managementRoutes';
 import {
@@ -10,7 +21,6 @@ import {
   Calendar,
   GraduationCap,
   Award,
-  BookOpen,
   Clock,
   ArrowLeftRight,
 } from 'lucide-react';
@@ -81,7 +91,7 @@ const AccountantPortalSwitch: React.FC = () => {
 };
 
 export const App: React.FC = () => {
-  const { user, isAuthenticated, isLoading, currentDashboard } = useAuth();
+  const { user, isAuthenticated, isLoading, currentDashboard, setCurrentDashboard, hasPermission } = useAuth();
 
   if (isLoading) {
     return (
@@ -103,8 +113,8 @@ export const App: React.FC = () => {
   const isParent = userRoles.includes('parent');
 
   // If user is currently on the Parent Dashboard or is a parent
-  const shouldRenderParentPortal = 
-    currentDashboard === '/parent/dashboard' || 
+  const shouldRenderParentPortal =
+    currentDashboard === '/parent/dashboard' ||
     currentDashboard.startsWith('/parent/') ||
     (isParent && !currentDashboard.startsWith('/admin') && !currentDashboard.startsWith('/management') && !currentDashboard.startsWith('/academic') && !currentDashboard.startsWith('/teacher') && !currentDashboard.startsWith('/accountant') && !currentDashboard.startsWith('/facilities') && !currentDashboard.startsWith('/department') && !currentDashboard.startsWith('/student'));
 
@@ -122,9 +132,9 @@ export const App: React.FC = () => {
   if (pathname.startsWith('/admin') || currentDashboard.startsWith('/admin')) {
     if (!userRoles.includes('system_admin')) {
       return (
-        <Forbidden403Page 
-          targetPortal="Cổng Quản trị hệ thống (System Admin)" 
-          requiredRoleName="Quản trị hệ thống (system_admin)" 
+        <Forbidden403Page
+          targetPortal="Cổng Quản trị hệ thống (System Admin)"
+          requiredRoleName="Quản trị hệ thống (system_admin)"
         />
       );
     }
@@ -135,9 +145,9 @@ export const App: React.FC = () => {
   if (pathname.startsWith('/management') || currentDashboard.startsWith('/management')) {
     if (!userRoles.includes('school_management')) {
       return (
-        <Forbidden403Page 
-          targetPortal="Cổng điều hành Ban Giám Hiệu (School Management)" 
-          requiredRoleName="Ban Giám Hiệu (school_management)" 
+        <Forbidden403Page
+          targetPortal="Cổng điều hành Ban Giám Hiệu (School Management)"
+          requiredRoleName="Ban Giám Hiệu (school_management)"
         />
       );
     }
@@ -161,39 +171,54 @@ export const App: React.FC = () => {
 
   // Render the appropriate dashboard based on currentDashboard route
   switch (currentDashboard) {
-    case '/admin/dashboard':
-      return <AdminRoutes />;
+    case '/academic/events':
+    case '/academic/adjustments':
+    case '/academic/exams': {
+      const exams = hasPermission('exams.manage') && (currentDashboard === '/academic/exams' || !hasPermission('scheduling.manage'));
+      return <AcademicWorkspace title={exams ? 'Lịch kiểm tra' : 'Dạy thay và đổi tiết'}>
+        <AcademicEventsPage key={exams ? 'exams' : 'adjustments'} mode={exams ? 'exams' : 'adjustments'} />
+      </AcademicWorkspace>;
+    }
 
-    case '/management/dashboard':
-      return <ManagementRoutes />;
+    case '/academic/timetables':
+      return <AcademicWorkspace title="Thời khóa biểu" description="Xếp tiết, kiểm tra xung đột và theo dõi phiên bản từng học kỳ.">
+        <TimetablesPage />
+      </AcademicWorkspace>;
+
+    case '/academic/subjects':
+      return <AcademicWorkspace title="Môn học" description="Quản lý danh mục môn học của trường.">
+        <SubjectsPage />
+      </AcademicWorkspace>;
+
+    case '/academic/students':
+      return <AcademicWorkspace title="Học sinh" description="Tìm, cập nhật và nhập hồ sơ học sinh.">
+        <StudentsPage />
+      </AcademicWorkspace>;
+
+    case '/academic/teachers':
+      return <AcademicWorkspace title="Giáo viên" description="Tra cứu giáo viên đang công tác theo mã hoặc họ tên.">
+        <TeachersPage />
+      </AcademicWorkspace>;
+
+    case '/academic/classes':
+      return <AcademicWorkspace title="Lớp học" description="Quản lý lớp, ghi danh và phân công theo năm học.">
+        <ClassesPage />
+      </AcademicWorkspace>;
+
+    case '/academic/reports':
+      return <AcademicWorkspace title="Báo cáo Giáo vụ" description="Theo dõi điểm danh, nhập điểm và lịch giảng dạy.">
+        <AcademicReportsPage />
+      </AcademicWorkspace>;
+
+    case '/academic/account':
+      return <AcademicWorkspace title="Tài khoản">
+        <AcademicAccount />
+      </AcademicWorkspace>;
 
     case '/academic/dashboard':
-      return (
-        <DashboardLayout
-          roleCode="academic_affairs"
-          roleName="Giáo vụ"
-          title="Không gian làm việc Giáo vụ"
-          description="Quản lý hồ sơ học sinh, phân lớp, lập dự thảo thời khóa biểu và lịch thi."
-        >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <BookOpen className="w-6 h-6 text-emerald-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Thời khóa biểu</h3>
-              <p className="text-sm text-slate-500">Xếp lịch, kiểm tra trùng phòng, giáo viên và xuất bản TKB chính thức.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Users className="w-6 h-6 text-blue-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Hồ sơ Học sinh</h3>
-              <p className="text-sm text-slate-500">Tiếp nhận, phân bổ lớp học, chuyển lớp và quản lý danh sách học sinh.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Calendar className="w-6 h-6 text-amber-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Kỳ thi &amp; Đánh giá</h3>
-              <p className="text-sm text-slate-500">Lên lịch thi giữa kỳ, cuối kỳ, phân phòng thi và giám thị coi thi.</p>
-            </div>
-          </div>
-        </DashboardLayout>
-      );
+      return <AcademicWorkspace title="Tổng quan Giáo vụ" description="Theo dõi sĩ số, phân công và lịch học theo trường, năm học và học kỳ.">
+        {hasPermission('academic.manage') && <AcademicDashboardSummary />}
+      </AcademicWorkspace>;
 
     case '/department/dashboard':
       return (
@@ -218,6 +243,13 @@ export const App: React.FC = () => {
         </DashboardLayout>
       );
 
+    case '/teacher/schedule':
+      return <DashboardLayout roleCode="teacher" roleName="Giáo viên"
+        title="Lịch đã công bố" description="Tra cứu lịch theo ngày.">
+        <button className="mb-4 font-semibold underline" onClick={() => setCurrentDashboard('/teacher/dashboard')}>Về tổng quan</button>
+        <PublishedSchedulePage />
+      </DashboardLayout>;
+
     case '/teacher/dashboard':
       return (
         <DashboardLayout
@@ -226,6 +258,8 @@ export const App: React.FC = () => {
           title="Không gian Giáo viên Giảng dạy"
           description="Lịch dạy cá nhân, ghi nhận chuyên cần, nhập điểm bài kiểm tra và công tác chủ nhiệm lớp."
         >
+          {hasPermission('teaching_schedule.view') && <button className="mb-4 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white"
+            onClick={() => setCurrentDashboard('/teacher/schedule')}>Lịch đã công bố</button>}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
               <Calendar className="w-6 h-6 text-teal-600 mb-3" />
@@ -298,13 +332,6 @@ export const App: React.FC = () => {
             </div>
           </div>
         </DashboardLayout>
-      );
-
-    case '/parent/dashboard':
-      return (
-        <React.Suspense fallback={<PortalFallback />}>
-          <ParentRoutes />
-        </React.Suspense>
       );
 
     default:

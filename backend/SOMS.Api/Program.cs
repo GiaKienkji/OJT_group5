@@ -20,6 +20,7 @@ if (builder.Environment.IsDevelopment())
     {
         if (File.Exists(envPath))
         {
+            var localSettings = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
             foreach (var line in File.ReadAllLines(envPath))
             {
                 var trimmed = line.Trim();
@@ -29,9 +30,11 @@ if (builder.Environment.IsDevelopment())
                 {
                     var key = parts[0].Trim();
                     var value = parts[1].Trim().Trim('"', '\'');
-                    Environment.SetEnvironmentVariable(key, value);
+                    if (key.Length > 0)
+                        localSettings[key.Replace("__", ":")] = value;
                 }
             }
+            builder.Configuration.AddInMemoryCollection(localSettings);
             break;
         }
     }
@@ -42,12 +45,13 @@ if (builder.Environment.IsDevelopment())
         optional: true,
         reloadOnChange: true);
 
-    // Reload configuration to pick up any environment variables set from .env
+    // Process settings take precedence over the local file.
     builder.Configuration.AddEnvironmentVariables();
     builder.Configuration.AddUserSecrets<Program>(optional: true);
 }
 
 // Add services to the container
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.Converters.Add(new SOMS.Api.Controllers.Tv4RowJsonConverter()));
 builder.Services.AddHttpContextAccessor();
@@ -117,7 +121,7 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-var uploadsRoot = Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+var uploadsRoot = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
 Directory.CreateDirectory(uploadsRoot);
 app.UseStaticFiles(new StaticFileOptions
 {

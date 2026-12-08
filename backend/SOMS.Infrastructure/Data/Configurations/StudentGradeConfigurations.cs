@@ -12,6 +12,10 @@ public class SubjectConfiguration : IEntityTypeConfiguration<Subject>
 
         builder.HasKey(s => s.Id);
         builder.Property(s => s.Id).HasColumnName("id");
+        builder.Property(s => s.SchoolId).HasColumnName("school_id");
+        builder.Property(s => s.IsActive).HasColumnName("is_active").HasDefaultValue(true);
+        builder.Property(s => s.Revision).IsRowVersion();
+        builder.HasOne<School>().WithMany().HasForeignKey(s => s.SchoolId);
         builder.Property(s => s.SubjectCode).HasColumnName("subject_code").HasMaxLength(50).IsRequired();
         builder.Property(s => s.SubjectName).HasColumnName("subject_name").HasMaxLength(150).IsRequired();
         builder.Property(s => s.OrderIndex).HasColumnName("order_index").HasDefaultValue(0);
@@ -20,7 +24,9 @@ public class SubjectConfiguration : IEntityTypeConfiguration<Subject>
         builder.Property(s => s.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
         builder.Property(s => s.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("now()");
 
-        builder.HasIndex(s => s.SubjectCode).IsUnique().HasDatabaseName("idx_subjects_subject_code");
+        builder.HasIndex(s => new { s.SchoolId, s.SubjectCode }).IsUnique().HasDatabaseName("subjects_school_id_code_key");
+        builder.HasIndex(s => s.SubjectCode).IsUnique().HasFilter("school_id IS NULL")
+            .HasDatabaseName("idx_subjects_subject_code");
     }
 }
 
