@@ -3,21 +3,82 @@ import { useAuth } from './context/AuthContext';
 import { LoginPage } from './components/LoginPage';
 import { Forbidden403Page } from './components/Forbidden403Page';
 import { DashboardLayout } from './components/DashboardLayout';
-import { StudentRoutes } from './features/student/routes/studentRoutes';
-import { ParentRoutes } from './features/parent/routes/parentRoutes';
-import { AccountantFeesDashboard } from './features/accountant/pages/AccountantFeesDashboard';
 import { AdminRoutes } from './features/admin/routes/adminRoutes';
 import { ManagementRoutes } from './features/management/routes/managementRoutes';
-import { 
-  Users, 
-  FileText, 
-  Calendar, 
-  Wrench, 
-  GraduationCap, 
+import {
+  Users,
+  Calendar,
+  GraduationCap,
   Award,
   BookOpen,
-  Clock
+  Clock,
+  ArrowLeftRight,
 } from 'lucide-react';
+
+const AccountantRoutes = React.lazy(() =>
+  import('./features/accountant/routes/accountantRoutes').then((m) => ({ default: m.AccountantRoutes })),
+);
+const AccountantFeesDashboard = React.lazy(() =>
+  import('./features/accountant/pages/AccountantFeesDashboard').then((m) => ({ default: m.AccountantFeesDashboard })),
+);
+const FacilityRoutes = React.lazy(() =>
+  import('./features/facility/routes/facilityRoutes').then((m) => ({ default: m.FacilityRoutes })),
+);
+const ParentRoutes = React.lazy(() =>
+  import('./features/parent/routes/parentRoutes').then((m) => ({ default: m.ParentRoutes })),
+);
+const StudentRoutes = React.lazy(() =>
+  import('./features/student/routes/studentRoutes').then((m) => ({ default: m.StudentRoutes })),
+);
+
+const PortalFallback: React.FC = () => (
+  <div className="py-12 text-center text-sm text-slate-600">Đang tải phân hệ...</div>
+);
+
+const AccountantPortalSwitch: React.FC = () => {
+  const [portalMode, setPortalMode] = React.useState<'tv4' | 'student_fees'>('tv4');
+
+  return (
+    <div className="tv4-shell space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+        <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+          <ArrowLeftRight className="w-4 h-4 text-[#0B4F8A] shrink-0" aria-hidden="true" />
+          <span>Không gian Kế toán</span>
+        </div>
+        <div role="group" aria-label="Chọn giao diện làm việc Kế toán" className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={portalMode === 'tv4'}
+            onClick={() => setPortalMode('tv4')}
+            className={`px-3.5 py-2 rounded-xl text-sm font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B4F8A] ${
+              portalMode === 'tv4'
+                ? 'bg-[#0B4F8A] text-white border-[#0B4F8A]'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            Quản lý Tài chính (TV4)
+          </button>
+          <button
+            type="button"
+            aria-pressed={portalMode === 'student_fees'}
+            onClick={() => setPortalMode('student_fees')}
+            className={`px-3.5 py-2 rounded-xl text-sm font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B4F8A] ${
+              portalMode === 'student_fees'
+                ? 'bg-[#0B4F8A] text-white border-[#0B4F8A]'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            Thu học phí Cổng HS/PH
+          </button>
+        </div>
+      </div>
+
+      <React.Suspense fallback={<PortalFallback />}>
+        {portalMode === 'tv4' ? <AccountantRoutes /> : <AccountantFeesDashboard />}
+      </React.Suspense>
+    </div>
+  );
+};
 
 export const App: React.FC = () => {
   const { user, isAuthenticated, isLoading, currentDashboard } = useAuth();
@@ -48,7 +109,11 @@ export const App: React.FC = () => {
     (isParent && !currentDashboard.startsWith('/admin') && !currentDashboard.startsWith('/management') && !currentDashboard.startsWith('/academic') && !currentDashboard.startsWith('/teacher') && !currentDashboard.startsWith('/accountant') && !currentDashboard.startsWith('/facilities') && !currentDashboard.startsWith('/department') && !currentDashboard.startsWith('/student'));
 
   if (shouldRenderParentPortal) {
-    return <ParentRoutes />;
+    return (
+      <React.Suspense fallback={<PortalFallback />}>
+        <ParentRoutes />
+      </React.Suspense>
+    );
   }
 
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
@@ -87,7 +152,11 @@ export const App: React.FC = () => {
     (isStudent && !currentDashboard.startsWith('/academic') && !currentDashboard.startsWith('/teacher') && !currentDashboard.startsWith('/accountant') && !currentDashboard.startsWith('/facilities') && !currentDashboard.startsWith('/department') && !currentDashboard.startsWith('/parent'));
 
   if (shouldRenderStudentPortal) {
-    return <StudentRoutes />;
+    return (
+      <React.Suspense fallback={<PortalFallback />}>
+        <StudentRoutes />
+      </React.Suspense>
+    );
   }
 
   // Render the appropriate dashboard based on currentDashboard route
@@ -182,10 +251,10 @@ export const App: React.FC = () => {
         <DashboardLayout
           roleCode="accountant"
           roleName="Kế toán"
-          title="Bảng quản lý Thu chi &amp; Học phí"
-          description="Quản lý danh mục học phí, chiến dịch thu, duyệt hồ sơ miễn giảm NĐ 81 và gạch nợ tại quầy."
+          title="Bảng quản lý Thu chi & Học phí"
+          description="Quản lý danh mục học phí, chiến dịch thu, thanh toán, đối soát và đồng bộ học phí Cổng Học sinh/Phụ huynh."
         >
-          <AccountantFeesDashboard />
+          <AccountantPortalSwitch />
         </DashboardLayout>
       );
 
@@ -194,21 +263,12 @@ export const App: React.FC = () => {
         <DashboardLayout
           roleCode="facility_staff"
           roleName="Nhân viên CSVC"
-          title="Quản lý Cơ sở vật chất &amp; Thiết bị"
+          title="Quản lý Cơ sở vật chất & Thiết bị"
           description="Quản lý phòng học, mượn trả thiết bị, tiếp nhận sự cố và lập lịch bảo trì định kỳ."
         >
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Wrench className="w-6 h-6 text-orange-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Sự cố &amp; Sửa chữa</h3>
-              <p className="text-sm text-slate-500">Tiếp nhận báo hỏng thiết bị từ giáo viên, cập nhật tiến độ khắc phục.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <FileText className="w-6 h-6 text-blue-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Danh mục Tài sản</h3>
-              <p className="text-sm text-slate-500">Theo dõi số lượng, tình trạng sử dụng và phân bổ tài sản tại các phòng học.</p>
-            </div>
-          </div>
+          <React.Suspense fallback={<PortalFallback />}>
+            <FacilityRoutes />
+          </React.Suspense>
         </DashboardLayout>
       );
 
@@ -241,7 +301,11 @@ export const App: React.FC = () => {
       );
 
     case '/parent/dashboard':
-      return <ParentRoutes />;
+      return (
+        <React.Suspense fallback={<PortalFallback />}>
+          <ParentRoutes />
+        </React.Suspense>
+      );
 
     default:
       return <LoginPage />;
