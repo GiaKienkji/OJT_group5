@@ -225,9 +225,6 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-xl font-bold text-slate-900 tracking-tight">Trung tâm Xét duyệt Hồ sơ & Đơn từ</h2>
-            <span className="text-[11px] font-mono font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">
-              MGT-07 → MGT-13, 21, 22, 35
-            </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
             Quy trình phê duyệt điện tử đa cấp, quản lý ủy quyền BGH và lưu trữ vết kiểm toán lịch sử xử lý.

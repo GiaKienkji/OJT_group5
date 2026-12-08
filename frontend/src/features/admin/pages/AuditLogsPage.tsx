@@ -139,7 +139,7 @@ export const AuditLogsPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">Nhật ký Hệ thống & Giám sát An ninh (ADM-21, ADM-22, ADM-24)</h2>
+          <h2 className="text-xl font-bold text-slate-900 tracking-tight">Nhật ký Hệ thống & Giám sát An ninh</h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Ghi nhận vết tự động toàn bộ thao tác dữ liệu, lịch sử đăng nhập và quản lý phiên truy cập của cán bộ, giáo viên.
           </p>

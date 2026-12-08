@@ -100,7 +100,7 @@ export const SystemHealthPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">Tình trạng Hệ thống & Giám sát Hạ tầng (ADM-23)</h2>
+          <h2 className="text-xl font-bold text-slate-900 tracking-tight">Tình trạng Hệ thống & Giám sát Hạ tầng</h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Theo dõi thời gian thực tình trạng hoạt động máy chủ, tài nguyên CSDL, cổng dịch vụ tích hợp và cảnh báo an ninh.
           </p>

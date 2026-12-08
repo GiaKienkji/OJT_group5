@@ -110,9 +110,6 @@ export const AcademicPlansPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-xl font-bold text-slate-900 tracking-tight">Kế hoạch Giáo dục & Phân công Chuyên môn</h2>
-            <span className="text-[11px] font-mono font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">
-              MGT-03 → MGT-06
-            </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
             Quản trị Kế hoạch giáo dục nhà trường, định mức phân công giáo viên, phân bổ GVCN và duyệt kế hoạch tổ bộ môn.

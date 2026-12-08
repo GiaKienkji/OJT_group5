@@ -203,7 +203,7 @@ export const AdminProfilePage: React.FC = () => {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">Hồ sơ Quản trị viên & Đổi mật khẩu (ADM-03)</h2>
+          <h2 className="text-xl font-bold text-slate-900 tracking-tight">Hồ sơ Quản trị viên & Đổi mật khẩu</h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Quản lý thông tin định danh cá nhân, thiết lập mật khẩu bảo mật và giám sát an toàn tài khoản Quản trị hệ thống.
           </p>
