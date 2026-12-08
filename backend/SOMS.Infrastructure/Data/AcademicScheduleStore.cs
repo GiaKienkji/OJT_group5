@@ -23,12 +23,14 @@ public sealed class AcademicScheduleStore(SomsDbContext db)
             JOIN public.academic_years y ON y.id = se.academic_year_id
             JOIN public.schools sc ON sc.id = y.school_id
             JOIN public.timetable_slots sl ON sl.version_id = v.id AND sl.weekday = EXTRACT(ISODOW FROM days.on_date)
+            LEFT JOIN public.academic_slot_moves move ON move.slot_id = sl.id AND move.on_date = days.on_date::date
+            LEFT JOIN public.timetable_slots target ON target.id = move.target_slot_id AND target.version_id = sl.version_id
             JOIN public.teaching_assignments a ON a.id = sl.teaching_assignment_id AND a.semester_id = se.id
             JOIN public.classes c ON c.id = a.class_id AND c.school_id = sc.id AND c.academic_year_id = y.id
             JOIN public.subjects sb ON sb.id = a.subject_id AND sb.school_id = sc.id
             JOIN public.staff st ON st.id = a.staff_id AND st.school_id = sc.id
-            JOIN public.rooms r ON r.id = sl.room_id AND r.school_id = sc.id
-            JOIN public.period_definitions p ON p.id = sl.period_id AND p.school_id = sc.id
+            JOIN public.rooms r ON r.id = COALESCE(target.room_id, sl.room_id) AND r.school_id = sc.id
+            JOIN public.period_definitions p ON p.id = COALESCE(target.period_id, sl.period_id) AND p.school_id = sc.id
             LEFT JOIN public.substitutions su ON su.original_slot_id = sl.id AND su.on_date = days.on_date::date
                 AND su.status IN ('confirmed', 'completed')
             LEFT JOIN public.staff teacher ON teacher.id = su.substitute_staff_id AND teacher.school_id = sc.id

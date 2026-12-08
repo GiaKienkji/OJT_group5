@@ -72,6 +72,13 @@ public sealed class HostedAcademicSmokeTests(WebApplicationFactory<Program> fact
         var localDay = Assert.Single(schools!, entry => entry.Id == school).Today.ToString("yyyy-MM-dd");
         await Check(api, $"schedule?{scope}&from={localDay}&to={localDay}", HttpStatusCode.OK);
         await Check(api, $"substitutions/sessions?{scope}&onDate={localDay}", HttpStatusCode.OK);
+        await Check(api, $"schedule-requests?{scope}&onDate={localDay}", HttpStatusCode.OK);
+        await Check(api, $"adjustments?{scope}&onDate={localDay}", HttpStatusCode.OK);
+        await Check(api, $"schedule/notices?{scope}", HttpStatusCode.OK);
+        await Check(api, $"reports/options?{scope}", HttpStatusCode.OK);
+        await Check(api, $"reports/progress?{scope}&from={localDay}&to={localDay}", HttpStatusCode.OK);
+        await Check(api, $"reports/schedule?{scope}&from={localDay}&to={localDay}&csv=true", HttpStatusCode.OK);
+        await Check(api, $"classes/export?{scope}", HttpStatusCode.OK);
         await Check(api, $"classes?schoolId={Guid.NewGuid()}", HttpStatusCode.Forbidden);
 
         var semesters = await api.GetFromJsonAsync<SemesterOption[]>($"/api/academic/timetables/semesters?{scope}");

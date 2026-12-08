@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -12,6 +14,78 @@ namespace SOMS.Api.Controllers;
 public sealed class AcademicStudentsController(SomsDbContext db, TimeProvider clock) : AcademicControllerBase(db, clock)
 {
     private const string Permission = PermissionCodes.StudentsManage;
+    public record StatusInput(string Status, [Required, StringLength(1000)] string Reason, [Required] uint? Revision);
+    public record StatusChange(string PreviousStatus, string Status, DateOnly EffectiveOn, string Reason, string? ActorName);
+
+    [HttpGet("{id:guid}/status")]
+    public async Task<IActionResult> StatusHistory(Guid id, Guid? schoolId, CancellationToken ct)
+    {
+        var (school, error) = await ResolveSchool(schoolId, Permission, ct);
+        if (error != null) return error;
+        if (!await Db.Set<Student>().AnyAsync(row => row.Id == id && row.SchoolId == school, ct)) return NotFound();
+
+        var currentClass = await (from enrollment in Db.Set<ClassEnrollment>()
+                                  join row in Db.Set<SchoolClass>() on enrollment.ClassId equals row.Id
+                                  where enrollment.StudentId == id && enrollment.Status == "active" && row.SchoolId == school
+                                  select row.Code).SingleOrDefaultAsync(ct);
+        var history = await Db.Database.SqlQuery<StatusChange>($"""
+            SELECT a.before_data->>'status' AS "PreviousStatus", a.after_data->>'status' AS "Status",
+                CAST(a.after_data->>'effective_on' AS date) AS "EffectiveOn",
+                a.after_data->>'reason' AS "Reason", p.full_name AS "ActorName"
+            FROM public.audit_logs a LEFT JOIN public.profiles p ON p.id = a.actor_id
+            WHERE a.school_id = {school} AND a.table_name = 'students' AND a.row_id = {id.ToString()}
+                AND a.operation = 'UPDATE' AND a.after_data->>'event' = 'student_status'
+            ORDER BY a.occurred_at DESC, a.id DESC
+            """).ToListAsync(ct);
+        return Ok(new { CurrentClass = currentClass, History = history });
+    }
+
+    [HttpPost("{id:guid}/status")]
+    public async Task<IActionResult> UpdateStatus(Guid id, StatusInput input, Guid? schoolId, CancellationToken ct)
+    {
+        var (school, error) = await ResolveSchool(schoolId, Permission, ct);
+        if (error != null) return error;
+        if (input.Status is not ("transferred" or "graduated" or "withdrawn") || string.IsNullOrWhiteSpace(input.Reason))
+            return Problem(statusCode: 400, title: "Chọn trạng thái và nhập lý do cập nhật.");
+
+        return await InTransaction(async () =>
+        {
+            if (!await Db.Set<Student>().AnyAsync(row => row.Id == id && row.SchoolId == school, ct))
+                return NotFound();
+
+            var active = Db.Set<ClassEnrollment>().Where(row => row.StudentId == id && row.Status == "active");
+            var snapshot = await active.AsNoTracking().SingleOrDefaultAsync(ct);
+            if (snapshot != null && await LockClasses(school, [snapshot.ClassId], ct) != 1)
+                return Problem(statusCode: 409, title: "Lớp hiện tại không hợp lệ.");
+            if (!await LockStudent(school, id, ct)) return NotFound();
+
+            var student = await Db.Set<Student>().SingleAsync(row => row.Id == id && row.SchoolId == school, ct);
+            var enrollment = await active.SingleOrDefaultAsync(ct);
+            if (student.Status != "enrolled" || student.Revision != input.Revision || snapshot?.Id != enrollment?.Id)
+                return Problem(statusCode: 409, title: "Hồ sơ hoặc ghi danh đã thay đổi. Hãy tải lại dữ liệu.");
+
+            var today = await SchoolToday(school, ct);
+            if (enrollment?.EnrolledOn > today || student.AdmittedOn > today)
+                return Problem(statusCode: 409, title: "Ngày hiệu lực sớm hơn ngày nhập học hoặc ghi danh.");
+
+            var before = JsonSerializer.Serialize(new { status = student.Status, enrollment_id = enrollment?.Id });
+            var after = JsonSerializer.Serialize(new { @event = "student_status", status = input.Status,
+                effective_on = today, reason = input.Reason.Trim(), enrollment_id = enrollment?.Id });
+            student.Status = input.Status;
+            if (enrollment != null)
+            {
+                enrollment.LeftOn = today;
+                enrollment.Status = "completed";
+            }
+            await Db.SaveChangesAsync(ct);
+            await Db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO public.audit_logs (school_id, actor_id, table_name, row_id, operation, before_data, after_data)
+                VALUES ({school}, {ActorId!.Value}, 'students', {id.ToString()}, 'UPDATE',
+                    CAST({before} AS jsonb), CAST({after} AS jsonb))
+                """, ct);
+            return Ok(ToRow(student));
+        }, ct);
+    }
 
     [HttpGet("context")]
     public async Task<IActionResult> Context(CancellationToken ct)

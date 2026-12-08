@@ -80,6 +80,10 @@ export function SubjectsPage() {
   }
 
   return <section className="space-y-4 rounded-2xl bg-white p-5">
+    <div className="academic-list-heading">
+      <h2>Danh mục môn học</h2>
+      {schoolId && <button className="academic-primary" disabled={saving} onClick={() => open()}>Thêm môn học</button>}
+    </div>
     <div className="flex flex-wrap items-end gap-3">
       {schools.length > 0 && <label className="grid gap-1">Trường
         <select className={field} value={schoolId} disabled={saving || schools.length === 1} onChange={event => {
@@ -95,7 +99,7 @@ export function SubjectsPage() {
           event.preventDefault(); setPage(1); setSearch(query.trim());
         }}>
           <label className="grid gap-1">Tìm theo mã hoặc tên
-            <input className={field} value={query} maxLength={200} onChange={event => setQuery(event.target.value)} />
+            <input className={field} placeholder="Ví dụ: Toán" value={query} maxLength={200} onChange={event => setQuery(event.target.value)} />
           </label>
           <button className={field}>Tìm</button>
         </form>
@@ -104,7 +108,6 @@ export function SubjectsPage() {
             <option value="">Tất cả</option><option value="true">Đang hoạt động</option><option value="false">Ngừng hoạt động</option>
           </select>
         </label>
-        <button className={field} disabled={saving} onClick={() => open()}>Thêm môn học</button>
       </>}
     </div>
     {loading && <p role="status">Đang tải môn học.</p>}
@@ -123,7 +126,7 @@ export function SubjectsPage() {
           onChange={event => setEditor({ ...editor, isActive: event.target.checked })} /> Đang hoạt động</label>
       </fieldset>
       {saveError && <p role="alert" className="text-red-800">{saveError}</p>}
-      <button className={field} disabled={saving}>{saving ? 'Đang lưu' : 'Lưu môn học'}</button>
+      <button className="academic-primary" disabled={saving}>{saving ? 'Đang lưu' : 'Lưu môn học'}</button>
       <button type="button" className="ml-3 underline" disabled={saving} onClick={() => setEditor(null)}>Hủy</button>
     </form>}
     {schoolId && !loading && !error && result && (result.total === 0 ? <p>Không tìm thấy môn học.</p> : <>
@@ -133,7 +136,9 @@ export function SubjectsPage() {
             <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
           <tbody>{result.items.map(subject => <tr key={subject.id} className="border-t">
             <th scope="row" className="p-2">{subject.code}</th><td className="p-2">{subject.name}</td>
-            <td className="p-2">{subject.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động'}</td>
+            <td className="p-2"><span className="academic-status" data-active={subject.isActive}>
+              {subject.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động'}
+            </span></td>
             <td className="p-2"><button className="underline" disabled={saving} onClick={() => open(subject)}>Sửa</button></td>
           </tr>)}</tbody>
         </table>

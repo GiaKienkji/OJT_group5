@@ -20,7 +20,7 @@ Supabase CLI 3.2.0 áp thành công cả hai migration. Lệnh `migration list` 
 Mở PowerShell tại gốc repo. Đoạn này đọc file cấu hình riêng trên Desktop và chỉ đặt chuỗi kết nối trong phiên tiến trình hiện tại.
 
 ```powershell
-$path = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'supabase-jaivisftvckbaxnnzhbi.env'
+$path = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'SOMS/supabase-jaivisftvckbaxnnzhbi.env'
 $pg = Get-Content -LiteralPath $path -Raw | ConvertFrom-StringData
 $db = [System.Data.Common.DbConnectionStringBuilder]::new()
 $db['Host'] = $pg.PGHOST
@@ -29,7 +29,7 @@ $db['Database'] = $pg.PGDATABASE
 $db['Username'] = $pg.PGUSER
 $db['Password'] = $pg.PGPASSWORD
 $db['SSL Mode'] = 'VerifyFull'
-$db['Root Certificate'] = $pg.PGSSLROOTCERT
+$db['Root Certificate'] = Join-Path (Split-Path $path) 'supabase-prod-ca-2021.crt'
 $env:ConnectionStrings__DefaultConnection = $db.ConnectionString
 dotnet run --project backend/SOMS.Api --no-launch-profile -- --urls http://127.0.0.1:5062
 ```

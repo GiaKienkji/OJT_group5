@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { AlertTriangle, BookOpen, CalendarDays, CalendarRange, School as SchoolIcon, UsersRound } from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
 import { academicRequest, AcademicYear, School } from '../services/classApi';
 
 type Semester = { id: string; name: string; academicYearId: string };
@@ -6,15 +8,19 @@ type Counts = { students: number; classes: number; unmetAssignments: number; dra
 const field = 'rounded-lg border border-slate-300 bg-white px-3 py-2';
 
 export function AcademicDashboardSummary() {
+  const { hasPermission, setCurrentDashboard } = useAuth();
   const [schools, setSchools] = useState<School[]>([]);
   const [school, setSchool] = useState('');
-  const [year, setYear] = useState('');
+  const [year, setYear] = useState<string | null>(null);
   const [semester, setSemester] = useState('');
   const [filters, setFilters] = useState<{ years: AcademicYear[]; semesters: Semester[] } | null>(null);
   const [summary, setSummary] = useState<Counts | null>(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const [retry, setRetry] = useState(0);
+  const workflowScope = new URLSearchParams({ schoolId: school });
+  if (year) workflowScope.set('academicYearId', year);
+  if (semester) workflowScope.set('semesterId', semester);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -32,13 +38,17 @@ export function AcademicDashboardSummary() {
     if (!school) return;
     const abort = new AbortController();
     academicRequest<{ years: AcademicYear[]; semesters: Semester[] }>(`dashboard/filters?schoolId=${school}`, { signal: abort.signal })
-      .then(data => { if (!abort.signal.aborted) setFilters(data); })
+      .then(data => {
+        if (abort.signal.aborted) return;
+        setFilters(data);
+        setYear(current => current ?? data.years.find(item => item.status === 'active')?.id ?? '');
+      })
       .catch(err => { if (!abort.signal.aborted) setError(err.message); });
     return () => abort.abort();
   }, [school, retry]);
 
   useEffect(() => {
-    if (!school) return;
+    if (!school || year == null) return;
     const abort = new AbortController();
     const query = new URLSearchParams({ schoolId: school });
     if (year) query.set('academicYearId', year);
@@ -52,16 +62,16 @@ export function AcademicDashboardSummary() {
   }, [school, year, semester, retry]);
 
   return <section className="space-y-4" aria-label="Tổng quan Giáo vụ">
-    <div className="flex flex-wrap gap-3">
+    <div className="academic-surface flex flex-wrap items-end gap-3">
       {schools.length > 0 && <label className="grid gap-1">Trường
         <select className={field} value={school} disabled={schools.length === 1} onChange={event => {
-          setSchool(event.target.value); setFilters(null); setYear(''); setSemester(''); setSummary(null); setError('');
+          setSchool(event.target.value); setFilters(null); setYear(null); setSemester(''); setSummary(null); setError('');
         }}><option value="">Chọn trường</option>
           {schools.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>}
       {filters && <>
-        <label className="grid gap-1">Năm học<select className={field} value={year}
+        <label className="grid gap-1">Năm học<select className={field} value={year ?? ''}
           onChange={event => { setYear(event.target.value); setSemester(''); setError(''); }}>
           <option value="">Tất cả năm</option>{filters.years.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
@@ -75,14 +85,39 @@ export function AcademicDashboardSummary() {
     </div>
     {pending && <p role="status">Đang tải số liệu Giáo vụ.</p>}
     {error && <p role="alert">{error} <button className="underline" onClick={() => setRetry(value => value + 1)}>Thử lại</button></p>}
-    {summary && <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    {summary && <>
+      <h2 className="text-base font-bold">Quy mô và lịch học</h2>
+      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {([
-        ['Học sinh đang học', summary.students], ['Lớp hoạt động', summary.classes],
-        ['Môn lớp/kỳ còn thiếu tiết phân công', summary.unmetAssignments], ['Lịch nháp', summary.drafts],
-        ['Bản nháp có xung đột', summary.conflictedDrafts], ['Ca cần dạy thay trong 7 ngày', summary.needsSubstitute],
-      ] as const).map(([label, value]) => <div key={label} className="rounded-xl border border-slate-200 bg-white p-4">
-        <dt className="text-sm text-slate-700">{label}</dt><dd className="mt-1 text-2xl font-bold text-slate-900">{value}</dd>
+        ['Học sinh đang học', summary.students, UsersRound, '/academic/students', 'students.manage', false],
+        ['Lớp đang hoạt động', summary.classes, SchoolIcon, '/academic/classes', 'classes.manage', false],
+        ['Lịch nháp', summary.drafts, CalendarDays, '/academic/timetables', 'timetables.draft', false],
+      ] as const).map(([label, value, Icon, path, permission, attention]) => <div key={label} className="academic-metric" data-attention={attention && value > 0}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="academic-metric-icon"><Icon size={18} aria-hidden="true" /></span>
+          {hasPermission(permission) && <button type="button" className="academic-metric-link"
+            aria-label={`Xem ${label.toLowerCase()}`} onClick={() => setCurrentDashboard(path)}>Xem chi tiết</button>}
+        </div>
+        <dt className="mt-3 text-sm font-medium text-slate-600">{label}</dt>
+        <dd className="mt-1 text-3xl font-extrabold text-slate-900">{value}</dd>
       </div>)}
-    </dl>}
+      </dl>
+      <h2 className="text-base font-bold">Việc cần xử lý</h2>
+      <ul className="academic-surface divide-y">
+        {([
+          ['Môn còn thiếu tiết phân công', summary.unmetAssignments, BookOpen, '/academic/classes', 'classes.manage', ''],
+          ['Bản nháp có xung đột', summary.conflictedDrafts, AlertTriangle, '/academic/timetables', 'timetables.draft', 'conflicts'],
+          ['Ca cần dạy thay trong 7 ngày', summary.needsSubstitute, CalendarRange, '/academic/adjustments', 'scheduling.manage', 'substitutions'],
+        ] as const).map(([label, count, Icon, path, permission, issue]) => <li key={label} className="flex flex-wrap items-center gap-3 py-3">
+          <span className="academic-metric-icon"><Icon size={17} aria-hidden="true" /></span>
+          <span className="flex-1 text-sm font-semibold">{label}</span><strong>{count}</strong>
+          {hasPermission(permission) && <button className="academic-metric-link" onClick={() => {
+            const params = new URLSearchParams(workflowScope);
+            if (issue) params.set('issue', issue);
+            setCurrentDashboard(`${path}?${params}`);
+          }}>Xem danh sách</button>}
+        </li>)}
+      </ul>
+    </>}
   </section>;
 }

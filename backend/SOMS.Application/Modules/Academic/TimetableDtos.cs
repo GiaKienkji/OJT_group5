@@ -17,7 +17,9 @@ public record TimetableInput(Guid SemesterId);
 public record TimetableSlotInput(Guid TeachingAssignmentId, Guid RoomId, Guid PeriodId,
     [Range(1, 7)] short Weekday, [Required] uint? Revision);
 public record TimetableConflict(string Resource, string Label, short Weekday, TimeOnly StartsAt, TimeOnly EndsAt, Guid SlotId);
-public record TimetableCheck(bool Valid, IReadOnlyList<TimetableConflict> Conflicts, IReadOnlyList<string>? Errors = null);
+public record TimetablePeriodMismatch(Guid ClassId, Guid TeachingAssignmentId, int Expected, int Actual, string Message);
+public record TimetableCheck(bool Valid, IReadOnlyList<TimetableConflict> Conflicts, IReadOnlyList<string>? Errors = null,
+    IReadOnlyList<TimetablePeriodMismatch>? PeriodMismatches = null);
 public record TimetablePublishInput([Required] uint? Revision, DateOnly? EffectiveFrom = null);
 public record TimetableSuggestion(Guid TeachingAssignmentId, string TeacherName, Guid RoomId, string RoomCode,
     Guid PeriodId, short Weekday, TimeOnly StartsAt, TimeOnly EndsAt);

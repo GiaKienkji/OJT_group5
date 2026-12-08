@@ -13,11 +13,11 @@ const field = 'rounded-lg border border-slate-300 bg-white px-3 py-2 disabled:op
 const emptyTeaching: TeachingInput = { subjectId: '', staffId: '', weeklyPeriods: 1, status: 'draft' };
 const statusLabels: Record<string, string> = { draft: 'Nháp', active: 'Hoạt động', inactive: 'Đã lưu trữ' };
 
-export function ClassAssignments({ row, schoolId, onClose }: { row: ClassRow; schoolId: string; onClose: () => void }) {
+export function ClassAssignments({ row, schoolId, section }: { row: ClassRow; schoolId: string; section: 'teaching' | 'homeroom' }) {
   const { hasPermission } = useAuth();
-  const canCurriculum = hasPermission('subjects.manage');
-  const canTeach = hasPermission('teaching_assignments.manage');
-  const canHomeroom = hasPermission('homeroom.assign');
+  const canCurriculum = section === 'teaching' && hasPermission('subjects.manage');
+  const canTeach = section === 'teaching' && hasPermission('teaching_assignments.manage');
+  const canHomeroom = section === 'homeroom' && hasPermission('homeroom.assign');
   const active = row.status === 'active';
   const scope = `schoolId=${schoolId}`;
   const classPath = `classes/${row.id}`;
@@ -140,7 +140,6 @@ export function ClassAssignments({ row, schoolId, onClose }: { row: ClassRow; sc
   return <section aria-label={`Phân công lớp ${row.code}`} className="space-y-5 rounded-xl border p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-lg font-semibold">Phân công lớp {row.code}</h2>
-      <button className="underline" disabled={busy} onClick={onClose}>Đóng phân công</button>
     </div>
     {error && <p role="alert" className="text-red-800">{error}{' '}
       <button className="underline" onClick={() => { setError(''); setRefresh(value => value + 1); }}>Tải lại</button></p>}

@@ -1,13 +1,13 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useAuth } from '../../../context/AuthContext';
-import { academicRequest, School } from '../services/classApi';
-import { CalendarRow, schoolTime } from './PublishedSchedulePage';
+import { academicRequest, initialAcademicSemester, School } from '../services/classApi';
+import { ScheduleAdjustments } from './ScheduleAdjustments';
+import { schoolTime } from './PublishedSchedulePage';
 
 type SchoolDay = School & { today: string };
-type Teacher = { id: string; code: string; fullName: string };
 type Substitute = { id: string; slotId: string; teacherName: string; classCode: string; subjectName: string; status: string };
 type Option = { id: string; code: string; name: string };
-type Semester = { id: string; name: string; startDate: string };
+type Semester = { id: string; academicYearId: string; name: string; startDate: string; isCurrent: boolean };
 type Resources = { classes: Option[]; subjects: Option[]; rooms: Option[]; timezone: string };
 type Exam = { id: string; classId: string; classCode: string; subjectId: string; subjectName: string; startsAt: string;
   endsAt: string; roomId: string | null; roomCode: string | null; status: string; revision: number };
@@ -24,20 +24,15 @@ function deviceTime(value: string) {
   return new Date(instant.getTime() - instant.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-function Substitutions({ school }: { school: SchoolDay }) {
-  const [date, setDate] = useState(school.today);
-  const [slots, setSlots] = useState<CalendarRow[]>([]);
+function Substitutions({ school, date, changes }: { school: SchoolDay; date: string; changes: number }) {
   const [rows, setRows] = useState<Substitute[]>([]);
-  const [slotId, setSlotId] = useState('');
-  const [staffId, setStaffId] = useState('');
-  const [teachers, setTeachers] = useState<Teacher[] | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const scope = `schoolId=${school.id}`;
-  const query = `${scope}&onDate=${date}`;
+
 
   useEffect(() => {
     if (!date) return;
@@ -45,56 +40,24 @@ function Substitutions({ school }: { school: SchoolDay }) {
     const params = `schoolId=${school.id}&onDate=${date}`;
     setLoading(true);
     setError('');
-    Promise.all([
-      academicRequest<CalendarRow[]>(`substitutions/sessions?${params}`, { signal: abort.signal }),
-      academicRequest<Substitute[]>(`substitutions?${params}`, { signal: abort.signal }),
-    ]).then(([lessons, list]) => {
-      if (!abort.signal.aborted) { setSlots(lessons); setRows(list); }
+    academicRequest<Substitute[]>(`substitutions?${params}`, { signal: abort.signal }).then(list => {
+      if (!abort.signal.aborted) setRows(list);
     }).catch(err => { if (!abort.signal.aborted) setError(err.message); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
-  }, [school.id, date, refresh]);
+  }, [school.id, date, refresh, changes]);
 
-  async function findTeachers() {
-    setBusy(true); setError(''); setStaffId(''); setTeachers(null);
-    try { setTeachers(await academicRequest<Teacher[]>(`sessions/${slotId}/substitute-candidates?${query}`)); }
-    catch (err) { setError((err as Error).message); }
-    finally { setBusy(false); }
-  }
-
-  async function write(id?: string) {
+  async function cancel(id: string) {
     setBusy(true); setError(''); setNotice('');
     try {
-      await academicRequest<Substitute>(`${id ? `substitutions/${id}/cancel` : 'substitutions'}?${scope}`, {
-        method: 'POST', body: id ? undefined : JSON.stringify({ slotId, staffId, onDate: date }),
-      });
-      setTeachers(null); setStaffId(''); setSlotId('');
-      setNotice(id ? 'Đã hủy ca dạy thay.' : 'Đã bố trí ca dạy thay.');
+      await academicRequest<Substitute>(`substitutions/${id}/cancel?${scope}`, { method: 'POST' });
+      setNotice('Đã hủy ca dạy thay.');
       setRefresh(value => value + 1);
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   }
-
   return <section className="space-y-3 rounded-xl border p-4" aria-label="Dạy thay">
-    <h2 className="text-lg font-semibold">Dạy thay</h2>
-    <div className="flex flex-wrap items-end gap-3">
-      <label className="grid gap-1">Ngày dạy thay<input type="date" className={field} value={date} disabled={busy}
-        onChange={event => { setDate(event.target.value); setSlots([]); setRows([]); setSlotId(''); setTeachers(null); setNotice(''); }} /></label>
-      <label className="grid gap-1">Ca học<select className={field} value={slotId} disabled={busy || loading}
-        onChange={event => { setSlotId(event.target.value); setTeachers(null); }}>
-        <option value="">{slots.length ? 'Chọn ca học' : 'Chưa có ca công bố'}</option>
-        {slots.map(slot => <option key={slot.id} value={slot.id}>{schoolTime(slot.startsAt, slot.timezone)} · {slot.classCode} · {slot.subjectName} · {slot.teacherName}</option>)}
-      </select></label>
-      <button className={field} disabled={busy || loading || !slotId} onClick={() => void findTeachers()}>Tìm giáo viên rảnh</button>
-    </div>
-    {teachers && (teachers.length ? <div className="flex flex-wrap items-end gap-3">
-      <label className="grid gap-1">Giáo viên dạy thay<select className={field} value={staffId} disabled={busy}
-        onChange={event => setStaffId(event.target.value)}>
-        <option value="">Chọn giáo viên</option>
-        {teachers.map(item => <option key={item.id} value={item.id}>{item.code} · {item.fullName}</option>)}
-      </select></label>
-      <button className={field} disabled={busy || !staffId} onClick={() => void write()}>Xác nhận dạy thay</button>
-    </div> : <p>Không tìm thấy giáo viên rảnh.</p>)}
+    <h2 className="text-lg font-semibold">Ca dạy thay đã ghi nhận</h2>
     {loading && <p role="status">Đang tải ca theo ngày.</p>}
     {error && <p role="alert" className="text-red-800">{error} <button className="underline" onClick={() => setRefresh(value => value + 1)}>Tải lại</button></p>}
     {notice && <p role="status">{notice}</p>}
@@ -103,7 +66,7 @@ function Substitutions({ school }: { school: SchoolDay }) {
       {rows.map(item => <li key={item.id} className="flex flex-wrap gap-3">
         <span>{item.classCode} · {item.subjectName} · {item.teacherName} · {labels[item.status]}</span>
         {item.status === 'confirmed' && <button className="underline" disabled={busy} onClick={() => {
-          if (window.confirm('Hủy ca dạy thay và trả lại cho giáo viên gốc?')) void write(item.id);
+          if (window.confirm('Hủy ca dạy thay và trả lại cho giáo viên gốc?')) void cancel(item.id);
         }}>Hủy dạy thay</button>}
       </li>)}
     </ul>
@@ -111,6 +74,8 @@ function Substitutions({ school }: { school: SchoolDay }) {
 }
 
 function Exams({ school }: { school: SchoolDay }) {
+  const [classFilter, setClassFilter] = useState(() => new URLSearchParams(window.location.search).get('classId') ?? '');
+  const [statusFilter, setStatusFilter] = useState('');
   const [semesters, setSemesters] = useState<Semester[]>([]);
   const [semesterId, setSemesterId] = useState('');
   const [resources, setResources] = useState<Resources | null>(null);
@@ -121,6 +86,7 @@ function Exams({ school }: { school: SchoolDay }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const visibleExams = items.filter(item => (!classFilter || item.classId === classFilter) && (!statusFilter || item.status === statusFilter));
   const scope = `schoolId=${school.id}`;
 
   useEffect(() => {
@@ -130,7 +96,7 @@ function Exams({ school }: { school: SchoolDay }) {
       .then(data => {
         if (abort.signal.aborted) return;
         setSemesters(data);
-        if (data.length === 1) setSemesterId(data[0].id);
+        setSemesterId(initialAcademicSemester(data, new URLSearchParams(window.location.search)));
       }).catch(err => { if (!abort.signal.aborted) setError(err.message); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
@@ -145,7 +111,10 @@ function Exams({ school }: { school: SchoolDay }) {
       academicRequest<Resources>(`exams/options?${query}`, { signal: abort.signal }),
       academicRequest<Exam[]>(`exams?${query}`, { signal: abort.signal }),
     ]).then(([options, exams]) => {
-      if (!abort.signal.aborted) { setResources(options); setItems(exams); }
+      if (!abort.signal.aborted) {
+        setResources(options); setItems(exams);
+        setClassFilter(current => options.classes.some(item => item.id === current) || exams.some(item => item.classId === current) ? current : '');
+      }
     }).catch(err => { if (!abort.signal.aborted) setError(err.message); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
@@ -170,20 +139,35 @@ function Exams({ school }: { school: SchoolDay }) {
     }, 'Đã lưu lịch kiểm tra.');
   }
 
-  return <section className="space-y-3 rounded-xl border p-4" aria-label="Lịch kiểm tra">
-    <h2 className="text-lg font-semibold">Lịch kiểm tra</h2>
+  return <section className="space-y-3" aria-label="Lịch kiểm tra">
+    <h2 className="text-lg font-semibold">Danh sách ca kiểm tra</h2>
     <div className="flex flex-wrap items-end gap-3">
       <label className="grid gap-1">Học kỳ kiểm tra<select className={field} value={semesterId} disabled={busy} onChange={event => {
-        setSemesterId(event.target.value); setResources(null); setItems([]); setEdit(null); setNotice('');
+        const year = semesters.find(item => item.id === semesterId)?.academicYearId;
+        const next = semesters.find(item => item.id === event.target.value);
+        if (next?.academicYearId !== year) setClassFilter('');
+        setSemesterId(event.target.value); setResources(null); setItems([]); setEdit(null); setNotice(''); setStatusFilter('');
       }}><option value="">{semesters.length ? 'Chọn học kỳ' : 'Chưa có học kỳ'}</option>
         {semesters.map(item => <option key={item.id} value={item.id}>{item.name} · {item.startDate}</option>)}
       </select></label>
       {resources && <button className={field} disabled={busy || !resources.classes.length || !resources.subjects.length}
-        onClick={() => setEdit(emptyExam)}>Thêm ca kiểm tra</button>}
+        onClick={() => setEdit({ ...emptyExam, classId: resources.classes.some(item => item.id === classFilter) ? classFilter : '' })}>Thêm ca kiểm tra</button>}
     </div>
     {loading && <p role="status">Đang tải lịch kiểm tra.</p>}
     {error && <p role="alert" className="text-red-800">{error} <button className="underline" onClick={() => setRefresh(value => value + 1)}>Tải lại</button></p>}
     {notice && <p role="status">{notice}</p>}
+    {semesterId && <div className="flex flex-wrap gap-3">
+      <label className="grid gap-1">Lọc theo lớp<select className={field} value={classFilter} onChange={event => setClassFilter(event.target.value)}>
+        <option value="">Tất cả lớp</option>{[...new Map([
+          ...items.map(item => [item.classId, item.classCode] as const),
+          ...(resources?.classes ?? []).map(item => [item.id, item.code] as const),
+        ]).entries()]
+          .map(([id, code]) => <option key={id} value={id}>{code}</option>)}
+      </select></label>
+      <label className="grid gap-1">Trạng thái<select className={field} value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+        <option value="">Tất cả</option><option value="draft">Nháp</option><option value="published">Đã công bố</option><option value="cancelled">Đã hủy</option>
+      </select></label>
+    </div>}
     {edit && resources && <form className="space-y-3 rounded-lg bg-slate-50 p-3" onSubmit={save}>
       <fieldset className="flex flex-wrap items-end gap-2" disabled={busy}>
         <label className="grid gap-1">Lớp kiểm tra<select className={field} required value={edit.classId}
@@ -211,11 +195,17 @@ function Exams({ school }: { school: SchoolDay }) {
       <button className={field} disabled={busy}>Lưu lịch kiểm tra</button>
       <button type="button" className="ml-3 underline" disabled={busy} onClick={() => setEdit(null)}>Hủy</button>
     </form>}
-    {!loading && semesterId && items.length === 0 && <p>Chưa có lịch kiểm tra trong học kỳ này.</p>}
-    {resources && <ul className="space-y-2">
-      {items.map(item => <li key={item.id} className="flex flex-wrap gap-3">
-        <span>{item.classCode} · {item.subjectName} · {new Date(item.startsAt).toLocaleDateString('vi-VN', { timeZone: resources.timezone })}{' '}
-          {schoolTime(item.startsAt, resources.timezone)}–{schoolTime(item.endsAt, resources.timezone)} · {item.roomCode ?? 'Chưa chọn phòng'} · {labels[item.status]}</span>
+    {!loading && semesterId && visibleExams.length === 0 && <p>Không có ca kiểm tra phù hợp.</p>}
+    {resources && visibleExams.length > 0 && <div className="overflow-x-auto"><table aria-label="Ca kiểm tra" className="w-full text-left text-sm">
+      <thead><tr>{['Lớp', 'Môn', 'Ngày', 'Giờ', 'Phòng', 'Trạng thái', 'Thao tác'].map(label =>
+        <th key={label} scope="col">{label}</th>)}</tr></thead>
+      <tbody>{visibleExams.map(item => <tr key={item.id}>
+        <th scope="row">{item.classCode}</th><td>{item.subjectName}</td>
+        <td>{new Date(item.startsAt).toLocaleDateString('vi-VN', { timeZone: resources.timezone })}</td>
+        <td className="whitespace-nowrap">{schoolTime(item.startsAt, resources.timezone)}–{schoolTime(item.endsAt, resources.timezone)}</td>
+        <td>{item.roomCode ?? '—'}</td>
+        <td><span className="academic-status" data-active={item.status === 'published'}>{labels[item.status] ?? item.status}</span></td>
+        <td className="space-x-3">
         {item.status === 'draft' && <>
           <button className="underline" disabled={busy} onClick={() => setEdit({ ...item, roomId: item.roomId ?? '',
             startsAt: deviceTime(item.startsAt), endsAt: deviceTime(item.endsAt) })}>Sửa</button>
@@ -226,12 +216,13 @@ function Exams({ school }: { school: SchoolDay }) {
           if (window.confirm('Hủy ca kiểm tra?')) void write(`exams/${item.id}/cancel`, 'POST',
             { revision: item.revision }, 'Đã hủy ca kiểm tra.');
         }}>Hủy ca</button>}
-      </li>)}
-    </ul>}
+        </td>
+      </tr>)}</tbody>
+    </table></div>}
   </section>;
 }
 
-export function AcademicEventsPage() {
+export function AcademicEventsPage({ mode = 'adjustments' }: { mode?: 'adjustments' | 'exams' } = {}) {
   const { hasPermission } = useAuth();
   const [schools, setSchools] = useState<SchoolDay[]>([]);
   const [school, setSchool] = useState<SchoolDay | null>(null);
@@ -245,7 +236,9 @@ export function AcademicEventsPage() {
     academicRequest<SchoolDay[]>('events/context', { signal: abort.signal }).then(items => {
       if (abort.signal.aborted) return;
       setSchools(items);
-      setSchool(current => items.find(item => item.id === current?.id) ?? (items.length === 1 ? items[0] : null));
+      const requested = new URLSearchParams(window.location.search).get('schoolId');
+      setSchool(current => items.find(item => item.id === current?.id) ?? items.find(item => item.id === requested)
+        ?? (items.length === 1 ? items[0] : null));
     }).catch(err => { if (!abort.signal.aborted) setError(err.message); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
@@ -261,7 +254,11 @@ export function AcademicEventsPage() {
         {schools.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select>
     </label>}
-    {school && hasPermission('scheduling.manage') && <Substitutions key={school.id} school={school} />}
-    {school && hasPermission('exams.manage') && <Exams key={school.id} school={school} />}
+    {mode === 'adjustments' && school && (hasPermission('scheduling.manage') || hasPermission('scheduling.approve')) &&
+      <ScheduleAdjustments key={school.id} schoolId={school.id} today={school.today}
+        manage={hasPermission('scheduling.manage')} approve={hasPermission('scheduling.approve')}
+        applied={(date, changes) => hasPermission('scheduling.manage') && date
+          ? <Substitutions key={date} school={school} date={date} changes={changes} /> : null} />}
+    {mode === 'exams' && school && hasPermission('exams.manage') && <Exams key={school.id} school={school} />}
   </section>;
 }

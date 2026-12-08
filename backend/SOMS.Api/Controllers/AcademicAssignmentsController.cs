@@ -15,6 +15,31 @@ public sealed class AcademicAssignmentsController(SomsDbContext db, TimeProvider
     private const string Homeroom = PermissionCodes.HomeroomAssign;
     private const string Subjects = PermissionCodes.SubjectsManage;
 
+    [HttpGet("teachers/context")]
+    public async Task<IActionResult> TeacherContext(CancellationToken ct)
+    {
+        var schools = await GetSchools([Teaching, Homeroom], ct);
+        return schools.Count == 0 ? Forbid() : Ok(schools);
+    }
+
+    [HttpGet("teachers/directory")]
+    public async Task<IActionResult> TeacherDirectory(Guid? schoolId, string? search, int page = 1,
+        CancellationToken ct = default)
+    {
+        var (school, error) = await ResolveSchoolForAny(schoolId, [Teaching, Homeroom], ct);
+        if (error != null) return error;
+        if (page is < 1 or > 100000 || search?.Trim().Length > 200)
+            return Problem(statusCode: 400, title: "Từ khóa hoặc số trang không hợp lệ.");
+        var today = await SchoolToday(school, ct);
+        var query = SearchTeachers(EligibleTeachers(school, today, today), search?.Trim());
+        const int pageSize = 25;
+        var total = await query.CountAsync(ct);
+        var items = await query.OrderBy(row => row.FullName).ThenBy(row => row.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(row => new TeacherOption(row.Id, row.EmployeeCode, row.FullName)).ToListAsync(ct);
+        return Ok(new { items, total, pageSize });
+    }
+
     [HttpGet("teachers")]
     public async Task<IActionResult> Teachers(Guid? schoolId, Guid? semesterId, bool homeroom = false,
         string? search = null, CancellationToken ct = default)
@@ -27,15 +52,17 @@ public sealed class AcademicAssignmentsController(SomsDbContext db, TimeProvider
         var term = search?.Trim();
         if (term?.Length > 200) return Problem(statusCode: 400, title: "Từ khóa dài hơn 200 ký tự.");
 
-        var teachers = EligibleTeachers(school, semester?.StartDate ?? today, semester?.EndDate ?? today);
-        if (!string.IsNullOrEmpty(term))
-        {
-            var pattern = SearchPattern(term);
-            teachers = teachers.Where(row => EF.Functions.ILike(EF.Functions.Collate(row.EmployeeCode, "und-x-icu"), pattern, "\\")
-                || EF.Functions.ILike(EF.Functions.Collate(row.FullName, "und-x-icu"), pattern, "\\"));
-        }
+        var teachers = SearchTeachers(EligibleTeachers(school, semester?.StartDate ?? today, semester?.EndDate ?? today), term);
         return Ok(await teachers.OrderBy(row => row.FullName).ThenBy(row => row.Id).Take(100)
             .Select(row => new TeacherOption(row.Id, row.EmployeeCode, row.FullName)).ToListAsync(ct));
+    }
+
+    private static IQueryable<AcademicStaff> SearchTeachers(IQueryable<AcademicStaff> teachers, string? term)
+    {
+        if (string.IsNullOrEmpty(term)) return teachers;
+        var pattern = SearchPattern(term);
+        return teachers.Where(row => EF.Functions.ILike(EF.Functions.Collate(row.EmployeeCode, "und-x-icu"), pattern, "\\")
+            || EF.Functions.ILike(EF.Functions.Collate(row.FullName, "und-x-icu"), pattern, "\\"));
     }
 
     [HttpGet("classes/{classId:guid}/subjects")]

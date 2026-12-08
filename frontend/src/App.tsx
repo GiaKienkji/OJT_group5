@@ -10,6 +10,10 @@ import { PublishedSchedulePage } from './features/academic/pages/PublishedSchedu
 import { AcademicEventsPage } from './features/academic/pages/AcademicEventsPage';
 import { AcademicDashboardSummary } from './features/academic/pages/AcademicDashboardSummary';
 import { StudentsPage } from './features/academic/pages/StudentsPage';
+import { TeachersPage } from './features/academic/pages/TeachersPage';
+import { AcademicAccount } from './features/academic/pages/AcademicDataTools';
+import { AcademicReportsPage } from './features/academic/pages/AcademicReportsPage';
+import { AcademicWorkspace } from './features/academic/AcademicWorkspace';
 import { 
   Users, 
   Settings, 
@@ -104,6 +108,8 @@ export const App: React.FC = () => {
         >
           {hasPermission('timetables.approve') && <button className="mb-4 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white"
             onClick={() => setCurrentDashboard('/management/timetables')}>Duyệt thời khóa biểu</button>}
+          {hasPermission('scheduling.approve') && <button className="mb-4 ml-2 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white"
+            onClick={() => setCurrentDashboard('/management/adjustments')}>Duyệt điều chỉnh lịch</button>}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
               <div className="flex items-center gap-3 mb-3 text-blue-600">
@@ -130,75 +136,68 @@ export const App: React.FC = () => {
         </DashboardLayout>
       );
 
-    case '/academic/events':
-      return <DashboardLayout roleCode="academic_affairs" roleName="Giáo vụ" title="Dạy thay và kiểm tra"
-        description="Quản lý ca theo lịch công bố.">
-        <button className="mb-4 font-semibold underline" onClick={() => setCurrentDashboard('/academic/dashboard')}>Về trang Giáo vụ</button>
+    case '/management/adjustments':
+      return <DashboardLayout roleCode="school_management" roleName="Ban giám hiệu"
+        title="Duyệt điều chỉnh lịch" description="Quản lý ca theo lịch công bố.">
+        <button className="mb-4 font-semibold underline" onClick={() => setCurrentDashboard('/management/dashboard')}>Về tổng quan</button>
         <AcademicEventsPage />
       </DashboardLayout>;
 
-    case '/academic/timetables':
-    case '/management/timetables': {
-      const isManagement = currentDashboard.startsWith('/management');
-      return (
-        <DashboardLayout roleCode={isManagement ? 'school_management' : 'academic_affairs'}
-          roleName={isManagement ? 'Quản lý trường' : 'Giáo vụ'} title="Thời khóa biểu" description="Quản lý các phiên bản theo học kỳ.">
-          <button className="mb-4 font-semibold underline" onClick={() => setCurrentDashboard(isManagement ? '/management/dashboard' : '/academic/dashboard')}>Về tổng quan</button>
-          <TimetablesPage />
-        </DashboardLayout>
-      );
+    case '/management/timetables':
+      return <DashboardLayout roleCode="school_management" roleName="Quản lý trường"
+        title="Thời khóa biểu" description="Quản lý các phiên bản theo học kỳ.">
+        <button className="mb-4 font-semibold underline" onClick={() => setCurrentDashboard('/management/dashboard')}>Về tổng quan</button>
+        <TimetablesPage />
+      </DashboardLayout>;
+
+    case '/academic/events':
+    case '/academic/adjustments':
+    case '/academic/exams': {
+      const exams = hasPermission('exams.manage') && (currentDashboard === '/academic/exams' || !hasPermission('scheduling.manage'));
+      return <AcademicWorkspace title={exams ? 'Lịch kiểm tra' : 'Dạy thay và đổi tiết'}>
+        <AcademicEventsPage key={exams ? 'exams' : 'adjustments'} mode={exams ? 'exams' : 'adjustments'} />
+      </AcademicWorkspace>;
     }
 
+    case '/academic/timetables':
+      return <AcademicWorkspace title="Thời khóa biểu" description="Xếp tiết, kiểm tra xung đột và theo dõi phiên bản từng học kỳ.">
+        <TimetablesPage />
+      </AcademicWorkspace>;
+
     case '/academic/subjects':
-      return (
-        <DashboardLayout roleCode="academic_affairs" roleName="Giáo vụ" title="Môn học" description="Quản lý danh mục môn học theo trường.">
-          <button className="mb-4 font-semibold underline" onClick={() => setCurrentDashboard('/academic/dashboard')}>Về trang Giáo vụ</button>
-          <SubjectsPage />
-        </DashboardLayout>
-      );
+      return <AcademicWorkspace title="Môn học" description="Quản lý danh mục môn học của trường.">
+        <SubjectsPage />
+      </AcademicWorkspace>;
 
     case '/academic/students':
-      return (
-        <DashboardLayout roleCode="academic_affairs" roleName="Giáo vụ" title="Học sinh" description="Quản lý hồ sơ học sinh theo trường.">
-          <button className="mb-4 font-semibold underline" onClick={() => setCurrentDashboard('/academic/dashboard')}>Về trang Giáo vụ</button>
-          <StudentsPage />
-        </DashboardLayout>
-      );
+      return <AcademicWorkspace title="Học sinh" description="Tìm, cập nhật và nhập hồ sơ học sinh.">
+        <StudentsPage />
+      </AcademicWorkspace>;
+
+    case '/academic/teachers':
+      return <AcademicWorkspace title="Giáo viên" description="Tra cứu giáo viên đang công tác theo mã hoặc họ tên.">
+        <TeachersPage />
+      </AcademicWorkspace>;
 
     case '/academic/classes':
-      return (
-        <DashboardLayout roleCode="academic_affairs" roleName="Giáo vụ" title="Lớp học" description="Quản lý lớp theo trường và năm học.">
-          <button className="mb-4 font-semibold underline" onClick={() => setCurrentDashboard('/academic/dashboard')}>Về trang Giáo vụ</button>
-          <ClassesPage />
-        </DashboardLayout>
-      );
+      return <AcademicWorkspace title="Lớp học" description="Quản lý lớp, ghi danh và phân công theo năm học.">
+        <ClassesPage />
+      </AcademicWorkspace>;
+
+    case '/academic/reports':
+      return <AcademicWorkspace title="Báo cáo Giáo vụ" description="Theo dõi điểm danh, nhập điểm và lịch giảng dạy.">
+        <AcademicReportsPage />
+      </AcademicWorkspace>;
+
+    case '/academic/account':
+      return <AcademicWorkspace title="Tài khoản">
+        <AcademicAccount />
+      </AcademicWorkspace>;
 
     case '/academic/dashboard':
-      return (
-        <DashboardLayout
-          roleCode="academic_affairs"
-          roleName="Giáo vụ"
-          title="Không gian làm việc Giáo vụ"
-          description="Quản lý hồ sơ học sinh, phân lớp, lập dự thảo thời khóa biểu và lịch thi."
-        >
-          {hasPermission('classes.manage') && (
-            <button className="mb-4 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white" onClick={() => setCurrentDashboard('/academic/classes')}>Lớp học</button>
-          )}
-          {(hasPermission('scheduling.manage') || hasPermission('exams.manage')) && (
-            <button className="mb-4 ml-2 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white" onClick={() => setCurrentDashboard('/academic/events')}>Dạy thay và kiểm tra</button>
-          )}
-          {hasPermission('timetables.draft') && (
-            <button className="mb-4 ml-2 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white" onClick={() => setCurrentDashboard('/academic/timetables')}>Thời khóa biểu</button>
-          )}
-          {hasPermission('subjects.manage') && (
-            <button className="mb-4 ml-2 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white" onClick={() => setCurrentDashboard('/academic/subjects')}>Môn học</button>
-          )}
-          {hasPermission('students.manage') && (
-            <button className="mb-4 ml-2 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white" onClick={() => setCurrentDashboard('/academic/students')}>Học sinh</button>
-          )}
-          {hasPermission('academic.manage') && <AcademicDashboardSummary />}
-        </DashboardLayout>
-      );
+      return <AcademicWorkspace title="Tổng quan Giáo vụ" description="Theo dõi sĩ số, phân công và lịch học theo trường, năm học và học kỳ.">
+        {hasPermission('academic.manage') && <AcademicDashboardSummary />}
+      </AcademicWorkspace>;
 
     case '/department/dashboard':
       return (

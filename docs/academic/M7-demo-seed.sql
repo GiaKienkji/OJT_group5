@@ -41,7 +41,7 @@ ON CONFLICT (code) DO NOTHING;
 INSERT INTO public.permissions (code, description)
 SELECT code, code FROM unnest(ARRAY['academic.manage', 'classes.manage', 'students.manage', 'subjects.manage',
     'teaching_assignments.manage', 'homeroom.assign', 'timetables.draft', 'timetables.approve', 'timetables.publish',
-    'scheduling.manage', 'exams.manage', 'teaching_schedule.view', 'student_timetable.view', 'parent_academics.view']) AS p(code)
+    'scheduling.manage', 'scheduling.approve', 'exams.manage', 'teaching_schedule.view', 'student_timetable.view', 'parent_academics.view']) AS p(code)
 ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO public.role_permissions (role_code, permission_code)
@@ -49,6 +49,7 @@ SELECT 'academic_affairs', code FROM unnest(ARRAY['academic.manage', 'classes.ma
     'teaching_assignments.manage', 'homeroom.assign', 'timetables.draft', 'timetables.publish', 'scheduling.manage',
     'exams.manage']) AS p(code)
 UNION ALL SELECT 'school_management', 'timetables.approve'
+UNION ALL SELECT 'school_management', 'scheduling.approve'
 UNION ALL SELECT 'school_management', 'academic.manage'
 UNION ALL SELECT 'teacher', 'teaching_schedule.view'
 UNION ALL SELECT 'student', 'student_timetable.view'

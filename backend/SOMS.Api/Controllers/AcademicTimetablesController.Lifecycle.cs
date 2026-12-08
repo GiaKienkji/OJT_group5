@@ -177,13 +177,16 @@ public sealed partial class AcademicTimetablesController
             slot.Weekday, version.Revision), slot.Id) == null))
             errors.Add("Lịch chứa phân công đã ngừng, phòng không khả dụng hoặc sức chứa thấp hơn sĩ số.");
         var counts = items.GroupBy(item => item.TeachingAssignmentId).ToDictionary(group => group.Key, group => group.Count());
+        var mismatches = new List<TimetablePeriodMismatch>();
         foreach (var assignment in options.Assignments)
         {
             var count = counts.GetValueOrDefault(assignment.Id);
-            if (count != assignment.WeeklyPeriods)
-                errors.Add($"{assignment.ClassCode} · {assignment.SubjectName} · {assignment.TeacherName} có {count}/{assignment.WeeklyPeriods} tiết.");
+            if (count == assignment.WeeklyPeriods) continue;
+            var message = $"{assignment.ClassCode} · {assignment.SubjectName} · {assignment.TeacherName} có {count}/{assignment.WeeklyPeriods} tiết.";
+            errors.Add(message);
+            mismatches.Add(new(assignment.ClassId, assignment.Id, assignment.WeeklyPeriods, count, message));
         }
         var conflicts = items.SelectMany(slot => FindConflicts(slot, items)).Distinct().ToList();
-        return new TimetableCheck(conflicts.Count == 0 && errors.Count == 0, conflicts, errors);
+        return new TimetableCheck(conflicts.Count == 0 && errors.Count == 0, conflicts, errors, mismatches);
     }
 }

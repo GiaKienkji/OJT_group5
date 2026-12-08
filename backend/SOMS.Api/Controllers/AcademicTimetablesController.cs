@@ -26,12 +26,14 @@ public sealed partial class AcademicTimetablesController(SomsDbContext db, TimeP
     {
         var (school, error) = await ResolveSchoolForAny(schoolId, ReadPermissions, ct);
         if (error != null) return error;
+        var today = await SchoolToday(school, ct);
         var periods = from semester in Db.Set<Semester>()
                       join year in Db.Set<AcademicYear>() on semester.AcademicYearId equals year.Id
                       where year.SchoolId == school
                       orderby semester.StartDate descending, semester.Ordinal, semester.Id
                       select new SemesterOption(semester.Id, year.Id, semester.Name, semester.Ordinal,
-                          semester.StartDate, semester.EndDate, semester.Status);
+                          semester.StartDate, semester.EndDate, semester.Status,
+                          year.Status == "active" && semester.Status == "active" && semester.StartDate <= today && semester.EndDate >= today);
         return Ok(await periods.ToListAsync(ct));
     }
 

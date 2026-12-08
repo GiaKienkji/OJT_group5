@@ -70,6 +70,7 @@ export function PublishedSchedulePage({ examsOnly = false }: { examsOnly?: boole
   }
 
   return <section className="space-y-4 rounded-xl bg-white p-5" aria-label="Lịch công bố">
+    {schoolId && !examsOnly && <ScheduleNotices schoolId={schoolId} />}
     <h2 className="text-lg font-semibold">{examsOnly ? 'Lịch kiểm tra công bố' : 'Lịch công bố'}</h2>
     {schools.length > 0 && <label className="grid max-w-sm gap-1">Trường
       <select className={field} value={schoolId} disabled={schools.length === 1} onChange={event => {
@@ -105,3 +106,4 @@ export function PublishedSchedulePage({ examsOnly = false }: { examsOnly?: boole
       </div>)}
   </section>;
 }
+import { ScheduleNotices } from './ScheduleNotices';

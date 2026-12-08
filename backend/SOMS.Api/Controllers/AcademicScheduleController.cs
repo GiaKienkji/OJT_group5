@@ -73,6 +73,43 @@ public sealed class AcademicScheduleController(SomsDbContext db, TimeProvider cl
                 && (enrollment.LeftOn == null || enrollment.LeftOn > item.OnDate))).ToList());
     }
 
+    public record ScheduleNotice(Guid Id, DateOnly OnDate, DateTimeOffset PublishedAt, string Kind);
+
+    [HttpGet("notices")]
+    public async Task<IActionResult> Notices(Guid? schoolId, CancellationToken ct)
+    {
+        var (school, error) = await ResolveSchoolForAny(schoolId, Permissions, ct);
+        if (error != null) return error;
+        var actor = ActorId!.Value;
+        var student = await Has(PermissionCodes.StudentTimetableView, school, ct);
+        var guardian = await Has(PermissionCodes.ParentAcademicsView, school, ct);
+        var teacher = await Has(PermissionCodes.TeachingScheduleView, school, ct);
+        return Ok(await Db.Database.SqlQuery<ScheduleNotice>($"""
+            SELECT a.id AS "Id", a.on_date AS "OnDate", w.decided_at AS "PublishedAt",
+                CASE WHEN a.other_slot_id IS NULL THEN 'substitution' ELSE 'swap' END AS "Kind"
+            FROM public.academic_schedule_adjustments a JOIN public.workflow_requests w ON w.id = a.id
+            WHERE w.school_id = {school} AND w.status = 'completed' AND a.applied_details IS NOT NULL
+              AND EXISTS (
+                SELECT 1 FROM jsonb_array_elements((a.applied_details->'before') || (a.applied_details->'after')) AS event(data)
+                WHERE ({teacher} AND EXISTS (
+                    SELECT 1 FROM public.staff t WHERE t.school_id = {school} AND t.user_id = {actor}
+                      AND t.id = (event.data->>'staffId')::uuid
+                )) OR EXISTS (
+                    SELECT 1 FROM public.class_enrollments e
+                    JOIN public.students st ON st.id = e.student_id AND st.school_id = {school}
+                    WHERE e.class_id = (event.data->>'classId')::uuid AND e.enrolled_on <= a.on_date
+                      AND (e.left_on IS NULL OR e.left_on > a.on_date)
+                      AND (({student} AND st.user_id = {actor}) OR ({guardian} AND EXISTS (
+                        SELECT 1 FROM public.student_guardians sg JOIN public.guardians g ON g.id = sg.guardian_id
+                        WHERE sg.student_id = st.id AND sg.can_view_academics AND sg.verified_at IS NOT NULL
+                          AND g.school_id = {school} AND g.user_id = {actor}
+                      )))
+                )
+              )
+            ORDER BY w.decided_at DESC, a.id LIMIT 50
+            """).ToListAsync(ct));
+    }
+
     private async Task<bool> Has(string permission, Guid school, CancellationToken ct) =>
         (await GetSchools(permission, ct)).Any(item => item.Id == school);
 }

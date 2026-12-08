@@ -1,16 +1,36 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SOMS.Application.Modules.Academic;
+using SOMS.Domain.Entities;
 using SOMS.Infrastructure.Data;
 
 namespace SOMS.Api.Controllers;
 
 public sealed partial class AcademicEventsController
 {
+    [HttpGet("substitutions/affected-lessons")]
+    public async Task<IActionResult> AffectedLessons(DateOnly onDate, Guid? schoolId, CancellationToken ct)
+    {
+        var (school, error) = await ResolveSchool(schoolId, Scheduling, ct);
+        if (error != null) return error;
+        if (onDate == default) return Problem(statusCode: 400, title: "Chọn ngày cần dạy thay.");
+
+        var sources = (await ScheduleRequestRows(school, onDate).ToListAsync(ct))
+            .Where(item => item.Kind == "teacher_leave").ToLookup(item => item.StaffId);
+        var adjustments = await AdjustmentRows(school, onDate, null).ToListAsync(ct);
+        var scheduled = adjustments.Where(item => item.Status is "draft" or "submitted")
+            .SelectMany(item => new[] { item.SlotId, item.OtherSlotId ?? item.SlotId }).ToHashSet();
+        var lessons = await schedule.Lessons(school, onDate, onDate, ct);
+        return Ok(lessons.Where(lesson => lesson.StaffId == lesson.OriginalStaffId && !scheduled.Contains(lesson.Id))
+            .Select(lesson => new { Lesson = lesson, Source = sources[lesson.OriginalStaffId].FirstOrDefault(),
+                CanArrange = lesson.StartsAt > UtcNow })
+            .Where(item => item.Source != null));
+    }
+
     [HttpGet("substitutions/sessions")]
     public async Task<IActionResult> Sessions(DateOnly onDate, Guid? schoolId, CancellationToken ct)
     {
-        var (school, error) = await ResolveSchool(schoolId, Scheduling, ct);
+        var (school, error) = await ResolveSchoolForAny(schoolId, [Scheduling, ApproveScheduling], ct);
         if (error != null) return error;
         if (onDate == default) return Problem(statusCode: 400, title: "Chọn ngày cần dạy thay.");
         return Ok(await schedule.Lessons(school, onDate, onDate, ct));
@@ -37,44 +57,26 @@ public sealed partial class AcademicEventsController
         if (await LessonLocked(lesson, ct))
             return Problem(statusCode: 409, title: "Ca đã bắt đầu hoặc đã chốt điểm danh.");
         var teachers = await TeachersOn(school, onDate, ct);
-        return Ok(teachers.Where(teacher => teacher.Id != lesson.OriginalStaffId && IsFree(teacher.Id, lesson, events)).ToList());
+        var available = teachers.Where(teacher => teacher.Id != lesson.OriginalStaffId && IsFree(teacher.Id, lesson, events)).ToList();
+        var staffIds = available.Select(teacher => teacher.Id).ToArray();
+        var assignments = await (from assignment in Db.Set<TeachingAssignment>()
+                                 join row in Db.Set<SchoolClass>() on assignment.ClassId equals row.Id
+                                 where row.SchoolId == school && assignment.SemesterId == lesson.SemesterId
+                                    && assignment.Status == "active" && staffIds.Contains(assignment.StaffId)
+                                    && (assignment.ClassId == lesson.ClassId || assignment.SubjectId == lesson.SubjectId)
+                                 select new { assignment.StaffId, assignment.ClassId, assignment.SubjectId }).ToListAsync(ct);
+        var matches = assignments.ToLookup(item => item.StaffId);
+        return Ok(available.Select(teacher => new
+        {
+            teacher.Id, teacher.Code, teacher.FullName,
+            SameClass = matches[teacher.Id].Any(item => item.ClassId == lesson.ClassId),
+            SameSubject = matches[teacher.Id].Any(item => item.SubjectId == lesson.SubjectId)
+        }).OrderByDescending(item => item.SameClass).ThenByDescending(item => item.SameSubject));
     }
 
     [HttpPost("substitutions")]
-    public async Task<IActionResult> AssignSubstitute(SubstitutionInput input, Guid? schoolId, CancellationToken ct)
-    {
-        var (school, error) = await ResolveSchool(schoolId, Scheduling, ct);
-        if (error != null) return error;
-        if (input.OnDate == default) return Problem(statusCode: 400, title: "Chọn ngày cần dạy thay.");
-        return await InTransaction(async () =>
-        {
-            await LockSchoolSchedule(school, ct);
-            var events = await schedule.Between(school, input.OnDate, input.OnDate, ct);
-            var lesson = events.SingleOrDefault(item => item.Kind == "lesson" && item.Id == input.SlotId);
-            if (lesson == null) return NotFound();
-            if (await LessonLocked(lesson, ct))
-                return Problem(statusCode: 409, title: "Ca đã bắt đầu hoặc đã chốt điểm danh.");
-            var teachers = await TeachersOn(school, input.OnDate, ct);
-            if (input.StaffId == lesson.OriginalStaffId || teachers.All(item => item.Id != input.StaffId))
-                return Problem(statusCode: 400, title: "Chọn một giáo viên khác đang làm việc và không nghỉ phép.");
-            if (!IsFree(input.StaffId, lesson, events))
-                return Problem(statusCode: 409, title: "Giáo viên thay có lịch trùng giờ.");
-
-            var id = Guid.NewGuid();
-            var changes = await Db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO public.substitutions (id, original_slot_id, on_date, substitute_staff_id, confirmed_by, status)
-                VALUES ({id}, {input.SlotId}, {input.OnDate}, {input.StaffId}, {ActorId!.Value}, 'confirmed')
-                ON CONFLICT (original_slot_id, on_date) DO UPDATE
-                    SET substitute_staff_id = EXCLUDED.substitute_staff_id, confirmed_by = EXCLUDED.confirmed_by, status = 'confirmed'
-                    WHERE substitutions.status IN ('cancelled', 'proposed')
-                """, ct);
-            if (changes == 0) return Problem(statusCode: 409, title: "Ca đã có giáo viên dạy thay. Hủy phân công cũ trước khi đổi.");
-            var saved = (await SubstitutionRows(school, input.OnDate, null).ToListAsync(ct)).Single(item => item.SlotId == lesson.Id);
-            await Audit(school, "substitutions", saved.Id, "UPDATE", new { saved.Status, saved.StaffId, saved.SlotId, saved.OnDate }, ct);
-            return Ok(saved);
-        }, ct);
-    }
-
+    public Task<IActionResult> AssignSubstitute(SubstitutionInput input, Guid? schoolId, CancellationToken ct) =>
+        SaveAdjustment(null, new(input.SlotId, input.OnDate, null, input.StaffId, null, null, null), schoolId, ct);
     [HttpPost("substitutions/{id:guid}/cancel")]
     public async Task<IActionResult> CancelSubstitute(Guid id, Guid? schoolId, CancellationToken ct)
     {

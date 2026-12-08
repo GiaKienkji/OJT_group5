@@ -56,13 +56,13 @@ async function run() {
       await button(academic, 'Tạo lớp').click();
       await academic.getByLabel('Mã lớp', { exact: true }).fill(name);
       await academic.getByLabel('Tên lớp', { exact: true }).fill(name);
-      await select(academic.locator('form'), 'Chọn khối').selectOption({ label: '6' });
+      await select(academic.locator('form').filter({ hasText: 'Lưu lớp' }), 'Chọn khối').selectOption({ label: 'Khối 6' });
       await academic.getByLabel('Sức chứa', { exact: true }).fill('1');
       await button(academic, 'Lưu lớp').click();
       await row(academic, name).waitFor();
     }
 
-    await button(academic, 'Về trang Giáo vụ').click();
+    await button(academic, 'Tổng quan').click();
     await button(academic, 'Học sinh').click();
     await button(academic, 'Thêm học sinh').click();
     await academic.getByLabel('Mã học sinh', { exact: true }).fill(student);
@@ -78,7 +78,7 @@ async function run() {
     await button(profile, 'Liên kết').click();
     await profile.getByText('Đã liên kết tài khoản học sinh.').waitFor();
 
-    await button(academic, 'Về trang Giáo vụ').click();
+    await button(academic, 'Tổng quan').click();
     await button(academic, 'Lớp học').click();
     await button(row(academic, firstClass), 'Ghi danh').click();
     const roster = academic.getByRole('region', { name: `Ghi danh lớp ${firstClass}` });
@@ -92,14 +92,14 @@ async function run() {
     await roster.getByRole('cell', { name: 'Đã chuyển lớp' }).waitFor();
     console.log('Lớp, hồ sơ, liên kết tài khoản và chuyển lớp đạt.');
 
-    await button(academic, 'Về trang Giáo vụ').click();
+    await button(academic, 'Tổng quan').click();
     await button(academic, 'Môn học').click();
     await button(academic, 'Thêm môn học').click();
     await academic.getByLabel('Mã môn', { exact: true }).fill(subject);
     await academic.getByLabel('Tên môn', { exact: true }).fill(subjectName);
     await button(academic, 'Lưu môn học').click();
     await row(academic, subject).waitFor();
-    await button(academic, 'Về trang Giáo vụ').click();
+    await button(academic, 'Tổng quan').click();
     await button(academic, 'Lớp học').click();
     await button(row(academic, secondClass), 'Phân công').click();
     const assignments = academic.getByRole('region', { name: `Phân công lớp ${secondClass}` });
@@ -116,16 +116,19 @@ async function run() {
     await select(assignmentForm, 'Trạng thái').selectOption('active');
     await button(assignments, 'Lưu phân công').click();
     await assignments.getByText('Đã lưu phân công.').waitFor();
+    await button(academic, 'Chủ nhiệm').click();
     await select(assignments, 'Chủ nhiệm mới').selectOption({ label: 'GVDEMO1 · Giáo viên Demo' });
     await button(assignments, 'Phân công chủ nhiệm').click();
     await assignments.getByText('Đã cập nhật chủ nhiệm.').waitFor();
     console.log('Chương trình, phân công và chủ nhiệm đạt.');
 
-    await button(academic, 'Về trang Giáo vụ').click();
+    await button(academic, 'Tổng quan').click();
     await button(academic, 'Thời khóa biểu').click();
     const selectSemester = page => select(page, 'Chọn học kỳ').selectOption('60760000-0000-0000-0000-000000000021');
     await selectSemester(academic);
     await button(academic, 'Tạo bản nháp').click();
+    await academic.getByText('Đã tạo bản nháp.').waitFor();
+    const versionId = await select(academic, 'Phiên bản').inputValue();
     await button(academic, 'Thêm ô lịch').click();
     const form = academic.locator('form').filter({ hasText: 'Lưu ô lịch' });
     await select(form, 'Phân công').selectOption({ label: `${secondClass} · ${subjectName} · Giáo viên Demo` });
@@ -141,14 +144,14 @@ async function run() {
     const review = page;
     await button(review, 'Duyệt thời khóa biểu').click();
     await selectSemester(review);
-    await select(review, 'Phiên bản').selectOption({ label: 'Bản 1 · Chờ duyệt' });
+    await select(review, 'Phiên bản').selectOption(versionId);
     await button(review, 'Duyệt').click();
     await review.getByText('Đã duyệt phiên bản.').waitFor();
 
     page = academic;
     await academic.reload();
     await selectSemester(academic);
-    await select(academic, 'Phiên bản').selectOption({ label: 'Bản 1 · Chờ duyệt' });
+    await select(academic, 'Phiên bản').selectOption(versionId);
     await button(academic, 'Công bố').click();
     await academic.getByText('Đã công bố lịch.').waitFor();
     console.log('Tạo lịch, gửi duyệt qua tài khoản Ban giám hiệu và công bố đạt.');
@@ -160,18 +163,25 @@ async function run() {
     await study.getByRole('cell', { name: subjectName, exact: true }).waitFor();
 
     page = academic;
-    await button(academic, 'Về tổng quan').click();
-    await button(academic, 'Dạy thay và kiểm tra').click();
-    const substitute = academic.getByRole('region', { name: 'Dạy thay' });
-    await substitute.getByLabel('Ngày dạy thay').fill(tomorrow);
+    await button(academic, 'Tổng quan').click();
+    await button(academic, 'Dạy thay và đổi tiết').click();
+    const substitute = academic.getByRole('region', { name: 'Yêu cầu lịch' });
+    await substitute.getByLabel('Ngày điều chỉnh').fill(tomorrow);
+    await button(substitute, 'Tạo phương án').click();
     const slot = select(substitute, 'Ca học');
-    const slotLabel = `07:00 · ${secondClass} · ${subjectName} · Giáo viên Demo`;
+    const slotLabel = `07:00 · ${secondClass} · ${subjectName} · Giáo viên Demo · P101`;
     await slot.selectOption({ label: slotLabel });
     await button(substitute, 'Tìm giáo viên rảnh').click();
-    await select(substitute, 'Giáo viên dạy thay').selectOption({ label: 'GVDEMO2 · Giáo viên Dạy thay' });
-    await button(substitute, 'Xác nhận dạy thay').click();
-    await substitute.getByText('Đã bố trí ca dạy thay.').waitFor();
+    await select(substitute, 'Giáo viên thay').selectOption({ label: 'Giáo viên Dạy thay' });
+    await button(substitute, 'Lưu phương án nháp').click();
+    await button(substitute, 'Gửi duyệt').click();
+    await substitute.getByText('Đã gửi duyệt.').waitFor();
+    await review.goto(new URL('/management/adjustments', base).href);
+    await review.getByLabel('Ngày điều chỉnh').fill(tomorrow);
+    await button(review, 'Duyệt và cập nhật lịch').click();
+    await review.getByText('Đã duyệt và cập nhật lịch.').waitFor();
 
+    await button(academic, 'Lịch kiểm tra').click();
     const exams = academic.getByRole('region', { name: 'Lịch kiểm tra' });
     await select(exams, 'Học kỳ kiểm tra').selectOption('60760000-0000-0000-0000-000000000021');
     await button(exams, 'Thêm ca kiểm tra').click();

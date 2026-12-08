@@ -14,7 +14,7 @@ type Roster = { items: Enrollment[]; activeCount: number };
 const field = 'rounded-lg border border-slate-300 bg-white px-3 py-2';
 const statusName: Record<string, string> = { active: 'Đang học', moved: 'Đã chuyển lớp', completed: 'Đã hoàn tất' };
 
-export function ClassRoster({ row, schoolId, onClose }: { row: ClassRow; schoolId: string; onClose: () => void }) {
+export function ClassRoster({ row, schoolId }: { row: ClassRow; schoolId: string }) {
   const path = `classes/${row.id}`;
   const scope = new URLSearchParams({ schoolId });
   const [roster, setRoster] = useState<Roster | null>(null);
@@ -94,7 +94,6 @@ export function ClassRoster({ row, schoolId, onClose }: { row: ClassRow; schoolI
   return <section aria-label={`Ghi danh lớp ${row.code}`} className="space-y-4 rounded-xl border p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-lg font-semibold">Ghi danh lớp {row.code}</h2>
-      <button className="underline" disabled={busy} onClick={onClose}>Đóng danh sách</button>
     </div>
     {loading && <p role="status">Đang tải danh sách.</p>}
     {error && <p role="alert">{error} <button className="underline" onClick={() => setRevision(value => value + 1)}>Thử lại</button></p>}

@@ -21,8 +21,22 @@ const REFRESH_KEY = 'soms_refresh_token';
 const USER_KEY = 'soms_user_profile';
 
 function restoredDashboard(user: CurrentUser) {
-  if (window.location.pathname === '/academic/events' && (user.permissions.includes('scheduling.manage') || user.permissions.includes('exams.manage')))
-    return '/academic/events';
+  if (['/academic/events', '/academic/adjustments', '/academic/exams'].includes(window.location.pathname)) {
+    const adjustments = user.permissions.includes('scheduling.manage');
+    const exams = user.permissions.includes('exams.manage');
+    const route = window.location.pathname === '/academic/exams' && exams
+      ? '/academic/exams' : adjustments ? '/academic/adjustments' : exams ? '/academic/exams' : null;
+    if (route) {
+      if (window.location.pathname !== route) window.history.replaceState(null, '', route + window.location.search);
+      return route;
+    }
+  }
+  if (window.location.pathname === '/management/adjustments' && user.permissions.includes('scheduling.approve'))
+    return '/management/adjustments';
+  if (window.location.pathname === '/academic/reports' && user.permissions.includes('academic.manage'))
+    return '/academic/reports';
+  if (window.location.pathname === '/academic/account' && user.roles.includes('academic_affairs'))
+    return '/academic/account';
   if (window.location.pathname === '/teacher/schedule' && user.permissions.includes('teaching_schedule.view'))
     return '/teacher/schedule';
   if (window.location.pathname === '/parent/schedule' && user.permissions.includes('parent_academics.view'))
@@ -33,6 +47,9 @@ function restoredDashboard(user: CurrentUser) {
     return '/management/timetables';
   if (window.location.pathname === '/academic/subjects' && user.permissions.includes('subjects.manage'))
     return '/academic/subjects';
+  if (window.location.pathname === '/academic/teachers' &&
+      ['teaching_assignments.manage', 'homeroom.assign'].some(permission => user.permissions.includes(permission)))
+    return '/academic/teachers';
   if (window.location.pathname === '/academic/students' && user.permissions.includes('students.manage'))
     return '/academic/students';
   return window.location.pathname === '/academic/classes' && user.permissions.includes('classes.manage')
@@ -220,8 +237,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateDashboardRoute = (route: string) => {
-    setCurrentDashboard(route);
-    if (window.location.pathname !== route) {
+    setCurrentDashboard(route.split('?')[0]);
+    if (window.location.pathname + window.location.search !== route) {
       window.history.pushState(null, '', route);
     }
   };

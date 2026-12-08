@@ -39,7 +39,7 @@ public class AcademicClassesController(SomsDbContext db, TimeProvider clock) : A
                         where year.SchoolId == school && (academicYearId == null || year.Id == academicYearId)
                         orderby semester.StartDate, semester.Ordinal, semester.Id
                         select new SemesterOption(semester.Id, semester.AcademicYearId, semester.Name, semester.Ordinal,
-                            semester.StartDate, semester.EndDate, semester.Status);
+                            semester.StartDate, semester.EndDate, semester.Status, false);
         return Ok(await semesters.ToListAsync(ct));
     }
 
@@ -70,7 +70,10 @@ public class AcademicClassesController(SomsDbContext db, TimeProvider clock) : A
     public async Task<IActionResult> ClassContext(CancellationToken ct)
     {
         var schools = await GetSchools(PermissionCodes.ClassesManage, ct);
-        return schools.Count == 0 ? Forbid() : Ok(schools);
+        if (schools.Count == 0) return Forbid();
+        var ids = schools.Select(school => school.Id).ToArray();
+        var configurations = await Db.Schools.Where(school => ids.Contains(school.Id)).ToDictionaryAsync(school => school.Id, ct);
+        return Ok(schools.Select(school => new { school.Id, school.Name, AllowedGrades = configurations[school.Id].GradeNumbers() }));
     }
 
     [HttpGet("classes")]
@@ -160,8 +163,10 @@ public class AcademicClassesController(SomsDbContext db, TimeProvider clock) : A
             item => item.Id == input.AcademicYearId && item.SchoolId == school, ct);
         var grade = await Db.Set<GradeLevel>().SingleOrDefaultAsync(
             item => item.Id == input.GradeLevelId && item.SchoolId == school, ct);
+        var configuration = await Db.Schools.SingleAsync(item => item.Id == school, ct);
         if (year == null) ModelState.AddModelError("academicYearId", "Chọn năm học của trường.");
-        if (grade == null) ModelState.AddModelError("gradeLevelId", "Chọn khối của trường.");
+        if (grade == null || !configuration.GradeNumbers().Contains(grade.GradeNumber))
+            ModelState.AddModelError("gradeLevelId", "Chọn khối thuộc cấp học của trường.");
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         if (id.HasValue)

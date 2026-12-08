@@ -17,7 +17,7 @@ public sealed partial class AcademicEventsController(SomsDbContext db, TimeProvi
     [HttpGet("events/context")]
     public async Task<IActionResult> Context(CancellationToken ct)
     {
-        var schools = await GetSchools([Scheduling, Exams], ct);
+        var schools = await GetSchools([Scheduling, Exams, ApproveScheduling], ct);
         if (schools.Count == 0) return Forbid();
         var options = new List<ScheduleSchool>();
         foreach (var school in schools)

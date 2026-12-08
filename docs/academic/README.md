@@ -1,5 +1,7 @@
 # Chạy và bàn giao TV2 Giáo vụ
 
+Xem [bàn giao phần còn lại của Giáo vụ](TV2-completion.md) để nghiệm thu đổi tiết/dạy thay có phê duyệt, nhập/xuất CSV, báo cáo và demo trên Supabase nhóm.
+
 Module dùng ASP.NET, React và PostgreSQL. Hai migration đã được áp lên Supabase nhóm ngày 19/11/2026. Xem [bàn giao và kiểm thử hosted](hosted-handoff.md) để chạy ứng dụng với database nhóm. Hai migration trong thư mục `supabase/migrations` bổ sung chương trình lớp, lịch sử GVCN và metadata duyệt/hiệu lực phiên bản. Chạy hai migration theo thứ tự tên file sau khi chuẩn bị schema hiện hữu. Chuỗi kết nối ASP.NET dùng `ConnectionStrings__DefaultConnection` và giữ ngoài repo. Backend ưu tiên cấu hình môi trường tiến trình hơn file Development `.env`.
 
 ## PostgreSQL thử và test backend

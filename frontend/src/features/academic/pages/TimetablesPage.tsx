@@ -1,8 +1,8 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useAuth } from '../../../context/AuthContext';
-import { academicRequest, School } from '../services/classApi';
+import { academicRequest, initialAcademicSemester, School } from '../services/classApi';
 
-type Semester = { id: string; name: string; startDate: string; endDate: string };
+type Semester = { id: string; academicYearId: string; name: string; startDate: string; endDate: string; isCurrent: boolean };
 type Version = {
   id: string; versionNo: number; status: string; revision: number; contentRevision: number;
   approvedRevision: number | null; createdBy: string | null; submittedBy: string | null;
@@ -15,12 +15,14 @@ type Slot = EntryInput & {
 };
 type Detail = { version: Version; items: Slot[] };
 type Options = {
-  assignments: { id: string; classCode: string; subjectName: string; teacherName: string }[];
+  assignments: { id: string; classId: string; classCode: string; subjectName: string; teacherName: string }[];
   rooms: { id: string; code: string }[];
   periods: { id: string; number: number; startsAt: string; endsAt: string }[];
 };
 type Conflict = { resource: string; label: string; weekday: number; startsAt: string; endsAt: string; slotId: string };
-type Check = { valid: boolean; conflicts: Conflict[]; errors?: string[] };
+type PeriodMismatch = { classId: string; teachingAssignmentId: string; expected: number; actual: number; message: string };
+type Check = { valid: boolean; conflicts: Conflict[]; errors?: string[]; periodMismatches?: PeriodMismatch[] };
+type ConflictVersion = { id: string; semesterId: string; versionNo: number };
 type Suggestion = Pick<Slot, 'teachingAssignmentId' | 'teacherName' | 'roomId' | 'roomCode' | 'periodId' | 'startsAt' | 'endsAt'>;
 
 const emptySlot: EntryInput = { teachingAssignmentId: '', roomId: '', periodId: '', weekday: 1 };
@@ -30,6 +32,7 @@ const kinds: Record<string, string> = { class: 'Lớp', teacher: 'Giáo viên', 
 const field = 'rounded-lg border border-slate-300 bg-white px-3 py-2 disabled:opacity-50';
 const time = (value: string) => value.slice(0, 5);
 const day = (weekday: number) => weekday === 7 ? 'Chủ nhật' : `Thứ ${weekday + 1}`;
+const weekdays = [1, 2, 3, 4, 5, 6, 7];
 
 export function TimetablesPage() {
   const { user, hasPermission } = useAuth();
@@ -48,7 +51,15 @@ export function TimetablesPage() {
   const [checked, setChecked] = useState<Check | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
   const [effectiveFrom, setEffectiveFrom] = useState('');
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState(() => {
+    const classId = new URLSearchParams(window.location.search).get('classId');
+    return classId ? `class:${classId}` : '';
+  });
+  const [view, setView] = useState<'week' | 'list'>('week');
+  const [highlight, setHighlight] = useState('');
+  const [highlightedAssignment, setHighlightedAssignment] = useState('');
+  const [conflictLanding, setConflictLanding] = useState(() => new URLSearchParams(window.location.search).get('issue') === 'conflicts');
+  const [conflictList, setConflictList] = useState<ConflictVersion[] | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [pending, setPending] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -57,12 +68,25 @@ export function TimetablesPage() {
   const scope = `schoolId=${schoolId}`;
 
   useEffect(() => {
+    if (!conflictLanding || !schoolId) return;
+    const abort = new AbortController();
+    const filters = new URLSearchParams(window.location.search);
+    filters.delete('issue'); filters.set('schoolId', schoolId);
+    academicRequest<{ conflictVersions: ConflictVersion[] }>(`dashboard?${filters}`, { signal: abort.signal })
+      .then(result => { if (!abort.signal.aborted) setConflictList(result.conflictVersions ?? []); })
+      .catch(err => { if (!abort.signal.aborted) setError(err.message); });
+    return () => abort.abort();
+  }, [conflictLanding, schoolId, refresh]);
+
+  useEffect(() => {
     const abort = new AbortController();
     setPending(value => value + 1);
     academicRequest<School[]>('timetables/context', { signal: abort.signal }).then(data => {
       if (abort.signal.aborted) return;
       setSchools(data);
-      setSchoolId(current => data.some(item => item.id === current) ? current : data.length === 1 ? data[0].id : '');
+      const requested = new URLSearchParams(window.location.search).get('schoolId');
+      setSchoolId(current => data.some(item => item.id === current) ? current
+        : data.find(item => item.id === requested)?.id ?? (data.length === 1 ? data[0].id : ''));
     }).catch(err => { if (!abort.signal.aborted) setError(err.message); })
       .finally(() => setPending(value => value - 1));
     return () => abort.abort();
@@ -75,7 +99,8 @@ export function TimetablesPage() {
     academicRequest<Semester[]>(`timetables/semesters?schoolId=${schoolId}`, { signal: abort.signal }).then(data => {
       if (abort.signal.aborted) return;
       setSemesters(data);
-      setSemesterId(current => data.some(item => item.id === current) ? current : '');
+      setSemesterId(current => data.some(item => item.id === current) ? current
+        : initialAcademicSemester(data, new URLSearchParams(window.location.search)));
     }).catch(err => { if (!abort.signal.aborted) setError(err.message); })
       .finally(() => setPending(value => value - 1));
     return () => abort.abort();
@@ -90,7 +115,9 @@ export function TimetablesPage() {
       academicRequest<Version[]>(`timetables?${query}`, { signal: abort.signal }).then(data => {
         if (abort.signal.aborted) return;
         setVersions(data);
-        setVersionId(current => data.some(item => item.id === current) ? current : '');
+        const requested = new URLSearchParams(window.location.search).get('versionId');
+        setVersionId(current => data.some(item => item.id === current) ? current
+          : data.find(item => item.id === requested)?.id ?? data.find(item => item.status === 'published')?.id ?? '');
       }),
     ];
     if (canDraft) tasks.push(academicRequest<Options>(`timetables/options?${query}`, { signal: abort.signal })
@@ -116,8 +143,8 @@ export function TimetablesPage() {
   }, [versionId, schoolId, refresh]);
 
   function clearVersion(id: string) {
-    setVersionId(id); setDetail(null); setEntry(null); setChecked(null); setSuggestions(null); setFilter('');
-    setNotice(''); setError(''); setEffectiveFrom('');
+    setVersionId(id); setDetail(null); setEntry(null); setChecked(null); setSuggestions(null);
+    setNotice(''); setError(''); setEffectiveFrom(''); setHighlight(''); setHighlightedAssignment('');
   }
 
   async function action<T>(run: () => Promise<T>, apply: (data: T) => void) {
@@ -194,23 +221,63 @@ export function TimetablesPage() {
   const approved = underReview && detail.version.approvedRevision === detail.version.contentRevision;
   const rows = detail?.items.filter(item => !filter || [`class:${item.classId}`, `teacher:${item.staffId}`, `room:${item.roomId}`].includes(filter)) ?? [];
   const filterOptions = new Map<string, string>();
+  options.assignments.forEach(item => filterOptions.set(`class:${item.classId}`, `Lớp · ${item.classCode}`));
   detail?.items.forEach(item => {
     filterOptions.set(`class:${item.classId}`, `Lớp · ${item.classCode}`);
     filterOptions.set(`teacher:${item.staffId}`, `Giáo viên · ${item.teacherName}`);
     filterOptions.set(`room:${item.roomId}`, `Phòng · ${item.roomCode}`);
   });
+  if (filter && !filterOptions.has(filter)) filterOptions.set(filter, 'Lớp đã chọn');
+  const periods = [...new Map<string, { id: string; startsAt: string; endsAt: string; number: number | null }>([
+    ...rows.map(item => [item.periodId, { id: item.periodId, startsAt: item.startsAt, endsAt: item.endsAt, number: null }] as const),
+    ...options.periods.map(item => [item.id, item] as const),
+  ]).values()]
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.endsAt.localeCompare(b.endsAt));
+  const slotsByCell = new Map<string, Slot[]>();
+  for (const item of rows) {
+    const key = `${item.periodId}:${item.weekday}`;
+    slotsByCell.set(key, [...(slotsByCell.get(key) ?? []), item]);
+  }
+
+  function editSlot(slot: Slot) {
+    setEntry(slot); setChecked(null); setSuggestions(null);
+    requestAnimationFrame(() => document.getElementById('academic-entry-form')?.scrollIntoView({ block: 'nearest' }));
+  }
+
+  function focusSlot(id: string) {
+    requestAnimationFrame(() => {
+      const target = document.getElementById(`schedule-slot-${id}`);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+  }
+  function showConflict(id: string) {
+    setFilter(''); setHighlight(id); setHighlightedAssignment('');
+    focusSlot(id);
+  }
+  function showMismatch(item: PeriodMismatch) {
+    setFilter(`class:${item.classId}`); setHighlight(''); setHighlightedAssignment(item.teachingAssignmentId);
+    const first = detail?.items.find(slot => slot.teachingAssignmentId === item.teachingAssignmentId);
+    if (first) focusSlot(first.id);
+    else if (editable) {
+      setEntry({ ...emptySlot, teachingAssignmentId: item.teachingAssignmentId }); setSuggestions(null);
+      requestAnimationFrame(() => document.querySelector<HTMLSelectElement>('#academic-entry-form select')?.focus());
+    }
+  }
 
   return <section className="space-y-5 rounded-2xl bg-white p-5" aria-label="Quản lý thời khóa biểu">
     <div className="flex flex-wrap items-end gap-3">
       <label className="grid gap-1">Trường
         <select className={field} value={schoolId} disabled={busy || schools.length === 1} onChange={event => {
-          setSchoolId(event.target.value); setSemesterId(''); setSemesters([]); setVersions([]); setOptions(emptyOptions); clearVersion('');
+          setSchoolId(event.target.value); setSemesterId(''); setSemesters([]); setVersions([]); setOptions(emptyOptions); setFilter(''); clearVersion('');
         }}><option value="">Chọn trường</option>
           {schools.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>
       {schoolId && <label className="grid gap-1">Học kỳ
         <select className={field} value={semesterId} disabled={busy} onChange={event => {
+          const next = semesters.find(item => item.id === event.target.value);
+          if (next?.academicYearId !== semesters.find(item => item.id === semesterId)?.academicYearId) setFilter('');
           setSemesterId(event.target.value); setVersions([]); setOptions(emptyOptions); clearVersion('');
         }}><option value="">{semesters.length ? 'Chọn học kỳ' : 'Chưa có học kỳ'}</option>
           {semesters.map(item => <option key={item.id} value={item.id}>{item.name} · {item.startDate} → {item.endDate}</option>)}
@@ -223,15 +290,32 @@ export function TimetablesPage() {
             {versions.map(item => <option key={item.id} value={item.id}>Bản {item.versionNo} · {statuses[item.status]}</option>)}
           </select>
         </label>
-        {canDraft && <button className={field} disabled={busy || pending > 0} onClick={() => newVersion()}>Tạo bản nháp</button>}
+        {canDraft && <button className={`${field} academic-primary`} disabled={busy || pending > 0} onClick={() => newVersion()}>Tạo bản nháp</button>}
         {canDraft && versionId && <button className={field} disabled={busy || pending > 0} onClick={() => newVersion(versionId)}>Nhân bản</button>}
       </>}
     </div>
     {pending > 0 && <p role="status">Đang tải thời khóa biểu.</p>}
+    {!conflictLanding && !pending && !error && schoolId && !semesterId && <p>Chọn học kỳ để xem thời khóa biểu.</p>}
     {error && <p className="text-red-800" role="alert">{error}{' '}
       <button className="underline" onClick={() => { setError(''); setRefresh(value => value + 1); }}>Tải lại</button></p>}
     {notice && <p role="status">{notice}</p>}
-    {detail && <>
+    {conflictLanding && schoolId && <section className="space-y-3" aria-label="Bản nháp có xung đột">
+      <div className="academic-list-heading"><h2>Bản nháp có xung đột</h2>
+        <button className="academic-secondary" onClick={() => setConflictLanding(false)}>Xem thời khóa biểu</button>
+      </div>
+      {conflictList == null && !error && <p role="status">Đang tìm bản nháp có xung đột.</p>}
+      {conflictList?.length === 0 && <p>Không có bản nháp xung đột trong phạm vi đã chọn.</p>}
+      <ul className="space-y-2">{conflictList?.map(item => <li key={item.id}>
+        <button className={field} onClick={() => {
+          setSemesterId(item.semesterId); clearVersion(item.id); setConflictLanding(false);
+        }}>Bản {item.versionNo} · {semesters.find(semester => semester.id === item.semesterId)?.name ?? 'Học kỳ'}</button>
+      </li>)}</ul>
+    </section>}
+    {!conflictLanding && detail && <>
+      <div className="academic-view-switch" role="group" aria-label="Dạng hiển thị thời khóa biểu">
+        <button type="button" aria-pressed={view === 'week'} onClick={() => setView('week')}>Tuần</button>
+        <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>Danh sách</button>
+      </div>
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1">Xem theo lớp, giáo viên hoặc phòng
           <select className={field} value={filter} onChange={event => setFilter(event.target.value)}>
@@ -262,7 +346,7 @@ export function TimetablesPage() {
       </div>
       {editable && (!options.assignments.length || !options.rooms.length || !options.periods.length)
         && <p>Cần có phân công hoạt động, phòng khả dụng và khung tiết để thêm ô lịch.</p>}
-      {entry && <form className="space-y-3 rounded-xl bg-slate-50 p-4" onSubmit={saveEntry}>
+      {entry && <form id="academic-entry-form" className="space-y-3 rounded-xl bg-slate-50 p-4" onSubmit={saveEntry}>
         <h2 className="font-semibold">{entry.id ? 'Sửa ô lịch' : 'Thêm ô lịch'}</h2>
         <fieldset disabled={busy} className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1">Phân công<select className={field} required value={entry.teachingAssignmentId}
@@ -286,7 +370,7 @@ export function TimetablesPage() {
           </select></label>
         </fieldset>
         <div className="flex flex-wrap gap-2">
-          <button className={field} disabled={busy}>Lưu ô lịch</button>
+          <button className={`${field} academic-primary`} disabled={busy}>Lưu ô lịch</button>
           <button type="button" className={field} disabled={busy || !entry.teachingAssignmentId || !entry.roomId || !entry.periodId}
             onClick={checkEntry}>Kiểm tra ô</button>
           <button type="button" className={field} disabled={busy || !entry.teachingAssignmentId} onClick={findSuggestions}>Gợi ý giờ, giáo viên và phòng</button>
@@ -301,24 +385,49 @@ export function TimetablesPage() {
         </ul>)}
       </form>}
       {checked && (checked.valid ? <p role="status">Không có xung đột giờ.</p> : <ul className="space-y-1 text-red-800" aria-label="Xung đột">
-        {checked.errors?.map(item => <li key={item}>{item}</li>)}
+        {checked.errors?.filter(message => !checked.periodMismatches?.some(item => item.message === message))
+          .map(item => <li key={item}>{item}</li>)}
+        {checked.periodMismatches?.map(item => <li key={item.teachingAssignmentId}>
+          <button className="underline" onClick={() => showMismatch(item)}>
+            {item.actual < item.expected ? 'Thiếu tiết' : 'Thừa tiết'} · {item.message}
+          </button>
+        </li>)}
         {checked.conflicts.map((item, index) => <li key={item.slotId + item.resource + index}>
-          {kinds[item.resource]} {item.label} · {day(item.weekday)} · {time(item.startsAt)}–{time(item.endsAt)}
+          {detail.items.some(slot => slot.id === item.slotId)
+            ? <button className="underline" onClick={() => showConflict(item.slotId)}>
+              {kinds[item.resource]} {item.label} · {day(item.weekday)} · {time(item.startsAt)}–{time(item.endsAt)}
+            </button>
+            : <span>{kinds[item.resource]} {item.label} · {day(item.weekday)} · {time(item.startsAt)}–{time(item.endsAt)}</span>}
         </li>)}
       </ul>)}
-      {rows.length === 0 ? <p>Không có ô lịch.</p> : <div className="overflow-x-auto">
+      {rows.length === 0 ? <p>Không có ô lịch.</p> : view === 'week' ? <div className="overflow-x-auto">
+        <table className="academic-week w-full text-left text-sm" aria-label="Thời khóa biểu tuần">
+          <thead><tr><th scope="col">Tiết / Giờ</th>{weekdays.map(value => <th key={value} scope="col">{day(value)}</th>)}</tr></thead>
+          <tbody>{periods.map(period => <tr key={period.id}>
+            <th scope="row">{period.number != null && <div>Tiết {period.number}</div>}{time(period.startsAt)}–{time(period.endsAt)}</th>
+            {weekdays.map(value => <td key={value}>{slotsByCell.get(`${period.id}:${value}`)?.map(slot =>
+              <div key={slot.id} id={`schedule-slot-${slot.id}`} tabIndex={-1}
+                data-highlight={highlight === slot.id || highlightedAssignment === slot.teachingAssignmentId} className="academic-week-slot">
+                <strong>{slot.subjectName}</strong><div>{slot.classCode} · {slot.roomCode}</div><div>{slot.teacherName}</div>
+                {editable && <div className="flex gap-2">
+                  <button disabled={busy} onClick={() => editSlot(slot)}>Sửa</button>
+                  <button disabled={busy} onClick={() => removeEntry(slot)}>Xóa</button>
+                </div>}
+              </div>) ?? '—'}</td>)}
+          </tr>)}</tbody>
+        </table>
+      </div> : <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead><tr>{['Ngày', 'Giờ', 'Lớp', 'Môn', 'Giáo viên', 'Phòng', ...(editable ? ['Thao tác'] : [])].map(label =>
             <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
-          <tbody>{rows.map(slot => <tr key={slot.id} className="border-t">
+          <tbody>{rows.map(slot => <tr key={slot.id} id={`schedule-slot-${slot.id}`} tabIndex={-1}
+            data-highlight={highlight === slot.id || highlightedAssignment === slot.teachingAssignmentId} className="border-t">
             <th scope="row" className="p-2">{day(slot.weekday)}</th>
             <td className="p-2">{time(slot.startsAt)}–{time(slot.endsAt)}</td>
             <td className="p-2">{slot.classCode}</td><td className="p-2">{slot.subjectName}</td>
             <td className="p-2">{slot.teacherName}</td><td className="p-2">{slot.roomCode}</td>
             {editable && <td className="space-x-3 p-2">
-              <button className="underline" disabled={busy} onClick={() => {
-                setEntry(slot); setChecked(null); setSuggestions(null);
-              }}>Sửa</button>
+              <button className="underline" disabled={busy} onClick={() => editSlot(slot)}>Sửa</button>
               <button className="underline" disabled={busy} onClick={() => removeEntry(slot)}>Xóa</button>
             </td>}
           </tr>)}</tbody>

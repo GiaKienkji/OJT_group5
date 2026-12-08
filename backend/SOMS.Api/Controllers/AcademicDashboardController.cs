@@ -24,7 +24,7 @@ public sealed class AcademicDashboardController(SomsDbContext db, TimeProvider c
                                where year.SchoolId == school
                                orderby semester.StartDate descending, semester.Ordinal
                                select new SemesterOption(semester.Id, year.Id, semester.Name, semester.Ordinal,
-                                   semester.StartDate, semester.EndDate, semester.Status)).ToListAsync(ct);
+                                   semester.StartDate, semester.EndDate, semester.Status, false)).ToListAsync(ct);
         return Ok(new { years, semesters });
     }
 
@@ -69,8 +69,8 @@ public sealed class AcademicDashboardController(SomsDbContext db, TimeProvider c
         var drafts = (await Db.Database.SqlQuery<long>($"""
             SELECT count(*) FROM public.timetable_versions WHERE semester_id = ANY({semesterIds}) AND status = 'draft'
             """).ToListAsync(ct)).Single();
-        var conflictedDrafts = (await Db.Database.SqlQuery<long>($"""
-            SELECT count(DISTINCT v.id)
+        var conflictVersions = await Db.Database.SqlQuery<ConflictVersion>($"""
+            SELECT DISTINCT v.id AS "Id", v.semester_id AS "SemesterId", v.version_no AS "VersionNo"
             FROM public.timetable_versions v
             JOIN public.timetable_slots s1 ON s1.version_id = v.id
             JOIN public.timetable_slots s2 ON s2.version_id = v.id AND s2.id > s1.id AND s2.weekday = s1.weekday
@@ -81,7 +81,8 @@ public sealed class AcademicDashboardController(SomsDbContext db, TimeProvider c
             WHERE v.semester_id = ANY({semesterIds}) AND v.status = 'draft'
               AND p1.starts_at < p2.ends_at AND p2.starts_at < p1.ends_at
               AND (s1.room_id = s2.room_id OR a1.class_id = a2.class_id OR a1.staff_id = a2.staff_id)
-            """).ToListAsync(ct)).Single();
+            ORDER BY v.semester_id, v.version_no
+            """).ToListAsync(ct);
 
         var from = await SchoolToday(school, ct);
         var to = from.AddDays(6);
@@ -92,15 +93,31 @@ public sealed class AcademicDashboardController(SomsDbContext db, TimeProvider c
             WHERE school_id = {school} AND request_type = 'teacher_leave' AND status IN ('approved', 'completed')
               AND staff_id IS NOT NULL AND starts_on <= {to} AND (ends_on IS NULL OR ends_on >= {from})
             """).ToListAsync(ct);
-        var needsSubstitute = lessons.Count(item => semesterIds.Contains(item.SemesterId) && item.StaffId == item.OriginalStaffId
-            && item.StartsAt > UtcNow && leaves.Any(leave => leave.StaffId == item.StaffId && leave.StartsOn <= item.OnDate
-                && (leave.EndsOn == null || leave.EndsOn >= item.OnDate)));
+        var planned = (await Db.Database.SqlQuery<PlannedSlot>($"""
+            SELECT a.slot_id AS "SlotId", a.on_date AS "OnDate"
+            FROM public.academic_schedule_adjustments a JOIN public.workflow_requests w ON w.id = a.id
+            WHERE w.school_id = {school} AND a.on_date BETWEEN {from} AND {to} AND w.status IN ('draft', 'submitted')
+            UNION
+            SELECT a.other_slot_id, a.on_date
+            FROM public.academic_schedule_adjustments a JOIN public.workflow_requests w ON w.id = a.id
+            WHERE w.school_id = {school} AND a.on_date BETWEEN {from} AND {to}
+                AND w.status IN ('draft', 'submitted') AND a.other_slot_id IS NOT NULL
+            """).ToListAsync(ct)).ToHashSet();
+        var substitutionDays = lessons.Where(item => semesterIds.Contains(item.SemesterId) && item.StaffId == item.OriginalStaffId
+            && item.StartsAt > UtcNow && !planned.Contains(new(item.Id, item.OnDate))
+            && leaves.Any(leave => leave.StaffId == item.StaffId && leave.StartsOn <= item.OnDate
+                && (leave.EndsOn == null || leave.EndsOn >= item.OnDate)))
+            .GroupBy(item => item.OnDate).OrderBy(group => group.Key)
+            .Select(group => new { date = group.Key, count = group.Count() }).ToArray();
         return Ok(new
         {
             students = await students.CountAsync(ct), classes = await classes.CountAsync(ct), unmetAssignments = unmet,
-            drafts, conflictedDrafts, needsSubstitute
+            drafts, conflictedDrafts = conflictVersions.Count, conflictVersions,
+            needsSubstitute = substitutionDays.Sum(item => item.count), substitutionDays
         });
     }
 
     private sealed record TeacherLeaveWindow(Guid StaffId, DateOnly StartsOn, DateOnly? EndsOn);
+    private sealed record PlannedSlot(Guid SlotId, DateOnly OnDate);
+    private sealed record ConflictVersion(Guid Id, Guid SemesterId, int VersionNo);
 }
