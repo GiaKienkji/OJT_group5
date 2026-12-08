@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSelectedChild } from '../contexts/SelectedChildContext';
 import { parentApi } from '../services/parentApi';
+import { studentToast } from '../../student/components/StudentFeedbackHost';
 import { ParentTeacherMessage, TeacherConversationItem, TeacherAppointment } from '../types/parent.types';
 import { 
   MessagesSquare, 
@@ -291,7 +292,7 @@ export const ParentMessagesPage: React.FC = () => {
         )
       );
     } catch (err) {
-      alert('Không thể gửi tin nhắn. Vui lòng thử lại.');
+      studentToast('Không thể gửi tin nhắn. Vui lòng thử lại.', 'error');
     } finally {
       setIsSending(false);
     }
@@ -666,7 +667,7 @@ export const ParentMessagesPage: React.FC = () => {
               {/* Date separator */}
               <div className="text-center my-2">
                 <span className="px-3 py-1 bg-slate-100 rounded-full text-[10px] font-bold text-slate-500">
-                  Hôm nay, 09/11/2026
+                  Hôm nay, {new Date().toLocaleDateString('vi-VN')}
                 </span>
               </div>
 

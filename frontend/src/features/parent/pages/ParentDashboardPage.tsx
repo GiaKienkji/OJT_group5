@@ -234,6 +234,7 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
     setIsSubmittingSupport(true);
     try {
       await parentApi.createSupportRequest({
+        studentId: selectedChild?.studentId,
         requestType: supportType,
         subject: supportSubject,
         description: supportDesc
@@ -1173,7 +1174,7 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Số tài khoản:</span>
-                <strong className="text-blue-600 font-mono text-sm">0011 0022 3344 55</strong>
+                <strong className="text-blue-600 font-mono text-sm">1029384756</strong>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Chủ tài khoản:</span>
@@ -1318,12 +1319,11 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
                     onChange={(e) => setSupportType(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:outline-none focus:border-amber-500"
                   >
-                    <option value="academic">Học tập & Giảng dạy</option>
-                    <option value="fee">Học phí & Các khoản thu</option>
-                    <option value="transport">Dịch vụ Xe bus đưa đón</option>
-                    <option value="canteen">Bán trú & Nhà ăn</option>
-                    <option value="facilities">Cơ sở vật chất & An ninh</option>
-                    <option value="other">Ý kiến đóng góp khác</option>
+                    <option value="academic">Học tập &amp; Giảng dạy</option>
+                    <option value="fee">Học phí &amp; Các khoản thu</option>
+                    <option value="info">Hỏi đáp thông tin chung</option>
+                    <option value="issue">Phản ánh sự cố / Cơ sở vật chất</option>
+                    <option value="suggestion">Góp ý &amp; Đề xuất</option>
                   </select>
                 </div>
 
