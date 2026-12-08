@@ -236,28 +236,31 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
 
         <div className="flex items-center gap-2.5">
           <button
+            type="button"
             onClick={() => setShowDelegationModal(true)}
-            className="px-3.5 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-xs cursor-pointer"
+            className="px-3.5 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/40"
           >
-            <ShieldCheck className="w-4 h-4 text-purple-600" />
-            <span>Ủy quyền Phê duyệt ({delegations.filter(d => d.isActive).length})</span>
+            <ShieldCheck className="w-4 h-4 text-purple-600" aria-hidden="true" />
+            <span className="tabular-nums">Ủy quyền Phê duyệt ({delegations.filter(d => d.isActive).length})</span>
           </button>
 
           <button
+            type="button"
             onClick={loadRequests}
-            className="p-2.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 rounded-xl transition-all shadow-xs cursor-pointer"
+            aria-label="Tải lại danh sách hồ sơ"
+            className="p-2.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 rounded-xl transition-all shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             title="Tải lại danh sách"
           >
-            <RefreshCw className="w-4 h-4" />
+            <RefreshCw className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       </div>
 
       {/* Filter Tabs & Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
         {/* Row 1: Status Tabs & Counter */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap" role="tablist" aria-label="Lọc trạng thái hồ sơ">
             {[
               { id: 'pending', label: 'Chờ BGH duyệt', count: pendingCount, color: 'bg-rose-500' },
               { id: 'approved', label: 'Đã phê duyệt', count: approvedCount, color: 'bg-emerald-600' },
@@ -266,8 +269,11 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
             ].map((tab) => (
               <button
                 key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === tab.id}
                 onClick={() => setStatusFilter(tab.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
                   statusFilter === tab.id
                     ? 'bg-blue-600 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -275,7 +281,7 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
               >
                 <span>{tab.label}</span>
                 {tab.count !== undefined && (
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold tabular-nums ${
                     statusFilter === tab.id ? 'bg-white text-blue-700' : `${tab.color} text-white`
                   }`}>
                     {tab.count}
@@ -285,8 +291,8 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
             ))}
           </div>
 
-          <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-slate-400" />
+          <div className="text-[11px] text-slate-500 flex items-center gap-1.5 tabular-nums">
+            <Clock className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
             <span>Hiển thị <strong>{filteredRequests.length}</strong> / {requests.length} hồ sơ</span>
           </div>
         </div>

@@ -127,26 +127,28 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
 
         <div className="flex items-center gap-2.5">
           <button
+            type="button"
             onClick={handleExportTasks}
-            className="px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+            className="px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
           >
-            <Download className="w-4 h-4 text-slate-500" />
+            <Download className="w-4 h-4 text-slate-500" aria-hidden="true" />
             <span>Xuất file CSV</span>
           </button>
 
           <button
+            type="button"
             onClick={() => setShowCreateModal(true)}
-            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-sm cursor-pointer"
+            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-sm cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4" aria-hidden="true" />
             <span>Giao nhiệm vụ mới</span>
           </button>
         </div>
       </div>
 
       {/* Filter Tabs & Category Filter */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-2 flex-wrap">
+      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-2 flex-wrap" role="tablist" aria-label="Lọc trạng thái nhiệm vụ">
           {[
             { id: '', label: 'Tất cả nhiệm vụ', count: allTasks.length },
             { id: 'in_progress', label: 'Đang triển khai', count: activeCount },
@@ -155,8 +157,11 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
           ].map((tab) => (
             <button
               key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === tab.id}
               onClick={() => setStatusFilter(tab.id)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
                 statusFilter === tab.id
                   ? tab.isDanger 
                     ? 'bg-rose-600 text-white shadow-xs' 
@@ -166,7 +171,7 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
             >
               <span>{tab.label}</span>
               {tab.count !== undefined && tab.count > 0 && (
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold tabular-nums ${
                   statusFilter === tab.id 
                     ? 'bg-white text-slate-900' 
                     : tab.isDanger 

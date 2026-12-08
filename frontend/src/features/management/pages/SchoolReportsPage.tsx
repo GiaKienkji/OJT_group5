@@ -154,123 +154,150 @@ export const SchoolReportsPage: React.FC = () => {
       {/* Reports Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Attendance Card */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 flex flex-col justify-between hover:shadow-md transition-shadow">
-          <div className="space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <TrendingUp className="w-5 h-5" />
+        <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-4 flex flex-col justify-between hover:shadow-md hover:-translate-y-0.5 transition-all duration-200">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center" aria-hidden="true">
+                <TrendingUp className="w-5 h-5" />
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold tabular-nums border border-blue-100">
+                TB: 98,4%
+              </span>
             </div>
             <div>
-              <h3 className="font-bold text-base text-slate-900">Chuyên cần & Tỷ lệ Đi học</h3>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Tỷ lệ chuyên cần trung bình toàn trường trong {getSemesterLabel()} đạt <strong className="text-slate-800">98.4%</strong>. Khối 12 đạt tỷ lệ cao nhất (98.9%).
+              <h3 className="font-bold text-base text-slate-900">Chuyên cần &amp; Tỷ lệ Đi học</h3>
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                Tỷ lệ chuyên cần trung bình toàn trường trong {getSemesterLabel()} đạt <strong className="text-slate-900 tabular-nums">98,4%</strong>. Khối 12 đạt tỷ lệ cao nhất (98,9%).
               </p>
             </div>
 
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs space-y-1.5 font-medium">
-              <div className="flex justify-between text-slate-600">
-                <span>Khối 10 (8 lớp):</span>
-                <span className="font-bold text-blue-600">98.6%</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Khối 11 (8 lớp):</span>
-                <span className="font-bold text-blue-600">97.5%</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Khối 12 (8 lớp):</span>
-                <span className="font-bold text-blue-600">98.9%</span>
-              </div>
+            <div className="bg-slate-50/90 p-3.5 rounded-2xl border border-slate-100 text-xs space-y-2.5 font-medium">
+              {[
+                { label: 'Khối 10 (8 lớp)', pct: 98.6, color: 'bg-blue-600', text: 'text-blue-700' },
+                { label: 'Khối 11 (8 lớp)', pct: 97.5, color: 'bg-blue-500', text: 'text-blue-700' },
+                { label: 'Khối 12 (8 lớp)', pct: 98.9, color: 'bg-emerald-600', text: 'text-emerald-700' }
+              ].map((row) => (
+                <div key={row.label} className="space-y-1">
+                  <div className="flex justify-between text-slate-700">
+                    <span>{row.label}</span>
+                    <span className={`font-bold tabular-nums ${row.text}`}>{row.pct.toFixed(1).replace('.', ',')}%</span>
+                  </div>
+                  <div className="h-1.5 w-full bg-slate-200/80 rounded-full overflow-hidden">
+                    <div className={`h-full rounded-full ${row.color}`} style={{ width: `${row.pct}%` }} />
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-blue-600">
-            <span className="text-slate-400 font-normal">{getSemesterLabel()} • {selectedYear}</span>
-            <button 
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold">
+            <span className="text-slate-500 font-normal tabular-nums">{getSemesterLabel()} • {selectedYear}</span>
+            <button
+              type="button"
               onClick={exportAttendance}
-              className="flex items-center gap-1 hover:underline text-blue-600 font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
-              <FileSpreadsheet className="w-4 h-4" /> 
+              <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
               <span>Tải file Excel</span>
             </button>
           </div>
         </div>
 
         {/* Grades Card */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 flex flex-col justify-between hover:shadow-md transition-shadow">
-          <div className="space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <CheckCircle2 className="w-5 h-5" />
+        <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-4 flex flex-col justify-between hover:shadow-md hover:-translate-y-0.5 transition-all duration-200">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center" aria-hidden="true">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold tabular-nums border border-emerald-100">
+                Đạt: 88,0%
+              </span>
             </div>
             <div>
-              <h3 className="font-bold text-base text-slate-900">Tiến độ Nhập điểm & Đào tạo</h3>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Toàn trường đã hoàn thành <strong className="text-slate-800">88.0%</strong> cột điểm kiểm tra thường xuyên. Tổ Toán - Tin đã khóa sổ 100%.
+              <h3 className="font-bold text-base text-slate-900">Tiến độ Nhập điểm &amp; Đào tạo</h3>
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                Toàn trường đã hoàn thành <strong className="text-slate-900 tabular-nums">88,0%</strong> cột điểm kiểm tra thường xuyên. Tổ Toán - Tin đã khóa sổ 100%.
               </p>
             </div>
 
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs space-y-1.5 font-medium">
-              <div className="flex justify-between text-slate-600">
-                <span>Tổ Toán - Tin:</span>
-                <span className="font-bold text-emerald-600">100% (Khóa sổ)</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Tổ Ngữ văn:</span>
-                <span className="font-bold text-emerald-600">95.0%</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Tổ KHTN:</span>
-                <span className="font-bold text-amber-600">87.5%</span>
-              </div>
+            <div className="bg-slate-50/90 p-3.5 rounded-2xl border border-slate-100 text-xs space-y-2.5 font-medium">
+              {[
+                { label: 'Tổ Toán - Tin', pct: 100, suffix: '100% (Khóa sổ)', color: 'bg-emerald-600', text: 'text-emerald-700' },
+                { label: 'Tổ Ngữ văn', pct: 95.0, suffix: '95,0%', color: 'bg-emerald-500', text: 'text-emerald-700' },
+                { label: 'Tổ KHTN', pct: 87.5, suffix: '87,5%', color: 'bg-amber-500', text: 'text-amber-700' }
+              ].map((row) => (
+                <div key={row.label} className="space-y-1">
+                  <div className="flex justify-between text-slate-700">
+                    <span>{row.label}</span>
+                    <span className={`font-bold tabular-nums ${row.text}`}>{row.suffix}</span>
+                  </div>
+                  <div className="h-1.5 w-full bg-slate-200/80 rounded-full overflow-hidden">
+                    <div className={`h-full rounded-full ${row.color}`} style={{ width: `${row.pct}%` }} />
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-blue-600">
-            <span className="text-slate-400 font-normal">{getSemesterLabel()} • {selectedYear}</span>
-            <button 
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold">
+            <span className="text-slate-500 font-normal tabular-nums">{getSemesterLabel()} • {selectedYear}</span>
+            <button
+              type="button"
               onClick={exportGrades}
-              className="flex items-center gap-1 hover:underline text-blue-600 font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
             >
-              <FileSpreadsheet className="w-4 h-4" /> 
+              <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
               <span>Tải file Excel</span>
             </button>
           </div>
         </div>
 
         {/* Finance Card */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 flex flex-col justify-between hover:shadow-md transition-shadow">
-          <div className="space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-              <PieChart className="w-5 h-5" />
+        <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-4 flex flex-col justify-between hover:shadow-md hover:-translate-y-0.5 transition-all duration-200">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="w-11 h-11 rounded-2xl bg-purple-50 border border-purple-100 text-purple-600 flex items-center justify-center" aria-hidden="true">
+                <PieChart className="w-5 h-5" />
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 text-xs font-bold tabular-nums border border-purple-100">
+                Thu: 89,1%
+              </span>
             </div>
             <div>
-              <h3 className="font-bold text-base text-slate-900">Thu Học phí & Tài chính</h3>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Tổng thu đạt <strong className="text-slate-800">2.85 tỷ / 3.20 tỷ VNĐ</strong> (đạt 89.1%). Các trường hợp nợ đã được gửi thư nhắc tự động.
+              <h3 className="font-bold text-base text-slate-900">Thu Học phí &amp; Tài chính</h3>
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                Tổng thu đạt <strong className="text-slate-900 tabular-nums">2,85 tỷ / 3,20 tỷ VNĐ</strong> (đạt 89,1%). Các trường hợp nợ đã được gửi thư nhắc tự động.
               </p>
             </div>
 
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs space-y-1.5 font-medium">
-              <div className="flex justify-between text-slate-600">
-                <span>Học phí chính khóa:</span>
-                <span className="font-bold text-blue-600">95.0%</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Lớp nâng cao / CLB:</span>
-                <span className="font-bold text-blue-600">90.0%</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Bảo hiểm Y tế:</span>
-                <span className="font-bold text-blue-600">92.1%</span>
-              </div>
+            <div className="bg-slate-50/90 p-3.5 rounded-2xl border border-slate-100 text-xs space-y-2.5 font-medium">
+              {[
+                { label: 'Học phí chính khóa', pct: 95.0, color: 'bg-purple-600', text: 'text-purple-700' },
+                { label: 'Lớp nâng cao / CLB', pct: 90.0, color: 'bg-blue-600', text: 'text-blue-700' },
+                { label: 'Bảo hiểm Y tế', pct: 92.1, color: 'bg-teal-600', text: 'text-teal-700' }
+              ].map((row) => (
+                <div key={row.label} className="space-y-1">
+                  <div className="flex justify-between text-slate-700">
+                    <span>{row.label}</span>
+                    <span className={`font-bold tabular-nums ${row.text}`}>{row.pct.toFixed(1).replace('.', ',')}%</span>
+                  </div>
+                  <div className="h-1.5 w-full bg-slate-200/80 rounded-full overflow-hidden">
+                    <div className={`h-full rounded-full ${row.color}`} style={{ width: `${row.pct}%` }} />
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-blue-600">
-            <span className="text-slate-400 font-normal">{getSemesterLabel()} • {selectedYear}</span>
-            <button 
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold">
+            <span className="text-slate-500 font-normal tabular-nums">{getSemesterLabel()} • {selectedYear}</span>
+            <button
+              type="button"
               onClick={exportFinance}
-              className="flex items-center gap-1 hover:underline text-blue-600 font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/40"
             >
-              <FileSpreadsheet className="w-4 h-4" /> 
+              <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
               <span>Tải file Excel</span>
             </button>
           </div>

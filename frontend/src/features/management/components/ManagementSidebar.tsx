@@ -76,7 +76,7 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
     },
     { 
       id: 'profile', 
-      label: 'Hồ sơ & Đổi MK', 
+      label: 'Hồ sơ cá nhân', 
       icon: UserCog, 
       badge: undefined 
     },
