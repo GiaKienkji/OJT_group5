@@ -2,6 +2,7 @@ import React from 'react';
 import { useAuth } from './context/AuthContext';
 import { LoginPage } from './components/LoginPage';
 import { Forbidden403Page } from './components/Forbidden403Page';
+import { DepartmentPortal, TeacherPortal } from './features/teaching/TeachingPortals';
 import { DashboardLayout } from './components/DashboardLayout';
 import { ClassesPage } from './features/academic/pages/ClassesPage';
 import { SubjectsPage } from './features/academic/pages/SubjectsPage';
@@ -18,11 +19,9 @@ import { AcademicWorkspace } from './features/academic/AcademicWorkspace';
 import { AdminRoutes } from './features/admin/routes/adminRoutes';
 import { ManagementRoutes } from './features/management/routes/managementRoutes';
 import {
-  Users,
   Calendar,
   GraduationCap,
   Award,
-  Clock,
   ArrowLeftRight,
 } from 'lucide-react';
 
@@ -227,6 +226,7 @@ export const App: React.FC = () => {
       </AcademicWorkspace>;
 
     case '/department/dashboard':
+      if (!userRoles.includes('head_of_department')) return <LoginPage />;
       return (
         <DashboardLayout
           roleCode="head_of_department"
@@ -234,18 +234,7 @@ export const App: React.FC = () => {
           title="Quản lý Tổ chuyên môn"
           description="Quản trị giáo viên trong tổ bộ môn, kế hoạch bài dạy, phân công giảng dạy và duyệt dạy thay."
         >
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Users className="w-6 h-6 text-amber-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Giáo viên trong tổ</h3>
-              <p className="text-sm text-slate-500">Theo dõi định mức tiết dạy, lịch giảng dạy và tiến độ nhập điểm bộ môn.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Clock className="w-6 h-6 text-blue-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Đề xuất Dạy thay</h3>
-              <p className="text-sm text-slate-500">Xử lý yêu cầu nghỉ phép và điều phối giáo viên dạy thay trong tổ bộ môn.</p>
-            </div>
-          </div>
+          <DepartmentPortal />
         </DashboardLayout>
       );
 
@@ -257,6 +246,7 @@ export const App: React.FC = () => {
       </DashboardLayout>;
 
     case '/teacher/dashboard':
+      if (!userRoles.includes('teacher')) return <LoginPage />;
       return (
         <DashboardLayout
           roleCode="teacher"
@@ -266,23 +256,7 @@ export const App: React.FC = () => {
         >
           {hasPermission('teaching_schedule.view') && <button className="mb-4 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white"
             onClick={() => setCurrentDashboard('/teacher/schedule')}>Lịch đã công bố</button>}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Calendar className="w-6 h-6 text-teal-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Lịch dạy hôm nay</h3>
-              <p className="text-sm text-slate-500">Xem các tiết giảng dạy được phân công trong tuần theo thời khóa biểu.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Award className="w-6 h-6 text-blue-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Sổ Điểm Điện tử</h3>
-              <p className="text-sm text-slate-500">Nhập điểm thường xuyên, định kỳ cho các lớp phụ trách đúng thẩm quyền.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Users className="w-6 h-6 text-purple-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Lớp Chủ nhiệm</h3>
-              <p className="text-sm text-slate-500">Quản lý chuyên cần, hạnh kiểm, liên lạc phụ huynh cho lớp đang phụ trách.</p>
-            </div>
-          </div>
+          <TeacherPortal />
         </DashboardLayout>
       );
 

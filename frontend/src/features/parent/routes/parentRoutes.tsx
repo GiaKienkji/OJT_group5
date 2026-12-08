@@ -9,6 +9,7 @@ import { ParentProceduresPage } from '../pages/ParentProceduresPage';
 import { ParentAnnouncementsPage } from '../pages/ParentAnnouncementsPage';
 import { ParentMessagesPage } from '../pages/ParentMessagesPage';
 import { ParentSupportPage } from '../pages/ParentSupportPage';
+import { HomeroomChat, ParentMeetingInvitations } from '../../teaching/TeachingPortals';
 import { PublishedSchedulePage } from '../../academic/pages/PublishedSchedulePage';
 import { useAuth } from '../../../context/AuthContext';
 import { ShieldAlert } from 'lucide-react';
@@ -86,7 +87,15 @@ export const ParentRoutes: React.FC = () => {
 
     switch (route) {
       case '/parent/dashboard':
-        return <ParentDashboardPage onNavigate={handleNavigate} />;
+        return <>
+          <ParentDashboardPage onNavigate={handleNavigate} />
+          {hasRole('parent') && (
+            <div className="mt-6 grid gap-5">
+              <ParentMeetingInvitations />
+              <HomeroomChat mode="parent" />
+            </div>
+          )}
+        </>;
 
       case '/parent/children':
         return <ChildrenProfilePage onNavigate={handleNavigate} />;

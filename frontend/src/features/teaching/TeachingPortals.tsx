@@ -1,0 +1,668 @@
+import { FormEvent, useEffect, useState } from 'react';
+
+const control = 'rounded border border-slate-300 bg-white px-3 py-2';
+const button = 'rounded bg-[#0B4F8A] px-3 py-2 text-white disabled:opacity-50';
+
+async function request<T>(path: string, signal?: AbortSignal, method = 'GET', payload?: object): Promise<T> {
+  const response = await fetch('/api/' + path, {
+    signal, method, headers: {
+      Authorization: 'Bearer ' + (localStorage.getItem('soms_access_token') ?? ''),
+      ...(payload ? { 'Content-Type': 'application/json' } : {}),
+    }, body: payload ? JSON.stringify(payload) : undefined,
+  });
+  if (!response.ok) {
+    const raw = await response.text();
+    let message = raw;
+    try {
+      const problem = JSON.parse(raw);
+      message = problem.message ?? problem.title ?? raw;
+    } catch { /* Plain-text API errors carry the action failure. */ }
+    throw new Error(message || ('Yêu cầu thất bại (' + response.status + ')'));
+  }
+  return response.status === 204 ? undefined as T : response.json();
+}
+
+function useData<T>(path: string | undefined, revision = 0) {
+  const [result, setResult] = useState<{ key: string; data?: T; error?: string }>();
+  const key = path + ':' + revision;
+  useEffect(() => {
+    if (!path) return;
+    const abort = new AbortController();
+    request<T>(path, abort.signal).then(data => setResult({ key, data })).catch(error => {
+      if (!abort.signal.aborted) setResult({ key, error: error.message });
+    });
+    return () => abort.abort();
+  }, [path, key]);
+  return result?.key === key ? result : undefined;
+}
+
+function Panel<T>({ result, children }: {
+  result?: { data?: T; error?: string };
+  children: (data: T) => React.ReactNode;
+}) {
+  if (result?.error) return <p role="alert" className="text-red-700">{result.error}</p>;
+  return result?.data === undefined ? <p role="status">Đang tải…</p> : <>{children(result.data)}</>;
+}
+
+function Choose({ label, value, options, onChange }: {
+  label: string; value: string; options: { id: string; name: string }[]; onChange: (value: string) => void;
+}) {
+  return <label className="grid gap-1">{label}
+    <select className={control} value={value} onChange={event => onChange(event.target.value)}>
+      <option value="">Chọn {label.toLowerCase()}</option>
+      {options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+    </select>
+  </label>;
+}
+
+function useMutation() {
+  const [revision, setRevision] = useState(0);
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save(path: string, method: 'PUT' | 'POST', payload?: object) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await request(path, undefined, method, payload);
+      setMessage('Đã lưu.');
+      setRevision(value => value + 1);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Không lưu được dữ liệu.');
+    } finally { setBusy(false); }
+  }
+  return { revision, message, busy, save };
+}
+
+type Assignment = { id: string; className: string; subjectName: string; schoolId: string };
+type Person = { id: string; name: string };
+type Assessment = { id: string; name: string; maxScore: number; status: string };
+type Gradebook = {
+  roster: Person[]; assessments: Assessment[];
+  grades: { assessmentId: string; studentId: string; score: number | null }[];
+};
+type Slot = { id: string; weekday: number; periodNumber: number; shift: string; startsOn: string; endsOn: string };
+type Mark = { sessionId: string; slotId?: string; date: string; sessionStatus: string; studentId?: string; status?: string; note?: string };
+type Task = { id: string; title: string; status: string; priority: string };
+type Leave = { id: string; studentName?: string; subject: string; status: string };
+type School = { schoolId: string; name: string };
+type Swap = { id: string; reason: string; proposedDate?: string; status: string };
+type Notice = { id: string; title: string; message: string; readAt?: string };
+type Asset = { id: string; code: string; name: string; status: string };
+type Loan = { id: string; name: string; status: string; dueAt?: string };
+type DepartmentRow = { departmentId: string; departmentName: string; staffId: string; teacherName: string; assignmentId?: string; className?: string; subjectName?: string; weeklyPeriods?: number };
+type DepartmentRequest = { id: string; teacherName: string; subject: string; status: string; type: string };
+type DepartmentSlot = { id: string; originalStaffId: string; label: string };
+type DepartmentPlan = { id: string; title: string; description?: string; startsOn: string; endsOn: string; status: string };
+type AssignmentProposal = { id: string; subject: string; teacherName: string; status: string };
+type GradeProgress = { assignmentId: string; teacherName: string; className: string; subjectName: string; assessments: number; enteredScores: number; meanOutOfTen?: number };
+type Meeting = { id: string; title: string; startsAt: string; location?: string; invited: number; accepted: number; declined: number; tentative: number };
+type Exam = { id: string; startsAt: string; endsAt: string };
+type Substitution = { id: string; date: string; className: string; subjectName: string; period: number; shift: string; status: string; acknowledgedAt?: string };
+type HomeroomSummary = {
+  attendance: { studentId: string; name: string; present: number; late: number; excused: number; unexcused: number }[];
+  grades: { studentId: string; name: string; subjectName: string; semesterId: string; semesterName: string; meanOutOfTen: number }[];
+};
+type StudentNote = { id: string; studentName: string; kind: string; body: string };
+const noteKinds: Record<string, string> = {
+  general: 'Nhận xét', behavior: 'Rèn luyện', support: 'Cần theo dõi', achievement: 'Thành tích',
+};
+
+function Meetings({ path, heading }: { path: string; heading: string }) {
+  const mutation = useMutation();
+  const meetings = useData<Meeting[]>(path, mutation.revision);
+  return <section className="grid gap-3 rounded-xl border border-slate-200 p-4">
+    <h2 className="font-bold">{heading}</h2>
+    <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      const startsAt = new Date(String(form.get('startsAt')));
+      const endsAt = new Date(String(form.get('endsAt')));
+      if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) return;
+      void mutation.save(path, 'POST', {
+        title: form.get('title'), startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString(), location: form.get('location'),
+      });
+    }}>
+      <input className={control} name="title" aria-label="Tên cuộc họp" placeholder="Tên cuộc họp" required maxLength={150} />
+      <label className="grid">Bắt đầu <input className={control} name="startsAt" type="datetime-local" required /></label>
+      <label className="grid">Kết thúc <input className={control} name="endsAt" type="datetime-local" required /></label>
+      <input className={control} name="location" aria-label="Địa điểm" placeholder="Địa điểm" maxLength={200} />
+      <button className={button} disabled={mutation.busy}>Tạo lịch và gửi lời mời</button>
+    </form>
+    <p role="status">{mutation.message}</p>
+    <Panel result={meetings}>{rows => rows.length ? rows.map(row => <article key={row.id}>
+      <h3 className="font-semibold">{row.title}</h3>
+      <p>{new Date(row.startsAt).toLocaleString('vi-VN')}{row.location && (' · ' + row.location)}</p>
+      <p>{row.invited} lời mời · {row.accepted} xác nhận · {row.declined} từ chối · {row.tentative} chưa chắc</p>
+    </article>) : <p>Chưa có lịch họp.</p>}</Panel>
+  </section>;
+}
+
+function SubstituteProposal({ department, teachers }: { department: string; teachers: Person[] }) {
+  const [date, setDate] = useState('');
+  const [slot, setSlot] = useState('');
+  const [staff, setStaff] = useState('');
+  const path = 'department/' + department;
+  const slots = useData<DepartmentSlot[]>(date ? path + '/substitution-slots?date=' + date : undefined);
+  const mutation = useMutation();
+  const original = slots?.data?.find(row => row.id === slot)?.originalStaffId;
+  return <section className="grid gap-2">
+    <h2 className="font-bold">Đề xuất dạy thay</h2>
+    <label>Ngày dạy thay <input className={control} type="date" value={date} onChange={event => {
+      setDate(event.target.value); setSlot(''); setStaff('');
+    }} /></label>
+    {date && <Panel result={slots}>{rows => <Choose label="Tiết cần dạy thay" value={slot}
+      onChange={value => { setSlot(value); setStaff(''); }}
+      options={rows.map(row => ({ id: row.id, name: row.label }))} />}</Panel>}
+    {slot && <Choose label="Giáo viên dạy thay" value={staff}
+      onChange={setStaff} options={teachers.filter(row => row.id !== original)} />}
+    <div><button className={button} disabled={!date || !slot || !staff || mutation.busy}
+      onClick={() => void mutation.save(path + '/substitutions', 'POST', { date, slotId: slot, staffId: staff })}>Gửi đề xuất</button></div>
+    <p role="status">{mutation.message}</p>
+  </section>;
+}
+
+function DepartmentPlans({ department }: { department: string }) {
+  const path = 'department/' + department + '/plans';
+  const mutation = useMutation();
+  const plans = useData<DepartmentPlan[]>(path, mutation.revision);
+  return <section className="grid gap-2">
+    <h2 className="font-bold">Kế hoạch hoạt động tổ</h2>
+    <Panel result={plans}>{rows => <>
+      <form className="flex flex-wrap gap-2" onSubmit={event => {
+        event.preventDefault();
+        void mutation.save(path, 'POST', Object.fromEntries(new FormData(event.currentTarget)));
+      }}>
+        <input className={control} name="title" aria-label="Tên kế hoạch" placeholder="Tên kế hoạch" required maxLength={150} />
+        <label>Bắt đầu <input className={control} name="startsOn" type="date" required /></label>
+        <label>Kết thúc <input className={control} name="endsOn" type="date" required /></label>
+        <textarea className={control} name="description" aria-label="Nội dung kế hoạch" placeholder="Nội dung" maxLength={2000} />
+        <button className={button} disabled={mutation.busy}>Tạo kế hoạch</button>
+      </form>
+      {rows.map(row => <article key={row.id} className="grid gap-2">
+        <p>{row.title} · {row.startsOn} – {row.endsOn} · {row.status}</p>
+        {row.description && <p>{row.description}</p>}
+        <div className="flex flex-wrap gap-2">
+          {row.status === 'draft' && <button className={button} disabled={mutation.busy}
+            onClick={() => void mutation.save(path + '/' + row.id + '/status', 'PUT', { status: 'active' })}>Bắt đầu</button>}
+          {row.status === 'active' && <button className={button} disabled={mutation.busy}
+            onClick={() => void mutation.save(path + '/' + row.id + '/status', 'PUT', { status: 'completed' })}>Hoàn thành</button>}
+          {['draft', 'active'].includes(row.status) && <button className={button} disabled={mutation.busy}
+            onClick={() => void mutation.save(path + '/' + row.id + '/status', 'PUT', { status: 'cancelled' })}>Hủy kế hoạch</button>}
+        </div>
+      </article>)}
+    </>}</Panel>
+    <p role="status">{mutation.message}</p>
+  </section>;
+}
+
+function AssignmentProposals({ department, assignments, teachers }: {
+  department: string; assignments: DepartmentRow[]; teachers: Person[];
+}) {
+  const path = 'department/' + department + '/assignment-proposals';
+  const mutation = useMutation();
+  const proposals = useData<AssignmentProposal[]>(path, mutation.revision);
+  return <section className="grid gap-2">
+    <h2 className="font-bold">Đề xuất điều chỉnh phân công</h2>
+    <form className="flex flex-wrap gap-2" onSubmit={event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      void mutation.save(path, 'POST', {
+        assignmentId: form.get('assignmentId'), staffId: form.get('staffId'),
+        weeklyPeriods: Number(form.get('weeklyPeriods')), reason: form.get('reason'),
+      });
+    }}>
+      <select name="assignmentId" className={control} aria-label="Phân công hiện tại" required>
+        <option value="">Chọn phân công hiện tại</option>
+        {assignments.filter(row => row.assignmentId).map(row => <option key={row.assignmentId} value={row.assignmentId}>
+          {row.teacherName} · {row.className} · {row.subjectName} · {row.weeklyPeriods} tiết/tuần
+        </option>)}
+      </select>
+      <select name="staffId" className={control} aria-label="Giáo viên đề xuất" required>
+        <option value="">Chọn giáo viên đề xuất</option>
+        {teachers.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+      </select>
+      <label>Số tiết/tuần <input className={control} name="weeklyPeriods" type="number" min="1" max="50" required /></label>
+      <input className={control} name="reason" aria-label="Lý do điều chỉnh" placeholder="Lý do" maxLength={1500} required />
+      <button className={button} disabled={mutation.busy}>Gửi Giáo vụ</button>
+    </form>
+    <p role="status">{mutation.message}</p>
+    <Panel result={proposals}>{rows => rows.map(row => <p key={row.id}>{row.subject} · {row.teacherName} · {row.status}</p>)}</Panel>
+  </section>;
+}
+
+function TeachingClass({ id, schoolId }: { id: string; schoolId: string }) {
+  const base = 'teacher/assignments/' + id;
+  const mutation = useMutation();
+  const book = useData<Gradebook>(base + '/gradebook', mutation.revision);
+  const schedule = useData<Slot[]>(base + '/schedule');
+  const attendance = useData<Mark[]>(base + '/attendance', mutation.revision);
+  const exams = useData<Exam[]>(base + '/exams');
+  const swaps = useData<Swap[]>('teacher/schools/' + schoolId + '/schedule-changes', mutation.revision);
+  const [slot, setSlot] = useState('');
+  const [date, setDate] = useState('');
+  const roster = useData<Person[]>(date ? base + '/attendance/roster/' + date : undefined);
+  function submitAssessment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    void mutation.save(base + '/assessments', 'POST', {
+      name: form.get('name'), kind: form.get('kind'), maxScore: Number(form.get('maxScore')), weight: Number(form.get('weight')),
+    });
+  }
+  return <div className="grid gap-5">
+    <p role="status">{mutation.message}</p>
+    <section className="grid gap-3 rounded-xl bg-white p-4">
+      <h2 className="font-bold">Lịch kiểm tra</h2>
+      <Panel result={exams}>{rows => rows.length ? rows.map(row => <p key={row.id}>
+        {new Date(row.startsAt).toLocaleString('vi-VN')} – {new Date(row.endsAt).toLocaleTimeString('vi-VN')}
+      </p>) : <p>Chưa có lịch kiểm tra đã công bố.</p>}</Panel>
+    </section>
+    <section className="grid gap-3 rounded-xl bg-white p-4">
+      <h2 className="font-bold">Sổ điểm</h2>
+      <form className="flex flex-wrap gap-2" onSubmit={submitAssessment}>
+        <input className={control} aria-label="Tên cột điểm" name="name" placeholder="Tên cột điểm" required maxLength={150} />
+        <select className={control} aria-label="Loại kiểm tra" name="kind">
+          <option value="regular">Thường xuyên</option><option value="midterm">Giữa kỳ</option><option value="final">Cuối kỳ</option><option value="other">Khác</option>
+        </select>
+        <input className={control} aria-label="Điểm tối đa" name="maxScore" type="number" step=".01" min=".01" max="999.99" defaultValue="10" required />
+        <input className={control} aria-label="Hệ số" name="weight" type="number" step=".01" min=".01" max="100" defaultValue="1" required />
+        <button className={button} disabled={mutation.busy}>Tạo cột điểm</button>
+      </form>
+      <Panel result={book}>{data => data.assessments.map(assessment => <details key={assessment.id}>
+        <summary>{assessment.name} · Thang {assessment.maxScore}{assessment.status === 'locked' && ' · Đã khóa'}</summary>
+        {data.roster.map(student => <form key={student.id} className="mt-2 flex flex-wrap items-center gap-2" onSubmit={event => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const score = String(form.get('score') ?? '');
+          if (assessment.status === 'locked') {
+            void mutation.save('teacher/schools/' + schoolId + '/requests/grade-change', 'POST', {
+              assessmentId: assessment.id, studentId: student.id, proposedScore: Number(score), reason: form.get('reason'),
+            });
+            return;
+          }
+          void mutation.save(base + '/assessments/' + assessment.id + '/grades/' + student.id, 'PUT', { score: score ? Number(score) : null });
+        }}>
+          <label>{student.name} <input className={control} name="score" type="number" step=".01" min="0" max={assessment.maxScore}
+            defaultValue={data.grades.find(grade => grade.assessmentId === assessment.id && grade.studentId === student.id)?.score ?? ''}
+            required={assessment.status === 'locked'} disabled={assessment.status === 'locked' && !schoolId} /></label>
+          {assessment.status === 'open' && <button className={button} disabled={mutation.busy}>Lưu điểm</button>}
+          {assessment.status === 'locked' && schoolId && <>
+            <input className={control} name="reason" aria-label="Lý do sửa điểm" placeholder="Lý do sửa điểm" required maxLength={2000} />
+            <button className={button} disabled={mutation.busy}>Gửi yêu cầu sửa điểm</button>
+          </>}
+        </form>)}
+      </details>)}</Panel>
+    </section>
+    <section className="grid gap-3 rounded-xl bg-white p-4">
+      <h2 className="font-bold">Điểm danh</h2>
+      <Panel result={schedule}>{slots => <Choose label="Tiết học" value={slot} onChange={setSlot}
+        options={slots.map(row => ({ id: row.id, name: (row.weekday === 7 ? 'Chủ nhật' : 'Thứ ' + (row.weekday + 1))
+          + ' · Tiết ' + row.periodNumber + ' · ' + row.shift }))} />}</Panel>
+      <label>Ngày điểm danh <input className={control} type="date" value={date} onChange={event => setDate(event.target.value)} /></label>
+      {slot && date && <Panel result={attendance}>{marks => <Panel result={roster}>{students => {
+        const saved = marks.filter(mark => mark.date === date && mark.slotId === slot);
+        const finalized = saved.some(mark => mark.sessionStatus === 'finalized');
+        return <form key={slot + date + mutation.revision} className="grid gap-2" onSubmit={event => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+          void mutation.save(base + '/attendance/' + slot + '/' + date, 'PUT', {
+            finalize: submitter?.value === 'finalize',
+            marks: students.map(student => ({ studentId: student.id, status: form.get(student.id), note: saved.find(mark => mark.studentId === student.id)?.note })),
+          });
+        }}>
+          {students.map(student => <label key={student.id} className="flex items-center gap-2">{student.name}
+            <select className={control} name={student.id} required disabled={finalized} defaultValue={saved.find(mark => mark.studentId === student.id)?.status ?? ''}>
+              <option value="">Chọn trạng thái</option><option value="present">Có mặt</option><option value="late">Đi muộn</option>
+              <option value="absent_excused">Vắng có phép</option><option value="absent_unexcused">Vắng không phép</option>
+            </select>
+          </label>)}
+          {finalized ? <p>Buổi điểm danh đã chốt.</p> : <div className="flex gap-2">
+            <button className={button} disabled={mutation.busy || !students.length}>Lưu nháp</button>
+            <button className={button} value="finalize" disabled={mutation.busy || !students.length}>Chốt điểm danh</button>
+          </div>}
+        </form>;
+      }}</Panel>}</Panel>}
+    </section>
+    {schoolId && slot && <section className="grid gap-3 rounded-xl bg-white p-4">
+      <h2 className="font-bold">Đổi tiết đã chọn</h2>
+      <form className="flex flex-wrap gap-2" onSubmit={event => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        void mutation.save('teacher/schools/' + schoolId + '/schedule-changes', 'POST', { slotId: slot, ...Object.fromEntries(form) });
+      }}>
+        <label>Ngày đề xuất <input className={control} name="proposedDate" type="date" required /></label>
+        <input className={control} name="reason" aria-label="Lý do đổi tiết" placeholder="Lý do đổi tiết" required maxLength={2000} />
+        <button className={button} disabled={mutation.busy}>Gửi yêu cầu đổi tiết</button>
+      </form>
+      <Panel result={swaps}>{rows => rows.map(row => <p key={row.id}>{row.proposedDate} · {row.reason} · {row.status}</p>)}</Panel>
+    </section>}
+  </div>;
+}
+
+function TeacherSchool({ id }: { id: string }) {
+  const base = 'teacher/schools/' + id;
+  const mutation = useMutation();
+  const tasks = useData<Task[]>(base + '/tasks', mutation.revision);
+  const requests = useData<Leave[]>(base + '/requests', mutation.revision);
+  const classes = useData<Person[]>(base + '/homeroom');
+  const assets = useData<Asset[]>(base + '/assets');
+  const substitutions = useData<Substitution[]>(base + '/substitutions', mutation.revision);
+  const loans = useData<Loan[]>(base + '/asset-loans', mutation.revision);
+  const [asset, setAsset] = useState('');
+  const [classId, setClassId] = useState('');
+  const students = useData<Person[]>(classId ? base + '/homeroom/' + classId + '/students' : undefined);
+  const leavePath = base + '/homeroom/' + classId + '/leave-requests';
+  const leave = useData<Leave[]>(classId ? leavePath : undefined, mutation.revision);
+  const summary = useData<HomeroomSummary>(classId ? base + '/homeroom/' + classId + '/summary' : undefined);
+  const notesPath = base + '/homeroom/' + classId + '/notes';
+  const notes = useData<StudentNote[]>(classId ? notesPath : undefined, mutation.revision);
+  return <section className="grid gap-3 rounded-xl bg-white p-4">
+    <p role="status">{mutation.message}</p>
+    <h2 className="font-bold">Phân công dạy thay</h2>
+    <Panel result={substitutions}>{rows => rows.length ? rows.map(row => <div key={row.id} className="flex flex-wrap items-center gap-2">
+      <span>{row.date} · {row.className} · {row.subjectName} · Tiết {row.period} · {row.shift}</span>
+      {row.acknowledgedAt ? <span>Đã xác nhận</span> : row.status === 'confirmed' && <button className={button}
+        disabled={mutation.busy} onClick={() => void mutation.save(base + '/substitutions/' + row.id + '/acknowledge', 'PUT')}>
+        Xác nhận nhận ca
+      </button>}
+    </div>) : <p>Chưa có tiết dạy thay.</p>}</Panel>
+    <h2 className="font-bold">Đơn xin nghỉ</h2>
+    <form className="flex flex-wrap gap-2" onSubmit={event => {
+      event.preventDefault(); const form = new FormData(event.currentTarget);
+      void mutation.save(base + '/requests/leave', 'POST', Object.fromEntries(form));
+    }}>
+      <input className={control} name="subject" aria-label="Tiêu đề" placeholder="Tiêu đề" required />
+      <label>Từ ngày <input className={control} name="startsOn" type="date" required /></label>
+      <label>Đến ngày <input className={control} name="endsOn" type="date" required /></label>
+      <textarea className={control} name="reason" aria-label="Lý do" placeholder="Lý do" required />
+      <button className={button} disabled={mutation.busy}>Gửi đơn</button>
+    </form>
+    <Panel result={requests}>{rows => rows.map(row => <p key={row.id}>{row.subject} · {row.status}</p>)}</Panel>
+    <h2 className="font-bold">Nhiệm vụ được giao</h2>
+    <Panel result={tasks}>{rows => rows.map(task => <div className="flex flex-wrap items-center gap-2" key={task.id}>
+      <span>{task.title} · {task.status}</span>
+      {['todo', 'in_progress', 'blocked'].includes(task.status) && <>
+        <button className={button} disabled={mutation.busy} onClick={() => void mutation.save(base + '/tasks/' + task.id + '/progress', 'PUT', { status: 'in_progress' })}>Đang thực hiện</button>
+        <button className={button} disabled={mutation.busy} onClick={() => void mutation.save(base + '/tasks/' + task.id + '/progress', 'PUT', { status: 'blocked' })}>Báo vướng mắc</button>
+      </>}
+    </div>)}</Panel>
+    <h2 className="font-bold">Lớp chủ nhiệm</h2>
+    <Panel result={classes}>{rows => rows.length ? <Choose label="Lớp chủ nhiệm" value={classId} options={rows} onChange={setClassId} /> : <p>Chưa có lớp chủ nhiệm.</p>}</Panel>
+    {classId && <>
+      <Panel result={students}>{rows => <ul>{rows.map(row => <li key={row.id}>{row.name}</li>)}</ul>}</Panel>
+      <Panel result={summary}>{data => <>
+        <h3 className="font-semibold">Chuyên cần lớp chủ nhiệm</h3>
+        <ul>{data.attendance.map(row => <li key={row.studentId}>{row.name} · {row.present} có mặt · {row.late} đi muộn
+          · {row.excused} vắng có phép · {row.unexcused} vắng không phép</li>)}</ul>
+        <h3 className="font-semibold">Kết quả học tập theo môn</h3>
+        <ul>{data.grades.map(row => <li key={row.studentId + row.semesterId + row.subjectName}>
+          {row.name} · {row.semesterName} · {row.subjectName} · {row.meanOutOfTen}/10
+        </li>)}</ul>
+      </>}</Panel>
+      <h3 className="font-semibold">Nhận xét và theo dõi học sinh</h3>
+      <Panel result={students}>{rows => <form className="flex flex-wrap gap-2" onSubmit={event => {
+        event.preventDefault();
+        void mutation.save(notesPath, 'POST', Object.fromEntries(new FormData(event.currentTarget)));
+      }}>
+        <select name="studentId" className={control} required aria-label="Học sinh nhận xét">
+          <option value="">Chọn học sinh</option>{rows.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+        </select>
+        <select name="kind" className={control} aria-label="Loại nhận xét">
+          {Object.entries(noteKinds).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+        </select>
+        <textarea name="body" className={control} aria-label="Nội dung nhận xét" placeholder="Nội dung nhận xét" required maxLength={2000} />
+        <button className={button} disabled={mutation.busy}>Lưu nhận xét nội bộ</button>
+      </form>}</Panel>
+      <Panel result={notes}>{rows => rows.map(row => <p key={row.id}>{row.studentName} · {noteKinds[row.kind]} · {row.body}</p>)}</Panel>
+      <h3 className="font-semibold">Đơn xin nghỉ của học sinh</h3>
+      <Panel result={leave}>{rows => rows.map(row => <div key={row.id} className="grid gap-2">
+        <p>{row.studentName} · {row.subject} · {row.status}</p>
+        {['submitted', 'in_review'].includes(row.status) && <form className="flex flex-wrap gap-2" onSubmit={event => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+          if (submitter) void mutation.save(leavePath + '/' + row.id + '/decision', 'PUT', {
+            decision: submitter.value, comment: form.get('comment'),
+          });
+        }}>
+          <input className={control} name="comment" aria-label="Nhận xét về đơn" placeholder="Nhận xét" maxLength={2000} />
+          <button className={button} value="approved" disabled={mutation.busy}>Xác nhận</button>
+          <button className={button} value="rejected" disabled={mutation.busy}>Từ chối</button>
+        </form>}
+      </div>)}</Panel>
+      <Meetings key={classId} path={base + '/homeroom/' + classId + '/meetings'} heading="Họp phụ huynh" />
+      <h3 className="font-semibold">Thông báo cho phụ huynh</h3>
+      <form className="flex flex-wrap gap-2" onSubmit={event => {
+        event.preventDefault();
+        void mutation.save(base + '/homeroom/' + classId + '/notifications', 'POST', Object.fromEntries(new FormData(event.currentTarget)));
+      }}>
+        <input className={control} name="title" aria-label="Tiêu đề thông báo phụ huynh" placeholder="Tiêu đề" maxLength={150} required />
+        <textarea className={control} name="message" aria-label="Nội dung thông báo phụ huynh" placeholder="Nội dung" maxLength={2000} required />
+        <button className={button} disabled={mutation.busy}>Gửi thông báo</button>
+      </form>
+    </>}
+    <h2 className="font-bold">Thiết bị</h2>
+    <Panel result={assets}>{rows => <Choose label="Thiết bị" value={asset} onChange={setAsset}
+      options={rows.map(row => ({ id: row.id, name: row.code + ' · ' + row.name }))} />}</Panel>
+    {asset && <>
+      {assets?.data?.some(row => row.id === asset && row.status === 'working') && <form className="flex flex-wrap gap-2" onSubmit={event => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        const dueAt = new Date(String(form.get('dueAt')));
+        if (Number.isNaN(dueAt.getTime())) return;
+        void mutation.save(base + '/assets/' + asset + '/loans', 'POST', { dueAt: dueAt.toISOString(), notes: form.get('notes') });
+      }}>
+        <label>Hạn trả <input className={control} name="dueAt" type="datetime-local" required /></label>
+        <input className={control} name="notes" aria-label="Ghi chú mượn thiết bị" placeholder="Ghi chú" maxLength={2000} />
+        <button className={button} disabled={mutation.busy}>Đăng ký mượn</button>
+      </form>}
+      <form className="flex flex-wrap gap-2" onSubmit={event => {
+        event.preventDefault();
+        void mutation.save(base + '/assets/' + asset + '/incidents', 'POST', Object.fromEntries(new FormData(event.currentTarget)));
+      }}>
+        <select className={control} name="priority" aria-label="Mức độ sự cố" defaultValue="medium">
+          <option value="low">Thấp</option><option value="medium">Trung bình</option><option value="high">Cao</option><option value="critical">Khẩn cấp</option>
+        </select>
+        <input className={control} name="description" aria-label="Mô tả sự cố" placeholder="Mô tả sự cố" required maxLength={2000} />
+        <button className={button} disabled={mutation.busy}>Báo hỏng</button>
+      </form>
+    </>}
+    <h3 className="font-semibold">Yêu cầu mượn thiết bị</h3>
+    <Panel result={loans}>{rows => rows.map(row => <p key={row.id}>{row.name} · {row.status}</p>)}</Panel>
+  </section>;
+}
+
+function TeacherNotifications() {
+  const mutation = useMutation();
+  const notices = useData<Notice[]>('teacher/notifications', mutation.revision);
+  return <section className="grid gap-3 rounded-xl bg-white p-4">
+    <h2 className="font-bold">Thông báo nhà trường</h2>
+    <p role="status">{mutation.message}</p>
+    <Panel result={notices}>{rows => rows.length ? rows.map(row => <article key={row.id}>
+      <h3 className="font-semibold">{row.title}</h3>
+      <p>{row.message}</p>
+      {!row.readAt && <button className={button} disabled={mutation.busy}
+        onClick={() => void mutation.save('teacher/notifications/' + row.id + '/read', 'PUT')}>Xác nhận đã đọc</button>}
+    </article>) : <p>Chưa có thông báo.</p>}</Panel>
+  </section>;
+}
+
+export function TeacherPortal() {
+  const assignments = useData<Assignment[]>('teacher/assignments');
+  const schools = useData<School[]>('teacher/schools');
+  const [assignment, setAssignment] = useState('');
+  const [school, setSchool] = useState('');
+  const selectedAssignment = assignments?.data?.find(row => row.id === assignment);
+  return <div className="grid gap-5">
+    <Panel result={assignments}>{rows => <Choose label="Phân công" value={assignment}
+      options={rows.map(row => ({ id: row.id, name: row.className + ' · ' + row.subjectName }))} onChange={setAssignment} />}</Panel>
+    <Panel result={schools}>{rows => <Choose label="Trường" value={school}
+      options={rows.map(row => ({ id: row.schoolId, name: row.name }))} onChange={setSchool} />}</Panel>
+    {selectedAssignment && <TeachingClass key={assignment} id={assignment} schoolId={selectedAssignment.schoolId} />}
+    {school && <TeacherSchool key={school} id={school} />}
+    <TeacherNotifications />
+    <HomeroomChat mode="teacher" />
+  </div>;
+}
+
+type ChatContact = { studentId: string; studentName: string; teacherId: string; teacherName: string; parentId: string; parentName: string };
+type ChatMessage = { id: string; isMine: boolean; body: string; sentAt: string };
+
+export function ParentMeetingInvitations() {
+  const mutation = useMutation();
+  const path = 'homeroom-chat/parent-meetings';
+  const meetings = useData<{ id: string; title: string; location?: string; startsAt: string; response: string }[]>(path, mutation.revision);
+  const replies = { pending: 'Chưa phản hồi', yes: 'Tham dự', no: 'Không tham dự', maybe: 'Chưa chắc' };
+  return <section className="grid gap-3 rounded-xl bg-white p-4">
+    <h2 className="font-bold">Lịch họp phụ huynh</h2>
+    <Panel result={meetings}>{rows => rows.length ? rows.map(row => <article key={row.id} className="grid gap-2">
+      <h3 className="font-semibold">{row.title}</h3>
+      <p>{new Date(row.startsAt).toLocaleString('vi-VN')}{row.location && (' · ' + row.location)}</p>
+      <p>{replies[row.response as keyof typeof replies]}</p>
+      {new Date(row.startsAt).getTime() > Date.now() && <div className="flex flex-wrap gap-2">
+        {(['yes', 'no', 'maybe'] as const).map(response => <button key={response} className={button}
+          disabled={mutation.busy || row.response === response}
+          onClick={() => void mutation.save(path + '/' + row.id + '/rsvp', 'PUT', { response })}>{replies[response]}</button>)}
+      </div>}
+    </article>) : <p>Chưa có lời mời họp.</p>}</Panel>
+    <p role="status">{mutation.message}</p>
+  </section>;
+}
+
+export function HomeroomChat({ mode }: { mode: 'teacher' | 'parent' }) {
+  const [contact, setContact] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const mutation = useMutation();
+  const contacts = useData<ChatContact[]>('homeroom-chat/contacts');
+  const options = (contacts?.data ?? []).map(row => {
+    const otherId = mode === 'teacher' ? row.parentId : row.teacherId;
+    const otherName = mode === 'teacher' ? row.parentName : row.teacherName;
+    return { id: row.studentId + '/' + otherId, name: row.studentName + ' · ' + otherName, studentId: row.studentId, otherId };
+  });
+  const selected = options.find(option => option.id === contact);
+  const path = selected ? 'homeroom-chat/students/' + selected.studentId + '/contacts/' + selected.otherId + '/messages' : undefined;
+  const messages = useData<ChatMessage[]>(path, mutation.revision + refresh);
+  return <section className="grid gap-3 rounded-xl bg-white p-4">
+    <h2 className="font-bold">{mode === 'teacher' ? 'Trao đổi với phụ huynh' : 'Trao đổi với giáo viên chủ nhiệm'}</h2>
+    <Panel result={contacts}>{() => options.length ?
+      <Choose label="Người liên hệ" options={options} value={contact} onChange={setContact} />
+      : <p>Chưa có người liên hệ được xác minh.</p>}</Panel>
+    {path && <>
+      <div><button className={button} onClick={() => setRefresh(value => value + 1)}>Làm mới tin nhắn</button></div>
+      <Panel result={messages}>{rows => rows.length ? <ul className="grid gap-2">
+        {rows.map(row => <li key={row.id} className={row.isMine ? 'rounded bg-blue-50 p-2' : 'rounded bg-slate-100 p-2'}>
+          <div className="text-sm text-slate-600">{row.isMine ? 'Bạn' : 'Người liên hệ'} · {new Date(row.sentAt).toLocaleString('vi-VN')}</div>
+          <p className="whitespace-pre-wrap break-words">{row.body}</p>
+        </li>)}
+      </ul> : <p>Chưa có tin nhắn.</p>}</Panel>
+      <form key={path + mutation.revision} className="flex flex-wrap gap-2" onSubmit={event => {
+        event.preventDefault();
+        void mutation.save(path, 'POST', { body: new FormData(event.currentTarget).get('body') });
+      }}>
+        <textarea className={control} name="body" aria-label="Tin nhắn" placeholder="Tin nhắn" required maxLength={2000} />
+        <button className={button} disabled={mutation.busy}>Gửi tin nhắn</button>
+      </form>
+      <p role="status">{mutation.message}</p>
+    </>}
+  </section>;
+}
+
+export function DepartmentPortal() {
+  const teaching = useData<DepartmentRow[]>('department/teaching');
+  const [department, setDepartment] = useState('');
+  const mutation = useMutation();
+  const base = 'department/' + department + '/tasks';
+  const tasks = useData<Task[]>(department ? base : undefined, mutation.revision);
+  const requests = useData<DepartmentRequest[]>(department ? 'department/' + department + '/requests' : undefined);
+  const gradeProgress = useData<GradeProgress[]>(department ? 'department/' + department + '/grade-progress' : undefined);
+  const [exportError, setExportError] = useState('');
+  async function downloadReport() {
+    setExportError('');
+    try {
+      const response = await fetch('/api/department/' + department + '/grade-progress?csv=true', {
+        headers: { Authorization: 'Bearer ' + (localStorage.getItem('soms_access_token') ?? '') },
+      });
+      if (!response.ok) throw new Error('Không tải được báo cáo.');
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'tien-do-nhap-diem.csv';
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setExportError('Không tải được báo cáo.');
+    }
+  }
+  return <div className="grid gap-4 rounded-xl bg-white p-4">
+    <Panel result={teaching}>{rows => {
+      const departments = Array.from(new Map(rows.map(row => [row.departmentId, row.departmentName])));
+      const filtered = rows.filter(row => row.departmentId === department);
+      const teachers = Array.from(new Map(filtered.map(row => [row.staffId, row.teacherName])));
+      return <>
+        <Choose label="Tổ chuyên môn" value={department} onChange={setDepartment}
+          options={departments.map(([id, name]) => ({ id, name }))} />
+        {department && <>
+          <h2 className="font-bold">Phân công giảng dạy</h2>
+          <ul>{filtered.map(row => <li key={row.staffId + (row.assignmentId ?? '')}>
+            {row.teacherName}{row.className && (' · ' + row.className + ' · ' + row.subjectName + ' · ' + row.weeklyPeriods + ' tiết/tuần')}
+          </li>)}</ul>
+          <AssignmentProposals key={'proposals-' + department} department={department} assignments={filtered}
+            teachers={teachers.map(([id, name]) => ({ id, name }))} />
+          <DepartmentPlans key={'plans-' + department} department={department} />
+          <Meetings key={department} path={'department/' + department + '/meetings'} heading="Họp tổ chuyên môn" />
+          <h2 className="font-bold">Thông báo cho giáo viên trong tổ</h2>
+          <form className="flex flex-wrap gap-2" onSubmit={event => {
+            event.preventDefault();
+            void mutation.save('department/' + department + '/notifications', 'POST', Object.fromEntries(new FormData(event.currentTarget)));
+          }}>
+            <input className={control} name="title" aria-label="Tiêu đề thông báo tổ" placeholder="Tiêu đề" maxLength={150} required />
+            <textarea className={control} name="message" aria-label="Nội dung thông báo tổ" placeholder="Nội dung" maxLength={2000} required />
+            <button className={button} disabled={mutation.busy}>Gửi thông báo</button>
+          </form>
+          <h2 className="font-bold">Đơn nghỉ và yêu cầu đổi tiết</h2>
+          <Panel result={requests}>{items => items.length ? items.map(item => <div key={item.id}>
+            <p>{item.teacherName} · {item.subject} · {item.status}</p>
+            {item.type === 'teacher_leave' && ['submitted', 'in_review'].includes(item.status) && <form className="flex gap-2" onSubmit={event => {
+              event.preventDefault();
+              void mutation.save('department/' + department + '/requests/' + item.id + '/comments', 'POST',
+                Object.fromEntries(new FormData(event.currentTarget)));
+            }}>
+              <input className={control} name="comment" aria-label="Nhận xét đơn nghỉ" placeholder="Nhận xét đơn nghỉ" required maxLength={2000} />
+              <button className={button} disabled={mutation.busy}>Gửi nhận xét</button>
+            </form>}
+          </div>) : <p>Chưa có yêu cầu.</p>}</Panel>
+          <SubstituteProposal key={department} department={department}
+            teachers={teachers.map(([id, name]) => ({ id, name }))} />
+          <h2 className="font-bold">Tiến độ nhập điểm</h2>
+          <div><button className={button} onClick={() => void downloadReport()}>Xuất CSV</button></div>
+          {exportError && <p role="alert">{exportError}</p>}
+          <Panel result={gradeProgress}>{items => items.map(item => <p key={item.assignmentId}>
+            {item.teacherName} · {item.className} · {item.subjectName} · {item.assessments} cột · {item.enteredScores} điểm
+            {item.meanOutOfTen != null && (' · Trung bình ' + item.meanOutOfTen + '/10')}
+          </p>)}</Panel>
+          <h2 className="font-bold">Giao nhiệm vụ</h2>
+          <form className="flex flex-wrap gap-2" onSubmit={event => {
+            event.preventDefault(); const form = new FormData(event.currentTarget);
+            void mutation.save(base, 'POST', Object.fromEntries(form));
+          }}>
+            <select className={control} name="staffId" aria-label="Giáo viên" required>
+              <option value="">Chọn giáo viên</option>{teachers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+            <input className={control} name="title" aria-label="Tên nhiệm vụ" placeholder="Tên nhiệm vụ" required />
+            <select className={control} name="priority" aria-label="Mức ưu tiên" defaultValue="medium">
+              <option value="low">Thấp</option><option value="medium">Trung bình</option><option value="high">Cao</option>
+            </select>
+            <button className={button} disabled={mutation.busy}>Giao nhiệm vụ</button>
+          </form>
+          <p role="status">{mutation.message}</p>
+          <Panel result={tasks}>{items => items.map(task => <div key={task.id} className="mb-2 flex gap-2">
+            <span>{task.title} · {task.status}</span>
+            {!['done', 'cancelled'].includes(task.status) && <button className={button} disabled={mutation.busy}
+              onClick={() => void mutation.save(base + '/' + task.id + '/complete', 'PUT')}>Xác nhận hoàn thành</button>}
+          </div>)}</Panel>
+        </>}
+      </>;
+    }}</Panel>
+  </div>;
+}
