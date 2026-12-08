@@ -18,14 +18,24 @@ import {
   User,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   FileText,
   Coins,
   Trophy,
   Check,
-  X
+  X,
+  AlertCircle,
+  ShieldAlert,
+  Send,
+  Sparkles,
+  Settings
 } from 'lucide-react';
-import { AnnouncementItem } from '../types/student.types';
+import { AnnouncementItem, AnnouncementAttachment } from '../types/student.types';
 import { useStudentAnnouncements } from '../context/StudentAnnouncementsContext';
+import { DocumentPreviewModal } from '../components/DocumentPreviewModal';
+import { AnnouncementRsvpModal } from '../components/AnnouncementRsvpModal';
+import { NotificationSettingsModal } from '../components/NotificationSettingsModal';
+import { AnnouncementInquirySection } from '../components/AnnouncementInquirySection';
 
 // Category icon & color mapping
 const CATEGORY_STYLES: Record<
@@ -87,13 +97,20 @@ export const StudentAnnouncementsPage: React.FC = () => {
     unreadCount: unreadTotalCount,
     markAsRead,
     markAllAsRead,
-    toggleBookmark
+    toggleBookmark,
+    acknowledgeAnnouncement,
+    submitRsvp
   } = useStudentAnnouncements();
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedScope, setSelectedScope] = useState<'all' | 'school' | 'grade' | 'class'>('all');
+  const [selectedDateRange, setSelectedDateRange] = useState<'all' | 'this_month' | 'last_month' | 'hk1' | 'hk2'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [filterMode, setFilterMode] = useState<'all' | 'unread' | 'read' | 'bookmarked'>('all');
   const [showFilterDropdown, setShowFilterDropdown] = useState<boolean>(false);
+  const [previewAttachment, setPreviewAttachment] = useState<AnnouncementAttachment | null>(null);
+  const [isRsvpModalOpen, setIsRsvpModalOpen] = useState<boolean>(false);
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
 
   // Selected item: when null => Full width list mode; when set => Collapsed split mode!
   const [selectedItem, setSelectedItem] = useState<AnnouncementItem | null>(null);
@@ -102,7 +119,7 @@ export const StudentAnnouncementsPage: React.FC = () => {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const itemsPerPage = 5;
 
-  // Filtered list based on category, search and filter mode
+  // Filtered list based on category, scope, date range, search and filter mode
   const filteredList = useMemo(() => {
     return announcements.filter((item) => {
       // Category filter
@@ -113,6 +130,27 @@ export const StudentAnnouncementsPage: React.FC = () => {
         if (selectedCategory === 'activity' && item.category !== 'activity') return false;
         if (selectedCategory === 'union' && item.category !== 'union') return false;
         if (selectedCategory === 'other' && item.category !== 'other') return false;
+      }
+
+      // Scope filter (Toàn trường, Khối 11, Lớp 11A1)
+      if (selectedScope !== 'all') {
+        const itemScope = item.scope || (item.audience === 'grade_11' ? 'grade' : 'school');
+        if (itemScope !== selectedScope) return false;
+      }
+
+      // Phase 2: Date range filter
+      if (selectedDateRange !== 'all') {
+        if (selectedDateRange === 'this_month') {
+          if (!item.publishedDateFormatted?.includes('/11/') && !item.publishedAt?.includes('-11-')) return false;
+        } else if (selectedDateRange === 'last_month') {
+          if (!item.publishedDateFormatted?.includes('/10/') && !item.publishedAt?.includes('-10-')) return false;
+        } else if (selectedDateRange === 'hk1') {
+          const m = item.publishedAt ? new Date(item.publishedAt).getMonth() + 1 : 11;
+          if (m < 8 && m > 1) return false;
+        } else if (selectedDateRange === 'hk2') {
+          const m = item.publishedAt ? new Date(item.publishedAt).getMonth() + 1 : 11;
+          if (m < 2 || m > 5) return false;
+        }
       }
 
       // Filter mode (unread, read, bookmarked)
@@ -131,7 +169,7 @@ export const StudentAnnouncementsPage: React.FC = () => {
 
       return true;
     });
-  }, [announcements, selectedCategory, filterMode, searchQuery]);
+  }, [announcements, selectedCategory, selectedScope, selectedDateRange, filterMode, searchQuery]);
 
   // Paginated items for current page
   const totalPages = Math.max(1, Math.ceil(filteredList.length / itemsPerPage));
@@ -143,7 +181,7 @@ export const StudentAnnouncementsPage: React.FC = () => {
   // Auto-reset page when filter changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [selectedCategory, filterMode, searchQuery]);
+  }, [selectedCategory, selectedScope, selectedDateRange, filterMode, searchQuery]);
 
   // Click handler: Collapse list and select item, mark as read
   const handleSelectItem = (item: AnnouncementItem) => {
@@ -152,6 +190,13 @@ export const StudentAnnouncementsPage: React.FC = () => {
     // Mark as read immediately across context & backend
     if (!item.isRead) {
       markAsRead(item.id);
+    }
+
+    // Scroll smoothly to detail view on mobile
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setTimeout(() => {
+        window.scrollTo({ top: 360, behavior: 'smooth' });
+      }, 50);
     }
   };
 
@@ -333,10 +378,10 @@ export const StudentAnnouncementsPage: React.FC = () => {
       </div>
 
       {/* 3. Main Content Area: Transitions between Full-Width and Split-Screen */}
-      <div className={`transition-all duration-300 ${selectedItem ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start' : 'space-y-4'}`}>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         
-        {/* Left Column: Announcements List (Width: full if no selected item, ~5 of 12 cols when selected) */}
-        <div className={`${selectedItem ? 'lg:col-span-5' : 'w-full'} space-y-4`}>
+        {/* Left Column: Announcements List (Full width 12 cols when nothing selected, 5 cols when selected; on mobile hidden when detail is open) */}
+        <div className={`${selectedItem ? 'hidden lg:block lg:col-span-5' : 'col-span-1 lg:col-span-12'} space-y-4 transition-all duration-300`}>
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 sm:p-5">
             {/* Search and Filter Row */}
             <div className="flex items-center gap-2.5 mb-4">
@@ -349,6 +394,22 @@ export const StudentAnnouncementsPage: React.FC = () => {
                   placeholder="Tìm kiếm thông báo..."
                   className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium placeholder-slate-400 outline-none hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition-all"
                 />
+              </div>
+
+              {/* Phase 2: Date Range Filter Dropdown */}
+              <div className="relative">
+                <select
+                  value={selectedDateRange}
+                  onChange={(e) => setSelectedDateRange(e.target.value as any)}
+                  className="appearance-none bg-white border border-slate-200 rounded-xl pl-3 pr-8 py-2.5 text-xs font-bold text-slate-700 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition-all cursor-pointer"
+                >
+                  <option value="all">Thời gian: Tất cả</option>
+                  <option value="this_month">Tháng 11/2026 (Tháng này)</option>
+                  <option value="last_month">Tháng 10/2026 (Tháng trước)</option>
+                  <option value="hk1">Học kỳ I (2025–2026)</option>
+                  <option value="hk2">Học kỳ II (2025–2026)</option>
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
 
               {/* Filter Button & Dropdown */}
@@ -403,6 +464,66 @@ export const StudentAnnouncementsPage: React.FC = () => {
                   </div>
                 )}
               </div>
+
+              {/* Phase 3: Notification Settings Button */}
+              <button
+                type="button"
+                onClick={() => setIsSettingsModalOpen(true)}
+                title="Cài đặt kênh nhận thông báo cá nhân"
+                className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 text-xs font-bold transition-all cursor-pointer shadow-2xs shrink-0"
+              >
+                <Settings className="w-3.5 h-3.5 text-indigo-600" />
+                <span className="hidden sm:inline">Cài đặt</span>
+              </button>
+            </div>
+
+            {/* Phase 1: Scope Filter Pills (Toàn trường / Khối 11 / Riêng Lớp 11A1) */}
+            <div className="flex items-center gap-1.5 mb-3.5 overflow-x-auto pb-1 text-[11px] font-bold">
+              <span className="text-slate-400 font-medium shrink-0">Phạm vi:</span>
+              <button
+                type="button"
+                onClick={() => setSelectedScope('all')}
+                className={`px-3 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                  selectedScope === 'all'
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                Tất cả phạm vi
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedScope('school')}
+                className={`px-3 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                  selectedScope === 'school'
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                Toàn trường
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedScope('grade')}
+                className={`px-3 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                  selectedScope === 'grade'
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                Khối 11
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedScope('class')}
+                className={`px-3 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                  selectedScope === 'class'
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                Lớp 11A1
+              </button>
             </div>
 
             {/* Unread Notice Bar */}
@@ -444,7 +565,7 @@ export const StudentAnnouncementsPage: React.FC = () => {
                     <div
                       key={ann.id}
                       onClick={() => handleSelectItem(ann)}
-                      className={`p-3.5 sm:p-4 rounded-xl border transition-all cursor-pointer relative group flex items-start gap-3.5 ${
+                      className={`p-3.5 sm:p-4 rounded-xl border transition-all duration-200 ease-out cursor-pointer relative group flex items-start gap-3.5 active:scale-[0.985] ${
                         isSelected
                           ? 'border-blue-500 bg-blue-50/75 shadow-sm ring-2 ring-blue-500/25'
                           : isUnread
@@ -510,10 +631,21 @@ export const StudentAnnouncementsPage: React.FC = () => {
                         </div>
 
                         {/* Author & details */}
-                        <div className="flex items-center gap-2 mt-1 text-[11px]">
+                        <div className="flex items-center gap-2 mt-1.5 text-[11px] flex-wrap">
                           <span className={`${isUnread ? 'font-black text-slate-900' : 'font-medium text-slate-500'}`}>
                             {ann.authorName}
                           </span>
+                          {/* Scope badge */}
+                          <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                            {ann.scope === 'class' ? 'Lớp 11A1' : ann.scope === 'grade' || ann.audience === 'grade_11' ? 'Khối 11' : 'Toàn trường'}
+                          </span>
+                          {/* Urgency badge */}
+                          {(ann.urgency === 'urgent' || (ann.isImportant && ann.id === 'ann-01')) && (
+                            <span className="px-1.5 py-0.2 rounded text-[10px] font-black bg-rose-100 text-rose-700 border border-rose-200 flex items-center gap-0.5">
+                              <AlertCircle className="w-2.5 h-2.5 text-rose-600" />
+                              <span>Khẩn cấp</span>
+                            </span>
+                          )}
                           {!selectedItem && (
                             <>
                               <span className="text-slate-300">•</span>
@@ -570,9 +702,24 @@ export const StudentAnnouncementsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Column: Detailed View (Appears on click matching mockup media_1794152658168_f4cfc07c.jpg) */}
+        {/* Right Column: Detailed View (Appears on click matching mockup) */}
         {selectedItem && (
-          <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 sm:p-7 space-y-5 animate-in fade-in duration-200">
+          <div
+            key={selectedItem.id}
+            className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 sm:p-7 space-y-4 sm:space-y-5 animate-slide-right sticky top-20"
+          >
+            {/* Mobile Back Button */}
+            <div className="lg:hidden pb-1">
+              <button
+                type="button"
+                onClick={() => setSelectedItem(null)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>Quay lại danh sách</span>
+              </button>
+            </div>
+
             {/* Header: Icon, Title, Metadata & Action Buttons */}
             <div className="pb-4 border-b border-slate-100">
               <div className="flex items-start justify-between gap-3 mb-2">
@@ -602,6 +749,19 @@ export const StudentAnnouncementsPage: React.FC = () => {
                         <Eye className="w-3.5 h-3.5 text-slate-400" />
                         <span>{selectedItem.viewsCount || 112} lượt xem</span>
                       </span>
+                    </div>
+
+                    {/* Scope and Urgency Badges */}
+                    <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                        {selectedItem.scope === 'class' ? 'Phạm vi: Lớp 11A1' : selectedItem.scope === 'grade' || selectedItem.audience === 'grade_11' ? 'Phạm vi: Khối 11' : 'Phạm vi: Toàn trường'}
+                      </span>
+                      {(selectedItem.urgency === 'urgent' || (selectedItem.isImportant && selectedItem.id === 'ann-01')) && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-rose-100 text-rose-700 border border-rose-200 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3 text-rose-600" />
+                          <span>Thông báo khẩn cấp / Bắt buộc</span>
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -652,6 +812,111 @@ export const StudentAnnouncementsPage: React.FC = () => {
                 {selectedItem.intro || 'Nhà trường thông báo lịch kiểm tra giữa kỳ I năm học 2025 – 2026 như sau:'}
               </p>
             </div>
+
+            {/* Phase 2: Interactive Acknowledgement Action Card */}
+            {(selectedItem.requiresAcknowledgement || selectedItem.id === 'ann-01') && (
+              selectedItem.isAcknowledged ? (
+                <div className="p-4 rounded-2xl bg-emerald-50/90 border border-emerald-200 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="font-extrabold text-emerald-950">Đã hoàn thành xác nhận điện tử</h4>
+                      <p className="text-emerald-700 text-[11px] mt-0.5">
+                        Hệ thống SOMS đã ghi nhận xác nhận của bạn lúc {selectedItem.acknowledgedAt || '14:26 ngày 08/11/2026'}.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      acknowledgeAnnouncement(selectedItem.id);
+                      setSelectedItem(prev => prev ? { ...prev, isAcknowledged: false, acknowledgedAt: undefined } : null);
+                    }}
+                    className="px-3 py-1.5 rounded-lg text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold transition-colors cursor-pointer shrink-0"
+                  >
+                    Hủy xác nhận
+                  </button>
+                </div>
+              ) : (
+                <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-200 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                      <ShieldAlert className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="font-extrabold text-amber-950">Yêu cầu xác nhận từ Nhà trường</h4>
+                      <p className="text-amber-800 text-[11px] mt-0.5">
+                        Học sinh vui lòng đọc kỹ nội dung và bấm xác nhận đã tiếp thu quy định của Nhà trường.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      acknowledgeAnnouncement(selectedItem.id);
+                      const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' ngày ' + new Date().toLocaleDateString('vi-VN');
+                      setSelectedItem(prev => prev ? { ...prev, isAcknowledged: true, acknowledgedAt: nowTime } : null);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer shrink-0 whitespace-nowrap flex items-center gap-1.5"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Tôi đã đọc &amp; Cam kết</span>
+                  </button>
+                </div>
+              )
+            )}
+
+            {/* Phase 2: Interactive Event RSVP Action Card */}
+            {(selectedItem.hasRsvp || selectedItem.id === 'ann-02' || selectedItem.id === 'ann-04') && (
+              selectedItem.isRsvpSubmitted ? (
+                <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 border border-indigo-200 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="font-extrabold text-indigo-950">
+                        Đã đăng ký tham gia: {selectedItem.rsvpData?.activityName || 'Tiết mục văn nghệ / Hoạt động'}
+                      </h4>
+                      <p className="text-indigo-700 text-[11px] mt-0.5">
+                        Tư cách: {selectedItem.rsvpData?.participationType === 'class_representative' ? 'Đại diện Chi đoàn 11A1' : 'Cá nhân'} • Gửi lúc {selectedItem.rsvpData?.submittedAt || '15:30 ngày 08/11/2026'}.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsRsvpModalOpen(true)}
+                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 font-bold text-xs transition-colors cursor-pointer shrink-0"
+                  >
+                    Chỉnh sửa đăng ký
+                  </button>
+                </div>
+              ) : (
+                <div className="p-4 rounded-2xl bg-indigo-50/80 border border-indigo-200/90 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                      <Sparkles className="w-4 h-4 text-amber-200" />
+                    </div>
+                    <div>
+                      <h4 className="font-extrabold text-indigo-950">Cổng đăng ký tham gia trực tuyến đang mở</h4>
+                      <p className="text-indigo-800 text-[11px] mt-0.5">
+                        Đoàn trường tiếp nhận đăng ký tham gia các hạng mục, câu lạc bộ và tiết mục thi đua.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsRsvpModalOpen(true)}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer shrink-0 whitespace-nowrap flex items-center gap-1.5"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Đăng ký tham gia (RSVP)</span>
+                  </button>
+                </div>
+              )
+            )}
 
             {/* Table of Content matching mockup media_1794152658168_f4cfc07c.jpg */}
             {selectedItem.tableRows && selectedItem.tableRows.length > 0 && (
@@ -721,22 +986,78 @@ export const StudentAnnouncementsPage: React.FC = () => {
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => alert(`Đang tải tập tin: ${file.fileName}`)}
-                        className="p-2 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white border border-transparent hover:border-slate-200 transition-all cursor-pointer shrink-0"
-                        title="Tải xuống tệp tin"
-                      >
-                        <Download className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewAttachment(file)}
+                          className="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer"
+                          title="Xem trước văn bản"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Xem trước</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewAttachment(file)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white border border-slate-200 transition-all cursor-pointer"
+                          title="Tải xuống tệp tin"
+                        >
+                          <Download className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
               </div>
             )}
+
+            {/* Phase 3: Trao đổi & Hỏi đáp trực tiếp tới Ban hành thông báo */}
+            <AnnouncementInquirySection
+              announcementId={selectedItem.id}
+              announcementTitle={selectedItem.title}
+              authorName={selectedItem.authorName}
+              senderRoleVi={selectedItem.senderRoleVi}
+            />
           </div>
         )}
       </div>
+
+      {/* Phase 1: Modal Xem trước tài liệu đính kèm & Tải file thực tế */}
+      <DocumentPreviewModal
+        isOpen={Boolean(previewAttachment)}
+        onClose={() => setPreviewAttachment(null)}
+        attachment={previewAttachment}
+        announcementTitle={selectedItem?.title}
+        authorName={selectedItem?.authorName}
+        publishedDate={selectedItem?.publishedDateFormatted}
+      />
+
+      {/* Phase 2: Modal Đăng ký tham gia hoạt động (RSVP) */}
+      <AnnouncementRsvpModal
+        isOpen={isRsvpModalOpen}
+        onClose={() => setIsRsvpModalOpen(false)}
+        announcement={selectedItem}
+        onSuccess={(rsvpData) => {
+          if (selectedItem) {
+            submitRsvp(selectedItem.id, rsvpData);
+            setSelectedItem((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    isRsvpSubmitted: true,
+                    rsvpData
+                  }
+                : null
+            );
+          }
+        }}
+      />
+
+      {/* Phase 3: Modal Cài đặt nhận thông báo cá nhân */}
+      <NotificationSettingsModal
+        isOpen={isSettingsModalOpen}
+        onClose={() => setIsSettingsModalOpen(false)}
+      />
     </div>
   );
 };

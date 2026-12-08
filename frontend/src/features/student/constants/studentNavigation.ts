@@ -8,6 +8,7 @@ import {
   Megaphone,
   Wallet,
   HelpCircle,
+  ClipboardList,
   LucideIcon
 } from 'lucide-react';
 
@@ -69,7 +70,6 @@ export const STUDENT_NAV_ITEMS: StudentNavItem[] = [
     title: 'Thông báo',
     route: '/student/announcements',
     icon: Megaphone,
-    badge: '3',
     description: 'Thông báo từ trường và giáo viên'
   },
   {
@@ -78,6 +78,13 @@ export const STUDENT_NAV_ITEMS: StudentNavItem[] = [
     route: '/student/fees',
     icon: Wallet,
     description: 'Học phí và các khoản đóng góp'
+  },
+  {
+    id: 'procedures',
+    title: 'Thủ tục & Đơn từ',
+    route: '/student/procedures',
+    icon: ClipboardList,
+    description: 'Dịch vụ hành chính, biểu mẫu và theo dõi đơn từ'
   },
   {
     id: 'support',

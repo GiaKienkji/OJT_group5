@@ -9,6 +9,7 @@ import { StudentGradesPage } from '../pages/StudentGradesPage';
 import { StudentExamsPage } from '../pages/StudentExamsPage';
 import { StudentAnnouncementsPage } from '../pages/StudentAnnouncementsPage';
 import { StudentFeesPage } from '../pages/StudentFeesPage';
+import { StudentProceduresPage } from '../pages/StudentProceduresPage';
 import { StudentSupportPage } from '../pages/StudentSupportPage';
 import { useAuth } from '../../../context/AuthContext';
 import { ShieldAlert } from 'lucide-react';
@@ -108,6 +109,9 @@ export const StudentRoutes: React.FC = () => {
 
       case '/student/fees':
         return <StudentFeesPage />;
+
+      case '/student/procedures':
+        return <StudentProceduresPage onNavigate={handleNavigate} />;
 
       case '/student/support':
         return <StudentSupportPage />;
