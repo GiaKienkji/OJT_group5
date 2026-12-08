@@ -259,7 +259,7 @@ public sealed partial class AcademicTimetablesController(SomsDbContext db, TimeP
     private IQueryable<TimetableSlotRow> Slots(Guid school, Guid version) =>
         Db.Database.SqlQuery<TimetableSlotRow>($"""
             SELECT sl.id AS "Id", a.id AS "TeachingAssignmentId", c.id AS "ClassId", c.code AS "ClassCode",
-                   st.id AS "StaffId", st.full_name AS "TeacherName", sub.name AS "SubjectName",
+                   st.id AS "StaffId", st.full_name AS "TeacherName", sub.subject_name AS "SubjectName",
                    r.id AS "RoomId", r.code AS "RoomCode", p.id AS "PeriodId", sl.weekday AS "Weekday",
                    p.starts_at AS "StartsAt", p.ends_at AS "EndsAt"
             FROM public.timetable_slots sl
@@ -281,7 +281,7 @@ public sealed partial class AcademicTimetablesController(SomsDbContext db, TimeP
     {
         var assignments = await Db.Database.SqlQuery<TimetableAssignmentOption>($"""
             SELECT a.id AS "Id", c.id AS "ClassId", c.code AS "ClassCode", st.id AS "StaffId",
-                   st.full_name AS "TeacherName", sub.id AS "SubjectId", sub.name AS "SubjectName", a.weekly_periods AS "WeeklyPeriods",
+                   st.full_name AS "TeacherName", sub.id AS "SubjectId", sub.subject_name AS "SubjectName", a.weekly_periods AS "WeeklyPeriods",
                    (SELECT count(*)::integer FROM public.class_enrollments e WHERE e.class_id = c.id AND e.status = 'active') AS "EnrolledCount"
             FROM public.teaching_assignments a
             JOIN public.semesters se ON se.id = a.semester_id
@@ -294,7 +294,7 @@ public sealed partial class AcademicTimetablesController(SomsDbContext db, TimeP
               AND (st.started_on IS NULL OR st.started_on <= se.start_date)
               AND (st.ended_on IS NULL OR st.ended_on >= se.end_date)
               AND sub.school_id = {school} AND sub.is_active AND a.status = 'active'
-            ORDER BY c.code, sub.code, st.full_name, a.id
+            ORDER BY c.code, sub.subject_code, st.full_name, a.id
             """).ToListAsync(ct);
         var rooms = await Db.Database.SqlQuery<TimetableRoomOption>($"""
             SELECT id AS "Id", code AS "Code", name AS "Name", capacity AS "Capacity"

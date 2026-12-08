@@ -6,7 +6,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using SOMS.Application.Common.Interfaces;
+using SOMS.Application.Common.Models;
 using SOMS.Application.Modules.StudentPortal.Interfaces;
+using SOMS.Application.Modules.ParentPortal.Interfaces;
+using SOMS.Application.Modules.AccountantPortal.Interfaces;
 using SOMS.Infrastructure.Authorization;
 using SOMS.Infrastructure.Data;
 using SOMS.Infrastructure.Services;
@@ -39,11 +42,19 @@ public static class DependencyInjection
             }
         });
 
+        // Register Options
+        services.Configure<PaymentSettings>(configuration.GetSection(PaymentSettings.SectionName));
+
         // Register Core Services
+        services.AddSingleton<IPayOsClient, PayOsClient>();
         services.AddScoped<IDatabaseHealthService, DatabaseHealthService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IStudentPortalService, StudentPortalService>();
         services.AddScoped<AcademicScheduleStore>();
+        services.AddScoped<IGradeCalculationService, GradeCalculationService>();
+        services.AddScoped<IStudentTimetableNoteService, StudentTimetableNoteService>();
+        services.AddScoped<IParentPortalService, ParentPortalService>();
+        services.AddScoped<IAccountantFeeService, AccountantFeeService>();
 
         // Register Permission Authorization Handler
         services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();

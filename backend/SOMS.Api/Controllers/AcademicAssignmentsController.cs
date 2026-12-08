@@ -267,8 +267,8 @@ public sealed class AcademicAssignmentsController(SomsDbContext db, TimeProvider
         from row in Db.Set<ClassSubject>()
         join subject in Db.Set<Subject>() on row.SubjectId equals subject.Id
         where row.ClassId == classId && row.SemesterId == semesterId && subject.SchoolId == school
-        orderby subject.Code
-        select new ClassSubjectRow(subject.Id, subject.Code, subject.Name, row.WeeklyPeriods);
+        orderby subject.SubjectCode
+        select new ClassSubjectRow(subject.Id, subject.SubjectCode, subject.SubjectName, row.WeeklyPeriods);
 
     private IQueryable<TeachingAssignment> ScopedAssignments(Guid school) =>
         from row in Db.Set<TeachingAssignment>()
@@ -286,9 +286,9 @@ public sealed class AcademicAssignmentsController(SomsDbContext db, TimeProvider
         join scoped in ScopedAssignments(school) on row.Id equals scoped.Id
         join subject in Db.Set<Subject>() on row.SubjectId equals subject.Id
         join teacher in Db.Set<AcademicStaff>() on row.StaffId equals teacher.Id
-        orderby subject.Code, teacher.FullName, row.Id
+        orderby subject.SubjectCode, teacher.FullName, row.Id
         select new TeachingAssignmentRow(row.Id, row.ClassId, row.SubjectId, row.StaffId, row.SemesterId,
-            row.WeeklyPeriods, row.Status, row.Revision, subject.Name, teacher.FullName);
+            row.WeeklyPeriods, row.Status, row.Revision, subject.SubjectName, teacher.FullName);
 
     private async Task<bool> HasSlots(Guid assignment, CancellationToken ct) =>
         (await Db.Database.SqlQuery<bool>($"""

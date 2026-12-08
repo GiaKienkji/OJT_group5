@@ -10,13 +10,14 @@ import { PublishedSchedulePage } from './features/academic/pages/PublishedSchedu
 import { AcademicEventsPage } from './features/academic/pages/AcademicEventsPage';
 import { AcademicDashboardSummary } from './features/academic/pages/AcademicDashboardSummary';
 import { StudentsPage } from './features/academic/pages/StudentsPage';
+import { ParentRoutes } from './features/parent/routes/parentRoutes';
+import { AccountantFeesDashboard } from './features/accountant/pages/AccountantFeesDashboard';
 import { 
   Users, 
   Settings, 
   FileText, 
   CheckCircle, 
   Calendar, 
-  DollarSign, 
   Wrench, 
   GraduationCap, 
   Award,
@@ -44,6 +45,17 @@ export const App: React.FC = () => {
 
   const userRoles = user.roles.map(r => r.toLowerCase());
   const isStudent = userRoles.includes('student');
+  const isParent = userRoles.includes('parent');
+
+  // If user is currently on the Parent Dashboard or is a parent
+  const shouldRenderParentPortal = 
+    currentDashboard === '/parent/dashboard' || 
+    currentDashboard.startsWith('/parent/') ||
+    (isParent && !currentDashboard.startsWith('/admin') && !currentDashboard.startsWith('/management') && !currentDashboard.startsWith('/academic') && !currentDashboard.startsWith('/teacher') && !currentDashboard.startsWith('/accountant') && !currentDashboard.startsWith('/facilities') && !currentDashboard.startsWith('/department') && !currentDashboard.startsWith('/student'));
+
+  if (shouldRenderParentPortal) {
+    return <ParentRoutes />;
+  }
 
   // If user is currently on the Student Dashboard or is a student
   // Note: Only route to StudentRoutes if user explicitly navigated to student dashboard OR is a student
@@ -224,14 +236,11 @@ export const App: React.FC = () => {
       );
 
     case '/teacher/schedule':
-    case '/parent/schedule': {
-      const isParent = currentDashboard.startsWith('/parent');
-      return <DashboardLayout roleCode={isParent ? 'parent' : 'teacher'} roleName={isParent ? 'Phụ huynh' : 'Giáo viên'}
+      return <DashboardLayout roleCode="teacher" roleName="Giáo viên"
         title="Lịch đã công bố" description="Tra cứu lịch theo ngày.">
-        <button className="mb-4 font-semibold underline" onClick={() => setCurrentDashboard(isParent ? '/parent/dashboard' : '/teacher/dashboard')}>Về tổng quan</button>
+        <button className="mb-4 font-semibold underline" onClick={() => setCurrentDashboard('/teacher/dashboard')}>Về tổng quan</button>
         <PublishedSchedulePage />
       </DashboardLayout>;
-    }
 
     case '/teacher/dashboard':
       return (
@@ -269,25 +278,9 @@ export const App: React.FC = () => {
           roleCode="accountant"
           roleName="Kế toán"
           title="Bảng quản lý Thu chi &amp; Học phí"
-          description="Quản lý danh mục học phí, chiến dịch thu, ghi nhận thanh toán và đối soát giao dịch."
+          description="Quản lý danh mục học phí, chiến dịch thu, duyệt hồ sơ miễn giảm NĐ 81 và gạch nợ tại quầy."
         >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <DollarSign className="w-6 h-6 text-rose-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Đợt thu Học phí</h3>
-              <p className="text-sm text-slate-500">Tạo đợt thu, mức thu theo khối lớp và áp dụng chính sách miễn giảm.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <CheckCircle className="w-6 h-6 text-emerald-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Đối soát Thanh toán</h3>
-              <p className="text-sm text-slate-500">Khớp giao dịch ngân hàng, tạo biên lai và theo dõi công nợ học sinh.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <FileText className="w-6 h-6 text-blue-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Báo cáo Tài chính</h3>
-              <p className="text-sm text-slate-500">Tổng hợp thu theo tháng, học kỳ và tình trạng hoàn thành nghĩa vụ phí.</p>
-            </div>
-          </div>
+          <AccountantFeesDashboard />
         </DashboardLayout>
       );
 
@@ -337,36 +330,6 @@ export const App: React.FC = () => {
               <GraduationCap className="w-6 h-6 text-emerald-600 mb-3" />
               <h3 className="font-bold text-lg text-slate-900 mb-1">Chuyên cần &amp; Lịch thi</h3>
               <p className="text-sm text-slate-500">Xem số buổi học, số tiết vắng và lịch thi các môn học trong kỳ.</p>
-            </div>
-          </div>
-        </DashboardLayout>
-      );
-
-    case '/parent/dashboard':
-      return (
-        <DashboardLayout
-          roleCode="parent"
-          roleName="Phụ huynh"
-          title="Cổng thông tin Phụ huynh"
-          description="Theo dõi quá trình học tập, chuyên cần của con em, nộp đơn xin phép nghỉ và tra cứu học phí."
-        >
-          {hasPermission('parent_academics.view') && <button className="mb-4 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white"
-            onClick={() => setCurrentDashboard('/parent/schedule')}>Lịch đã công bố</button>}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Award className="w-6 h-6 text-purple-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Kết quả Học tập của Con</h3>
-              <p className="text-sm text-slate-500">Xem điểm số, nhận xét của giáo viên bộ môn và giáo viên chủ nhiệm.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Clock className="w-6 h-6 text-teal-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Điểm danh &amp; Xin nghỉ</h3>
-              <p className="text-sm text-slate-500">Nhận cảnh báo chuyên cần và gửi đơn xin phép nghỉ trực tuyến đến GVCN.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <DollarSign className="w-6 h-6 text-rose-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Học phí &amp; Khoản thu</h3>
-              <p className="text-sm text-slate-500">Tra cứu thông báo thu học phí, lịch sử giao dịch và biên lai thu tiền.</p>
             </div>
           </div>
         </DashboardLayout>

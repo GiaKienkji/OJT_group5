@@ -24,9 +24,11 @@ import {
   Printer,
   HeartPulse,
   Eye,
-  KeyRound
+  EyeOff,
+  KeyRound,
+  QrCode
 } from 'lucide-react';
-import { CreateProfileUpdateRequestPayload } from '../types/student.types';
+import { CreateProfileUpdateRequestPayload, StudentDocument } from '../types/student.types';
 
 export const StudentProfilePage: React.FC = () => {
   const { profile, isLoading, refetch } = useStudentProfile();
@@ -38,6 +40,19 @@ export const StudentProfilePage: React.FC = () => {
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [isIdCardModalOpen, setIsIdCardModalOpen] = useState(false);
+  const [isIdCardQrLoaded, setIsIdCardQrLoaded] = useState(false);
+  const [previewDocument, setPreviewDocument] = useState<StudentDocument | null>(null);
+
+  // Privacy & Password-gated Sensitive Fields
+  const SENSITIVE_KEYS = ['nationalId', 'ministryId', 'healthInsuranceNo', 'phone', 'emergencyPhone', 'fatherPhone', 'motherPhone'] as const;
+  const [revealedFields, setRevealedFields] = useState<Record<string, boolean>>({});
+  const [isSensitiveUnlocked, setIsSensitiveUnlocked] = useState(false);
+  const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
+  const [verifyPasswordInput, setVerifyPasswordInput] = useState('');
+  const [verifyPasswordError, setVerifyPasswordError] = useState<string | null>(null);
+  const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
+  const [pendingRevealTarget, setPendingRevealTarget] = useState<string | 'ALL' | null>(null);
 
   // Form states for update request
   const [requestCategory, setRequestCategory] = useState('phone');
@@ -151,24 +166,155 @@ export const StudentProfilePage: React.FC = () => {
     }
   };
 
-  // Navigation tabs configuration
+  const maskValue = (val: string, visibleStart = 4) => {
+    if (!val) return '******';
+    const trimmed = val.trim();
+    if (trimmed.length <= visibleStart) return '******';
+    return `${trimmed.slice(0, visibleStart)}${'*'.repeat(Math.min(8, trimmed.length - visibleStart))}`;
+  };
+
+  const applyRevealTarget = (target: string | 'ALL') => {
+    if (target === 'ALL') {
+      const allMap: Record<string, boolean> = {};
+      SENSITIVE_KEYS.forEach((k) => { allMap[k] = true; });
+      setRevealedFields(allMap);
+    } else {
+      setRevealedFields((prev) => ({ ...prev, [target]: true }));
+    }
+  };
+
+  const handleToggleSensitiveField = (fieldKey: string) => {
+    if (revealedFields[fieldKey]) {
+      setRevealedFields((prev) => ({ ...prev, [fieldKey]: false }));
+      return;
+    }
+    if (!isSensitiveUnlocked) {
+      setPendingRevealTarget(fieldKey);
+      setVerifyPasswordInput('');
+      setVerifyPasswordError(null);
+      setIsVerifyModalOpen(true);
+      return;
+    }
+    applyRevealTarget(fieldKey);
+  };
+
+  const allSensitiveRevealed = SENSITIVE_KEYS.every((k) => Boolean(revealedFields[k]));
+  const anySensitiveRevealed = SENSITIVE_KEYS.some((k) => Boolean(revealedFields[k]));
+
+  const handleToggleAllSensitive = () => {
+    if (allSensitiveRevealed) {
+      setRevealedFields({});
+      setIsSensitiveUnlocked(false);
+      return;
+    }
+    if (!isSensitiveUnlocked) {
+      setPendingRevealTarget('ALL');
+      setVerifyPasswordInput('');
+      setVerifyPasswordError(null);
+      setIsVerifyModalOpen(true);
+      return;
+    }
+    applyRevealTarget('ALL');
+  };
+
+  const handleLockAndHideAll = () => {
+    setRevealedFields({});
+    setIsSensitiveUnlocked(false);
+  };
+
+  const handleVerifyPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!verifyPasswordInput.trim()) {
+      setVerifyPasswordError('Vui lòng nhập mật khẩu tài khoản của bạn.');
+      return;
+    }
+    setIsVerifyingPassword(true);
+    setVerifyPasswordError(null);
+    try {
+      await studentApi.verifyProfilePassword(verifyPasswordInput);
+      setIsSensitiveUnlocked(true);
+      if (pendingRevealTarget) {
+        applyRevealTarget(pendingRevealTarget);
+      }
+      setIsVerifyModalOpen(false);
+      setVerifyPasswordInput('');
+      setPendingRevealTarget(null);
+    } catch (err: any) {
+      setVerifyPasswordError(err?.message || 'Mật khẩu không chính xác. Vui lòng thử lại.');
+    } finally {
+      setIsVerifyingPassword(false);
+    }
+  };
+
+  // Consolidated 4-tab navigation configuration
   const tabs = [
-    { id: 'personal', label: 'Thông tin cá nhân & Y tế', icon: User },
-    { id: 'academic', label: 'Học tập hiện tại', icon: GraduationCap },
-    { id: 'guardians', label: 'Phụ huynh & Giám hộ', icon: Users },
-    { id: 'history', label: 'Lịch sử học tập', icon: History },
-    { id: 'awards', label: 'Khen thưởng & Kỷ luật', icon: Award },
-    { id: 'documents', label: 'Hồ sơ & Tài liệu', icon: FileText },
-    { id: 'security', label: 'Tài khoản & Bảo mật', icon: ShieldCheck },
-    { id: 'requests', label: 'Yêu cầu cập nhật', icon: FileEdit, badge: profile?.updateRequests?.length }
+    { id: 'personal', label: 'Lý lịch & Gia đình', icon: User },
+    { id: 'academic', label: 'Học tập & Khen thưởng', icon: GraduationCap },
+    { id: 'documents', label: 'Hồ sơ số & Yêu cầu', icon: FileText, badge: profile?.updateRequests?.length },
+    { id: 'security', label: 'Tài khoản & Bảo mật', icon: ShieldCheck }
   ];
 
   const fullName = profile?.fullName || 'Nguyễn Minh Anh';
   const studentCode = profile?.studentCode || 'HS230145';
   const className = profile?.className || '11A1';
   const academicYear = profile?.academicYear || '2025 – 2026';
-  const schoolName = profile?.schoolName || 'Trường THPT Nguyễn Trãi';
+  const schoolName = profile?.schoolName || 'Trường THPT Chuyên “Học Lại”';
   const avatarUrl = profile?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=face';
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="top-loading-bar" />
+        <div className="space-y-2">
+          <div className="h-7 w-48 rounded-xl skeleton-shimmer" />
+          <div className="h-4 w-80 max-w-full rounded-lg skeleton-shimmer" />
+        </div>
+
+        {/* Hero Skeleton */}
+        <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-6 sm:p-8 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+          <div className="flex items-center gap-5">
+            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full skeleton-shimmer shrink-0" />
+            <div className="space-y-3">
+              <div className="h-7 w-52 rounded-xl skeleton-shimmer" />
+              <div className="flex flex-wrap gap-2">
+                <div className="h-6 w-28 rounded-full skeleton-shimmer" />
+                <div className="h-6 w-24 rounded-full skeleton-shimmer" />
+                <div className="h-6 w-32 rounded-full skeleton-shimmer" />
+              </div>
+            </div>
+          </div>
+          <div className="flex gap-2.5">
+            <div className="h-10 w-36 rounded-xl skeleton-shimmer" />
+            <div className="h-10 w-36 rounded-xl skeleton-shimmer" />
+          </div>
+        </div>
+
+        {/* Tabs Skeleton */}
+        <div className="bg-white rounded-2xl p-2 border border-slate-100 flex gap-2">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-10 w-40 rounded-xl skeleton-shimmer" />
+          ))}
+        </div>
+
+        {/* Content Cards Skeleton */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {[1, 2].map((card) => (
+            <div key={card} className="bg-white rounded-2xl p-6 border border-slate-100 space-y-4">
+              <div className="h-6 w-52 rounded-lg skeleton-shimmer" />
+              <div className="space-y-3 pt-2">
+                {[1, 2, 3, 4, 5, 6].map((row) => (
+                  <div key={row} className="flex justify-between gap-4 py-1.5 border-b border-slate-50">
+                    <div className="h-4 w-32 rounded skeleton-shimmer" />
+                    <div className="h-4 w-40 rounded skeleton-shimmer" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -186,7 +332,7 @@ export const StudentProfilePage: React.FC = () => {
       </div>
 
       {/* 2. Hero Identity Card (bám sát bố cục ảnh) */}
-      <div className="bg-white rounded-3xl border border-slate-100 shadow-sm relative overflow-hidden">
+      <div className="bg-white rounded-3xl border border-slate-100 shadow-sm relative overflow-hidden animate-fade-up">
         {/* School campus photo background with gradient blend */}
         <div className="absolute inset-y-0 right-0 w-full sm:w-3/5 lg:w-1/2 pointer-events-none select-none overflow-hidden">
           <div
@@ -243,14 +389,25 @@ export const StudentProfilePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Action Buttons on Hero Banner matching screenshot */}
-          <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100">
+          {/* Action Buttons on Hero Banner */}
+          <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100">
+            <button
+              onClick={() => {
+                setIsIdCardQrLoaded(false);
+                setIsIdCardModalOpen(true);
+              }}
+              className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-sm transition-all cursor-pointer"
+            >
+              <QrCode className="w-4 h-4 text-blue-300" />
+              <span>Thẻ học sinh (QR)</span>
+            </button>
+
             <button
               onClick={() => setIsUpdateModalOpen(true)}
               className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-sm shadow-blue-500/20 transition-all cursor-pointer"
             >
               <Edit3 className="w-4 h-4" />
-              <span>Yêu cầu cập nhật thông tin</span>
+              <span>Yêu cầu cập nhật</span>
             </button>
 
             <button
@@ -302,10 +459,51 @@ export const StudentProfilePage: React.FC = () => {
       </div>
 
       {/* 4. Tab Content Views */}
-      <div className="transition-all">
+      <div key={activeTab} className="transition-all animate-fade-up">
         {/* ================= TAB 1: THÔNG TIN CÁ NHÂN & ĐỊNH DANH ================= */}
         {activeTab === 'personal' && (
           <div className="space-y-6">
+            {/* Thanh bảo mật thông tin nhạy cảm */}
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3 shadow-xs">
+              <div className="flex items-center gap-2.5 text-xs">
+                <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${isSensitiveUnlocked ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="font-bold">
+                    {isSensitiveUnlocked
+                      ? 'Đã xác thực mật khẩu — Có thể xem các trường bảo mật'
+                      : 'Thông tin nhạy cảm (CCCD, BHYT, SĐT) đang được bảo vệ'}
+                  </div>
+                  <div className="text-[11px] text-slate-300">
+                    Bấm biểu tượng con mắt ở từng mục hoặc nút bên phải và nhập mật khẩu để mở xem.
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleToggleAllSensitive}
+                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  {allSensitiveRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  <span>{allSensitiveRevealed ? 'Ẩn tất cả' : 'Xem tất cả'}</span>
+                </button>
+
+                {(anySensitiveRevealed || isSensitiveUnlocked) && (
+                  <button
+                    type="button"
+                    onClick={handleLockAndHideAll}
+                    className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Khóa lại</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Box 1: Thông tin định danh cơ bản */}
               <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm space-y-4">
@@ -338,11 +536,51 @@ export const StudentProfilePage: React.FC = () => {
                     <span className="text-slate-500 font-medium">Nơi sinh</span>
                     <span className="font-bold text-slate-900">{profile?.birthPlace || 'Hà Nội'}</span>
                   </div>
-                  <div className="py-2.5 flex items-center justify-between">
+                  <div className="py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-slate-500 font-medium">Mã định danh Bộ GD&amp;ĐT</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono font-bold text-slate-900 bg-slate-50 px-2 py-0.5 rounded border border-slate-200/60">
+                        {revealedFields.ministryId
+                          ? (profile?.ministryId || '012008014589')
+                          : maskValue(profile?.ministryId || '012008014589', 4)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSensitiveField('ministryId')}
+                        className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                        title={revealedFields.ministryId ? 'Ẩn mã định danh' : 'Nhập mật khẩu để xem'}
+                      >
+                        {revealedFields.ministryId ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-2">
                     <span className="text-slate-500 font-medium">CCCD / Mã định danh</span>
-                    <span className="font-mono font-bold text-slate-900 bg-slate-50 px-2 py-0.5 rounded border border-slate-200/60">
-                      {profile?.nationalId || '001308012345'}
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono font-bold text-slate-900 bg-slate-50 px-2 py-0.5 rounded border border-slate-200/60">
+                        {revealedFields.nationalId
+                          ? (profile?.nationalId || '001308012345')
+                          : maskValue(profile?.nationalId || '001308012345', 4)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSensitiveField('nationalId')}
+                        className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                        title={revealedFields.nationalId ? 'Ẩn số CCCD' : 'Nhập mật khẩu để xem'}
+                      >
+                        {revealedFields.nationalId ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between">
+                    <span className="text-slate-500 font-medium">Ngày cấp / Nơi cấp CCCD</span>
+                    <span className="font-semibold text-slate-800 text-right">
+                      {profile?.nationalIdIssueDate || '10/05/2023'} &bull; {profile?.nationalIdIssuePlace || 'Cục Cảnh sát QLHC về TTXH'}
                     </span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between">
+                    <span className="text-slate-500 font-medium">Diện chính sách / Ưu tiên</span>
+                    <span className="font-semibold text-slate-800 text-right">{profile?.policyCategory || 'Học sinh phổ thông'}</span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Dân tộc</span>
@@ -436,11 +674,42 @@ export const StudentProfilePage: React.FC = () => {
                           {profile?.studentEmail || profile?.email || 'minhanh.hs230145@nguyentrai.edu.vn'}
                         </span>
                       </div>
-                      <div className="py-2.5 flex items-center justify-between">
+                      <div className="py-2.5 flex items-center justify-between gap-2">
                         <span className="text-slate-500 font-medium">Số điện thoại cá nhân</span>
-                        <span className="font-mono font-bold text-slate-900">
-                          {contactPhone}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-bold text-slate-900">
+                            {revealedFields.phone ? contactPhone : maskValue(contactPhone, 4)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleSensitiveField('phone')}
+                            className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                            title={revealedFields.phone ? 'Ẩn SĐT' : 'Nhập mật khẩu để xem'}
+                          >
+                            {revealedFields.phone ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="py-2.5 flex items-center justify-between gap-2">
+                        <span className="text-slate-500 font-medium">Liên hệ khẩn cấp</span>
+                        <div className="flex items-center gap-1.5 text-right">
+                          <span className="font-semibold text-slate-800">
+                            {profile?.emergencyContactName || 'Nguyễn Văn Hùng (Cha)'} &bull;{' '}
+                            <span className="font-mono text-rose-700 font-bold">
+                              {revealedFields.emergencyPhone
+                                ? (profile?.emergencyContactPhone || '0912 345 678')
+                                : maskValue(profile?.emergencyContactPhone || '0912 345 678', 4)}
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleSensitiveField('emergencyPhone')}
+                            className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                            title={revealedFields.emergencyPhone ? 'Ẩn SĐT khẩn cấp' : 'Nhập mật khẩu để xem'}
+                          >
+                            {revealedFields.emergencyPhone ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -455,7 +724,21 @@ export const StudentProfilePage: React.FC = () => {
                   <div className="grid grid-cols-2 gap-3 text-xs">
                     <div>
                       <span className="text-slate-500">Mã thẻ BHYT:</span>
-                      <strong className="block text-slate-900 font-mono mt-0.5">{profile?.healthInsuranceNo || 'HS4010234567890'}</strong>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        <strong className="text-slate-900 font-mono">
+                          {revealedFields.healthInsuranceNo
+                            ? (profile?.healthInsuranceNo || 'HS4010234567890')
+                            : maskValue(profile?.healthInsuranceNo || 'HS4010234567890', 5)}
+                        </strong>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleSensitiveField('healthInsuranceNo')}
+                          className="p-0.5 rounded text-slate-400 hover:text-blue-600 cursor-pointer"
+                          title={revealedFields.healthInsuranceNo ? 'Ẩn mã BHYT' : 'Nhập mật khẩu để xem'}
+                        >
+                          {revealedFields.healthInsuranceNo ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
                     </div>
                     <div>
                       <span className="text-slate-500">Nhóm máu:</span>
@@ -465,6 +748,37 @@ export const StudentProfilePage: React.FC = () => {
                   <div className="text-xs text-slate-600 font-medium pt-1 border-t border-blue-100">
                     Sức khỏe: <strong className="text-slate-800">{profile?.healthStatus || 'Tốt, không có bệnh lý nền'}</strong>
                   </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Box 3: Thông tin Tuyển sinh, Học bổng & Năng khiếu */}
+            <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <Award className="w-5 h-5 text-blue-600" />
+                  <span>Tuyển sinh đầu vào, Học bổng &amp; Hoạt động CLB</span>
+                </h3>
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700">
+                  Hồ sơ bổ sung
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm">
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+                  <div className="text-slate-500 text-xs font-medium">Trường THCS tốt nghiệp</div>
+                  <div className="font-bold text-slate-900 mt-1">{profile?.previousSchool || 'Trường THCS Nguyễn Trãi – Q. Thanh Xuân'}</div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+                  <div className="text-slate-500 text-xs font-medium">Điểm tuyển sinh đầu vào lớp 10</div>
+                  <div className="font-bold text-blue-700 mt-1">{profile?.admissionScore || '42,75 / 50 điểm (Tuyển thẳng / Lớp chọn)'}</div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                  <div className="text-emerald-700 text-xs font-medium">Học bổng / Khen thưởng hiện tại</div>
+                  <div className="font-bold text-emerald-900 mt-1">{profile?.scholarshipStatus || 'Học bổng Khuyến khích học tập HK I'}</div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-100">
+                  <div className="text-amber-700 text-xs font-medium">CLB tham gia &amp; Năng khiếu</div>
+                  <div className="font-bold text-amber-900 mt-1">{profile?.clubsAndTalents || 'CLB Tin học trẻ, Đội tuyển Toán 11'}</div>
                 </div>
               </div>
             </div>
@@ -572,8 +886,8 @@ export const StudentProfilePage: React.FC = () => {
           </div>
         )}
 
-        {/* ================= TAB 3: PHỤ HUYNH & NGƯỜI GIÁM HỘ ================= */}
-        {activeTab === 'guardians' && (
+        {/* ================= TAB 1 (PHẦN 2): PHỤ HUYNH & NGƯỜI GIÁM HỘ ================= */}
+        {activeTab === 'personal' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Card Cha */}
@@ -599,11 +913,25 @@ export const StudentProfilePage: React.FC = () => {
                     <span className="text-slate-500 font-medium">Quan hệ</span>
                     <span className="font-bold text-slate-900">Cha</span>
                   </div>
-                  <div className="py-2.5 flex items-center justify-between">
+                  <div className="py-2.5 flex items-center justify-between gap-2">
                     <span className="text-slate-500 font-medium">Số điện thoại</span>
-                    <a href="tel:0912345678" className="font-mono font-bold text-blue-600 hover:underline">
-                      0912 345 678
-                    </a>
+                    <div className="flex items-center gap-1.5">
+                      {revealedFields.fatherPhone ? (
+                        <a href="tel:0912345678" className="font-mono font-bold text-blue-600 hover:underline">
+                          0912 345 678
+                        </a>
+                      ) : (
+                        <span className="font-mono font-bold text-slate-900">{maskValue('0912 345 678', 4)}</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSensitiveField('fatherPhone')}
+                        className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
+                        title={revealedFields.fatherPhone ? 'Ẩn SĐT' : 'Nhập mật khẩu để xem'}
+                      >
+                        {revealedFields.fatherPhone ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Email</span>
@@ -642,11 +970,25 @@ export const StudentProfilePage: React.FC = () => {
                     <span className="text-slate-500 font-medium">Quan hệ</span>
                     <span className="font-bold text-slate-900">Mẹ</span>
                   </div>
-                  <div className="py-2.5 flex items-center justify-between">
+                  <div className="py-2.5 flex items-center justify-between gap-2">
                     <span className="text-slate-500 font-medium">Số điện thoại</span>
-                    <a href="tel:0904567890" className="font-mono font-bold text-blue-600 hover:underline">
-                      0904 567 890
-                    </a>
+                    <div className="flex items-center gap-1.5">
+                      {revealedFields.motherPhone ? (
+                        <a href="tel:0904567890" className="font-mono font-bold text-blue-600 hover:underline">
+                          0904 567 890
+                        </a>
+                      ) : (
+                        <span className="font-mono font-bold text-slate-900">{maskValue('0904 567 890', 4)}</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSensitiveField('motherPhone')}
+                        className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
+                        title={revealedFields.motherPhone ? 'Ẩn SĐT' : 'Nhập mật khẩu để xem'}
+                      >
+                        {revealedFields.motherPhone ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Email</span>
@@ -668,8 +1010,8 @@ export const StudentProfilePage: React.FC = () => {
           </div>
         )}
 
-        {/* ================= TAB 4: LỊCH SỬ HỌC TẬP ================= */}
-        {activeTab === 'history' && (
+        {/* ================= TAB 2 (PHẦN 2): LỊCH SỬ HỌC TẬP ================= */}
+        {activeTab === 'academic' && (
           <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -723,8 +1065,8 @@ export const StudentProfilePage: React.FC = () => {
           </div>
         )}
 
-        {/* ================= TAB 5: KHEN THƯỞNG & KỶ LUẬT ================= */}
-        {activeTab === 'awards' && (
+        {/* ================= TAB 2 (PHẦN 3): KHEN THƯỞNG & KỶ LUẬT ================= */}
+        {activeTab === 'academic' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Khen thưởng */}
@@ -808,8 +1150,8 @@ export const StudentProfilePage: React.FC = () => {
                   </div>
 
                   <button
-                    onClick={() => alert(`Đang mở tài liệu số: ${doc.documentName}`)}
-                    className="p-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:text-blue-600 hover:border-blue-600 transition-colors shrink-0"
+                    onClick={() => setPreviewDocument(doc)}
+                    className="p-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:text-blue-600 hover:border-blue-600 transition-colors shrink-0 cursor-pointer"
                     title="Xem chi tiết tài liệu"
                   >
                     <Eye className="w-4 h-4" />
@@ -880,8 +1222,8 @@ export const StudentProfilePage: React.FC = () => {
           </div>
         )}
 
-        {/* ================= TAB 8: YÊU CẦU CẬP NHẬT HỒ SƠ ================= */}
-        {activeTab === 'requests' && (
+        {/* ================= TAB 3 (PHẦN 2): YÊU CẦU CẬP NHẬT HỒ SƠ ================= */}
+        {activeTab === 'documents' && (
           <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
@@ -1199,6 +1541,204 @@ export const StudentProfilePage: React.FC = () => {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL 4: THẺ HỌC SINH ĐIỆN TỬ (QR CODE) ================= */}
+      {isIdCardModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative">
+            <button
+              onClick={() => setIsIdCardModalOpen(false)}
+              className="absolute top-4 right-4 p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="text-center mb-4">
+              <h3 className="text-base font-black text-slate-900">Thẻ Học sinh Điện tử</h3>
+              <p className="text-xs text-slate-500">Dùng quét điểm danh, thư viện và xác minh thi</p>
+            </div>
+
+            <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-lg bg-gradient-to-br from-[#0B4F8A] via-blue-700 to-indigo-800 text-white p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-white/15 pb-3">
+                <div>
+                  <div className="text-[10px] uppercase tracking-widest text-blue-200 font-bold">
+                    Sở GD&amp;ĐT Thành phố Hà Nội
+                  </div>
+                  <div className="text-sm font-black uppercase tracking-tight">{schoolName}</div>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-100 text-[10px] font-bold">
+                  Đang học
+                </span>
+              </div>
+
+              <div className="flex items-center gap-4">
+                <img
+                  src={avatarUrl}
+                  alt={fullName}
+                  className="w-20 h-24 rounded-xl object-cover ring-2 ring-white/60 shrink-0 bg-white"
+                />
+                <div className="space-y-1 text-xs min-w-0">
+                  <div className="text-base font-black uppercase tracking-tight truncate">{fullName}</div>
+                  <div className="text-blue-100">Mã HS: <strong className="font-mono text-white">{studentCode}</strong></div>
+                  <div className="text-blue-100">Lớp: <strong className="text-white">{className}</strong></div>
+                  <div className="text-blue-100">Niên khóa: <strong className="text-white">{academicYear}</strong></div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl p-3 text-slate-900 flex items-center justify-between gap-3">
+                <div className="text-[11px] space-y-0.5">
+                  <div className="font-bold text-slate-900">Mã QR Định danh SOMS</div>
+                  <div className="text-slate-500">Hợp lệ trong năm học {academicYear}</div>
+                  <div className="font-mono text-[10px] text-blue-700 font-bold">ID: {studentCode}-{className}</div>
+                </div>
+                <div className="relative w-16 h-16 shrink-0">
+                  {!isIdCardQrLoaded && (
+                    <div className="absolute inset-0 rounded-lg skeleton-shimmer border border-slate-200" />
+                  )}
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=90x90&data=${encodeURIComponent(`SOMS_STUDENT:${studentCode}:${fullName}:${className}`)}`}
+                    alt="QR Thẻ học sinh"
+                    onLoad={() => setIsIdCardQrLoaded(true)}
+                    className={`w-16 h-16 rounded-lg border border-slate-200 transition-opacity duration-300 ${isIdCardQrLoaded ? 'opacity-100' : 'opacity-0'}`}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>In thẻ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsIdCardModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL 5: XEM TRƯỚC TÀI LIỆU SỐ HÓA ================= */}
+      {previewDocument && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 relative space-y-4">
+            <button
+              onClick={() => setPreviewDocument(null)}
+              className="absolute top-4 right-4 p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-black text-slate-900 truncate">{previewDocument.documentName}</h3>
+                <p className="text-xs text-slate-500">
+                  {previewDocument.documentType} &bull; {previewDocument.fileSize} &bull; Đã xác thực
+                </p>
+              </div>
+            </div>
+
+            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-2">
+              <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
+              <div className="text-xs font-bold text-slate-800">
+                Tài liệu điện tử hợp lệ được lưu trữ tại Văn phòng {schoolName}
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Học sinh: <strong>{fullName}</strong> ({studentCode}) &bull; Ngày xác thực: {previewDocument.verifiedDate}
+              </p>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setPreviewDocument(null)}
+                className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL 6: XÁC THỰC MẬT KHẨU ĐỂ XEM THÔNG TIN NHẠY CẢM ================= */}
+      {isVerifyModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-4">
+            <button
+              onClick={() => {
+                setIsVerifyModalOpen(false);
+                setPendingRevealTarget(null);
+              }}
+              className="absolute top-4 right-4 p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-slate-900">Xác thực mật khẩu</h3>
+                <p className="text-xs text-slate-500">
+                  Nhập mật khẩu tài khoản để xem thông tin cá nhân bảo mật
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleVerifyPasswordSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Mật khẩu tài khoản SOMS *
+                </label>
+                <input
+                  type="password"
+                  autoFocus
+                  value={verifyPasswordInput}
+                  onChange={(e) => setVerifyPasswordInput(e.target.value)}
+                  placeholder="Nhập mật khẩu hiện tại..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                {verifyPasswordError && (
+                  <p className="text-xs text-rose-600 font-semibold mt-1.5">{verifyPasswordError}</p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsVerifyModalOpen(false);
+                    setPendingRevealTarget(null);
+                  }}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isVerifyingPassword}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  {isVerifyingPassword ? 'Đang xác thực...' : 'Xác nhận & Mở xem'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

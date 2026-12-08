@@ -69,7 +69,7 @@ BEGIN
     VALUES (teacher, school, 'SMOKE', 'Smoke teacher', 'teacher');
     INSERT INTO public.classes (id, school_id, academic_year_id, grade_level_id, code, name, homeroom_staff_id)
     VALUES (classroom, school, school_year, grade, 'SMOKE', 'Smoke class', teacher);
-    INSERT INTO public.subjects (id, school_id, code, name) VALUES (subject, school, 'SMOKE', 'Smoke subject');
+    INSERT INTO public.subjects (id, school_id, subject_code, subject_name) VALUES (subject, school, 'SMOKE', 'Smoke subject');
     INSERT INTO public.academic_class_subjects (class_id, semester_id, subject_id, weekly_periods)
     VALUES (classroom, term, subject, 1);
     INSERT INTO public.academic_homeroom_assignments (class_id, staff_id, starts_on)
