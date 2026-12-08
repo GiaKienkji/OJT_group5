@@ -17,6 +17,16 @@ export const StudentProfileCard: React.FC<StudentProfileCardProps> = ({
   const academicYear = profile?.academicYear || '2025 – 2026';
   const avatarUrl = profile?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=face';
 
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 12 ? 'Chào buổi sáng' : hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
+  const todayLabel = now.toLocaleDateString('vi-VN', {
+    weekday: 'long',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric'
+  });
+
   return (
     <div 
       onClick={onViewProfile}
@@ -49,8 +59,10 @@ export const StudentProfileCard: React.FC<StudentProfileCardProps> = ({
 
         {/* Text Details & Pills */}
         <div className="space-y-2">
-          <div className="text-slate-500 text-sm font-medium leading-none">
-            Xin chào,
+          <div className="flex flex-wrap items-center gap-2 text-slate-500 text-xs sm:text-sm font-medium leading-none">
+            <span className="font-bold text-blue-600">{greeting},</span>
+            <span className="text-slate-300">&bull;</span>
+            <span className="capitalize">{todayLabel}</span>
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight leading-tight">

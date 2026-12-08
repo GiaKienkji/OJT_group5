@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi.Models;
 using SOMS.Api.Authorization;
 using SOMS.Infrastructure;
+using SOMS.Infrastructure.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -35,6 +36,12 @@ if (builder.Environment.IsDevelopment())
         }
     }
 
+    // Load local gitignored appsettings overrides if present
+    builder.Configuration.AddJsonFile(
+        $"appsettings.{builder.Environment.EnvironmentName}.local.json",
+        optional: true,
+        reloadOnChange: true);
+
     // Reload configuration to pick up any environment variables set from .env
     builder.Configuration.AddEnvironmentVariables();
     builder.Configuration.AddUserSecrets<Program>(optional: true);
@@ -65,6 +72,7 @@ builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProv
 // Configure Swagger with JWT Bearer authentication support
 builder.Services.AddSwaggerGen(c =>
 {
+    c.CustomSchemaIds(type => type.FullName?.Replace("+", ".") ?? type.Name);
     c.SwaggerDoc("v1", new OpenApiInfo
     {
         Title = "SOMS Web API (School Operations Management System)",
@@ -109,12 +117,36 @@ if (app.Environment.IsDevelopment())
     });
 }
 
+var uploadsRoot = Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+Directory.CreateDirectory(uploadsRoot);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadsRoot),
+    RequestPath = ""
+});
+
 app.UseCors("AllowFrontend");
 
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+// Seed initial system data (Roles, Permissions, Academic Year, Sample Approvals, Tasks)
+using (var scope = app.Services.CreateScope())
+{
+    var services = scope.ServiceProvider;
+    var logger = services.GetRequiredService<ILogger<Program>>();
+    try
+    {
+        var context = services.GetRequiredService<SomsDbContext>();
+        await DbInitializer.SeedAsync(context, logger);
+    }
+    catch (Exception ex)
+    {
+        logger.LogWarning(ex, "DbInitializer bypassed or skipped during startup.");
+    }
+}
 
 app.Run();
 

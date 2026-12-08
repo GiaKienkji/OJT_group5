@@ -12,7 +12,7 @@ const FALLBACK_DASHBOARD_DATA: StudentDashboardData = {
     gradeLevel: '11',
     academicYear: '2025 – 2026',
     homeroomTeacher: 'Cô Phạm Minh Thư',
-    schoolName: 'Trường THPT Nguyễn Trãi',
+    schoolName: 'Trường THPT Chuyên “Học Lại”',
     avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=face',
     status: 'Đang học',
     gender: 'Nữ',
