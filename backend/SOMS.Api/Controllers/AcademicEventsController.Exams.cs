@@ -40,7 +40,12 @@ public sealed partial class AcademicEventsController
             SELECT id AS "Id", code AS "Code", name AS "Name", capacity AS "Capacity"
             FROM public.rooms WHERE school_id = {school} AND status = 'available' ORDER BY code, id
             """).ToListAsync(ct);
-        return Ok(new ExamOptions(classes, subjects, rooms, await Timezone(school, ct)));
+        var teachers = await Db.Database.SqlQuery<ExamSubject>($"""
+            SELECT id AS "Id", employee_code AS "Code", full_name AS "Name"
+            FROM public.staff WHERE school_id = {school} AND kind = 'teacher' AND employment_status = 'active'
+            ORDER BY full_name, id
+            """).ToListAsync(ct);
+        return Ok(new ExamOptions(classes, subjects, rooms, await Timezone(school, ct), teachers));
     }
 
     [HttpGet("exams")]
@@ -88,7 +93,8 @@ public sealed partial class AcademicEventsController
             if (id.HasValue && exam == null) return NotFound();
             if (exam != null && (exam.Status != "draft" || exam.Revision != input.Revision))
                 return Problem(statusCode: 409, title: "Lịch kiểm tra đã thay đổi hoặc không còn ở trạng thái nháp.");
-            var invalid = await ValidateExam(school, input, id, ct);
+            var invigilators = input.InvigilatorIds?.Distinct().ToArray() ?? exam?.InvigilatorIds ?? [];
+            var invalid = await ValidateExam(school, input with { InvigilatorIds = invigilators }, id, ct);
             if (invalid != null) return invalid;
 
             var persisted = id ?? Guid.NewGuid();
@@ -109,6 +115,16 @@ public sealed partial class AcademicEventsController
                     VALUES ({persisted}, {input.ClassId}, {input.SubjectId}, {input.SemesterId}, {starts}, {ends}, {input.RoomId}, 'draft')
                     """, ct);
             }
+            await Db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM public.academic_exam_invigilators WHERE exam_id = {persisted}
+                """, ct);
+            if (invigilators.Length > 0)
+                await Db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO public.academic_exam_invigilators (exam_id, staff_id)
+                    SELECT {persisted}, staff_id FROM unnest({invigilators}) AS staff_id
+                    """, ct);
+            await Audit(school, "exam_schedules", persisted, id.HasValue ? "UPDATE" : "INSERT",
+                new { input.ClassId, input.SubjectId, starts, ends, input.RoomId, invigilators }, ct);
             var saved = (await FindExam(school, persisted, ct))!;
             return id.HasValue ? Ok(saved) : CreatedAtAction(nameof(GetExam), new { id = persisted, schoolId = school }, saved);
         }, ct);
@@ -129,7 +145,7 @@ public sealed partial class AcademicEventsController
             if (publish)
             {
                 var invalid = await ValidateExam(school, new ExamInput(exam.ClassId, exam.SubjectId, exam.SemesterId,
-                    exam.StartsAt, exam.EndsAt, exam.RoomId, exam.Revision), id, ct);
+                    exam.StartsAt, exam.EndsAt, exam.RoomId, exam.Revision, exam.InvigilatorIds), id, ct);
                 if (invalid != null) return invalid;
             }
 
@@ -174,9 +190,22 @@ public sealed partial class AcademicEventsController
                 return Problem(statusCode: 400, title: "Phòng không khả dụng hoặc sức chứa thấp hơn sĩ số lớp.");
         }
 
+        var localStart = TimeOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(input.StartsAt, zone).DateTime);
+        var localEnd = TimeOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(input.EndsAt, zone).DateTime);
+        if ((await schedule.Exceptions(school, day, day, ct)).Any(item => item.RoomId == null ||
+            item.RoomId == input.RoomId && item.StartsAt < localEnd && localStart < item.EndsAt))
+            return Problem(statusCode: 409, title: "Ca kiểm tra rơi vào ngày nghỉ hoặc giờ khóa phòng.");
+
         var events = await schedule.Between(school, day, day, ct);
+        var assigned = input.InvigilatorIds ?? [];
+        if (assigned.Count > 0 && (await TeachersOn(school, day, ct)).Count(teacher => assigned.Contains(teacher.Id)) != assigned.Count)
+            return Problem(statusCode: 400, title: "Giám thị nghỉ phép, ngoài phạm vi trường hoặc không còn hiệu lực.");
+        var examTeachers = (await schedule.Invigilators(school, events.Where(item => item.Kind == "exam")
+            .Select(item => item.Id).ToArray(), ct)).ToLookup(item => item.ExamId, item => item.StaffId);
         var conflict = events.FirstOrDefault(item => (item.Kind != "exam" || item.Id != id)
-            && (item.ClassId == input.ClassId || input.RoomId.HasValue && item.RoomId == input.RoomId)
+            && (item.ClassId == input.ClassId || input.RoomId.HasValue && item.RoomId == input.RoomId
+                || item.StaffId is Guid staff && assigned.Contains(staff)
+                || item.Kind == "exam" && examTeachers[item.Id].Any(assigned.Contains))
             && AcademicScheduleStore.Overlaps(input.StartsAt, input.EndsAt, item));
         return conflict == null ? null : ConflictWith(conflict);
     }
@@ -194,7 +223,9 @@ public sealed partial class AcademicEventsController
         Db.Database.SqlQuery<ExamRow>($"""
             SELECT e.id AS "Id", c.id AS "ClassId", c.code AS "ClassCode", s.id AS "SubjectId", s.subject_name AS "SubjectName",
                 e.semester_id AS "SemesterId", e.starts_at AS "StartsAt", e.ends_at AS "EndsAt",
-                r.id AS "RoomId", r.code AS "RoomCode", e.status AS "Status", e.xmin::text::bigint AS "Revision"
+                r.id AS "RoomId", r.code AS "RoomCode", e.status AS "Status", e.xmin::text::bigint AS "Revision",
+                ARRAY(SELECT assigned.staff_id FROM public.academic_exam_invigilators assigned WHERE assigned.exam_id = e.id
+                    ORDER BY assigned.staff_id) AS "InvigilatorIds"
             FROM public.exam_schedules e
             JOIN public.classes c ON c.id = e.class_id AND c.school_id = {school}
             JOIN public.semesters se ON se.id = e.semester_id AND se.academic_year_id = c.academic_year_id

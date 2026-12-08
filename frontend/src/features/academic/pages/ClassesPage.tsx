@@ -14,6 +14,10 @@ type ClassSchool = School & { allowedGrades: number[] };
 
 export function ClassesPage() {
   const { hasPermission, setCurrentDashboard } = useAuth();
+  const [scope] = useState(() => new URLSearchParams(window.location.search));
+  const [missingAssignments, setMissingAssignments] = useState(() => scope.get('issue') === 'missing-assignments');
+  const [classSemesterId, setClassSemesterId] = useState('');
+  const filterSemester = scope.get('semesterId');
   const canAssign = hasPermission('teaching_assignments.manage') || hasPermission('homeroom.assign') || hasPermission('subjects.manage');
   const [schools, setSchools] = useState<ClassSchool[]>([]);
   const [schoolId, setSchoolId] = useState('');
@@ -83,6 +87,11 @@ export function ClassesPage() {
     const params = new URLSearchParams({ schoolId, page: String(page) });
     if (yearId) params.set('academicYearId', yearId);
     if (search) params.set('search', search);
+    if (missingAssignments) {
+      params.set('missingAssignments', 'true');
+      if (filterSemester && yearId === scope.get('academicYearId') && schoolId === scope.get('schoolId'))
+        params.set('semesterId', filterSemester);
+    }
     setLoading(true);
     academicRequest<ClassPage>(`classes?${params}`, { signal: controller.signal }).then(data => {
       setResult(data);
@@ -93,7 +102,7 @@ export function ClassesPage() {
       setLoading(false);
     });
     return () => controller.abort();
-  }, [schoolId, yearId, search, page, retry, reload]);
+  }, [schoolId, yearId, search, page, retry, reload, missingAssignments, filterSemester, scope]);
 
   function openForm(row: ClassRow | null) {
     setEditing(row);
@@ -160,7 +169,9 @@ export function ClassesPage() {
   }
 
   function openClass(row: ClassRow, tab: typeof classTab) {
-    setSelectedClass(row); setClassTab(tab); window.scrollTo(0, 0);
+    setSelectedClass(row); setClassTab(tab);
+    setClassSemesterId(row.academicYearId === scope.get('academicYearId') ? filterSemester ?? '' : '');
+    window.scrollTo(0, 0);
   }
 
   function closeClass() {
@@ -168,6 +179,7 @@ export function ClassesPage() {
   }
   function openClassSchedule(path: string, row: ClassRow) {
     const params = new URLSearchParams({ schoolId, classId: row.id, academicYearId: row.academicYearId });
+    if (classSemesterId) params.set('semesterId', classSemesterId);
     setCurrentDashboard(`${path}?${params}`);
   }
   if (selectedClass) return <section className="academic-surface space-y-4">
@@ -178,6 +190,8 @@ export function ClassesPage() {
     <div className="flex flex-wrap gap-2">
       {hasPermission('timetables.draft') && <button type="button" className="academic-secondary"
         onClick={() => openClassSchedule('/academic/timetables', selectedClass)}>Xem thời khóa biểu của lớp</button>}
+      {hasPermission('academic.manage') && <button type="button" className="academic-secondary"
+        onClick={() => openClassSchedule('/academic/reports', selectedClass)}>Tiến độ điểm danh và nhập điểm</button>}
       {hasPermission('exams.manage') && <button type="button" className="academic-secondary"
         onClick={() => openClassSchedule('/academic/exams', selectedClass)}>Xem lịch kiểm tra của lớp</button>}
     </div>
@@ -189,14 +203,15 @@ export function ClassesPage() {
         <button type="button" aria-pressed={classTab === 'homeroom'} onClick={() => setClassTab('homeroom')}>Chủ nhiệm</button>}
     </div>
     {classTab === 'students' ? <ClassRoster key={selectedClass.id} row={selectedClass} schoolId={schoolId} />
-      : <ClassAssignments key={`${selectedClass.id}:${classTab}`} row={selectedClass} schoolId={schoolId} section={classTab} />}
+      : <ClassAssignments key={`${selectedClass.id}:${classTab}`} row={selectedClass} schoolId={schoolId} section={classTab} initialSemesterId={classSemesterId} onSemesterChange={setClassSemesterId} />}
   </section>;
 
   return <div className="space-y-4">
   <section className="academic-surface space-y-5">
     <div className="academic-list-heading">
       <div>
-        <h2>Danh sách lớp</h2>
+        <h2>{missingAssignments ? 'Lớp còn thiếu phân công' : 'Danh sách lớp'}</h2>
+        {missingAssignments && <button type="button" className="underline" onClick={() => { setMissingAssignments(false); setPage(1); }}>Xem tất cả lớp</button>}
         {!loading && !error && result && <p className="mt-1 text-sm text-slate-600">Số lớp: {result.total}</p>}
       </div>
       {schoolId && <div className="academic-list-actions">

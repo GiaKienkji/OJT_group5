@@ -7,6 +7,7 @@ import { ClassesPage } from './features/academic/pages/ClassesPage';
 import { SubjectsPage } from './features/academic/pages/SubjectsPage';
 import { TimetablesPage } from './features/academic/pages/TimetablesPage';
 import { PublishedSchedulePage } from './features/academic/pages/PublishedSchedulePage';
+import { ScheduleExceptionsPage } from './features/academic/pages/ScheduleExceptionsPage';
 import { AcademicEventsPage } from './features/academic/pages/AcademicEventsPage';
 import { AcademicDashboardSummary } from './features/academic/pages/AcademicDashboardSummary';
 import { StudentsPage } from './features/academic/pages/StudentsPage';
@@ -171,6 +172,11 @@ export const App: React.FC = () => {
 
   // Render the appropriate dashboard based on currentDashboard route
   switch (currentDashboard) {
+    case '/academic/schedule-exceptions':
+      return hasPermission('scheduling.manage')
+        ? <AcademicWorkspace title="Ngoại lệ lịch"><ScheduleExceptionsPage /></AcademicWorkspace>
+        : <Forbidden403Page targetPortal="Ngoại lệ lịch" requiredRoleName="Giáo vụ có quyền quản lý lịch" />;
+
     case '/academic/events':
     case '/academic/adjustments':
     case '/academic/exams': {

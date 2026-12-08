@@ -57,7 +57,9 @@ public sealed partial class AcademicEventsController
         if (await LessonLocked(lesson, ct))
             return Problem(statusCode: 409, title: "Ca đã bắt đầu hoặc đã chốt điểm danh.");
         var teachers = await TeachersOn(school, onDate, ct);
-        var available = teachers.Where(teacher => teacher.Id != lesson.OriginalStaffId && IsFree(teacher.Id, lesson, events)).ToList();
+        var invigilating = await BusyInvigilators(school, lesson, events, ct);
+        var available = teachers.Where(teacher => teacher.Id != lesson.OriginalStaffId && !invigilating.Contains(teacher.Id)
+            && IsFree(teacher.Id, lesson, events)).ToList();
         var staffIds = available.Select(teacher => teacher.Id).ToArray();
         var assignments = await (from assignment in Db.Set<TeachingAssignment>()
                                  join row in Db.Set<SchoolClass>() on assignment.ClassId equals row.Id
@@ -92,7 +94,8 @@ public sealed partial class AcademicEventsController
             if (substitution.Status != "confirmed" || lesson == null || await LessonLocked(lesson, ct))
                 return Problem(statusCode: 409, title: "Ca dạy thay đã kết thúc, bị khóa hoặc không còn hiệu lực.");
             var teachers = await TeachersOn(school, substitution.OnDate, ct);
-            if (lesson.OriginalStaffId is not Guid original || teachers.All(item => item.Id != original) || !IsFree(original, lesson, events))
+            if (lesson.OriginalStaffId is not Guid original || teachers.All(item => item.Id != original) || !IsFree(original, lesson, events)
+                || (await BusyInvigilators(school, lesson, events, ct)).Contains(original))
                 return Problem(statusCode: 409, title: "Chưa thể trả ca cho giáo viên gốc vì đang nghỉ, không đủ điều kiện hoặc trùng lịch.");
             await Db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE public.substitutions SET status = 'cancelled' WHERE id = {id}
@@ -128,6 +131,15 @@ public sealed partial class AcademicEventsController
               )
             ORDER BY st.full_name, st.id
             """).ToListAsync(ct);
+
+    private async Task<HashSet<Guid>> BusyInvigilators(Guid school, ScheduleOccurrence lesson,
+        IEnumerable<ScheduleOccurrence> events, CancellationToken ct)
+    {
+        var overlapping = events.Where(item => item.Kind == "exam"
+            && AcademicScheduleStore.Overlaps(lesson.StartsAt, lesson.EndsAt, item)).Select(item => item.Id).ToArray();
+        if (overlapping.Length == 0) return [];
+        return (await schedule.Invigilators(school, overlapping, ct)).Select(item => item.StaffId).ToHashSet();
+    }
 
     private static bool IsFree(Guid teacher, ScheduleOccurrence lesson, IEnumerable<ScheduleOccurrence> events) =>
         !events.Any(item => item.Id != lesson.Id && item.StaffId == teacher

@@ -13,7 +13,8 @@ const field = 'rounded-lg border border-slate-300 bg-white px-3 py-2 disabled:op
 const emptyTeaching: TeachingInput = { subjectId: '', staffId: '', weeklyPeriods: 1, status: 'draft' };
 const statusLabels: Record<string, string> = { draft: 'Nháp', active: 'Hoạt động', inactive: 'Đã lưu trữ' };
 
-export function ClassAssignments({ row, schoolId, section }: { row: ClassRow; schoolId: string; section: 'teaching' | 'homeroom' }) {
+export function ClassAssignments({ row, schoolId, section, initialSemesterId = '', onSemesterChange }: { row: ClassRow; schoolId: string;
+  section: 'teaching' | 'homeroom'; initialSemesterId?: string; onSemesterChange?: (id: string) => void }) {
   const { hasPermission } = useAuth();
   const canCurriculum = section === 'teaching' && hasPermission('subjects.manage');
   const canTeach = section === 'teaching' && hasPermission('teaching_assignments.manage');
@@ -22,7 +23,7 @@ export function ClassAssignments({ row, schoolId, section }: { row: ClassRow; sc
   const scope = `schoolId=${schoolId}`;
   const classPath = `classes/${row.id}`;
   const [semesters, setSemesters] = useState<Semester[]>([]);
-  const [semesterId, setSemesterId] = useState('');
+  const [semesterId, setSemesterId] = useState(initialSemesterId);
   const [curriculum, setCurriculum] = useState<Curriculum[]>([]);
   const [subjectOptions, setSubjectOptions] = useState<Subject[]>([]);
   const [subjectSearch, setSubjectSearch] = useState('');
@@ -146,7 +147,7 @@ export function ClassAssignments({ row, schoolId, section }: { row: ClassRow; sc
     {message && <p role="status">{message}</p>}
     {(canCurriculum || canTeach) && <label className="grid max-w-sm gap-1">Học kỳ
       <select className={field} value={semesterId} disabled={busy} onChange={event => {
-        setSemesterId(event.target.value); setMessage(''); setError('');
+        setSemesterId(event.target.value); onSemesterChange?.(event.target.value); setMessage(''); setError('');
       }}>
         <option value="">{semesters.length ? 'Chọn học kỳ' : 'Chưa có học kỳ'}</option>
         {semesters.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}

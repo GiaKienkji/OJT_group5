@@ -15,6 +15,7 @@ const field = 'rounded border border-slate-300 px-3 py-2';
 
 export function AcademicReportsPage() {
   const [reportView, setReportView] = useState<'attendance' | 'grades' | 'schedule'>('attendance');
+  const [initialScope, setInitialScope] = useState(() => new URLSearchParams(window.location.search));
   const [schools, setSchools] = useState<SchoolDay[]>([]);
   const [schoolId, setSchoolId] = useState('');
   const [options, setOptions] = useState<Option[]>([]);
@@ -27,6 +28,7 @@ export function AcademicReportsPage() {
   function chooseSchool(school?: SchoolDay) {
     setSchoolId(school?.id ?? ''); setToday(school?.today ?? ''); setOptions([]); setReport(undefined);
     setSemesterId(''); setClassId('');
+    setInitialScope(new URLSearchParams());
   }
   const semesters = options.filter(item => item.kind === 'semester');
   const classes = options.filter(item => item.kind === 'class');
@@ -41,17 +43,30 @@ export function AcademicReportsPage() {
   useEffect(() => {
     const abort = new AbortController();
     academicRequest<SchoolDay[]>('schedule/context', { signal: abort.signal }).then(items => {
-      setSchools(items); if (items.length === 1) chooseSchool(items[0]);
+      if (abort.signal.aborted) return;
+      setSchools(items);
+      const requested = new URLSearchParams(window.location.search).get('schoolId');
+      const school = items.find(item => item.id === requested) ?? (items.length === 1 ? items[0] : undefined);
+      if (school) { setSchoolId(school.id); setToday(school.today); }
     }).catch(err => { if (!abort.signal.aborted) setError(err.message); });
     return () => abort.abort();
   }, []);
   useEffect(() => {
     if (!schoolId) return;
     const abort = new AbortController();
-    academicRequest<Option[]>(`reports/options?schoolId=${schoolId}`, { signal: abort.signal }).then(setOptions)
+    academicRequest<Option[]>(`reports/options?schoolId=${schoolId}`, { signal: abort.signal }).then(items => {
+      if (abort.signal.aborted) return;
+      setOptions(items);
+      const year = initialScope.get('academicYearId');
+      const semester = items.find(item => item.kind === 'semester' && item.id === initialScope.get('semesterId')
+        && (!year || item.academicYearId === year));
+      const row = items.find(item => item.kind === 'class' && item.id === initialScope.get('classId')
+        && (!year || item.academicYearId === year) && (!semester || item.academicYearId === semester.academicYearId));
+      setSemesterId(semester?.id ?? ''); setClassId(row?.id ?? '');
+    })
       .catch(err => { if (!abort.signal.aborted) setError(err.message); });
     return () => abort.abort();
-  }, [schoolId]);
+  }, [schoolId, initialScope]);
 
   return <section className="space-y-4">
     <div className="academic-surface space-y-3">

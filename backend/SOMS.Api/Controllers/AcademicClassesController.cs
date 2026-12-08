@@ -78,7 +78,7 @@ public class AcademicClassesController(SomsDbContext db, TimeProvider clock) : A
 
     [HttpGet("classes")]
     public async Task<IActionResult> Classes(Guid? schoolId, Guid? academicYearId, string? search, int page = 1,
-        int pageSize = 25, CancellationToken ct = default)
+        int pageSize = 25, CancellationToken ct = default, bool missingAssignments = false, Guid? semesterId = null)
     {
         var (school, error) = await ResolveSchool(schoolId, PermissionCodes.ClassesManage, ct);
         if (error != null) return error;
@@ -87,6 +87,17 @@ public class AcademicClassesController(SomsDbContext db, TimeProvider clock) : A
         var query = SchoolClasses(school);
         if (academicYearId.HasValue)
             query = query.Where(row => row.AcademicYearId == academicYearId);
+        if (missingAssignments)
+        {
+            query = query.Where(row => row.Status == "active" && (from curriculum in Db.Set<ClassSubject>()
+                join subject in Db.Set<Subject>() on curriculum.SubjectId equals subject.Id
+                where curriculum.ClassId == row.Id && (!semesterId.HasValue || curriculum.SemesterId == semesterId)
+                    && subject.SchoolId == school && subject.IsActive
+                    && Db.Set<TeachingAssignment>().Where(item => item.ClassId == curriculum.ClassId
+                        && item.SemesterId == curriculum.SemesterId && item.SubjectId == curriculum.SubjectId && item.Status == "active")
+                        .Sum(item => (int)item.WeeklyPeriods) < curriculum.WeeklyPeriods
+                select curriculum).Any());
+        }
         var term = search?.Trim();
         if (!string.IsNullOrEmpty(term))
         {

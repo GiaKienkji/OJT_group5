@@ -8,11 +8,11 @@ type SchoolDay = School & { today: string };
 type Substitute = { id: string; slotId: string; teacherName: string; classCode: string; subjectName: string; status: string };
 type Option = { id: string; code: string; name: string };
 type Semester = { id: string; academicYearId: string; name: string; startDate: string; isCurrent: boolean };
-type Resources = { classes: Option[]; subjects: Option[]; rooms: Option[]; timezone: string };
+type Resources = { classes: Option[]; subjects: Option[]; rooms: Option[]; teachers: Option[]; timezone: string };
 type Exam = { id: string; classId: string; classCode: string; subjectId: string; subjectName: string; startsAt: string;
-  endsAt: string; roomId: string | null; roomCode: string | null; status: string; revision: number };
-type ExamEdit = { id?: string; classId: string; subjectId: string; roomId: string; startsAt: string; endsAt: string; revision?: number };
-const emptyExam: ExamEdit = { classId: '', subjectId: '', roomId: '', startsAt: '', endsAt: '' };
+  endsAt: string; roomId: string | null; roomCode: string | null; status: string; revision: number; invigilatorIds: string[] };
+type ExamEdit = { id?: string; classId: string; subjectId: string; roomId: string; startsAt: string; endsAt: string; revision?: number; invigilatorIds: string[] };
+const emptyExam: ExamEdit = { classId: '', subjectId: '', roomId: '', startsAt: '', endsAt: '', invigilatorIds: [] };
 const field = 'rounded-lg border border-slate-300 bg-white px-3 py-2 disabled:opacity-50';
 const labels: Record<string, string> = {
   accepted: 'Đã xác nhận', confirmed: 'Đã xác nhận', completed: 'Đã hoàn tất', proposed: 'Đề xuất',
@@ -190,6 +190,17 @@ function Exams({ school }: { school: SchoolDay }) {
         <label className="grid gap-1">Kết thúc theo giờ thiết bị<input type="datetime-local" required className={field}
           value={edit.endsAt} onChange={event => setEdit({ ...edit, endsAt: event.target.value })} /></label>
       </fieldset>
+      {resources.teachers.length > 0 && <fieldset className="space-y-2">
+        <legend className="font-semibold">Giám thị</legend>
+        <div className="grid max-h-44 gap-2 overflow-auto sm:grid-cols-2">
+          {resources.teachers.map(teacher => <label key={teacher.id} className="flex items-center gap-2">
+            <input type="checkbox" checked={edit.invigilatorIds.includes(teacher.id)} onChange={event =>
+              setEdit({ ...edit, invigilatorIds: event.target.checked ? [...edit.invigilatorIds, teacher.id]
+                : edit.invigilatorIds.filter(id => id !== teacher.id) })} />
+            {teacher.code} · {teacher.name}
+          </label>)}
+        </div>
+      </fieldset>}
       {edit.startsAt && edit.endsAt && <p>Giờ trường ({resources.timezone}){' '}
         {schoolTime(edit.startsAt, resources.timezone)}–{schoolTime(edit.endsAt, resources.timezone)}</p>}
       <button className={field} disabled={busy}>Lưu lịch kiểm tra</button>

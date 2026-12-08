@@ -49,7 +49,8 @@ export function TimetablesPage() {
   const [options, setOptions] = useState<Options>(emptyOptions);
   const [entry, setEntry] = useState<(EntryInput & { id?: string }) | null>(null);
   const [checked, setChecked] = useState<Check | null>(null);
-  const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
+  const [suggestions, setSuggestions] = useState<{ suggestions: Suggestion[]; excluded: { reason: string; count: number }[];
+    filledAssignments: number; remainingPeriods: number; workloadConfigured: boolean } | null>(null);
   const [effectiveFrom, setEffectiveFrom] = useState('');
   const [filter, setFilter] = useState(() => {
     const classId = new URLSearchParams(window.location.search).get('classId');
@@ -201,8 +202,8 @@ export function TimetablesPage() {
 
   function findSuggestions() {
     if (!entry) return;
-    const path = `timetables/${versionId}/suggestions?${scope}&assignmentId=${entry.teachingAssignmentId}&weekday=${entry.weekday}${entry.id ? '&entryId=' + entry.id : ''}`;
-    void action(() => academicRequest<Suggestion[]>(path), setSuggestions);
+    const path = `timetables/${versionId}/suggestions?${scope}&explain=true&assignmentId=${entry.teachingAssignmentId}&weekday=${entry.weekday}${entry.id ? '&entryId=' + entry.id : ''}`;
+    void action(() => academicRequest<NonNullable<typeof suggestions>>(path), setSuggestions);
   }
 
   function changeVersion(operation: 'submit' | 'approve' | 'reject' | 'publish', caption: string) {
@@ -216,6 +217,11 @@ export function TimetablesPage() {
   }
 
   const editable = canDraft && detail?.version.status === 'draft';
+  const missingSlotOptions = [
+    !options.assignments.length && 'phân công đang hoạt động trong học kỳ',
+    !options.rooms.length && 'phòng khả dụng',
+    !options.periods.length && 'khung tiết của trường',
+  ].filter(Boolean);
   const underReview = detail?.version.status === 'pending_approval';
   const author = user?.userId === detail?.version.createdBy || user?.userId === detail?.version.submittedBy;
   const approved = underReview && detail.version.approvedRevision === detail.version.contentRevision;
@@ -269,6 +275,7 @@ export function TimetablesPage() {
     <div className="flex flex-wrap items-end gap-3">
       <label className="grid gap-1">Trường
         <select className={field} value={schoolId} disabled={busy || schools.length === 1} onChange={event => {
+          if (event.target.value === schoolId) return;
           setSchoolId(event.target.value); setSemesterId(''); setSemesters([]); setVersions([]); setOptions(emptyOptions); setFilter(''); clearVersion('');
         }}><option value="">Chọn trường</option>
           {schools.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -276,6 +283,7 @@ export function TimetablesPage() {
       </label>
       {schoolId && <label className="grid gap-1">Học kỳ
         <select className={field} value={semesterId} disabled={busy} onChange={event => {
+          if (event.target.value === semesterId) return;
           const next = semesters.find(item => item.id === event.target.value);
           if (next?.academicYearId !== semesters.find(item => item.id === semesterId)?.academicYearId) setFilter('');
           setSemesterId(event.target.value); setVersions([]); setOptions(emptyOptions); clearVersion('');
@@ -323,7 +331,7 @@ export function TimetablesPage() {
             {[...filterOptions.entries()].map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </label>
-        {editable && <button className={field} disabled={busy || !options.assignments.length || !options.rooms.length || !options.periods.length}
+        {editable && <button className={field} disabled={busy || pending > 0 || missingSlotOptions.length > 0}
           onClick={() => { setEntry(emptySlot); setChecked(null); setSuggestions(null); }}>Thêm ô lịch</button>}
         <button className={field} disabled={busy} onClick={() => void action(() => academicRequest<Check>(
           `timetables/${versionId}/validate?${scope}`, { method: 'POST' }), setChecked)}>Kiểm tra toàn lịch</button>
@@ -344,8 +352,8 @@ export function TimetablesPage() {
         {detail.version.effectiveFrom && <p>Hiệu lực từ {detail.version.effectiveFrom}{detail.version.effectiveUntil
           ? ` đến trước ${detail.version.effectiveUntil}` : ''}</p>}
       </div>
-      {editable && (!options.assignments.length || !options.rooms.length || !options.periods.length)
-        && <p>Cần có phân công hoạt động, phòng khả dụng và khung tiết để thêm ô lịch.</p>}
+      {editable && pending === 0 && missingSlotOptions.length > 0
+        && <p role="status">Chưa thể thêm ô lịch vì thiếu {missingSlotOptions.join(', ')}.</p>}
       {entry && <form id="academic-entry-form" className="space-y-3 rounded-xl bg-slate-50 p-4" onSubmit={saveEntry}>
         <h2 className="font-semibold">{entry.id ? 'Sửa ô lịch' : 'Thêm ô lịch'}</h2>
         <fieldset disabled={busy} className="flex flex-wrap items-end gap-3">
@@ -376,13 +384,18 @@ export function TimetablesPage() {
           <button type="button" className={field} disabled={busy || !entry.teachingAssignmentId} onClick={findSuggestions}>Gợi ý giờ, giáo viên và phòng</button>
           <button type="button" className="underline" disabled={busy} onClick={() => { setEntry(null); setChecked(null); setSuggestions(null); }}>Hủy</button>
         </div>
-        {suggestions && (suggestions.length === 0 ? <p>Không tìm thấy tiết và phòng còn trống.</p> : <ul className="flex flex-wrap gap-2">
-          {suggestions.map(item => <li key={item.teachingAssignmentId + item.periodId + item.roomId}>
+        {suggestions && <div className="space-y-1"><p>Phân công đã chọn còn {suggestions.remainingPeriods} tiết cần xếp. Định mức giáo viên: {suggestions.workloadConfigured ? 'Đã cấu hình' : 'Chưa cấu hình'}.</p>
+          {suggestions.filledAssignments > 0 && <p>{suggestions.filledAssignments} phân công đã đủ tiết.</p>}
+          {suggestions.excluded.map(item => <p key={item.reason}>{item.reason} · {item.count} lựa chọn bị loại</p>)}
+          {suggestions.suggestions.length === 0 ? <p>Không tìm thấy tiết và phòng còn trống.</p> : <ul className="flex flex-wrap gap-2">
+          {suggestions.suggestions.map(item => <li key={item.teachingAssignmentId + item.periodId + item.roomId}>
             <button type="button" className={field} disabled={busy} onClick={() => {
               setEntry({ ...entry, teachingAssignmentId: item.teachingAssignmentId, periodId: item.periodId, roomId: item.roomId }); setSuggestions(null); setChecked(null);
             }}>{item.teacherName} · {item.roomCode} · {time(item.startsAt)}–{time(item.endsAt)}</button>
           </li>)}
-        </ul>)}
+        </ul>}
+        {suggestions.suggestions.length > 0 && <p>Các lựa chọn trên đủ sức chứa, không trùng giờ, giờ khóa phòng hoặc ngày nghỉ đã duyệt của giáo viên.</p>}
+      </div>}
       </form>}
       {checked && (checked.valid ? <p role="status">Không có xung đột giờ.</p> : <ul className="space-y-1 text-red-800" aria-label="Xung đột">
         {checked.errors?.filter(message => !checked.periodMismatches?.some(item => item.message === message))

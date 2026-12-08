@@ -96,7 +96,7 @@ export function AcademicDashboardSummary() {
         <div className="flex items-center justify-between gap-2">
           <span className="academic-metric-icon"><Icon size={18} aria-hidden="true" /></span>
           {hasPermission(permission) && <button type="button" className="academic-metric-link"
-            aria-label={`Xem ${label.toLowerCase()}`} onClick={() => setCurrentDashboard(path)}>Xem chi tiết</button>}
+            aria-label={`Xem ${label.toLowerCase()}`} onClick={() => setCurrentDashboard(`${path}?${workflowScope}`)}>Xem chi tiết</button>}
         </div>
         <dt className="mt-3 text-sm font-medium text-slate-600">{label}</dt>
         <dd className="mt-1 text-3xl font-extrabold text-slate-900">{value}</dd>
@@ -105,7 +105,7 @@ export function AcademicDashboardSummary() {
       <h2 className="text-base font-bold">Việc cần xử lý</h2>
       <ul className="academic-surface divide-y">
         {([
-          ['Môn còn thiếu tiết phân công', summary.unmetAssignments, BookOpen, '/academic/classes', 'classes.manage', ''],
+          ['Môn còn thiếu tiết phân công', summary.unmetAssignments, BookOpen, '/academic/classes', 'classes.manage', 'missing-assignments'],
           ['Bản nháp có xung đột', summary.conflictedDrafts, AlertTriangle, '/academic/timetables', 'timetables.draft', 'conflicts'],
           ['Ca cần dạy thay trong 7 ngày', summary.needsSubstitute, CalendarRange, '/academic/adjustments', 'scheduling.manage', 'substitutions'],
         ] as const).map(([label, count, Icon, path, permission, issue]) => <li key={label} className="flex flex-wrap items-center gap-3 py-3">

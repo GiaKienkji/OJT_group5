@@ -121,11 +121,14 @@ public sealed partial class AcademicTimetablesController(SomsDbContext db, TimeP
         var slot = MakeSlot(options, input, entryId ?? Guid.Empty);
         if (slot == null) return InvalidResources();
         var conflicts = FindConflicts(slot, await Slots(school, id).ToListAsync(ct));
+        var unavailable = UnavailableResource(slot, await GetTermConstraints(school, version.SemesterId, ct));
+        if (unavailable != null)
+            return Ok(new TimetableCheck(false, conflicts, [unavailable]));
         return Ok(new TimetableCheck(conflicts.Count == 0, conflicts));
     }
 
     [HttpGet("timetables/{id:guid}/suggestions")]
-    public async Task<IActionResult> Suggestions(Guid id, Guid assignmentId, int weekday, Guid? entryId, Guid? schoolId, CancellationToken ct)
+    public async Task<IActionResult> Suggestions(Guid id, Guid assignmentId, int weekday, Guid? entryId, Guid? schoolId, CancellationToken ct, bool explain = false)
     {
         var (school, error) = await ResolveSchool(schoolId, Draft, ct);
         if (error != null) return error;
@@ -138,17 +141,36 @@ public sealed partial class AcademicTimetablesController(SomsDbContext db, TimeP
         var items = await Slots(school, id).ToListAsync(ct);
         var counts = items.Where(item => item.Id != entryId).GroupBy(item => item.TeachingAssignmentId)
             .ToDictionary(group => group.Key, group => group.Count());
-        var compatible = options.Assignments.Where(item => item.ClassId == original.ClassId && item.SubjectId == original.SubjectId
-            && counts.GetValueOrDefault(item.Id) < item.WeeklyPeriods).OrderByDescending(item => item.Id == assignmentId);
+        var related = options.Assignments.Where(item => item.ClassId == original.ClassId && item.SubjectId == original.SubjectId).ToList();
+        var compatible = related.Where(item => counts.GetValueOrDefault(item.Id) < item.WeeklyPeriods).OrderByDescending(item => item.Id == assignmentId);
+        var constraints = await GetTermConstraints(school, version.SemesterId, ct);
         var suggestions = from assignment in compatible
                           from period in options.Periods
                           from room in options.Rooms
                           let input = new TimetableSlotInput(assignment.Id, room.Id, period.Id, (short)weekday, version.Revision)
                           let slot = MakeSlot(options, input, entryId ?? Guid.Empty)
-                          where slot != null && FindConflicts(slot, items).Count == 0
-                          select new TimetableSuggestion(assignment.Id, assignment.TeacherName, room.Id, room.Code,
-                              period.Id, (short)weekday, period.StartsAt, period.EndsAt);
-        return Ok(suggestions.Take(25).ToList());
+                          let unavailable = slot == null ? "Sức chứa phòng không đủ" : UnavailableResource(slot, constraints)
+                          let reasons = unavailable != null ? [unavailable] : FindConflicts(slot!, items).Select(item => item.Resource switch
+                              {
+                                  "teacher" => "Trùng giờ giáo viên",
+                                  "class" => "Trùng giờ lớp",
+                                  _ => "Trùng giờ phòng"
+                              }).Distinct().ToArray()
+                          select (Suggestion: new TimetableSuggestion(assignment.Id, assignment.TeacherName, room.Id, room.Code,
+                              period.Id, (short)weekday, period.StartsAt, period.EndsAt), Reasons: reasons);
+        if (!explain)
+            return Ok(suggestions.Where(item => item.Reasons.Length == 0).Select(item => item.Suggestion).Take(25).ToList());
+        var assessed = suggestions.ToList();
+        var excluded = assessed.SelectMany(item => item.Reasons).GroupBy(reason => reason)
+            .Select(group => new { reason = group.Key, count = group.Count() }).ToList();
+        return Ok(new
+        {
+            suggestions = assessed.Where(item => item.Reasons.Length == 0).Select(item => item.Suggestion).Take(25),
+            excluded,
+            filledAssignments = related.Count - compatible.Count(),
+            remainingPeriods = Math.Max(0, original.WeeklyPeriods - counts.GetValueOrDefault(original.Id)),
+            workloadConfigured = false
+        });
     }
 
     private async Task<IActionResult> NewVersion(Guid? schoolId, Guid? semesterId, Guid? sourceId, CancellationToken ct)
@@ -198,6 +220,9 @@ public sealed partial class AcademicTimetablesController(SomsDbContext db, TimeP
             var slot = MakeSlot(options, input, entryId ?? Guid.NewGuid());
             if (slot == null) return InvalidResources();
 
+            var unavailable = UnavailableResource(slot, await GetTermConstraints(school, version.SemesterId, ct));
+            if (unavailable != null)
+                return Problem(statusCode: 409, title: unavailable);
             var conflicts = FindConflicts(slot, slots);
             if (conflicts.Count > 0)
                 return Conflict(new ProblemDetails
@@ -322,6 +347,48 @@ public sealed partial class AcademicTimetablesController(SomsDbContext db, TimeP
             : new TimetableSlotRow(id, assignment.Id, assignment.ClassId, assignment.ClassCode, assignment.StaffId,
                 assignment.TeacherName, assignment.SubjectName, room.Id, room.Code, period.Id, input.Weekday, period.StartsAt, period.EndsAt);
     }
+
+    private sealed record TeacherLeave(Guid StaffId, DateOnly StartsOn, DateOnly? EndsOn);
+    private sealed record TermConstraints(DateOnly From, DateOnly To, HashSet<DateOnly> Holidays,
+        ILookup<Guid, AcademicScheduleStore.ScheduleException> RoomClosures, ILookup<Guid, TeacherLeave> TeacherLeaves);
+
+    private async Task<TermConstraints> GetTermConstraints(Guid school, Guid semester, CancellationToken ct)
+    {
+        var term = await Db.Set<Semester>().SingleAsync(item => item.Id == semester, ct);
+        var today = await SchoolToday(school, ct);
+        var from = term.StartDate > today ? term.StartDate : today;
+        var exceptions = await Schedule.Exceptions(school, from, term.EndDate, ct);
+        var leaves = await Db.Database.SqlQuery<TeacherLeave>($"""
+            SELECT staff_id AS "StaffId", starts_on AS "StartsOn", ends_on AS "EndsOn"
+            FROM public.workflow_requests WHERE school_id = {school}
+                AND request_type = 'teacher_leave' AND status IN ('approved', 'completed')
+                AND staff_id IS NOT NULL AND starts_on <= {term.EndDate} AND (ends_on IS NULL OR ends_on >= {from})
+            """).ToListAsync(ct);
+        return new(from, term.EndDate, exceptions.Where(item => item.RoomId == null).Select(item => item.OnDate).ToHashSet(),
+            exceptions.Where(item => item.RoomId.HasValue).ToLookup(item => item.RoomId!.Value),
+            leaves.ToLookup(item => item.StaffId));
+    }
+
+    private static string? UnavailableResource(TimetableSlotRow slot, TermConstraints constraints)
+    {
+        if (constraints.RoomClosures[slot.RoomId].Any(item => IsoWeekday(item.OnDate) == slot.Weekday
+            && item.StartsAt < slot.EndsAt && slot.StartsAt < item.EndsAt && !constraints.Holidays.Contains(item.OnDate)))
+            return "Phòng bị khóa trong một ngày thuộc học kỳ.";
+
+        foreach (var leave in constraints.TeacherLeaves[slot.StaffId])
+        {
+            var from = leave.StartsOn > constraints.From ? leave.StartsOn : constraints.From;
+            var to = leave.EndsOn is DateOnly proposedEnd && proposedEnd < constraints.To ? proposedEnd : constraints.To;
+            var firstOccurrence = from.DayNumber + (slot.Weekday - IsoWeekday(from) + 7) % 7;
+            for (var day = firstOccurrence; day <= to.DayNumber; day += 7)
+                if (!constraints.Holidays.Contains(DateOnly.FromDayNumber(day)))
+                    return "Giáo viên có ngày nghỉ đã duyệt trùng với ô lịch.";
+        }
+
+        return null;
+    }
+
+    private static int IsoWeekday(DateOnly date) => date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek;
 
     private static List<TimetableConflict> FindConflicts(TimetableSlotRow candidate, IEnumerable<TimetableSlotRow> items)
     {

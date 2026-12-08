@@ -142,12 +142,14 @@ public sealed partial class AcademicTimetablesController
         var exams = await Schedule.Exams(school, from, to, ct);
         if (exams.Count == 0) return null;
         var slots = await Slots(school, id).ToListAsync(ct);
+        var invigilators = (await Schedule.Invigilators(school, exams.Select(exam => exam.Id).ToArray(), ct))
+            .ToLookup(item => item.ExamId, item => item.StaffId);
         foreach (var exam in exams)
         {
             var timezone = TimeZoneInfo.FindSystemTimeZoneById(exam.Timezone);
             var date = exam.OnDate;
             var weekday = date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek;
-            foreach (var slot in slots.Where(item => item.Weekday == weekday && (item.ClassId == exam.ClassId || item.RoomId == exam.RoomId)))
+            foreach (var slot in slots.Where(item => item.Weekday == weekday && (item.ClassId == exam.ClassId || item.RoomId == exam.RoomId || invigilators[exam.Id].Contains(item.StaffId))))
             {
                 var begins = TimeZoneInfo.ConvertTimeToUtc(date.ToDateTime(slot.StartsAt), timezone);
                 var ends = TimeZoneInfo.ConvertTimeToUtc(date.ToDateTime(slot.EndsAt), timezone);
@@ -176,6 +178,8 @@ public sealed partial class AcademicTimetablesController
         if (items.Any(slot => MakeSlot(options, new TimetableSlotInput(slot.TeachingAssignmentId, slot.RoomId, slot.PeriodId,
             slot.Weekday, version.Revision), slot.Id) == null))
             errors.Add("Lịch chứa phân công đã ngừng, phòng không khả dụng hoặc sức chứa thấp hơn sĩ số.");
+        var constraints = await GetTermConstraints(school, version.SemesterId, ct);
+        errors.AddRange(items.Select(slot => UnavailableResource(slot, constraints)).OfType<string>().Distinct());
         var counts = items.GroupBy(item => item.TeachingAssignmentId).ToDictionary(group => group.Key, group => group.Count());
         var mismatches = new List<TimetablePeriodMismatch>();
         foreach (var assignment in options.Assignments)

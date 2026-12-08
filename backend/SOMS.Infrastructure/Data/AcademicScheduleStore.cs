@@ -5,6 +5,17 @@ namespace SOMS.Infrastructure.Data;
 
 public sealed class AcademicScheduleStore(SomsDbContext db)
 {
+    public record ScheduleException(Guid Id, Guid? RoomId, DateOnly OnDate, TimeOnly? StartsAt, TimeOnly? EndsAt, string Reason);
+
+    public Task<List<ScheduleException>> Exceptions(Guid school, DateOnly from, DateOnly to, CancellationToken ct) =>
+        db.Database.SqlQuery<ScheduleException>($"""
+            SELECT id AS "Id", room_id AS "RoomId", on_date AS "OnDate",
+                starts_at AS "StartsAt", ends_at AS "EndsAt", reason AS "Reason"
+            FROM public.academic_schedule_exceptions
+            WHERE school_id = {school} AND on_date BETWEEN {from} AND {to}
+            ORDER BY on_date, starts_at, id
+            """).ToListAsync(ct);
+
     public Task<List<ScheduleOccurrence>> Lessons(Guid school, DateOnly from, DateOnly to, CancellationToken ct) =>
         db.Database.SqlQuery<ScheduleOccurrence>($"""
             SELECT 'lesson' AS "Kind", sl.id AS "Id", v.id AS "VersionId", v.content_revision AS "ContentRevision",
@@ -34,7 +45,9 @@ public sealed class AcademicScheduleStore(SomsDbContext db)
             LEFT JOIN public.substitutions su ON su.original_slot_id = sl.id AND su.on_date = days.on_date::date
                 AND su.status IN ('confirmed', 'completed')
             LEFT JOIN public.staff teacher ON teacher.id = su.substitute_staff_id AND teacher.school_id = sc.id
-            WHERE sc.id = {school}
+            WHERE sc.id = {school} AND NOT EXISTS (
+                SELECT 1 FROM public.academic_schedule_exceptions exception
+                WHERE exception.school_id = sc.id AND exception.on_date = days.on_date::date AND exception.room_id IS NULL)
             ORDER BY "StartsAt", c.code, sl.id
             """).ToListAsync(ct);
 
@@ -58,6 +71,16 @@ public sealed class AcademicScheduleStore(SomsDbContext db)
               AND (e.ends_at AT TIME ZONE sc.timezone) > CAST({from} AS date)::timestamp
               AND (e.room_id IS NULL OR r.id IS NOT NULL)
             ORDER BY e.starts_at, e.id
+            """).ToListAsync(ct);
+
+    public record ExamInvigilator(Guid ExamId, Guid StaffId);
+
+    public Task<List<ExamInvigilator>> Invigilators(Guid school, Guid[] examIds, CancellationToken ct) =>
+        db.Database.SqlQuery<ExamInvigilator>($"""
+            SELECT assigned.exam_id AS "ExamId", assigned.staff_id AS "StaffId"
+            FROM public.academic_exam_invigilators assigned
+            JOIN public.staff st ON st.id = assigned.staff_id AND st.school_id = {school}
+            WHERE assigned.exam_id = ANY({examIds})
             """).ToListAsync(ct);
 
     public async Task<List<ScheduleOccurrence>> Between(Guid school, DateOnly from, DateOnly to, CancellationToken ct)
