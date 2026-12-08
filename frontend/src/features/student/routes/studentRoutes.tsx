@@ -113,7 +113,7 @@ export const StudentRoutes: React.FC = () => {
         return <StudentProceduresPage onNavigate={handleNavigate} />;
 
       case '/student/support':
-        return <StudentSupportPage />;
+        return <StudentSupportPage onNavigate={handleNavigate} />;
 
       default:
         return <StudentDashboardPage onNavigate={handleNavigate} />;

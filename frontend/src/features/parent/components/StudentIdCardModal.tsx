@@ -9,21 +9,6 @@ interface StudentIdCardModalProps {
   detail: ChildProfileDetail | null;
 }
 
-function buildQrCells(seed: string): boolean[] {
-  const cells: boolean[] = [];
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  for (let i = 0; i < 49; i++) {
-    h ^= i + 31;
-    h = Math.imul(h, 16777619);
-    cells.push((h & 1) === 1);
-  }
-  return cells;
-}
-
 export const StudentIdCardModal: React.FC<StudentIdCardModalProps> = ({
   isOpen,
   onClose,
@@ -33,7 +18,55 @@ export const StudentIdCardModal: React.FC<StudentIdCardModalProps> = ({
   if (!isOpen) return null;
 
   const studentCode = child?.studentCode || 'HS110045';
-  const qrCells = buildQrCells(`SOMS-ID-${studentCode}`);
+  const qrPayload = `SOMS|${studentCode}|${child?.fullName || 'Hoc sinh'}|${child?.className || ''}|${child?.academicYear || '2025-2026'}`;
+  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(qrPayload)}`;
+
+  const handlePrintIdCard = () => {
+    const win = window.open('', '_blank', 'width=720,height=640');
+    if (!win) {
+      window.print();
+      return;
+    }
+    win.document.write(`<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Thẻ Học sinh điện tử - ${studentCode}</title>
+<style>
+  body { font-family: Arial, sans-serif; padding: 28px; color: #0f172a; }
+  .card { max-width: 540px; margin: 0 auto 20px; border-radius: 18px; padding: 22px; background: linear-gradient(135deg,#0B2A6F,#1D4ED8); color: #fff; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 14px; }
+  .qr { background: #fff; padding: 8px; border-radius: 12px; text-align: center; color: #334155; font-size: 11px; font-weight: bold; }
+  .info { max-width: 540px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px; font-size: 13px; line-height: 1.7; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div style="font-size:11px;letter-spacing:1px;opacity:.85;">CỔNG TRƯỜNG HỌC THÔNG MINH SOMS</div>
+    <div style="font-size:16px;font-weight:800;margin-top:2px;">THẺ HỌC SINH ĐIỆN TỬ</div>
+    <div class="row">
+      <div>
+        <div style="font-size:19px;font-weight:800;">${child?.fullName || 'Nguyễn Minh Anh'}</div>
+        <div style="margin-top:6px;font-size:13px;">Mã HS: <strong>${studentCode}</strong></div>
+        <div style="font-size:13px;">Lớp: <strong>${child?.className || '11A1'}</strong> • Năm học: <strong>${child?.academicYear || '2025 – 2026'}</strong></div>
+        <div style="font-size:13px;">Ngày sinh: <strong>${child?.dateOfBirth || '15/08/2008'}</strong></div>
+      </div>
+      <div class="qr">
+        <img src="${qrImageUrl}" width="92" height="92" alt="QR" />
+        <div>${studentCode}</div>
+      </div>
+    </div>
+  </div>
+  <div class="info">
+    <div><strong>Trường:</strong> ${detail?.schoolName || 'Trường THPT Chuyên SOMS'}</div>
+    <div><strong>GVCN:</strong> ${detail?.homeroomTeacher || child?.homeroomTeacher || 'Đang cập nhật'}</div>
+    <div><strong>Trạng thái:</strong> ${detail?.status || 'Đang theo học'}</div>
+  </div>
+  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 350); };</script>
+</body>
+</html>`);
+    win.document.close();
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
@@ -47,7 +80,7 @@ export const StudentIdCardModal: React.FC<StudentIdCardModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={handlePrintIdCard}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer shadow-xs"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -106,11 +139,11 @@ export const StudentIdCardModal: React.FC<StudentIdCardModalProps> = ({
               </div>
 
               <div className="flex flex-col items-center gap-1 bg-white p-2 rounded-xl shrink-0">
-                <div className="grid grid-cols-7 gap-0.5 w-14 h-14">
-                  {qrCells.map((filled, idx) => (
-                    <div key={idx} className={filled ? 'bg-slate-900 rounded-[1px]' : 'bg-white'} />
-                  ))}
-                </div>
+                <img
+                  src={qrImageUrl}
+                  alt={`QR ${studentCode}`}
+                  className="w-16 h-16 rounded-md object-contain"
+                />
                 <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-slate-600">
                   <QrCode className="w-2.5 h-2.5" />
                   {studentCode}

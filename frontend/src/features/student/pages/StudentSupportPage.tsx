@@ -31,6 +31,7 @@ import { studentApi } from '../services/studentApi';
 import { SupportRequest, CreateSupportRequestInput } from '../types/student.types';
 import { KnowledgeBaseSection } from '../components/KnowledgeBaseSection';
 import { AiAssistantWidget } from '../components/AiAssistantWidget';
+import { studentToast } from '../components/StudentFeedbackHost';
 
 // Initial fallback mock data matching exactly the user's mockup image with Phase 1 timeline & messages
 const DEFAULT_REQUESTS: SupportRequest[] = [
@@ -213,7 +214,11 @@ const FAQ_LIST: FAQItem[] = [
   }
 ];
 
-export const StudentSupportPage: React.FC = () => {
+interface StudentSupportPageProps {
+  onNavigate?: (path: string) => void;
+}
+
+export const StudentSupportPage: React.FC<StudentSupportPageProps> = ({ onNavigate }) => {
   const [requests, setRequests] = useState<SupportRequest[]>(DEFAULT_REQUESTS);
   const [isLoading, setIsLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'processing' | 'resolved' | 'completed'>('all');
@@ -458,7 +463,7 @@ export const StudentSupportPage: React.FC = () => {
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formSubject.trim() || !formDescription.trim()) {
-      alert('Vui lòng điền đầy đủ tiêu đề và nội dung yêu cầu.');
+      studentToast('Vui lòng điền đầy đủ tiêu đề và nội dung yêu cầu.', 'warning');
       return;
     }
 
@@ -2132,7 +2137,7 @@ export const StudentSupportPage: React.FC = () => {
       )}
 
       {/* PHASE 3: TRỢ LÝ ẢO AI TƯ VẤN 24/7 (FLOATING ASSISTANT) */}
-      <AiAssistantWidget />
+      <AiAssistantWidget onNavigate={onNavigate} />
     </div>
   );
 };

@@ -73,9 +73,23 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
     if (!selectedChild || !replyTarget || !replyText.trim()) return;
     setIsSendingReply(true);
     try {
+      let targetTeacherId: string | undefined;
+      try {
+        const conversations = await parentApi.getTeacherConversations(selectedChild.studentId);
+        const match = conversations.find(
+          (t) =>
+            t.teacherName.toLowerCase().includes(replyTarget.teacherName.toLowerCase()) ||
+            (t.subject && t.subject.toLowerCase().includes(replyTarget.subjectName.toLowerCase()))
+        );
+        targetTeacherId = match?.teacherId;
+      } catch {
+        // fallback to default routing
+      }
+
       await parentApi.sendTeacherMessage(
         selectedChild.studentId,
-        `[Trao đổi môn ${replyTarget.subjectName} - ${replyTarget.teacherName}] ${replyText.trim()}`
+        `[Trao đổi môn ${replyTarget.subjectName} - ${replyTarget.teacherName}] ${replyText.trim()}`,
+        targetTeacherId || 't1'
       );
       setReplySuccess('Đã gửi phản hồi tới giáo viên thành công!');
       setReplyText('');

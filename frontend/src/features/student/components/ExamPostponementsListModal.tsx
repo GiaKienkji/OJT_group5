@@ -2,6 +2,7 @@ import React from 'react';
 import { X, CalendarX, CheckCircle2, Clock, AlertOctagon, Plus, MapPin, Calendar, Trash2 } from 'lucide-react';
 import { StudentExamPostponement } from '../types/student.types';
 import { studentApi } from '../services/studentApi';
+import { studentConfirm, studentToast } from './StudentFeedbackHost';
 
 interface ExamPostponementsListModalProps {
   isOpen: boolean;
@@ -21,12 +22,19 @@ export const ExamPostponementsListModal: React.FC<ExamPostponementsListModalProp
   if (!isOpen) return null;
 
   const handleCancel = async (id: string) => {
-    if (!window.confirm('Bạn có chắc chắn muốn hủy đơn xin hoãn thi này?')) return;
+    const ok = await studentConfirm({
+      title: 'Hủy đơn xin hoãn thi',
+      message: 'Bạn có chắc chắn muốn hủy đơn xin hoãn thi này?',
+      confirmText: 'Hủy đơn',
+      tone: 'danger'
+    });
+    if (!ok) return;
     try {
       await studentApi.cancelExamPostponement(id);
       onPostponementCancelled(id);
+      studentToast('Đã hủy đơn xin hoãn thi thành công.', 'success');
     } catch (err: any) {
-      alert(err.message || 'Hủy đơn thất bại');
+      studentToast(err.message || 'Hủy đơn thất bại', 'error');
     }
   };
 

@@ -380,7 +380,7 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
             className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
           >
             <History className="w-3.5 h-3.5 text-blue-600" />
-            <span>Lịch sử yêu cầu (1)</span>
+            <span>Lịch sử yêu cầu ({updateRequests.length})</span>
           </button>
 
           {/* Yêu cầu cập nhật hồ sơ */}
@@ -737,46 +737,42 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
                 <h3 className="font-bold text-slate-900 text-sm">Lịch sử học tập</h3>
               </div>
 
-              {/* Vertical timeline items matching screenshot */}
+              {/* Vertical timeline items rendered dynamically from profileDetail.academicHistory */}
               <div className="relative pl-6 space-y-3 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
-                {/* Node 1: Current (2025 - 2026) highlighted green */}
-                <div className="relative">
-                  <div className="absolute -left-6 top-1 w-4 h-4 rounded-full bg-blue-600 ring-4 ring-blue-100" />
-                  <div className="p-2.5 bg-emerald-50/80 border border-emerald-100 rounded-xl">
-                    <div className="text-xs font-black text-slate-900">
-                      2025 – 2026
-                    </div>
-                    <div className="text-xs text-emerald-800 font-semibold mt-0.5">
-                      {child?.className || 'Lớp 11A1'} – Đang học
-                    </div>
+                {(profileDetail?.academicHistory && profileDetail.academicHistory.length > 0
+                  ? profileDetail.academicHistory
+                  : [
+                      {
+                        academicYear: child?.academicYear || '2025 – 2026',
+                        className: child?.className || '11A1',
+                        status: 'Đang học'
+                      }
+                    ]
+                ).map((hist, idx) => (
+                  <div key={`${hist.academicYear}-${idx}`} className="relative">
+                    {idx === 0 ? (
+                      <>
+                        <div className="absolute -left-6 top-1 w-4 h-4 rounded-full bg-blue-600 ring-4 ring-blue-100" />
+                        <div className="p-2.5 bg-emerald-50/80 border border-emerald-100 rounded-xl">
+                          <div className="text-xs font-black text-slate-900">{hist.academicYear}</div>
+                          <div className="text-xs text-emerald-800 font-semibold mt-0.5">
+                            Lớp {hist.className} – {hist.status || 'Đang học'}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="absolute -left-5 top-1.5 w-2.5 h-2.5 rounded-full bg-slate-300 ring-2 ring-white" />
+                        <div className="p-2">
+                          <div className="text-xs font-black text-slate-900">{hist.academicYear}</div>
+                          <div className="text-xs text-slate-600 font-medium mt-0.5">
+                            Lớp {hist.className} – {hist.status || 'Hoàn thành'}
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </div>
-                </div>
-
-                {/* Node 2: 2024 - 2025 */}
-                <div className="relative">
-                  <div className="absolute -left-5 top-1.5 w-2.5 h-2.5 rounded-full bg-slate-300 ring-2 ring-white" />
-                  <div className="p-2">
-                    <div className="text-xs font-black text-slate-900">
-                      2024 – 2025
-                    </div>
-                    <div className="text-xs text-slate-600 font-medium mt-0.5">
-                      Lớp 10A1 – Hoàn thành
-                    </div>
-                  </div>
-                </div>
-
-                {/* Node 3: 2023 - 2024 */}
-                <div className="relative">
-                  <div className="absolute -left-5 top-1.5 w-2.5 h-2.5 rounded-full bg-slate-300 ring-2 ring-white" />
-                  <div className="p-2">
-                    <div className="text-xs font-black text-slate-900">
-                      2023 – 2024
-                    </div>
-                    <div className="text-xs text-slate-600 font-medium mt-0.5">
-                      Lớp 9A1 – Hoàn thành
-                    </div>
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
 

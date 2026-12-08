@@ -12,9 +12,41 @@ obj/
 # Secrets and environment files
 .env
 .env.*
-!.env.example
+*.env
+!backend/.env.example
 secrets.json
+*.secrets.json
 appsettings.*.local.json
+appsettings.Local.json
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.cer
+*.jks
+*.keystore
+credentials.json
+*service-account*.json
+*.kdbx
+
+# Local startup & helper scripts
+*.bat
+*.cmd
+*.sh
+*.ps1
+
+# Word documents
+*.docx
+
+# Local agent & tool configs
+.agents/
+.claude/
+.omp/
+.zcode/
+skills-lock.json
+$env
+graphify-out/
 
 # Build outputs
 [Dd]ebug/

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi.Models;
 using SOMS.Api.Authorization;
 using SOMS.Infrastructure;
+using SOMS.Infrastructure.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -51,7 +52,10 @@ if (builder.Environment.IsDevelopment())
 
 // Add services to the container
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddControllers();
+builder.Services.AddControllers().AddJsonOptions(options =>
+    options.JsonSerializerOptions.Converters.Add(new SOMS.Api.Controllers.Tv4RowJsonConverter()));
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<SOMS.Application.Common.Models.ITv4Identity, SOMS.Api.Controllers.HttpTv4Identity>();
 builder.Services.AddEndpointsApiExplorer();
 
 // Configure CORS for Vite React frontend
@@ -59,7 +63,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "http://localhost:3000", "https://localhost:5173")
+        policy.WithOrigins("http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000", "https://localhost:5173")
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials();
@@ -73,7 +77,6 @@ builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProv
 builder.Services.AddSwaggerGen(c =>
 {
     c.CustomSchemaIds(type => type.FullName?.Replace("+", ".") ?? type.Name);
-
     c.SwaggerDoc("v1", new OpenApiInfo
     {
         Title = "SOMS Web API (School Operations Management System)",
@@ -132,6 +135,22 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+// Seed initial system data (Roles, Permissions, Academic Year, Sample Approvals, Tasks)
+using (var scope = app.Services.CreateScope())
+{
+    var services = scope.ServiceProvider;
+    var logger = services.GetRequiredService<ILogger<Program>>();
+    try
+    {
+        var context = services.GetRequiredService<SomsDbContext>();
+        await DbInitializer.SeedAsync(context, logger);
+    }
+    catch (Exception ex)
+    {
+        logger.LogWarning(ex, "DbInitializer bypassed or skipped during startup.");
+    }
+}
 
 app.Run();
 

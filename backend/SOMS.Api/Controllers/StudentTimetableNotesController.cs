@@ -9,12 +9,11 @@ namespace SOMS.Api.Controllers;
 
 [ApiController]
 [Route("api/student/timetable-notes")]
-[AllowAnonymous]
+[Authorize]
 public class StudentTimetableNotesController : ControllerBase
 {
     private readonly IStudentTimetableNoteService _noteService;
     private readonly ILogger<StudentTimetableNotesController> _logger;
-    private static readonly Guid DefaultStudentUserId = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
     public StudentTimetableNotesController(
         IStudentTimetableNoteService noteService,
@@ -33,7 +32,6 @@ public class StudentTimetableNotesController : ControllerBase
 
         if (Guid.TryParse(claimValue, out userId))
         {
-            // Verify student role if roles exist in identity
             var roles = User.FindAll(ClaimTypes.Role).Select(c => c.Value.ToLowerInvariant()).ToList();
             if (roles.Count > 0 && !roles.Contains(RoleCodes.Student) && !roles.Contains("student"))
             {
@@ -46,9 +44,9 @@ public class StudentTimetableNotesController : ControllerBase
             return true;
         }
 
-        // Fallback to default student account in local development
-        userId = DefaultStudentUserId;
-        return true;
+        userId = Guid.Empty;
+        failureResult = Unauthorized(new { message = "Vui lòng đăng nhập để truy cập ghi chú cá nhân." });
+        return false;
     }
 
     /// <summary>

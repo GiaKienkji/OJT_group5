@@ -210,6 +210,7 @@ public class StudentController : ControllerBase
     /// Xử lý duyệt hoặc bác bỏ khiếu nại báo sai điểm danh và tự động điều chỉnh nhật ký điểm danh.
     /// </summary>
     [HttpPut("attendance/disputes/{id}/status")]
+    [Authorize(Roles = "teacher,academic_affairs,school_management,system_admin")]
     [ProducesResponseType(typeof(StudentAttendanceDisputeDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> ResolveAttendanceDispute([FromRoute] string id, [FromBody] ResolveAttendanceDisputeInput input, CancellationToken cancellationToken)
     {
@@ -691,6 +692,7 @@ public class StudentController : ControllerBase
     /// Phê duyệt / Từ chối hồ sơ miễn giảm học phí và tự động cấn trừ công nợ khoản thu.
     /// </summary>
     [HttpPost("fees/exemptions/{id:guid}/review")]
+    [Authorize(Roles = "accountant,school_management,system_admin")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ReviewFeeExemption(
@@ -1019,7 +1021,7 @@ public class StudentController : ControllerBase
     }
 
     /// <summary>
-    /// Gửi câu hỏi đến Trợ lý ảo SOMS AI (24/7) và nhận câu trả lời tư vấn tự động.
+    /// Gửi câu hỏi đến Trợ lý ảo SOMS AI (24/7) và nhận câu trả lời tư vấn tự động (tự động lưu lịch sử).
     /// </summary>
     [HttpPost("support-requests/ai-chat")]
     [ProducesResponseType(typeof(AiAssistantResponseDto), StatusCodes.Status200OK)]
@@ -1028,6 +1030,58 @@ public class StudentController : ControllerBase
         TryGetUserId(out var userId);
         var response = await _studentPortalService.AskAiAssistantAsync(userId, input, cancellationToken);
         return Ok(response);
+    }
+
+    /// <summary>
+    /// Lấy danh sách các cuộc trò chuyện đã lưu với Trợ lý ảo SOMS AI.
+    /// </summary>
+    [HttpGet("support-requests/ai-chat/conversations")]
+    [ProducesResponseType(typeof(List<AiConversationSummaryDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAiConversations(CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var list = await _studentPortalService.GetAiConversationsAsync(userId, cancellationToken);
+        return Ok(list);
+    }
+
+    /// <summary>
+    /// Xem chi tiết tin nhắn của một cuộc trò chuyện SOMS AI.
+    /// </summary>
+    [HttpGet("support-requests/ai-chat/conversations/{conversationId:guid}")]
+    [ProducesResponseType(typeof(AiConversationDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetAiConversationDetail([FromRoute] Guid conversationId, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var detail = await _studentPortalService.GetAiConversationDetailAsync(userId, conversationId, cancellationToken);
+        if (detail == null) return NotFound(new { message = "Không tìm thấy cuộc trò chuyện." });
+        return Ok(detail);
+    }
+
+    /// <summary>
+    /// Xóa một cuộc trò chuyện SOMS AI.
+    /// </summary>
+    [HttpDelete("support-requests/ai-chat/conversations/{conversationId:guid}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteAiConversation([FromRoute] Guid conversationId, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var deleted = await _studentPortalService.DeleteAiConversationAsync(userId, conversationId, cancellationToken);
+        if (!deleted) return NotFound(new { message = "Không tìm thấy cuộc trò chuyện để xóa." });
+        return Ok(new { success = true });
+    }
+
+    /// <summary>
+    /// Xóa toàn bộ lịch sử trò chuyện SOMS AI của học sinh hiện tại.
+    /// </summary>
+    [HttpDelete("support-requests/ai-chat/conversations")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ClearAiConversations(CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        await _studentPortalService.ClearAiConversationsAsync(userId, cancellationToken);
+        return Ok(new { success = true });
     }
 
     /// <summary>
@@ -1092,6 +1146,98 @@ public class StudentController : ControllerBase
     }
 
     /// <summary>
+    /// Tải lên ảnh đại diện mới cho hồ sơ học sinh.
+    /// </summary>
+    [HttpPost("profile/avatar")]
+    [RequestSizeLimit(3 * 1024 * 1024)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> UploadAvatar(IFormFile file, CancellationToken cancellationToken)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(new { message = "Vui lòng chọn tệp ảnh hợp lệ." });
+
+        var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+        var allowedExts = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+        if (!allowedExts.Contains(ext))
+            return BadRequest(new { message = "Chỉ hỗ trợ định dạng ảnh JPG, PNG hoặc WEBP." });
+
+        TryGetUserId(out var userId);
+        var avatarsDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "avatars");
+        Directory.CreateDirectory(avatarsDir);
+
+        var fileName = $"{userId:N}_{DateTime.UtcNow:yyyyMMddHHmmss}{ext}";
+        var fullPath = Path.Combine(avatarsDir, fileName);
+
+        await using (var stream = new FileStream(fullPath, FileMode.Create))
+        {
+            await file.CopyToAsync(stream, cancellationToken);
+        }
+
+        var avatarUrl = $"/uploads/avatars/{fileName}";
+        await _studentPortalService.UpdateAvatarAsync(userId, avatarUrl, cancellationToken);
+        return Ok(new { avatarUrl, message = "Cập nhật ảnh đại diện thành công." });
+    }
+
+    /// <summary>
+    /// Tải lên tệp đính kèm dùng chung cho học sinh (khiếu nại điểm, hoãn thi, bài tập, phiếu hỗ trợ).
+    /// </summary>
+    [HttpPost("uploads")]
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> UploadStudentAttachment(
+        IFormFile file,
+        [FromQuery] string? category = "general",
+        CancellationToken cancellationToken = default)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(new { message = "Vui lòng chọn tệp tin hợp lệ." });
+
+        var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+        var allowedExts = new[] { ".pdf", ".jpg", ".jpeg", ".png", ".webp", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".zip" };
+        if (!allowedExts.Contains(ext))
+            return BadRequest(new { message = "Định dạng tệp không được hỗ trợ." });
+
+        var allowedCategories = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "general", "homework", "postponements", "grade-disputes", "support", "exemptions"
+        };
+        var safeCategory = !string.IsNullOrWhiteSpace(category) && allowedCategories.Contains(category.Trim())
+            ? category.Trim().ToLowerInvariant()
+            : "general";
+
+        TryGetUserId(out var userId);
+        var folderName = userId.ToString("N");
+        var uploadDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", safeCategory, folderName);
+        Directory.CreateDirectory(uploadDir);
+
+        var originalFileName = Path.GetFileName(file.FileName);
+        var safeBaseName = System.Text.RegularExpressions.Regex.Replace(
+            Path.GetFileNameWithoutExtension(originalFileName),
+            @"[^a-zA-Z0-9_\-]",
+            "_");
+        if (string.IsNullOrWhiteSpace(safeBaseName)) safeBaseName = "attachment";
+        if (safeBaseName.Length > 60) safeBaseName = safeBaseName[..60];
+
+        var storedFileName = $"{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid():N}"[..24] + $"_{safeBaseName}{ext}";
+        var fullPath = Path.Combine(uploadDir, storedFileName);
+
+        await using (var stream = new FileStream(fullPath, FileMode.Create))
+        {
+            await file.CopyToAsync(stream, cancellationToken);
+        }
+
+        var url = $"/uploads/{safeCategory}/{folderName}/{storedFileName}";
+        return Ok(new
+        {
+            url,
+            fileName = originalFileName,
+            size = file.Length
+        });
+    }
+
+    /// <summary>
     /// Thay đổi mật khẩu tài khoản học sinh.
     /// </summary>
     [HttpPost("change-password")]
@@ -1145,6 +1291,7 @@ public class StudentController : ControllerBase
     /// Duyệt hoặc từ chối đơn xin nghỉ phép và tự động cập nhật nhật ký điểm danh thành có phép.
     /// </summary>
     [HttpPut("leave-requests/{id}/status")]
+    [Authorize(Roles = "teacher,academic_affairs,school_management,system_admin")]
     [ProducesResponseType(typeof(StudentLeaveRequestDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateLeaveRequestStatus([FromRoute] string id, [FromBody] UpdateLeaveRequestStatusInput input, CancellationToken cancellationToken)
     {

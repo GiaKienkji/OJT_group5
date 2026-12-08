@@ -44,6 +44,7 @@ public interface IStudentPortalService
     Task<List<AdministrativeFormTemplateDto>> GetFormTemplatesAsync(CancellationToken ct = default);
     Task<ProfileUpdateRequestDto> SubmitProfileUpdateRequestAsync(Guid userId, CreateProfileUpdateRequestInput input, CancellationToken ct = default);
     Task<bool> UpdateContactAsync(Guid userId, UpdateStudentContactDto input, CancellationToken ct = default);
+    Task<string> UpdateAvatarAsync(Guid userId, string avatarUrl, CancellationToken ct = default);
     Task<bool> ChangePasswordAsync(Guid userId, ChangePasswordRequest input, CancellationToken ct = default);
     Task<bool> VerifyProfilePasswordAsync(Guid userId, string password, CancellationToken ct = default);
     Task<List<StudentLeaveRequestDto>> GetLeaveRequestsAsync(Guid userId, CancellationToken ct = default);
@@ -68,6 +69,10 @@ public interface IStudentPortalService
 
     // Phase 3: AI Assistant & Knowledge Base
     Task<AiAssistantResponseDto> AskAiAssistantAsync(Guid userId, AiAssistantMessageInput input, CancellationToken ct = default);
+    Task<List<AiConversationSummaryDto>> GetAiConversationsAsync(Guid userId, CancellationToken ct = default);
+    Task<AiConversationDetailDto?> GetAiConversationDetailAsync(Guid userId, Guid conversationId, CancellationToken ct = default);
+    Task<bool> DeleteAiConversationAsync(Guid userId, Guid conversationId, CancellationToken ct = default);
+    Task<bool> ClearAiConversationsAsync(Guid userId, CancellationToken ct = default);
     Task<List<KnowledgeBaseArticleDto>> GetKnowledgeArticlesAsync(string? category = null, string? query = null, CancellationToken ct = default);
     Task<KnowledgeBaseArticleDto?> GetKnowledgeArticleDetailAsync(string idOrSlug, CancellationToken ct = default);
     Task<KnowledgeBaseArticleDto?> RateKnowledgeArticleAsync(string articleId, RateKnowledgeArticleInput input, CancellationToken ct = default);

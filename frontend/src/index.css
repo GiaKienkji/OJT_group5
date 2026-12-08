@@ -2,11 +2,230 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  margin: 0;
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+:root {
+  --tv4-target-size: 24px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --tv4-target-size: 44px;
+  }
+}
+
+@layer base {
+  html {
+    font-family: 'Be Vietnam Pro', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-wrap: break-word;
+    background-color: #F5F7FB;
+    color: #0F172A;
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+}
+
+.tv4-shell :where(h1, h2, h3) {
+  text-wrap: balance;
+}
+
+.tv4-shell :where(p, li) {
+  text-wrap: pretty;
+}
+
+.tv4-shell :where(button, select, textarea, input:not([type='checkbox'], [type='radio']), [role='tab']) {
+  min-block-size: var(--tv4-target-size);
+  min-inline-size: var(--tv4-target-size);
+}
+
+.tv4-shell :where(label:has(input[type='checkbox'], input[type='radio'])) {
+  min-block-size: var(--tv4-target-size);
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(15 23 42 / 0.55);
+  backdrop-filter: blur(2px);
+}
+
+/* Universal Dark Theme Overrides for SOMS platform */
+html.dark body,
+body.dark {
+  background-color: #0B1120 !important;
+  color: #F8FAFC !important;
+}
+
+html.dark .bg-white,
+body.dark .bg-white {
+  background-color: #131F37 !important;
+}
+
+html.dark .bg-slate-50,
+body.dark .bg-slate-50,
+html.dark .bg-slate-100,
+body.dark .bg-slate-100,
+html.dark .bg-slate-100\/90,
+body.dark .bg-slate-100\/90 {
+  background-color: rgba(30, 41, 59, 0.75) !important;
+}
+
+html.dark .border-slate-100,
+body.dark .border-slate-100,
+html.dark .border-slate-200,
+body.dark .border-slate-200,
+html.dark .border-slate-200\/50,
+body.dark .border-slate-200\/50,
+html.dark .border-slate-200\/60,
+body.dark .border-slate-200\/60,
+html.dark .border-slate-200\/80,
+body.dark .border-slate-200\/80 {
+  border-color: rgba(51, 65, 85, 0.7) !important;
+}
+
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+body.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+body.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(51, 65, 85, 0.6) !important;
+}
+
+html.dark .text-slate-900,
+body.dark .text-slate-900 {
+  color: #F8FAFC !important;
+}
+
+html.dark .text-slate-800,
+body.dark .text-slate-800 {
+  color: #F1F5F9 !important;
+}
+
+html.dark .text-slate-700,
+body.dark .text-slate-700 {
+  color: #E2E8F0 !important;
+}
+
+html.dark .text-slate-600,
+body.dark .text-slate-600 {
+  color: #CBD5E1 !important;
+}
+
+html.dark .text-slate-500,
+body.dark .text-slate-500 {
+  color: #94A3B8 !important;
+}
+
+html.dark tr:hover,
+body.dark tr:hover {
+  background-color: rgba(30, 41, 59, 0.5) !important;
+}
+
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+body.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark select,
+body.dark select,
+html.dark textarea,
+body.dark textarea {
+  background-color: #0F172A !important;
+  color: #F8FAFC !important;
+  border-color: #334155 !important;
+}
+
+html.dark input::placeholder,
+body.dark input::placeholder {
+  color: #64748B !important;
+}
+
+html.dark .shadow-sm,
+body.dark .shadow-sm,
+html.dark .shadow-xs,
+body.dark .shadow-xs,
+html.dark .shadow-soft-xs,
+body.dark .shadow-soft-xs,
+html.dark .shadow-soft-sm,
+body.dark .shadow-soft-sm {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.3) !important;
+}
+
+/* Banner image gradient overlay adaptation */
+html.dark .via-white\/80 {
+  --tw-gradient-stops: #131F37, rgba(19, 31, 55, 0.85) 30%, transparent !important;
+}
+html.dark .from-white {
+  --tw-gradient-from: #131F37 !important;
+}
+
+/* Custom modern scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.4);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.6);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.5);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.7);
+}
+
+/* Shimmer animation for skeleton loader */
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.animate-shimmer::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  transform: translateX(-100%);
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0,
+    rgba(255, 255, 255, 0.4) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: shimmer 1.6s infinite;
+  content: '';
+}
+
+.dark .animate-shimmer::after {
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0,
+    rgba(255, 255, 255, 0.08) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
 }
 
 @keyframes fadeIn {

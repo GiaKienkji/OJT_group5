@@ -8,7 +8,7 @@ internal sealed class AcademicYearConfiguration : IEntityTypeConfiguration<Acade
 {
     public void Configure(EntityTypeBuilder<AcademicYear> builder)
     {
-        builder.ToTable("academic_years");
+        builder.ToTable("academic_years", "public");
         builder.HasKey(row => row.Id);
         builder.Property(row => row.StartDate).HasColumnName("start_date");
         builder.Property(row => row.EndDate).HasColumnName("end_date");
@@ -24,16 +24,16 @@ internal sealed class SemesterConfiguration : IEntityTypeConfiguration<Semester>
 {
     public void Configure(EntityTypeBuilder<Semester> builder)
     {
-        builder.ToTable("semesters");
+        builder.ToTable("semesters", "public");
         builder.HasKey(row => row.Id);
         builder.Property(row => row.Id).HasColumnName("id");
         builder.Property(row => row.AcademicYearId).HasColumnName("academic_year_id");
         builder.Property(row => row.Name).HasColumnName("name");
-        builder.Property(row => row.Ordinal).HasColumnName("ordinal");
+        builder.Property(row => row.Ordinal).HasColumnName("ordinal").HasConversion<short>();
         builder.Property(row => row.StartDate).HasColumnName("start_date");
         builder.Property(row => row.EndDate).HasColumnName("end_date");
         builder.Property(row => row.Status).HasColumnName("status");
-        builder.HasOne<AcademicYear>().WithMany().HasForeignKey(row => row.AcademicYearId);
+        builder.HasOne<AcademicYear>().WithMany(year => year.Semesters).HasForeignKey(row => row.AcademicYearId);
     }
 }
 

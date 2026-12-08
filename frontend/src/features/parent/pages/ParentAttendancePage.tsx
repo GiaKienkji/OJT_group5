@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSelectedChild } from '../contexts/SelectedChildContext';
 import { parentApi } from '../services/parentApi';
+import { studentToast } from '../../student/components/StudentFeedbackHost';
 import { 
   ChildAttendanceSummary, 
   ParentLeaveRequest, 
@@ -54,11 +55,12 @@ export const ParentAttendancePage: React.FC = () => {
   const [isAllRecordsModalOpen, setIsAllRecordsModalOpen] = useState(false);
 
   // Form states
-  const [formLeaveType, setFormLeaveType] = useState('Nghỉ 1 ngày (Có phép)');
+  const [formLeaveType, setFormLeaveType] = useState('Xin nghỉ 1 ngày (Có phép)');
   const [formStartDate, setFormStartDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [formEndDate, setFormEndDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [formReason, setFormReason] = useState('');
   const [formAttachmentName, setFormAttachmentName] = useState<string | null>(null);
+  const [formAttachmentFile, setFormAttachmentFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
 
@@ -106,12 +108,18 @@ export const ParentAttendancePage: React.FC = () => {
         return dateStr;
       };
 
+      let uploadedUrl: string | undefined;
+      if (formAttachmentFile) {
+        const uploaded = await parentApi.uploadLeaveAttachment(formAttachmentFile);
+        uploadedUrl = uploaded.url;
+      }
+
       const input: CreateLeaveRequestInput = {
         studentId: selectedChild.studentId,
         startDate: formatDateStr(formStartDate),
         endDate: formatDateStr(formEndDate || formStartDate),
         reason: `${formLeaveType}: ${formReason.trim()}`,
-        attachmentUrl: formAttachmentName ? `/attachments/${formAttachmentName}` : undefined
+        attachmentUrl: uploadedUrl
       };
 
       const newReq = await parentApi.createLeaveRequest(input);
@@ -122,9 +130,10 @@ export const ParentAttendancePage: React.FC = () => {
         setSubmitSuccess(false);
         setFormReason('');
         setFormAttachmentName(null);
+        setFormAttachmentFile(null);
       }, 1200);
     } catch (err) {
-      alert('Không thể gửi đơn xin nghỉ. Vui lòng thử lại sau.');
+      studentToast('Không thể gửi đơn xin nghỉ. Vui lòng thử lại sau.', 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -165,7 +174,7 @@ export const ParentAttendancePage: React.FC = () => {
   const handleExportCsv = () => {
     const list = attendance?.recentRecords || [];
     if (list.length === 0) {
-      alert('Không có dữ liệu điểm danh để xuất báo cáo.');
+      studentToast('Không có dữ liệu điểm danh để xuất báo cáo.', 'warning');
       return;
     }
 
@@ -199,52 +208,57 @@ export const ParentAttendancePage: React.FC = () => {
   const approvedCount = leaveRequests.filter(r => r.status === 'approved').length;
   const rejectedCount = leaveRequests.filter(r => r.status === 'rejected').length;
 
-  // Calendar matrix configuration for November 2026
-  // November 1, 2026 was a Sunday (CN). Monday (T2) start means Oct 26-31 fill row 1.
-  const calendarDays = [
-    { day: 26, isCurrentMonth: false },
-    { day: 27, isCurrentMonth: false },
-    { day: 28, isCurrentMonth: false },
-    { day: 29, isCurrentMonth: false },
-    { day: 30, isCurrentMonth: false },
-    { day: 31, isCurrentMonth: false },
-    { day: 1, isCurrentMonth: true, status: 'weekend' },
-    { day: 2, isCurrentMonth: true, status: 'present' },
-    { day: 3, isCurrentMonth: true, status: 'present' },
-    { day: 4, isCurrentMonth: true, status: 'present' },
-    { day: 5, isCurrentMonth: true, status: 'present' },
-    { day: 6, isCurrentMonth: true, status: 'present' },
-    { day: 7, isCurrentMonth: true, status: 'weekend' },
-    { day: 8, isCurrentMonth: true, status: 'weekend' },
-    { day: 9, isCurrentMonth: true, status: 'present' },
-    { day: 10, isCurrentMonth: true, status: 'present' },
-    { day: 11, isCurrentMonth: true, status: 'present' },
-    { day: 12, isCurrentMonth: true, status: 'late', note: 'Vào lớp lúc 07:15' },
-    { day: 13, isCurrentMonth: true, status: 'present' },
-    { day: 14, isCurrentMonth: true, status: 'absent', note: 'Ốm, có giấy xin phép' },
-    { day: 15, isCurrentMonth: true, status: 'weekend' },
-    { day: 16, isCurrentMonth: true, status: 'future' },
-    { day: 17, isCurrentMonth: true, status: 'future' },
-    { day: 18, isCurrentMonth: true, status: 'future' },
-    { day: 19, isCurrentMonth: true, status: 'future' },
-    { day: 20, isCurrentMonth: true, status: 'future' },
-    { day: 21, isCurrentMonth: true, status: 'weekend' },
-    { day: 22, isCurrentMonth: true, status: 'weekend' },
-    { day: 23, isCurrentMonth: true, status: 'future' },
-    { day: 24, isCurrentMonth: true, status: 'future' },
-    { day: 25, isCurrentMonth: true, status: 'future' },
-    { day: 26, isCurrentMonth: true, status: 'future' },
-    { day: 27, isCurrentMonth: true, status: 'future' },
-    { day: 28, isCurrentMonth: true, status: 'weekend' },
-    { day: 29, isCurrentMonth: true, status: 'weekend' },
-    { day: 30, isCurrentMonth: true, status: 'future' },
-    { day: 1, isCurrentMonth: false },
-    { day: 2, isCurrentMonth: false },
-    { day: 3, isCurrentMonth: false },
-    { day: 4, isCurrentMonth: false },
-    { day: 5, isCurrentMonth: false },
-    { day: 6, isCurrentMonth: false },
-  ];
+  // Dynamic calendar matrix computed from currentMonth & attendance records
+  const calendarDays = React.useMemo(() => {
+    const { month, year } = currentMonth;
+    const firstDayOfMonth = new Date(year, month - 1, 1);
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const prevMonthDays = new Date(year, month - 1, 0).getDate();
+    // Monday-first offset (Mon=0 ... Sun=6)
+    const startOffset = (firstDayOfMonth.getDay() + 6) % 7;
+
+    const recordMap = new Map<number, { status: string; note?: string }>();
+    (attendance?.recentRecords || []).forEach((rec) => {
+      const parts = rec.date.split('/');
+      if (parts.length === 3) {
+        const d = parseInt(parts[0], 10);
+        const m = parseInt(parts[1], 10);
+        const y = parseInt(parts[2], 10);
+        if (m === month && y === year) {
+          const mapped = rec.status === 'excused' || rec.status === 'absent' ? 'absent' : rec.status;
+          recordMap.set(d, { status: mapped, note: rec.reason && rec.reason !== '-' ? rec.reason : rec.statusTextVi });
+        }
+      }
+    });
+
+    const today = new Date();
+    const cells: Array<{ day: number; isCurrentMonth: boolean; status?: string; note?: string }> = [];
+
+    for (let i = startOffset - 1; i >= 0; i--) {
+      cells.push({ day: prevMonthDays - i, isCurrentMonth: false });
+    }
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const cellDate = new Date(year, month - 1, d);
+      const dow = cellDate.getDay();
+      const rec = recordMap.get(d);
+      if (dow === 0 || dow === 6) {
+        cells.push({ day: d, isCurrentMonth: true, status: 'weekend' });
+      } else if (rec) {
+        cells.push({ day: d, isCurrentMonth: true, status: rec.status, note: rec.note });
+      } else if (cellDate > today) {
+        cells.push({ day: d, isCurrentMonth: true, status: 'future' });
+      } else {
+        cells.push({ day: d, isCurrentMonth: true, status: 'present' });
+      }
+    }
+
+    const trailing = (7 - (cells.length % 7)) % 7;
+    for (let d = 1; d <= trailing; d++) {
+      cells.push({ day: d, isCurrentMonth: false });
+    }
+    return cells;
+  }, [currentMonth, attendance]);
 
   return (
     <div className="space-y-5">
@@ -1039,6 +1053,7 @@ export const ParentAttendancePage: React.FC = () => {
                       className="hidden"
                       onChange={(e) => {
                         if (e.target.files && e.target.files[0]) {
+                          setFormAttachmentFile(e.target.files[0]);
                           setFormAttachmentName(e.target.files[0].name);
                         }
                       }}

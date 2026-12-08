@@ -21,6 +21,10 @@ public class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
         _factory = factory.WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnection"] = "Host=YOUR_SUPABASE_HOST"
+            }));
             builder.ConfigureTestServices(services =>
             {
                 var controllerEnvironment = new Mock<IWebHostEnvironment>();
@@ -61,12 +65,7 @@ public class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
     public async Task GetDatabaseHealth_DefaultConfiguration_Returns503WithSafeJson()
     {
         // Arrange
-        using var host = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
-            config.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:DefaultConnection"] = "Host=YOUR_SUPABASE_HOST"
-            })));
-        using var client = host.CreateClient();
+        using var client = _factory.CreateClient();
 
         // Act
         var response = await client.GetAsync("/api/dev/database-health");
@@ -96,13 +95,14 @@ public class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
             .Setup(s => s.CheckHealthAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(DatabaseHealthResult.Healthy(12, new List<string> { "schools", "classes" }));
 
-        var client = _factory.WithWebHostBuilder(builder =>
+        using var host = _factory.WithWebHostBuilder(builder =>
         {
             builder.ConfigureTestServices(services =>
             {
                 services.AddScoped(_ => mockHealthService.Object);
             });
-        }).CreateClient();
+        });
+        using var client = host.CreateClient();
 
         // Act
         var response = await client.GetAsync("/api/dev/database-health");

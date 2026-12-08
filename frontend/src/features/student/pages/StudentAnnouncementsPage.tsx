@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { studentToast } from '../components/StudentFeedbackHost';
 import {
   Megaphone,
   Star,
@@ -784,7 +785,7 @@ export const StudentAnnouncementsPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       navigator.clipboard?.writeText(window.location.href);
-                      alert('Đã sao chép liên kết thông báo vào bộ nhớ đệm!');
+                      studentToast('Đã sao chép liên kết thông báo vào bộ nhớ đệm!', 'success');
                     }}
                     className="p-2 rounded-xl border border-slate-200/80 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
                     title="Chia sẻ thông báo"

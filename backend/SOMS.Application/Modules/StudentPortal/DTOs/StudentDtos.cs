@@ -517,38 +517,38 @@ public class AnnouncementRsvpInput
 
 public class StudentNotificationPreferencesDto
 {
-    public bool InAppNotifications { get; set; } = true;
-    public bool InAppSound { get; set; } = true;
-    public bool EmailNotifications { get; set; } = true;
-    public string EmailAddress { get; set; } = "minhanh.hs230145@soms.edu.vn";
-    public bool EmailInstantUrgent { get; set; } = true;
-    public bool EmailDailyDigest { get; set; } = false;
-    public bool SmsNotifications { get; set; } = true;
-    public string PhoneNumber { get; set; } = "0912 345 678";
-    public bool NotifyExamSchedule { get; set; } = true;
-    public bool NotifyGrades { get; set; } = true;
-    public bool NotifyAttendance { get; set; } = true;
-    public bool NotifyFeeTuition { get; set; } = true;
-    public bool NotifyActivities { get; set; } = true;
-    public bool EnableQuietHours { get; set; } = true;
+    public bool InAppPopupEnabled { get; set; } = true;
+    public bool InAppSoundEnabled { get; set; } = true;
+    public bool EmailNotificationEnabled { get; set; } = true;
+    public string EmailDigestFrequency { get; set; } = "instant_urgent"; // instant_urgent, daily, weekly, off
+    public bool SmsNotificationEnabled { get; set; } = false;
+    public bool ZaloNotificationEnabled { get; set; } = true;
+    public bool SubscribeExams { get; set; } = true;
+    public bool SubscribeGrades { get; set; } = true;
+    public bool SubscribeAttendance { get; set; } = true;
+    public bool SubscribeFees { get; set; } = true;
+    public bool SubscribeActivities { get; set; } = true;
+    public bool QuietHoursEnabled { get; set; } = true;
     public string QuietHoursStart { get; set; } = "22:00";
     public string QuietHoursEnd { get; set; } = "06:00";
 }
 
 public class UpdateNotificationPreferencesInput
 {
-    public bool InAppNotifications { get; set; } = true;
-    public bool InAppSound { get; set; } = true;
-    public bool EmailNotifications { get; set; } = true;
-    public bool EmailInstantUrgent { get; set; } = true;
-    public bool EmailDailyDigest { get; set; } = false;
-    public bool SmsNotifications { get; set; } = true;
-    public bool NotifyExamSchedule { get; set; } = true;
-    public bool NotifyGrades { get; set; } = true;
-    public bool NotifyAttendance { get; set; } = true;
-    public bool NotifyFeeTuition { get; set; } = true;
-    public bool NotifyActivities { get; set; } = true;
-    public bool EnableQuietHours { get; set; } = true;
+    public bool InAppPopupEnabled { get; set; } = true;
+    public bool InAppSoundEnabled { get; set; } = true;
+    public bool EmailNotificationEnabled { get; set; } = true;
+    public string EmailDigestFrequency { get; set; } = "instant_urgent";
+    public bool SmsNotificationEnabled { get; set; } = false;
+    public bool ZaloNotificationEnabled { get; set; } = true;
+    public bool SubscribeExams { get; set; } = true;
+    public bool SubscribeGrades { get; set; } = true;
+    public bool SubscribeAttendance { get; set; } = true;
+    public bool SubscribeFees { get; set; } = true;
+    public bool SubscribeActivities { get; set; } = true;
+    public bool QuietHoursEnabled { get; set; } = true;
+    public string QuietHoursStart { get; set; } = "22:00";
+    public string QuietHoursEnd { get; set; } = "06:00";
 }
 
 public class AnnouncementInquiryDto
@@ -968,20 +968,61 @@ public class AdministrativeFormTemplateDto
 // Phase 3: AI Assistant & Knowledge Base DTOs
 // ==========================================
 
+public class AiChatHistoryItemDto
+{
+    public string Role { get; set; } = "user"; // "user" | "model"
+    public string Text { get; set; } = string.Empty;
+}
+
 public class AiAssistantMessageInput
 {
     public string Message { get; set; } = string.Empty;
     public string? ConversationId { get; set; }
     public string? Context { get; set; }
+    public List<AiChatHistoryItemDto>? History { get; set; }
 }
 
 public class AiAssistantResponseDto
 {
+    public Guid? ConversationId { get; set; }
+    public string? ConversationTitle { get; set; }
     public string Response { get; set; } = string.Empty;
     public List<string> SuggestedQuestions { get; set; } = new();
     public string? ActionLink { get; set; }
     public string? ActionText { get; set; }
+    public string? Source { get; set; }
     public DateTime Timestamp { get; set; } = DateTime.Now;
+}
+
+public class AiConversationSummaryDto
+{
+    public Guid Id { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string LastMessagePreview { get; set; } = string.Empty;
+    public int MessageCount { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+public class AiChatMessageDto
+{
+    public Guid Id { get; set; }
+    public string Sender { get; set; } = "user"; // "user" | "ai"
+    public string Text { get; set; } = string.Empty;
+    public string? ActionLink { get; set; }
+    public string? ActionText { get; set; }
+    public List<string> SuggestedQuestions { get; set; } = new();
+    public string? Source { get; set; }
+    public DateTime Timestamp { get; set; }
+}
+
+public class AiConversationDetailDto
+{
+    public Guid Id { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public List<AiChatMessageDto> Messages { get; set; } = new();
 }
 
 public class KnowledgeBaseArticleDto

@@ -26,7 +26,13 @@ const SERVICE_ICONS: Record<string, React.ComponentType<{ className?: string }>>
   'shield-alert': ShieldAlert
 };
 
-export const AdministrativeServicesSection: React.FC = () => {
+interface AdministrativeServicesSectionProps {
+  onRequestCreated?: () => void;
+}
+
+export const AdministrativeServicesSection: React.FC<AdministrativeServicesSectionProps> = ({
+  onRequestCreated
+}) => {
   const [services, setServices] = useState<StudentAdministrativeService[]>([]);
   const [documentRequests, setDocumentRequests] = useState<StudentDocumentRequest[]>([]);
   const [formTemplates, setFormTemplates] = useState<AdministrativeFormTemplate[]>([]);
@@ -62,50 +68,72 @@ export const AdministrativeServicesSection: React.FC = () => {
   const handleApplySuccess = (newDoc: StudentDocumentRequest) => {
     setDocumentRequests((prev) => [newDoc, ...prev]);
     setActiveSubTab('requests');
+    onRequestCreated?.();
   };
 
   const handleDownloadTemplate = (template: AdministrativeFormTemplate) => {
-    const content = `TRƯỜNG THPT CHUYÊN SOMS
-BIỂU MẪU HÀNH CHÍNH CHUẨN
-------------------------------------------------------------
-MÃ BIỂU MẪU: ${template.code}
-TIÊU ĐỀ: ${template.title.toUpperCase()}
-MÔ TẢ: ${template.description}
-ĐỊNH DẠNG TÀI LIỆU: ${template.fileType} (${template.fileSize})
-------------------------------------------------------------
+    const htmlDoc = `<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>${template.code} - ${template.title}</title>
+<style>
+  body { font-family: "Times New Roman", serif; font-size: 13pt; line-height: 1.6; margin: 2cm; color: #111; }
+  .header { text-align: center; margin-bottom: 20px; }
+  .header h3 { margin: 0; font-size: 13pt; text-transform: uppercase; }
+  .header p { margin: 4px 0; font-weight: bold; }
+  .title { text-align: center; font-size: 15pt; font-weight: bold; margin: 24px 0 8px; text-transform: uppercase; }
+  .meta { text-align: center; font-size: 11pt; color: #555; margin-bottom: 20px; }
+  .section { margin: 14px 0; }
+  .sign { width: 100%; margin-top: 36px; border-collapse: collapse; }
+  .sign td { width: 50%; text-align: center; vertical-align: top; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <h3>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</h3>
+    <p>Độc lập - Tự do - Hạnh phúc</p>
+    <p>─── ★ ───</p>
+  </div>
+  <div class="title">${template.title}</div>
+  <div class="meta">Mã biểu mẫu: ${template.code} • Trường THPT Chuyên SOMS</div>
+  <div class="section">
+    <p><strong>Kính gửi:</strong> Ban Giám hiệu Trường THPT Chuyên SOMS và Phòng Giáo vụ / Bộ phận Một cửa</p>
+  </div>
+  <div class="section">
+    <p><strong>1. Thông tin học sinh / Người làm đơn:</strong></p>
+    <p>- Họ và tên học sinh: ........................................................................</p>
+    <p>- Ngày sinh: ......./......./........... &nbsp;&nbsp; Mã học sinh: ...................... &nbsp;&nbsp; Lớp: .............</p>
+    <p>- Họ và tên phụ huynh: .......................................................................</p>
+    <p>- Số điện thoại liên hệ: .......................................................................</p>
+  </div>
+  <div class="section">
+    <p><strong>2. Nội dung đề nghị:</strong></p>
+    <p>${template.description}</p>
+    <p>Lý do chi tiết: .....................................................................................</p>
+    <p>...........................................................................................................</p>
+  </div>
+  <div class="section">
+    <p><strong>3. Hồ sơ / minh chứng kèm theo:</strong></p>
+    <p>1. ........................................................................................................</p>
+    <p>2. ........................................................................................................</p>
+  </div>
+  <p>Gia đình và học sinh xin cam kết thông tin trên là hoàn toàn chính xác.</p>
+  <table class="sign">
+    <tr>
+      <td><strong>Ý KIẾN CHA MẸ HỌC SINH</strong><br/><em>(Ký và ghi rõ họ tên)</em></td>
+      <td><em>Ngày ...... tháng ...... năm 2026</em><br/><strong>NGƯỜI LÀM ĐƠN</strong><br/><em>(Ký và ghi rõ họ tên)</em></td>
+    </tr>
+  </table>
+</body>
+</html>`;
 
-Kính gửi: BAN GIÁM HIỆU TRƯỜNG THPT CHUYÊN SOMS
-Đồng kính gửi: PHÒNG GIÁO VỤ / BỘ PHẬN TIẾP NHẬN MỘT CỬA
-
-1. THÔNG TIN HỌC SINH / NGƯỜI LÀM ĐƠN:
-- Họ và tên: ............................................................
-- Ngày sinh: ....../...... /..........   Giới tính: [ ] Nam  [ ] Nữ
-- Mã số học sinh: ....................   Lớp: ...........................
-- Họ tên cha / mẹ: .....................................................
-- Số điện thoại liên hệ: ..............................................
-
-2. NỘI DUNG ĐỀ NGHỊ:
-Kính đề nghị Ban Giám hiệu xem xét, phê duyệt nội dung theo quy định hiện hành.
-Lý do chi tiết:
-........................................................................
-........................................................................
-........................................................................
-
-3. TÀI LIỆU MINH CHỨNG KÈM THEO:
-1. .....................................................................
-2. .....................................................................
-
-Học sinh và gia đình cam kết các thông tin khai báo trên là hoàn toàn chính xác.
-
-                                  Hà Nội, ngày ...... tháng ...... năm 2026
-       Ý KIẾN CHA MẸ HỌC SINH                     NGƯỜI LÀM ĐƠN
-            (Ký và ghi rõ họ tên)               (Ký và ghi rõ họ tên)`;
-
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const safeFileName = `${template.code || 'bieu-mau'}.doc`;
+    const blob = new Blob(['\ufeff', htmlDoc], { type: 'application/msword;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = template.downloadFileName || `${template.code}.txt`;
+    link.download = safeFileName;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

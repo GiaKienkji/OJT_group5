@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ParentSidebar } from '../components/ParentSidebar';
 import { ParentHeader } from '../components/ParentHeader';
 import { ParentBottomNav } from '../components/ParentBottomNav';
+import { StudentFeedbackHost } from '../../student/components/StudentFeedbackHost';
 import { useParentProfile } from '../hooks/useParentProfile';
 import { SelectedChildProvider, useSelectedChild } from '../contexts/SelectedChildContext';
 import { parentApi } from '../services/parentApi';
@@ -58,7 +59,11 @@ const ParentLayoutContent: React.FC<ParentLayoutProps> = ({
   useEffect(() => {
     let es: EventSource | null = null;
     try {
-      es = new EventSource('/api/parent/notifications/stream');
+      const token = localStorage.getItem('soms_access_token') || sessionStorage.getItem('soms_access_token');
+      const streamUrl = token
+        ? `/api/parent/notifications/stream?access_token=${encodeURIComponent(token)}`
+        : '/api/parent/notifications/stream';
+      es = new EventSource(streamUrl);
       es.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
@@ -148,6 +153,9 @@ const ParentLayoutContent: React.FC<ParentLayoutProps> = ({
           unreadCount={liveUnreadCount}
         />
       </div>
+
+      {/* Global Toast & Confirm Modal Host */}
+      <StudentFeedbackHost />
 
       {/* Real-time Push Toast */}
       {realtimeBanner && (

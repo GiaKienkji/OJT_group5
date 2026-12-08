@@ -30,7 +30,7 @@ public sealed class AcademicReportsController(SomsDbContext db, TimeProvider clo
             FROM public.classes c JOIN public.academic_years ay
                 ON ay.id = c.academic_year_id AND ay.school_id = c.school_id
             WHERE c.school_id = {school}
-            UNION ALL SELECT 'subject', id, name, NULL, NULL FROM public.subjects WHERE school_id = {school}
+            UNION ALL SELECT 'subject', id, subject_name, NULL, NULL FROM public.subjects WHERE school_id = {school}
             UNION ALL SELECT 'teacher', id, full_name, NULL, NULL FROM public.staff WHERE school_id = {school} AND kind = 'teacher'
             UNION ALL SELECT 'semester', se.id, ay.name || ' · ' || se.name, ay.id, ay.name FROM public.semesters se
                 JOIN public.academic_years ay ON ay.id = se.academic_year_id WHERE ay.school_id = {school}
@@ -102,7 +102,7 @@ public sealed class AcademicReportsController(SomsDbContext db, TimeProvider clo
             """).ToListAsync(ct)).Select(item => (item.SlotId, item.OnDate)).ToHashSet();
         var today = await SchoolToday(school, ct);
         var grades = await Db.Database.SqlQuery<GradeProgress>($"""
-            SELECT a.id AS "Id", ta.semester_id AS "SemesterId", c.code AS "ClassCode", s.name AS "Subject",
+            SELECT a.id AS "Id", ta.semester_id AS "SemesterId", c.code AS "ClassCode", s.subject_name AS "Subject",
                 y.name AS "AcademicYear", a.name AS "Title", a.assessed_on AS "AssessedOn",
                 count(DISTINCT e.student_id) FILTER (WHERE g.score IS NOT NULL) AS "Entered",
                 count(DISTINCT st.id) AS "Expected"
@@ -118,7 +118,7 @@ public sealed class AcademicReportsController(SomsDbContext db, TimeProvider clo
               AND (CAST({classId} AS uuid) IS NULL OR c.id = {classId})
               AND (CAST({subjectId} AS uuid) IS NULL OR s.id = {subjectId})
               AND (a.assessed_on IS NULL OR a.assessed_on BETWEEN {from} AND {to} AND a.assessed_on <= {today})
-            GROUP BY a.id, ta.semester_id, y.name, c.code, s.name
+            GROUP BY a.id, ta.semester_id, y.name, c.code, s.subject_name
             ORDER BY a.assessed_on NULLS LAST, c.code, a.id
             """).ToListAsync(ct);
         return Ok(new

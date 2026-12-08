@@ -1736,7 +1736,7 @@ export const ParentFeesPage: React.FC = () => {
                 </h4>
                 <div className="text-[11px] text-slate-600 space-y-1">
                   <div>• Ngân hàng: <strong>Vietcombank (Chi nhánh Hà Nội)</strong></div>
-                  <div>• Số tài khoản: <strong>1023456789</strong></div>
+                  <div>• Số tài khoản: <strong>1029384756</strong></div>
                   <div>• Tên chủ tài khoản: <strong>TRUONG THPT CHUYEN HOC LAI</strong></div>
                   <div>• Cú pháp: <strong>SOMS [Mã HS] [Họ tên học sinh] NOP HOC PHI</strong></div>
                 </div>

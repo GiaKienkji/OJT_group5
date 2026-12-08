@@ -38,6 +38,19 @@ public class SomsDbContext : DbContext
     public DbSet<ElectronicReceipt> ElectronicReceipts => Set<ElectronicReceipt>();
     public DbSet<StudentFeeExemptionRequest> StudentFeeExemptionRequests => Set<StudentFeeExemptionRequest>();
 
+    // AI Assistant Chat History (Lịch sử trò chuyện Trợ lý ảo SOMS AI)
+    public DbSet<StudentAiConversation> StudentAiConversations => Set<StudentAiConversation>();
+    public DbSet<StudentAiMessage> StudentAiMessages => Set<StudentAiMessage>();
+
+    // TV1 Core Modules: Academic Years, Approval Engine, Tasks, Audit Logs
+    public DbSet<AcademicYear> AcademicYears => Set<AcademicYear>();
+    public DbSet<Semester> Semesters => Set<Semester>();
+    public DbSet<ApprovalRequest> ApprovalRequests => Set<ApprovalRequest>();
+    public DbSet<ApprovalHistory> ApprovalHistories => Set<ApprovalHistory>();
+    public DbSet<SchoolTask> SchoolTasks => Set<SchoolTask>();
+    public DbSet<TaskAssignment> TaskAssignments => Set<TaskAssignment>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

@@ -1150,18 +1150,55 @@ export interface CreateAnnouncementInquiryInput {
 // Phase 3: AI Assistant & Knowledge Base
 // ==========================================
 
+export interface AiChatHistoryItem {
+  role: 'user' | 'model';
+  text: string;
+}
+
 export interface AiAssistantMessageInput {
   message: string;
   conversationId?: string;
   context?: string;
+  history?: AiChatHistoryItem[];
 }
 
 export interface AiAssistantResponse {
+  conversationId?: string;
+  conversationTitle?: string;
   response: string;
   suggestedQuestions: string[];
   actionLink?: string;
   actionText?: string;
+  source?: 'gemini' | 'fallback' | string;
   timestamp: string;
+}
+
+export interface AiConversationSummary {
+  id: string;
+  title: string;
+  lastMessagePreview: string;
+  messageCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiChatMessageDto {
+  id: string;
+  sender: 'user' | 'ai';
+  text: string;
+  actionLink?: string;
+  actionText?: string;
+  suggestedQuestions: string[];
+  source?: string;
+  timestamp: string;
+}
+
+export interface AiConversationDetail {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: AiChatMessageDto[];
 }
 
 export interface KnowledgeBaseArticle {
