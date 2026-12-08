@@ -7,11 +7,17 @@ namespace SOMS.Infrastructure.Authorization;
 
 public class PermissionRequirement : IAuthorizationRequirement
 {
-    public string Permission { get; }
+    public string Permission => Permissions[0];
+    public IReadOnlyList<string> Permissions { get; }
 
-    public PermissionRequirement(string permission)
+    public PermissionRequirement(params string[] permissions)
     {
-        Permission = permission;
+        var items = permissions
+            .SelectMany(p => p.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (items.Length == 0) throw new ArgumentException("At least one permission is required.", nameof(permissions));
+        Permissions = items;
     }
 }
 
@@ -32,15 +38,13 @@ public class PermissionAuthorizationHandler : AuthorizationHandler<PermissionReq
             return;
         }
 
-        // 1. Fast path: Check permission claim from JWT
-        var permClaims = user.FindAll("permissions").Select(c => c.Value);
-        if (permClaims.Contains(requirement.Permission, StringComparer.OrdinalIgnoreCase))
+        var permClaims = user.FindAll("permissions").Select(c => c.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (requirement.Permissions.Any(permClaims.Contains))
         {
             context.Succeed(requirement);
             return;
         }
 
-        // 2. Dynamic DB path: revalidate permissions against database (anti-stale / role change check)
         var userIdStr = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         if (!Guid.TryParse(userIdStr, out var userId))
         {
@@ -49,6 +53,7 @@ public class PermissionAuthorizationHandler : AuthorizationHandler<PermissionReq
 
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SomsDbContext>();
+        var lowered = requirement.Permissions.Select(p => p.ToLowerInvariant()).ToArray();
 
         var hasPermission = await db.SchoolMemberships
             .Where(m => m.UserId == userId && m.Status == "active")
@@ -56,7 +61,7 @@ public class PermissionAuthorizationHandler : AuthorizationHandler<PermissionReq
                 m => m.RoleCode.ToLower(),
                 rp => rp.RoleCode.ToLower(),
                 (m, rp) => rp.PermissionCode)
-            .AnyAsync(p => p.ToLower() == requirement.Permission.ToLower());
+            .AnyAsync(p => lowered.Contains(p.ToLower()));
 
         if (hasPermission)
         {

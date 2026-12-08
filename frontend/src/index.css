@@ -2,20 +2,59 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --tv4-target-size: 24px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --tv4-target-size: 44px;
+  }
+}
+
 @layer base {
   html {
     font-family: 'Be Vietnam Pro', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     scroll-behavior: smooth;
   }
-  
+
   body {
     margin: 0;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overflow-wrap: break-word;
     background-color: #F5F7FB;
     color: #0F172A;
     transition: background-color 200ms ease, color 200ms ease;
   }
+}
+
+.tv4-shell :where(h1, h2, h3) {
+  text-wrap: balance;
+}
+
+.tv4-shell :where(p, li) {
+  text-wrap: pretty;
+}
+
+.tv4-shell :where(button, select, textarea, input:not([type='checkbox'], [type='radio']), [role='tab']) {
+  min-block-size: var(--tv4-target-size);
+  min-inline-size: var(--tv4-target-size);
+}
+
+.tv4-shell :where(label:has(input[type='checkbox'], input[type='radio'])) {
+  min-block-size: var(--tv4-target-size);
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(15 23 42 / 0.55);
+  backdrop-filter: blur(2px);
 }
 
 /* Universal Dark Theme Overrides for SOMS platform */
