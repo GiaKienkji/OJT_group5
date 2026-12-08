@@ -7,6 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using SOMS.Application.Common.Interfaces;
 using SOMS.Application.Common.Models;
+using SOMS.Application.Modules.Admin.Interfaces;
+using SOMS.Application.Modules.Management.Interfaces;
 using SOMS.Application.Modules.StudentPortal.Interfaces;
 using SOMS.Application.Modules.ParentPortal.Interfaces;
 using SOMS.Application.Modules.AccountantPortal.Interfaces;
@@ -56,6 +58,17 @@ public static class DependencyInjection
         services.AddScoped<IStudentTimetableNoteService, StudentTimetableNoteService>();
         services.AddScoped<IParentPortalService, ParentPortalService>();
         services.AddScoped<IAccountantFeeService, AccountantFeeService>();
+
+        // Register Admin Services (TV1)
+        services.AddScoped<IUserManagementService, UserManagementService>();
+        services.AddScoped<IRolePermissionService, RolePermissionService>();
+        services.AddScoped<ISystemConfigService, SystemConfigService>();
+        services.AddScoped<IAuditLogService, AuditLogService>();
+
+        // Register School Management & Approval Engine Services (TV1)
+        services.AddScoped<IApprovalEngineService, ApprovalEngineService>();
+        services.AddScoped<ITaskManagementService, TaskManagementService>();
+        services.AddScoped<ISchoolManagementService, SchoolManagementService>();
 
         // Register Permission Authorization Handler
         services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
