@@ -8,6 +8,8 @@ interface StudentAnnouncementsContextType {
   markAsRead: (id: string) => Promise<void>;
   markAllAsRead: () => Promise<void>;
   toggleBookmark: (id: string) => void;
+  acknowledgeAnnouncement: (id: string) => Promise<void>;
+  submitRsvp: (id: string, rsvpData: NonNullable<AnnouncementItem['rsvpData']>) => Promise<void>;
   isLoading: boolean;
 }
 
@@ -25,6 +27,11 @@ export const INITIAL_ANNOUNCEMENTS: AnnouncementItem[] = [
     authorName: 'Phòng Giáo vụ',
     category: 'exam',
     categoryNameVi: 'Kiểm tra – Thi',
+    scope: 'grade',
+    scopeNameVi: 'Khối 11',
+    urgency: 'urgent',
+    requiresAcknowledgement: true,
+    isAcknowledged: false,
     isImportant: true,
     isRead: false,
     isBookmarked: false,
@@ -58,12 +65,17 @@ export const INITIAL_ANNOUNCEMENTS: AnnouncementItem[] = [
     authorName: 'Đoàn trường',
     category: 'activity',
     categoryNameVi: 'Hoạt động',
+    scope: 'school',
+    scopeNameVi: 'Toàn trường',
+    urgency: 'important',
+    hasRsvp: true,
+    isRsvpSubmitted: false,
     isImportant: true,
     isRead: false,
     isBookmarked: false,
     viewsCount: 245,
     salutation: 'Kính gửi: Toàn thể đoàn viên, thanh niên và học sinh các chi đoàn,',
-    intro: 'Đoàn trường THPT Nguyễn Trãi ban hành kế hoạch tổ chức chuỗi hoạt động ngoại khóa tháng 11:',
+    intro: 'Đoàn trường THPT Chuyên “Học Lại” ban hành kế hoạch tổ chức chuỗi hoạt động ngoại khóa tháng 11:',
     tableRows: [
       { col1: 'Thi đua Hoa điểm 10', col2: '01/11 – 18/11/2026', col3: 'Toàn trường', col4: 'Cá nhân & Lớp' },
       { col1: 'Hội diễn Văn nghệ Tri ân', col2: 'Thứ Sáu, 14/11/2026', col3: '14:00 – 17:00', col4: 'Hội trường A' },
@@ -122,6 +134,10 @@ export const INITIAL_ANNOUNCEMENTS: AnnouncementItem[] = [
     authorName: 'Phòng Giáo vụ',
     category: 'study',
     categoryNameVi: 'Học tập',
+    scope: 'school',
+    scopeNameVi: 'Toàn trường',
+    hasRsvp: true,
+    isRsvpSubmitted: false,
     isImportant: false,
     isRead: true,
     isBookmarked: false,
@@ -154,12 +170,16 @@ export const INITIAL_ANNOUNCEMENTS: AnnouncementItem[] = [
     authorName: 'Ban Thi đua – Khen thưởng',
     category: 'study',
     categoryNameVi: 'Học tập',
+    scope: 'school',
+    scopeNameVi: 'Toàn trường',
+    hasRsvp: true,
+    isRsvpSubmitted: false,
     isImportant: false,
     isRead: true,
     isBookmarked: false,
     viewsCount: 310,
     salutation: 'Nhiệt liệt biểu dương tinh thần nghiên cứu sáng tạo của các em học sinh!',
-    intro: 'Hội đồng Ban Giám khảo Cuộc thi Sáng tạo Khoa học Kỹ thuật trường THPT Nguyễn Trãi thông báo kết quả chính thức:',
+    intro: 'Hội đồng Ban Giám khảo Cuộc thi Sáng tạo Khoa học Kỹ thuật trường THPT Chuyên “Học Lại” thông báo kết quả chính thức:',
     tableRows: [
       { col1: 'Giải Nhất', col2: 'Thiết bị lọc nước thông minh IoT', col3: 'Nhóm 11A1 (Minh Anh, Tuấn Kiệt)', col4: 'Cô Lê Thị Mai HD' },
       { col1: 'Giải Nhì', col2: 'Ứng dụng AI phân loại rác thải', col3: 'Nhóm 11A3 (Quốc Bảo, Hà My)', col4: 'Thầy Bùi Hoàng Long HD' },
@@ -216,7 +236,7 @@ export const INITIAL_ANNOUNCEMENTS: AnnouncementItem[] = [
       isRead: true, // Đã đọc để đảm bảo đúng 3 thông báo chưa đọc!
       isBookmarked: false,
       viewsCount: 65 + i * 15,
-      salutation: 'Kính gửi: Toàn thể giáo viên, cán bộ và học sinh trường THPT Nguyễn Trãi,',
+      salutation: 'Kính gửi: Toàn thể giáo viên, cán bộ và học sinh trường THPT Chuyên “Học Lại”,',
       intro: `Ban Giám hiệu nhà trường thông báo chi tiết về ${titles[idx] || 'nội dung trên'} như sau:`,
       tableRows: [
         { col1: 'Hạng mục 1', col2: 'Theo tiến độ', col3: 'Đúng quy định', col4: 'Nghiêm túc' },
@@ -317,6 +337,42 @@ export const StudentAnnouncementsProvider: React.FC<{ children: React.ReactNode 
     );
   };
 
+  const acknowledgeAnnouncement = async (id: string) => {
+    const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' ngày ' + new Date().toLocaleDateString('vi-VN');
+    setAnnouncements((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              isAcknowledged: !item.isAcknowledged,
+              acknowledgedAt: !item.isAcknowledged ? nowTime : undefined,
+              isRead: true
+            }
+          : item
+      )
+    );
+    try {
+      await studentApi.acknowledgeAnnouncement(id);
+    } catch {
+      // Ignore background error
+    }
+  };
+
+  const submitRsvp = async (id: string, rsvpData: NonNullable<AnnouncementItem['rsvpData']>) => {
+    setAnnouncements((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              isRsvpSubmitted: true,
+              rsvpData,
+              isRead: true
+            }
+          : item
+      )
+    );
+  };
+
   return (
     <StudentAnnouncementsContext.Provider
       value={{
@@ -325,6 +381,8 @@ export const StudentAnnouncementsProvider: React.FC<{ children: React.ReactNode 
         markAsRead,
         markAllAsRead,
         toggleBookmark,
+        acknowledgeAnnouncement,
+        submitRsvp,
         isLoading
       }}
     >

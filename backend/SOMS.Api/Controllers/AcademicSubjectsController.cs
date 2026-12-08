@@ -36,14 +36,14 @@ public sealed class AcademicSubjectsController(SomsDbContext db, TimeProvider cl
         if (!string.IsNullOrEmpty(term))
         {
             var pattern = SearchPattern(term);
-            subjects = subjects.Where(row => EF.Functions.ILike(EF.Functions.Collate(row.Code, "und-x-icu"), pattern, "\\")
-                || EF.Functions.ILike(EF.Functions.Collate(row.Name, "und-x-icu"), pattern, "\\"));
+            subjects = subjects.Where(row => EF.Functions.ILike(EF.Functions.Collate(row.SubjectCode, "und-x-icu"), pattern, "\\")
+                || EF.Functions.ILike(EF.Functions.Collate(row.SubjectName, "und-x-icu"), pattern, "\\"));
         }
 
         var total = await subjects.CountAsync(ct);
-        var items = await subjects.OrderBy(row => row.Code).ThenBy(row => row.Id)
+        var items = await subjects.OrderBy(row => row.SubjectCode).ThenBy(row => row.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(row => new SubjectRow(row.Id, row.Code, row.Name, row.IsActive, row.Revision)).ToListAsync(ct);
+            .Select(row => new SubjectRow(row.Id, row.SubjectCode, row.SubjectName, row.IsActive, row.Revision)).ToListAsync(ct);
         return Ok(new SubjectPage(items, total, page, pageSize));
     }
 
@@ -83,11 +83,11 @@ public sealed class AcademicSubjectsController(SomsDbContext db, TimeProvider cl
 
         var code = input.Code.Trim().ToUpperInvariant();
         if (await Db.Set<Subject>().AnyAsync(row => row.SchoolId == school && row.Id != subject.Id
-            && row.Code.ToUpper() == code, ct))
+            && row.SubjectCode.ToUpper() == code, ct))
             return Problem(statusCode: 409, title: "Mã môn học đã tồn tại trong trường.");
 
-        subject.Code = code;
-        subject.Name = input.Name.Trim();
+        subject.SubjectCode = code;
+        subject.SubjectName = input.Name.Trim();
         subject.IsActive = input.IsActive;
         if (!id.HasValue) Db.Add(subject);
 
@@ -109,5 +109,5 @@ public sealed class AcademicSubjectsController(SomsDbContext db, TimeProvider cl
             : CreatedAtAction(nameof(GetSubject), new { id = subject.Id, schoolId = school }, ToRow(subject));
     }
 
-    private static SubjectRow ToRow(Subject subject) => new(subject.Id, subject.Code, subject.Name, subject.IsActive, subject.Revision);
+    private static SubjectRow ToRow(Subject subject) => new(subject.Id, subject.SubjectCode, subject.SubjectName, subject.IsActive, subject.Revision);
 }

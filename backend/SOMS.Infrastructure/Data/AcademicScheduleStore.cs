@@ -9,12 +9,12 @@ public sealed class AcademicScheduleStore(SomsDbContext db)
         db.Database.SqlQuery<ScheduleOccurrence>($"""
             SELECT 'lesson' AS "Kind", sl.id AS "Id", v.id AS "VersionId", v.content_revision AS "ContentRevision",
                 days.on_date::date AS "OnDate", sc.timezone AS "Timezone", se.id AS "SemesterId", c.id AS "ClassId", c.code AS "ClassCode",
-                sb.id AS "SubjectId", sb.name AS "SubjectName", COALESCE(teacher.id, st.id) AS "StaffId",
+                sb.id AS "SubjectId", sb.subject_name AS "SubjectName", COALESCE(teacher.id, st.id) AS "StaffId",
                 COALESCE(teacher.full_name, st.full_name) AS "TeacherName", st.id AS "OriginalStaffId",
                 r.id AS "RoomId", r.code AS "RoomCode",
                 (days.on_date::date + p.starts_at) AT TIME ZONE sc.timezone AS "StartsAt",
                 (days.on_date::date + p.ends_at) AT TIME ZONE sc.timezone AS "EndsAt",
-                sb.code AS "SubjectCode", p.period_no AS "PeriodNo", p.shift AS "Shift", se.name AS "SemesterName", y.name AS "AcademicYearName"
+                sb.subject_code AS "SubjectCode", p.period_no AS "PeriodNo", p.shift AS "Shift", se.name AS "SemesterName", y.name AS "AcademicYearName"
             FROM generate_series(CAST({from} AS date)::timestamp, CAST({to} AS date)::timestamp, interval '1 day') AS days(on_date)
             JOIN public.timetable_versions v ON v.status IN ('published', 'archived')
                 AND days.on_date::date >= v.effective_from
@@ -42,10 +42,10 @@ public sealed class AcademicScheduleStore(SomsDbContext db)
         db.Database.SqlQuery<ScheduleOccurrence>($"""
             SELECT 'exam' AS "Kind", e.id AS "Id", NULL::uuid AS "VersionId", NULL::bigint AS "ContentRevision",
                 (e.starts_at AT TIME ZONE sc.timezone)::date AS "OnDate", sc.timezone AS "Timezone", se.id AS "SemesterId",
-                c.id AS "ClassId", c.code AS "ClassCode", sb.id AS "SubjectId", sb.name AS "SubjectName",
+                c.id AS "ClassId", c.code AS "ClassCode", sb.id AS "SubjectId", sb.subject_name AS "SubjectName",
                 NULL::uuid AS "StaffId", NULL::text AS "TeacherName", NULL::uuid AS "OriginalStaffId",
                 r.id AS "RoomId", r.code AS "RoomCode", e.starts_at AS "StartsAt", e.ends_at AS "EndsAt",
-                sb.code AS "SubjectCode", NULL::smallint AS "PeriodNo", NULL::text AS "Shift", se.name AS "SemesterName", y.name AS "AcademicYearName"
+                sb.subject_code AS "SubjectCode", NULL::smallint AS "PeriodNo", NULL::text AS "Shift", se.name AS "SemesterName", y.name AS "AcademicYearName"
             FROM public.exam_schedules e
             JOIN public.classes c ON c.id = e.class_id
             JOIN public.schools sc ON sc.id = c.school_id

@@ -4,19 +4,30 @@ import { StudentFeeItem } from '../types/student.types';
 
 interface StudentFeeCardProps {
   fee?: StudentFeeItem | null;
+  totalUnpaidBalance?: number;
+  unpaidCount?: number;
   onViewAll?: () => void;
 }
 
 export const StudentFeeCard: React.FC<StudentFeeCardProps> = ({
   fee,
+  totalUnpaidBalance,
+  unpaidCount,
   onViewAll
 }) => {
-  const feeTitle = fee?.title || 'Học phí học kỳ II';
-  const amount = fee?.finalAmount ?? 4500000;
+  const hasFee = Boolean(fee);
+  const feeTitle = fee?.title || 'Chưa có khoản thu đến hạn';
+  const amount = totalUnpaidBalance && totalUnpaidBalance > 0
+    ? totalUnpaidBalance
+    : (fee?.finalAmount ?? fee?.amount ?? 0);
   const formattedAmount = `${amount.toLocaleString('vi-VN')}đ`;
-  const isPaid = fee?.status === 'paid';
-  const statusText = fee?.statusTextVi || (isPaid ? 'Đã thanh toán' : 'Chưa thanh toán');
-  const dueDateStr = fee?.dueDate ? new Date(fee.dueDate).toLocaleDateString('vi-VN') : '28/11/2026';
+  const isPaid = (!totalUnpaidBalance || totalUnpaidBalance <= 0) && (!hasFee || fee?.status === 'paid');
+  const statusText = isPaid
+    ? 'Đã hoàn tất'
+    : unpaidCount && unpaidCount > 1
+    ? `${unpaidCount} khoản chưa nộp`
+    : (fee?.statusTextVi || 'Chưa thanh toán');
+  const dueDateStr = fee?.dueDateFormatted || (fee?.dueDate ? new Date(fee.dueDate).toLocaleDateString('vi-VN') : '—');
 
   return (
     <div className="bg-white rounded-2xl border border-slate-100 p-5 sm:p-6 shadow-sm flex flex-col justify-between h-full">

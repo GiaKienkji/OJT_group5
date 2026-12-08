@@ -148,14 +148,14 @@ export const LoginPage: React.FC = () => {
       </div>
 
       {/* Main Content Area */}
-      <div className="relative z-10 w-full max-w-[1440px] mx-auto px-6 sm:px-10 lg:px-16 pt-8 pb-12 flex-1 flex flex-col lg:flex-row items-center lg:items-center justify-between gap-12">
+      <div className="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-10 lg:px-16 pt-6 sm:pt-8 pb-8 sm:pb-12 flex-1 flex flex-col lg:flex-row items-center lg:items-center justify-between gap-8 lg:gap-12">
         
         {/* Left Side: Brand, Headline, Feature Cards */}
         <div className="flex-1 max-w-2xl text-white flex flex-col justify-center">
           
           {/* Logo SOMS */}
-          <div className="flex items-center gap-3.5 mb-12">
-            <div className="w-14 h-14 rounded-full border-2 border-white/80 flex items-center justify-center p-2.5 bg-white/10 backdrop-blur-md shadow-lg shadow-black/20">
+          <div className="flex items-center gap-3 sm:gap-3.5 mb-6 sm:mb-12">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full border-2 border-white/80 flex items-center justify-center p-2 bg-white/10 backdrop-blur-md shadow-lg shadow-black/20 shrink-0">
               <svg viewBox="0 0 48 48" fill="none" className="w-full h-full text-white" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 {/* Laurel wreath branches */}
                 <path d="M10 32C7 26 7 18 13 12" />
@@ -169,21 +169,21 @@ export const LoginPage: React.FC = () => {
               </svg>
             </div>
             <div>
-              <div className="text-3xl font-extrabold tracking-tight font-serif">SOMS</div>
-              <div className="text-[11px] tracking-[0.2em] uppercase text-white/85 font-medium -mt-1">
+              <div className="text-2xl sm:text-3xl font-extrabold tracking-tight font-serif">SOMS</div>
+              <div className="text-[10px] sm:text-[11px] tracking-[0.2em] uppercase text-white/85 font-medium -mt-0.5 sm:-mt-1">
                 SCHOOL OPERATIONS MANAGEMENT SYSTEM
               </div>
             </div>
           </div>
 
           {/* Headline */}
-          <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-extrabold leading-[1.15] tracking-tight mb-6 drop-shadow-md">
+          <h1 className="text-3xl sm:text-5xl lg:text-[54px] font-extrabold leading-[1.15] tracking-tight mb-4 sm:mb-6 drop-shadow-md">
             Hệ thống quản lý<br />
             vận hành trường học
           </h1>
 
           {/* Description */}
-          <p className="text-lg sm:text-xl text-white/90 leading-relaxed max-w-xl font-normal mb-10 drop-shadow">
+          <p className="text-base sm:text-xl text-white/90 leading-relaxed max-w-xl font-normal mb-6 sm:mb-10 drop-shadow">
             Kết nối và số hóa toàn bộ hoạt động nhà trường, hỗ trợ hiệu quả cho quản trị, giảng dạy, học tập và phối hợp giữa nhà trường – học sinh – phụ huynh.
           </p>
 
@@ -455,7 +455,7 @@ export const LoginPage: React.FC = () => {
       </div>
 
       {/* Bottom Footer Bar */}
-      <footer className="relative z-10 w-full max-w-[1440px] mx-auto px-6 sm:px-10 lg:px-16 py-5 flex flex-col sm:flex-row items-center justify-between text-xs text-white/70 border-t border-white/10 gap-3">
+      <footer className="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-10 lg:px-16 py-5 flex flex-col sm:flex-row items-center justify-between text-xs text-white/70 border-t border-white/10 gap-3">
         <div>
           &copy; 2026 SOMS – School Operations Management System
         </div>

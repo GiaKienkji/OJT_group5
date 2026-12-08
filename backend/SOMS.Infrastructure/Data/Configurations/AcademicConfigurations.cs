@@ -112,22 +112,6 @@ internal sealed class ClassEnrollmentConfiguration : IEntityTypeConfiguration<Cl
     }
 }
 
-internal sealed class SubjectConfiguration : IEntityTypeConfiguration<Subject>
-{
-    public void Configure(EntityTypeBuilder<Subject> builder)
-    {
-        builder.ToTable("subjects", "public");
-        builder.HasKey(row => row.Id);
-        builder.Property(row => row.Id).HasColumnName("id");
-        builder.Property(row => row.SchoolId).HasColumnName("school_id");
-        builder.Property(row => row.Code).HasColumnName("code");
-        builder.Property(row => row.Name).HasColumnName("name");
-        builder.Property(row => row.IsActive).HasColumnName("is_active");
-        builder.Property(row => row.Revision).IsRowVersion();
-        builder.HasOne<School>().WithMany().HasForeignKey(row => row.SchoolId);
-    }
-}
-
 internal sealed class AcademicStaffConfiguration : IEntityTypeConfiguration<AcademicStaff>
 {
     public void Configure(EntityTypeBuilder<AcademicStaff> builder)

@@ -35,7 +35,7 @@ public sealed partial class AcademicEventsController
             && row.AcademicYearId == semester.AcademicYearId && row.Status == "active")
             .OrderBy(row => row.Code).Select(row => new ExamClass(row.Id, row.Code, row.Name)).ToListAsync(ct);
         var subjects = await Db.Set<Subject>().Where(row => row.SchoolId == school && row.IsActive)
-            .OrderBy(row => row.Code).Select(row => new ExamSubject(row.Id, row.Code, row.Name)).ToListAsync(ct);
+            .OrderBy(row => row.SubjectCode).Select(row => new ExamSubject(row.Id, row.SubjectCode, row.SubjectName)).ToListAsync(ct);
         var rooms = await Db.Database.SqlQuery<TimetableRoomOption>($"""
             SELECT id AS "Id", code AS "Code", name AS "Name", capacity AS "Capacity"
             FROM public.rooms WHERE school_id = {school} AND status = 'available' ORDER BY code, id
@@ -192,7 +192,7 @@ public sealed partial class AcademicEventsController
 
     private IQueryable<ExamRow> ExamRows(Guid school, Guid? semester, Guid? id) =>
         Db.Database.SqlQuery<ExamRow>($"""
-            SELECT e.id AS "Id", c.id AS "ClassId", c.code AS "ClassCode", s.id AS "SubjectId", s.name AS "SubjectName",
+            SELECT e.id AS "Id", c.id AS "ClassId", c.code AS "ClassCode", s.id AS "SubjectId", s.subject_name AS "SubjectName",
                 e.semester_id AS "SemesterId", e.starts_at AS "StartsAt", e.ends_at AS "EndsAt",
                 r.id AS "RoomId", r.code AS "RoomCode", e.status AS "Status", e.xmin::text::bigint AS "Revision"
             FROM public.exam_schedules e

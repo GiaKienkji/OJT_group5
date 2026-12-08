@@ -21,6 +21,22 @@ public class SomsDbContext : DbContext
     public DbSet<School> Schools => Set<School>();
     public DbSet<SchoolMembership> SchoolMemberships => Set<SchoolMembership>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
+    public DbSet<StudentTimetableNote> StudentTimetableNotes => Set<StudentTimetableNote>();
+    public DbSet<StudentTimetableNoteItem> StudentTimetableNoteItems => Set<StudentTimetableNoteItem>();
+    public DbSet<Subject> Subjects => Set<Subject>();
+    public DbSet<StudentGradeRecord> StudentGradeRecords => Set<StudentGradeRecord>();
+    public DbSet<StudentAcademicSummaryRecord> StudentAcademicSummaryRecords => Set<StudentAcademicSummaryRecord>();
+    public DbSet<StudentAcademicProgressionRecord> StudentAcademicProgressionRecords => Set<StudentAcademicProgressionRecord>();
+    public DbSet<StudentGradeDispute> StudentGradeDisputes => Set<StudentGradeDispute>();
+    public DbSet<StudentExamPostponement> StudentExamPostponements => Set<StudentExamPostponement>();
+
+    // School Fee & Financial Management (Khoản thu học sinh & thanh toán)
+    public DbSet<FeeCategory> FeeCategories => Set<FeeCategory>();
+    public DbSet<FeePlan> FeePlans => Set<FeePlan>();
+    public DbSet<StudentFeeRecord> StudentFeeRecords => Set<StudentFeeRecord>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<ElectronicReceipt> ElectronicReceipts => Set<ElectronicReceipt>();
+    public DbSet<StudentFeeExemptionRequest> StudentFeeExemptionRequests => Set<StudentFeeExemptionRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

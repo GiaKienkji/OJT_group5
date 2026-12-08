@@ -136,7 +136,7 @@ public sealed partial class AcademicEventsController
     private IQueryable<SubstitutionRow> SubstitutionRows(Guid school, DateOnly? date, Guid? id) =>
         Db.Database.SqlQuery<SubstitutionRow>($"""
             SELECT s.id AS "Id", sl.id AS "SlotId", s.on_date AS "OnDate", t.id AS "StaffId",
-                t.full_name AS "TeacherName", c.code AS "ClassCode", sb.name AS "SubjectName", s.status AS "Status"
+                t.full_name AS "TeacherName", c.code AS "ClassCode", sb.subject_name AS "SubjectName", s.status AS "Status"
             FROM public.substitutions s
             JOIN public.timetable_slots sl ON sl.id = s.original_slot_id
             JOIN public.timetable_versions v ON v.id = sl.version_id
