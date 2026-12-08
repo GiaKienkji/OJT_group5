@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi.Models;
 using SOMS.Api.Authorization;
 using SOMS.Infrastructure;
+using SOMS.Infrastructure.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,6 +20,7 @@ if (builder.Environment.IsDevelopment())
     {
         if (File.Exists(envPath))
         {
+            var localSettings = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
             foreach (var line in File.ReadAllLines(envPath))
             {
                 var trimmed = line.Trim();
@@ -28,20 +30,32 @@ if (builder.Environment.IsDevelopment())
                 {
                     var key = parts[0].Trim();
                     var value = parts[1].Trim().Trim('"', '\'');
-                    Environment.SetEnvironmentVariable(key, value);
+                    if (key.Length > 0)
+                        localSettings[key.Replace("__", ":")] = value;
                 }
             }
+            builder.Configuration.AddInMemoryCollection(localSettings);
             break;
         }
     }
 
-    // Reload configuration to pick up any environment variables set from .env
+    // Load local gitignored appsettings overrides if present
+    builder.Configuration.AddJsonFile(
+        $"appsettings.{builder.Environment.EnvironmentName}.local.json",
+        optional: true,
+        reloadOnChange: true);
+
+    // Process settings take precedence over the local file.
     builder.Configuration.AddEnvironmentVariables();
     builder.Configuration.AddUserSecrets<Program>(optional: true);
 }
 
 // Add services to the container
-builder.Services.AddControllers();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddControllers().AddJsonOptions(options =>
+    options.JsonSerializerOptions.Converters.Add(new SOMS.Api.Controllers.Tv4RowJsonConverter()));
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<SOMS.Application.Common.Models.ITv4Identity, SOMS.Api.Controllers.HttpTv4Identity>();
 builder.Services.AddEndpointsApiExplorer();
 
 // Configure CORS for Vite React frontend
@@ -49,7 +63,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "http://localhost:3000", "https://localhost:5173")
+        policy.WithOrigins("http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000", "https://localhost:5173")
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials();
@@ -62,6 +76,7 @@ builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProv
 // Configure Swagger with JWT Bearer authentication support
 builder.Services.AddSwaggerGen(c =>
 {
+    c.CustomSchemaIds(type => type.FullName?.Replace("+", ".") ?? type.Name);
     c.SwaggerDoc("v1", new OpenApiInfo
     {
         Title = "SOMS Web API (School Operations Management System)",
@@ -106,12 +121,36 @@ if (app.Environment.IsDevelopment())
     });
 }
 
+var uploadsRoot = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
+Directory.CreateDirectory(uploadsRoot);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadsRoot),
+    RequestPath = ""
+});
+
 app.UseCors("AllowFrontend");
 
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+// Seed initial system data (Roles, Permissions, Academic Year, Sample Approvals, Tasks)
+using (var scope = app.Services.CreateScope())
+{
+    var services = scope.ServiceProvider;
+    var logger = services.GetRequiredService<ILogger<Program>>();
+    try
+    {
+        var context = services.GetRequiredService<SomsDbContext>();
+        await DbInitializer.SeedAsync(context, logger);
+    }
+    catch (Exception ex)
+    {
+        logger.LogWarning(ex, "DbInitializer bypassed or skipped during startup.");
+    }
+}
 
 app.Run();
 

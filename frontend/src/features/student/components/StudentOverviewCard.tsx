@@ -23,14 +23,16 @@ export const StudentOverviewCards: React.FC<StudentOverviewCardsProps> = ({
   onNavigate
 }) => {
   // Format percentage with Vietnamese comma (e.g., 98,2%)
-  const formattedAttendance = attendanceRate ? `${attendanceRate.toFixed(1).replace('.', ',')}%` : '98,2%';
-  const formattedScore = averageScore !== null && averageScore !== undefined ? averageScore.toFixed(1).replace('.', ',') : '8,6';
+  const formattedAttendance = attendanceRate !== undefined && attendanceRate !== null
+    ? `${attendanceRate.toFixed(1).replace('.', ',')}%`
+    : '0,0%';
+  const formattedScore = averageScore !== null && averageScore !== undefined ? averageScore.toFixed(1).replace('.', ',') : '—';
 
   const cards = [
     {
       id: 'lessons',
       title: 'Môn học hôm nay',
-      value: `${todayLessonsCount || 5} môn`,
+      value: `${todayLessonsCount ?? 0} môn`,
       icon: Calendar,
       iconBg: 'bg-blue-50',
       iconColor: 'text-blue-600',
@@ -57,7 +59,7 @@ export const StudentOverviewCards: React.FC<StudentOverviewCardsProps> = ({
     {
       id: 'announcements',
       title: 'Thông báo mới',
-      value: `${unreadAnnouncementsCount || 3}`,
+      value: `${unreadAnnouncementsCount ?? 0}`,
       icon: Bell,
       iconBg: 'bg-purple-50',
       iconColor: 'text-purple-600',

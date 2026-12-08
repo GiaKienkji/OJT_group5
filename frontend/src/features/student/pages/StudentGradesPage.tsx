@@ -22,15 +22,26 @@ import {
   Sparkles,
   Quote,
   School,
-  Clock
+  Clock,
+  Printer,
+  FileQuestion,
+  History
 } from 'lucide-react';
 import { studentApi } from '../services/studentApi';
+import { CompetencyRadarChart } from '../components/CompetencyRadarChart';
+import { GradeDisputeModal } from '../components/GradeDisputeModal';
+import { GradeDisputesListModal } from '../components/GradeDisputesListModal';
+import { AcademicAlertsCard } from '../components/AcademicAlertsCard';
+import { GradeSimulatorModal } from '../components/GradeSimulatorModal';
+import { GradeTimelineModal } from '../components/GradeTimelineModal';
 import {
   StudentAcademicSummary,
   SubjectGrade,
   YearSubjectGrade,
   YearAcademicSummary,
-  ProgressionRecord
+  ProgressionRecord,
+  StudentGradeDispute,
+  AcademicAlert
 } from '../types/student.types';
 
 function getAcademicData(year: string, sem: string): StudentAcademicSummary {
@@ -48,7 +59,7 @@ function getAcademicData(year: string, sem: string): StudentAcademicSummary {
       academicYear: '2024 – 2025',
       grade: 'Lớp 10',
       className: '10A1',
-      schoolName: 'Trường THPT Nguyễn Trãi',
+      schoolName: 'Trường THPT Chuyên “Học Lại”',
       semester1Gpa: 8.1,
       semester2Gpa: 8.3,
       yearGpa: 8.2,
@@ -64,7 +75,7 @@ function getAcademicData(year: string, sem: string): StudentAcademicSummary {
       academicYear: '2025 – 2026',
       grade: 'Lớp 11',
       className: '11A1',
-      schoolName: 'Trường THPT Nguyễn Trãi',
+      schoolName: 'Trường THPT Chuyên “Học Lại”',
       semester1Gpa: 8.6,
       semester2Gpa: 8.8,
       yearGpa: 8.7,
@@ -80,7 +91,7 @@ function getAcademicData(year: string, sem: string): StudentAcademicSummary {
       academicYear: '2026 – 2027',
       grade: 'Lớp 12',
       className: '12A1',
-      schoolName: 'Trường THPT Nguyễn Trãi',
+      schoolName: 'Trường THPT Chuyên “Học Lại”',
       semester1Gpa: 8.8,
       semester2Gpa: 9.0,
       yearGpa: 8.9,
@@ -386,6 +397,63 @@ export const StudentGradesPage: React.FC = () => {
   // Sub-tab: 'semester' (Kết quả học kỳ) | 'year' (Kết quả cả năm) | 'progression' (Quá trình học tập)
   const [activeTab, setActiveTab] = useState<'semester' | 'year' | 'progression'>('semester');
 
+  // Phase 2: Grade Disputes & Modals
+  const [disputes, setDisputes] = useState<StudentGradeDispute[]>([]);
+  const [isDisputeModalOpen, setIsDisputeModalOpen] = useState<boolean>(false);
+  const [isDisputeListOpen, setIsDisputeListOpen] = useState<boolean>(false);
+  const [selectedDisputeSubject, setSelectedDisputeSubject] = useState<SubjectGrade | null>(null);
+
+  // Phase 3: Smart Tools (Simulator, Alerts, Timeline)
+  const [alerts, setAlerts] = useState<AcademicAlert[]>([]);
+  const [isAlertsLoading, setIsAlertsLoading] = useState<boolean>(false);
+  const [isSimulatorOpen, setIsSimulatorOpen] = useState<boolean>(false);
+  const [isTimelineOpen, setIsTimelineOpen] = useState<boolean>(false);
+
+  // Fetch disputes
+  useEffect(() => {
+    let isCurrent = true;
+    const loadDisputes = async () => {
+      try {
+        const list = await studentApi.getGradeDisputes();
+        if (isCurrent && list) {
+          setDisputes(list);
+        }
+      } catch (e) {
+        console.error('Failed to load grade disputes', e);
+      }
+    };
+    loadDisputes();
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
+
+  // Fetch academic alerts for current semester
+  useEffect(() => {
+    let isCurrent = true;
+    const loadAlerts = async () => {
+      try {
+        setIsAlertsLoading(true);
+        const alertList = await studentApi.getAcademicAlerts(selectedSemester, selectedAcademicYear);
+        if (isCurrent && alertList) {
+          setAlerts(alertList);
+        }
+      } catch (e) {
+        console.error('Failed to load academic alerts', e);
+      } finally {
+        if (isCurrent) setIsAlertsLoading(false);
+      }
+    };
+    loadAlerts();
+    return () => {
+      isCurrent = false;
+    };
+  }, [selectedSemester, selectedAcademicYear]);
+
+  const handlePrint = () => {
+    window.print();
+  };
+
   useEffect(() => {
     let isCurrent = true;
     // 1. Immediately update UI with accurate corresponding dataset
@@ -443,8 +511,53 @@ export const StudentGradesPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Right: 2 Filter Dropdowns matching screenshot */}
+        {/* Right: Actions & 2 Filter Dropdowns */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* Nút In / Tải PDF */}
+          <button
+            onClick={handlePrint}
+            title="In hoặc lưu Bảng điểm dạng PDF"
+            className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 hover:text-blue-600 font-bold text-xs sm:text-sm shadow-2xs flex items-center gap-2 transition-all cursor-pointer"
+          >
+            <Printer className="w-4 h-4 text-slate-500" />
+            <span className="hidden sm:inline">In / Tải PDF</span>
+          </button>
+
+          {/* Nút Lịch sử cập nhật điểm (Phase 3) */}
+          <button
+            onClick={() => setIsTimelineOpen(true)}
+            title="Xem lịch sử giáo viên vào điểm và điều chỉnh điểm"
+            className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 hover:text-indigo-600 font-bold text-xs sm:text-sm shadow-2xs flex items-center gap-2 transition-all cursor-pointer"
+          >
+            <History className="w-4 h-4 text-indigo-500" />
+            <span className="hidden sm:inline">Lịch sử điểm</span>
+          </button>
+
+          {/* Nút Giả lập điểm What-If (Phase 3) */}
+          <button
+            onClick={() => setIsSimulatorOpen(true)}
+            title="Dự báo điểm trung bình và xếp loại học tập"
+            className="px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-indigo-500/20 flex items-center gap-2 transition-all cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4 text-indigo-200" />
+            <span>Dự báo điểm</span>
+          </button>
+
+          {/* Nút Quản lý Phúc khảo */}
+          <button
+            onClick={() => setIsDisputeListOpen(true)}
+            title="Xem danh sách hoặc nộp đơn phúc khảo điểm"
+            className="px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all cursor-pointer"
+          >
+            <FileQuestion className="w-4 h-4 text-blue-100" />
+            <span>Phúc khảo</span>
+            {disputes.length > 0 && (
+              <span className="w-5 h-5 rounded-full bg-white text-blue-700 text-[10px] font-black flex items-center justify-center">
+                {disputes.length}
+              </span>
+            )}
+          </button>
+
           {/* Year Dropdown */}
           <div className="relative inline-block">
             <select
@@ -520,6 +633,13 @@ export const StudentGradesPage: React.FC = () => {
       {/* ========================================================================= */}
       {activeTab === 'semester' && (
         <div className="space-y-6">
+          {/* Phase 3: Khuyến nghị & Cảnh báo học tập thông minh */}
+          <AcademicAlertsCard
+            alerts={alerts}
+            isLoading={isAlertsLoading}
+            onOpenSimulator={() => setIsSimulatorOpen(true)}
+          />
+
           {/* Top 4 Summary Cards matching screenshot */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Card 1: Điểm trung bình học kỳ */}
@@ -606,8 +726,8 @@ export const StudentGradesPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-center border-collapse text-xs sm:text-sm">
+              <div className="overflow-x-auto -mx-1 sm:mx-0">
+                <table className="w-full min-w-[620px] text-center border-collapse text-xs sm:text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-700 font-bold bg-slate-50/70">
                       <th rowSpan={2} className="py-3 px-2 w-10 text-center">STT</th>
@@ -628,6 +748,7 @@ export const StudentGradesPage: React.FC = () => {
                         <div className="text-[10px] font-medium text-blue-400 mt-0.5">Tổng kết</div>
                       </th>
                       <th rowSpan={2} className="py-3 px-3 text-center font-bold">Đánh giá</th>
+                      <th rowSpan={2} className="py-3 px-2 text-center font-bold">Phúc khảo</th>
                     </tr>
                     <tr className="border-b border-slate-200 text-slate-600 text-[11px] font-semibold bg-slate-50/40">
                       <th className="py-1.5 px-2 text-center w-14 font-medium" title="Kiểm tra thường xuyên lần 1 (miệng / 15 phút)">TX 1</th>
@@ -683,6 +804,19 @@ export const StudentGradesPage: React.FC = () => {
                                 Đạt
                               </span>
                             )}
+                          </td>
+                          <td className="py-3.5 px-2 text-center whitespace-nowrap">
+                            <button
+                              onClick={() => {
+                                setSelectedDisputeSubject(item);
+                                setIsDisputeModalOpen(true);
+                              }}
+                              title={`Gửi đơn phúc khảo môn ${item.subjectName}`}
+                              className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-blue-600 hover:text-blue-700 bg-blue-50/80 hover:bg-blue-100 transition-colors inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <FileQuestion className="w-3.5 h-3.5" />
+                              <span>Phúc khảo</span>
+                            </button>
                           </td>
                         </tr>
                       );
@@ -945,6 +1079,9 @@ export const StudentGradesPage: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {/* Phase 2: Biểu đồ Phân tích Năng lực tổ hợp môn */}
+          <CompetencyRadarChart subjects={subjects} />
         </div>
       )}
 
@@ -1032,8 +1169,8 @@ export const StudentGradesPage: React.FC = () => {
                 </span>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-center border-collapse text-xs sm:text-sm">
+              <div className="overflow-x-auto -mx-1 sm:mx-0">
+                <table className="w-full min-w-[620px] text-center border-collapse text-xs sm:text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-700 font-bold bg-slate-50/60">
                       <th className="py-3 px-2 w-10 text-center">STT</th>
@@ -1257,6 +1394,9 @@ export const StudentGradesPage: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {/* Phase 2: Biểu đồ Phân tích Năng lực tổ hợp môn */}
+          <CompetencyRadarChart subjects={subjects} />
         </div>
       )}
 
@@ -1533,6 +1673,133 @@ export const StudentGradesPage: React.FC = () => {
           <strong className="text-slate-900">Lưu ý:</strong> Điểm số được hiển thị là kết quả đã được giáo viên công bố trên hệ thống. Nếu có thắc mắc, vui lòng liên hệ giáo viên bộ môn hoặc giáo viên chủ nhiệm.
         </div>
       </div>
+
+      {/* ========================================================================= */}
+      {/* PRINT-ONLY FORMAL TRANSCRIPT DOCUMENT (Hiển thị khi nhấn In / Tải PDF)   */}
+      {/* ========================================================================= */}
+      <div className="hidden print:block p-8 bg-white text-slate-900 font-serif">
+        <div className="text-center space-y-1 border-b-2 border-slate-900 pb-4">
+          <div className="text-xs uppercase font-bold tracking-widest text-slate-700">SỞ GIÁO DỤC VÀ ĐÀO TẠO HÀ NỘI</div>
+          <div className="text-sm uppercase font-black tracking-wider">TRƯỜNG THPT CHUYÊN “HỌC LẠI”</div>
+          <div className="pt-2 text-xs font-bold uppercase">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+          <div className="text-xs italic underline">Độc lập – Tự do – Hạnh phúc</div>
+          <div className="pt-4 text-xl font-black uppercase tracking-tight">
+            PHIẾU ĐIỂM KẾT QUẢ HỌC TẬP & RÈN LUYỆN
+          </div>
+          <div className="text-xs italic text-slate-600">
+            {summary?.semester || selectedSemester} • Năm học: {summary?.academicYear || selectedAcademicYear}
+          </div>
+        </div>
+
+        {/* Student Meta */}
+        <div className="grid grid-cols-2 gap-3 py-4 text-xs border-b border-slate-300">
+          <div>Họ và tên học sinh: <strong className="uppercase">Nguyễn Minh Anh</strong></div>
+          <div>Mã số học sinh: <strong>HS230145</strong></div>
+          <div>Lớp: <strong>{summary?.className || '11A1'}</strong> ({summary?.gradeLevel || 'Lớp 11'})</div>
+          <div>Giáo viên chủ nhiệm: <strong>{summary?.homeroomTeacher || 'Cô Phạm Minh Thư'}</strong></div>
+          <div>Điểm trung bình (GPA): <strong className="text-base font-black">{summary?.overallGpa?.toFixed(1) || '8.6'}</strong></div>
+          <div>Xếp loại học lực: <strong>{summary?.academicRank || 'Giỏi'}</strong> | Hạnh kiểm: <strong>{summary?.conductRank || 'Tốt'}</strong></div>
+          <div>Xếp hạng lớp: <strong>{summary?.classRank || '3 / 42'}</strong> | Khối: <strong>{summary?.gradeRank || '18 / 320'}</strong></div>
+          <div>Danh hiệu: <strong>{summary?.yearSummary?.titleAward || 'Học sinh Giỏi cấp Trường'}</strong></div>
+        </div>
+
+        {/* Grades Table */}
+        <div className="py-4">
+          <table className="w-full text-center border-collapse border border-slate-400 text-xs">
+            <thead>
+              <tr className="bg-slate-100 font-bold border-b border-slate-400">
+                <th className="border border-slate-400 p-1.5 w-8">STT</th>
+                <th className="border border-slate-400 p-1.5 text-left">Môn học</th>
+                <th className="border border-slate-400 p-1.5">TX1</th>
+                <th className="border border-slate-400 p-1.5">TX2</th>
+                <th className="border border-slate-400 p-1.5">TX3</th>
+                <th className="border border-slate-400 p-1.5">Giữa kỳ</th>
+                <th className="border border-slate-400 p-1.5">Cuối kỳ</th>
+                <th className="border border-slate-400 p-1.5 font-black">Điểm TB</th>
+                <th className="border border-slate-400 p-1.5">Đánh giá</th>
+              </tr>
+            </thead>
+            <tbody>
+              {subjects.map((s, idx) => (
+                <tr key={idx} className="border-b border-slate-300">
+                  <td className="border border-slate-300 p-1.5">{idx + 1}</td>
+                  <td className="border border-slate-300 p-1.5 text-left font-bold">{s.subjectName}</td>
+                  <td className="border border-slate-300 p-1.5 font-mono">{s.ddgTx1 || '—'}</td>
+                  <td className="border border-slate-300 p-1.5 font-mono">{s.ddgTx2 || '—'}</td>
+                  <td className="border border-slate-300 p-1.5 font-mono">{s.ddgTx3 || '—'}</td>
+                  <td className="border border-slate-300 p-1.5 font-mono">{s.ddgGk || '—'}</td>
+                  <td className="border border-slate-300 p-1.5 font-mono">{s.ddgCk || '—'}</td>
+                  <td className="border border-slate-300 p-1.5 font-mono font-black">{s.diemTb || s.averageScore?.toFixed(1) || '—'}</td>
+                  <td className="border border-slate-300 p-1.5">{s.evaluation}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Teacher Feedback & Signature Block */}
+        <div className="pt-2 pb-6 text-xs italic text-slate-700 border-b border-slate-300">
+          <strong>Nhận xét của Giáo viên chủ nhiệm:</strong> {summary?.yearSummary?.teacherFeedback || 'Học sinh có ý thức tự giác cao, tư duy logic tốt và luôn gương mẫu trong học tập và rèn luyện.'}
+        </div>
+
+        <div className="grid grid-cols-2 pt-6 text-xs text-center">
+          <div>
+            <div className="font-bold uppercase">GIÁO VIÊN CHỦ NHIỆM</div>
+            <div className="italic text-slate-500 text-[10px]">(Ký và ghi rõ họ tên)</div>
+            <div className="h-16 flex items-end justify-center font-bold">{summary?.homeroomTeacher || 'Cô Phạm Minh Thư'}</div>
+          </div>
+          <div>
+            <div className="text-[10px] italic text-slate-500">Hà Nội, ngày 15 tháng 11 năm 2026</div>
+            <div className="font-bold uppercase">HIỆU TRƯỞNG / BAN GIÁM HIỆU</div>
+            <div className="italic text-slate-500 text-[10px]">(Ký tên và đóng dấu)</div>
+            <div className="h-16 flex items-end justify-center font-bold">ThS. Lê Hoàng Long</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Phase 2: Modal Nộp Đơn Phúc Khảo */}
+      <GradeDisputeModal
+        isOpen={isDisputeModalOpen}
+        onClose={() => setIsDisputeModalOpen(false)}
+        subjects={subjects}
+        selectedSubject={selectedDisputeSubject}
+        academicYear={selectedAcademicYear}
+        semester={selectedSemester}
+        onSuccess={(newDispute) => {
+          setDisputes((prev) => [newDispute, ...prev]);
+        }}
+      />
+
+      {/* Phase 2: Modal Danh Sách Đơn Phúc Khảo */}
+      <GradeDisputesListModal
+        isOpen={isDisputeListOpen}
+        onClose={() => setIsDisputeListOpen(false)}
+        disputes={disputes}
+        onOpenNewModal={() => {
+          setSelectedDisputeSubject(null);
+          setIsDisputeModalOpen(true);
+        }}
+        onDisputeCancelled={(id) => {
+          setDisputes((prev) => prev.filter((d) => d.id !== id));
+        }}
+      />
+
+      {/* Phase 3: Modal Giả Lập Điểm Số (What-If Analysis) */}
+      <GradeSimulatorModal
+        isOpen={isSimulatorOpen}
+        onClose={() => setIsSimulatorOpen(false)}
+        subjects={subjects}
+        academicYear={selectedAcademicYear}
+        semester={selectedSemester}
+        currentGpa={summary?.overallGpa ? summary.overallGpa.toFixed(1) : undefined}
+        currentRank={summary?.academicRank}
+      />
+
+      {/* Phase 3: Modal Lịch Sử Cập Nhật & Công Bố Điểm */}
+      <GradeTimelineModal
+        isOpen={isTimelineOpen}
+        onClose={() => setIsTimelineOpen(false)}
+      />
     </div>
   );
 };

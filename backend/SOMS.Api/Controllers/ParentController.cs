@@ -1,0 +1,1472 @@
+﻿using System.Collections.Concurrent;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text.Json;
+using System.Threading.Channels;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using SOMS.Application.Modules.ParentPortal.DTOs;
+using SOMS.Application.Modules.ParentPortal.Interfaces;
+using SOMS.Application.Modules.StudentPortal.DTOs;
+using SOMS.Application.Modules.StudentPortal.Interfaces;
+
+namespace SOMS.Api.Controllers;
+
+[ApiController]
+[Route("api/parent")]
+[Authorize]
+public class ParentController : ControllerBase
+{
+    private readonly IParentPortalService _parentPortalService;
+    private readonly IStudentPortalService _studentPortalService;
+    private readonly ILogger<ParentController> _logger;
+    private static readonly ConcurrentDictionary<Guid, (Guid? UserId, Channel<string> Channel)> _sseClients = new();
+
+    public static void BroadcastParentEvent(Guid? targetUserId, string type, string title, string message, string route = "/parent/announcements")
+    {
+        var payload = JsonSerializer.Serialize(new { type, title, message, route, timestamp = DateTime.Now.ToString("HH:mm:ss") });
+        foreach (var kv in _sseClients)
+        {
+            var clientUserId = kv.Value.UserId;
+            if (targetUserId == null || clientUserId == null || clientUserId == targetUserId)
+            {
+                kv.Value.Channel.Writer.TryWrite(payload);
+            }
+        }
+    }
+
+    public ParentController(
+        IParentPortalService parentPortalService,
+        IStudentPortalService studentPortalService,
+        ILogger<ParentController> logger)
+    {
+        _parentPortalService = parentPortalService;
+        _studentPortalService = studentPortalService;
+        _logger = logger;
+    }
+
+    private bool TryGetUserId(out Guid userId)
+    {
+        var claimValue = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                         ?? User.FindFirst("sub")?.Value;
+        if (Guid.TryParse(claimValue, out userId))
+        {
+            return true;
+        }
+
+        userId = Guid.Empty;
+        return false;
+    }
+
+    private bool IsStaffRole()
+    {
+        var staffRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "teacher", "academic_affairs", "school_management", "system_admin", "accountant"
+        };
+        return User.FindAll(ClaimTypes.Role).Any(c => staffRoles.Contains(c.Value));
+    }
+
+    private static Guid? TryExtractUserIdFromAccessToken(string? accessToken)
+    {
+        if (string.IsNullOrWhiteSpace(accessToken)) return null;
+        try
+        {
+            var handler = new JwtSecurityTokenHandler();
+            if (!handler.CanReadToken(accessToken)) return null;
+            var jwt = handler.ReadJwtToken(accessToken);
+            var sub = jwt.Claims.FirstOrDefault(c => c.Type == ClaimTypes.NameIdentifier || c.Type == "nameid" || c.Type == "sub")?.Value;
+            return Guid.TryParse(sub, out var uid) ? uid : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// GET /api/parent/dashboard
+    /// Lấy toàn bộ dữ liệu tổng quan cho giao diện Dashboard của phụ huynh.
+    /// </summary>
+    [HttpGet("dashboard")]
+    [ProducesResponseType(typeof(ParentDashboardSummaryDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetDashboardSummary([FromQuery] Guid? studentId, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var summary = await _parentPortalService.GetDashboardSummaryAsync(userId, studentId, cancellationToken);
+        return Ok(summary);
+    }
+
+    /// <summary>
+    /// GET /api/parent/me
+    /// Lấy thông tin hồ sơ của phụ huynh đang đăng nhập.
+    /// </summary>
+    [HttpGet("me")]
+    [ProducesResponseType(typeof(ParentProfileDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetProfile(CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var profile = await _parentPortalService.GetProfileAsync(userId, cancellationToken);
+        if (profile == null) return NotFound(new { message = "Không tìm thấy hồ sơ phụ huynh." });
+        return Ok(profile);
+    }
+
+    /// <summary>
+    /// GET /api/parent/children
+    /// Danh sách học sinh (con em) được liên kết với phụ huynh.
+    /// </summary>
+    [HttpGet("children")]
+    [ProducesResponseType(typeof(List<LinkedChildDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChildren(CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var children = await _parentPortalService.GetLinkedChildrenAsync(userId, cancellationToken);
+        return Ok(children);
+    }
+
+    /// <summary>
+    /// GET /api/parent/children/{studentId}
+    /// Thông tin hồ sơ chi tiết của con em (read-only).
+    /// </summary>
+    [HttpGet("children/{studentId:guid}")]
+    [ProducesResponseType(typeof(ChildProfileDetailDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChildDetail(Guid studentId, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền truy cập hồ sơ học sinh này." });
+
+        var detail = await _parentPortalService.GetChildDetailAsync(userId, studentId, cancellationToken);
+        if (detail == null) return NotFound(new { message = "Không tìm thấy hồ sơ học sinh." });
+        return Ok(detail);
+    }
+
+    /// <summary>
+    /// GET /api/parent/children/{studentId}/timetable
+    /// Thời khóa biểu của học sinh theo ngày hoặc tuần.
+    /// </summary>
+    [HttpGet("children/{studentId:guid}/timetable")]
+    [ProducesResponseType(typeof(List<ChildTimetableItemDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChildTimetable(Guid studentId, [FromQuery] int? weekday, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem thời khóa biểu của học sinh này." });
+
+        var timetable = await _parentPortalService.GetChildTimetableAsync(userId, studentId, weekday, cancellationToken);
+        return Ok(timetable);
+    }
+
+    /// <summary>
+    /// GET /api/parent/children/{studentId}/grades
+    /// Kết quả học tập và bảng điểm thành phần của con em.
+    /// </summary>
+    [HttpGet("children/{studentId:guid}/grades")]
+    [ProducesResponseType(typeof(ChildGradesSummaryDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChildGrades(Guid studentId, [FromQuery] string? semester, [FromQuery] string? academicYear, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem bảng điểm của học sinh này." });
+
+        var grades = await _parentPortalService.GetChildGradesAsync(userId, studentId, semester, academicYear, cancellationToken);
+        return Ok(grades);
+    }
+
+    /// <summary>
+    /// GET /api/parent/children/{studentId}/attendance
+    /// Thống kê chuyên cần và lịch sử điểm danh của con em.
+    /// </summary>
+    [HttpGet("children/{studentId:guid}/attendance")]
+    [ProducesResponseType(typeof(ChildAttendanceSummaryDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChildAttendance(Guid studentId, [FromQuery] string? semester, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem điểm danh của học sinh này." });
+
+        var attendance = await _parentPortalService.GetChildAttendanceAsync(userId, studentId, semester, cancellationToken);
+        return Ok(attendance);
+    }
+
+    /// <summary>
+    /// GET /api/parent/children/{studentId}/exams
+    /// Lịch thi và kiểm tra định kỳ của con em.
+    /// </summary>
+    [HttpGet("children/{studentId:guid}/exams")]
+    [ProducesResponseType(typeof(List<ChildExamItemDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChildExams(Guid studentId, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem lịch thi của học sinh này." });
+
+        var exams = await _parentPortalService.GetChildExamsAsync(userId, studentId, cancellationToken);
+        return Ok(exams);
+    }
+
+    /// <summary>
+    /// GET /api/parent/children/{studentId}/fees
+    /// Thông tin học phí, công nợ và biên lai của con em.
+    /// </summary>
+    [HttpGet("children/{studentId:guid}/fees")]
+    [ProducesResponseType(typeof(ChildFeeSummaryDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChildFees(
+        Guid studentId,
+        [FromQuery] string? academicYear,
+        [FromQuery] string? semester,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem học phí của học sinh này." });
+
+        var fees = await _parentPortalService.GetChildFeesAsync(userId, studentId, academicYear, semester, cancellationToken);
+        return Ok(fees);
+    }
+
+    /// <summary>
+    /// GET /api/parent/children/{studentId}/fees/receipts/{receiptCode}/print
+    /// Xuất bản in biên lai điện tử chuẩn Thông tư 78/2021/TT-BTC cho phụ huynh.
+    /// </summary>
+    [HttpGet("children/{studentId:guid}/fees/receipts/{receiptCode}/print")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> PrintChildReceipt(
+        Guid studentId,
+        string receiptCode,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var html = await _parentPortalService.GenerateChildReceiptPrintHtmlAsync(userId, studentId, receiptCode, cancellationToken);
+        return Content(html, "text/html; charset=utf-8");
+    }
+
+    private async Task<bool> IsChildLinkedToParentAsync(Guid parentUserId, Guid studentId, CancellationToken ct)
+    {
+        var children = await _parentPortalService.GetLinkedChildrenAsync(parentUserId, ct);
+        return children.Any(c => c.StudentId == studentId);
+    }
+
+    /// <summary>
+    /// POST /api/parent/children/{studentId}/fees/create-payment
+    /// Tạo phiên thanh toán VietQR Napas 24/7 động cho 1 hoặc nhiều khoản thu của con.
+    /// </summary>
+    [HttpPost("children/{studentId:guid}/fees/create-payment")]
+    [ProducesResponseType(typeof(CreatePaymentResponseDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CreateChildPayment(
+        Guid studentId,
+        [FromBody] CreatePaymentRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền tạo thanh toán cho học sinh này." });
+        }
+
+        var response = await _studentPortalService.CreatePaymentAsync(studentId, request, cancellationToken);
+        return Ok(response);
+    }
+
+    /// <summary>
+    /// GET /api/parent/children/{studentId}/fees/payment-status/{transactionId}
+    /// Kiểm tra trạng thái giao dịch thanh toán (Real-time polling).
+    /// </summary>
+    [HttpGet("children/{studentId:guid}/fees/payment-status/{transactionId:guid}")]
+    [ProducesResponseType(typeof(PaymentStatusResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetChildPaymentStatus(
+        Guid studentId,
+        Guid transactionId,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem giao dịch của học sinh này." });
+        }
+
+        var status = await _studentPortalService.GetPaymentStatusAsync(studentId, transactionId, cancellationToken);
+        if (status == null)
+        {
+            return NotFound(new { message = "Không tìm thấy giao dịch thanh toán." });
+        }
+        return Ok(status);
+    }
+
+    /// <summary>
+    /// POST /api/parent/children/{studentId}/fees/simulate-confirm/{transactionId}
+    /// Mô phỏng đối soát & gạch nợ tự động khi chuyển khoản thành công (bị chặn khi bật PayOS thật).
+    /// </summary>
+    [HttpPost("children/{studentId:guid}/fees/simulate-confirm/{transactionId:guid}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SimulateConfirmChildPayment(
+        Guid studentId,
+        Guid transactionId,
+        CancellationToken cancellationToken)
+    {
+        var payOsClient = HttpContext.RequestServices.GetService<SOMS.Application.Common.Interfaces.IPayOsClient>();
+        if (payOsClient != null && payOsClient.IsConfigured)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                success = false,
+                message = "Hệ thống đang chạy thanh toán thật PayOS, không cho phép mô phỏng gạch nợ."
+            });
+        }
+
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xác nhận giao dịch cho học sinh này." });
+        }
+
+        var status = await _studentPortalService.GetPaymentStatusAsync(studentId, transactionId, cancellationToken);
+        if (status == null)
+        {
+            return NotFound(new { message = "Giao dịch không tồn tại." });
+        }
+
+        var webhookDto = new PaymentWebhookDto
+        {
+            OrderCode = status.OrderCode,
+            Amount = status.Amount,
+            Description = $"SOMS{status.OrderCode}",
+            Reference = $"FT-PAR-{DateTime.UtcNow:yyyyMMddHHmmss}"
+        };
+
+        var ok = await _studentPortalService.ProcessPaymentWebhookAsync(webhookDto, cancellationToken);
+        if (ok)
+        {
+            BroadcastParentEvent(userId, "payment_completed", "Thanh toán học phí thành công", $"Giao dịch đơn {status.OrderCode} đã được đối soát & xuất biên lai.", "/parent/fees");
+            StudentController.BroadcastStudentEvent(studentId, "payment_completed", "Phụ huynh đã thanh toán học phí", $"Giao dịch đơn {status.OrderCode} đã được gạch nợ & phát hành biên lai.", "/student/fees");
+        }
+        return Ok(new { success = ok, orderCode = status.OrderCode });
+    }
+
+    /// <summary>
+    /// GET /api/parent/children/{studentId}/fees/exemptions
+    /// Danh sách hồ sơ đề nghị miễn giảm / gia hạn học phí của con em (liên thông Phòng Kế toán).
+    /// </summary>
+    [HttpGet("children/{studentId:guid}/fees/exemptions")]
+    [ProducesResponseType(typeof(List<StudentFeeExemptionRequestDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChildFeeExemptions(
+        Guid studentId,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem hồ sơ miễn giảm của học sinh này." });
+
+        var list = await _studentPortalService.GetFeeExemptionsAsync(studentId, cancellationToken);
+        return Ok(list);
+    }
+
+    /// <summary>
+    /// POST /api/parent/children/{studentId}/fees/exemptions/upload
+    /// Tải lên tệp minh chứng (PDF, JPG, PNG, tối đa 5MB) cho hồ sơ miễn giảm / gia hạn.
+    /// </summary>
+    [HttpPost("children/{studentId:guid}/fees/exemptions/upload")]
+    [RequestSizeLimit(5 * 1024 * 1024)]
+    public async Task<IActionResult> UploadChildFeeExemptionAttachment(
+        Guid studentId,
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền tải minh chứng cho học sinh này." });
+
+        if (file == null || file.Length == 0)
+        {
+            return BadRequest(new { message = "Vui lòng chọn tệp minh chứng hợp lệ." });
+        }
+
+        const long maxFileSize = 5 * 1024 * 1024;
+        if (file.Length > maxFileSize)
+        {
+            return BadRequest(new { message = "Kích thước tệp vượt quá giới hạn 5 MB." });
+        }
+
+        var ext = Path.GetExtension(file.FileName)?.ToLowerInvariant() ?? string.Empty;
+        var allowedExts = new HashSet<string> { ".pdf", ".jpg", ".jpeg", ".png" };
+        if (!allowedExts.Contains(ext))
+        {
+            return BadRequest(new { message = "Chỉ hỗ trợ định dạng tệp PDF, JPG hoặc PNG." });
+        }
+
+        var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+        var folderName = studentId.ToString("N");
+        var uploadDir = Path.Combine(env.ContentRootPath, "wwwroot", "uploads", "exemptions", folderName);
+        Directory.CreateDirectory(uploadDir);
+
+        var originalFileName = Path.GetFileName(file.FileName);
+        var safeBaseName = System.Text.RegularExpressions.Regex.Replace(
+            Path.GetFileNameWithoutExtension(originalFileName),
+            @"[^a-zA-Z0-9_\-]",
+            "_");
+        if (string.IsNullOrWhiteSpace(safeBaseName)) safeBaseName = "minh_chung";
+        var storedFileName = $"{Guid.NewGuid():N}_{safeBaseName}{ext}";
+        var fullPath = Path.Combine(uploadDir, storedFileName);
+
+        await using (var stream = new FileStream(fullPath, FileMode.Create))
+        {
+            await file.CopyToAsync(stream, cancellationToken);
+        }
+
+        var attachmentUrl = $"/uploads/exemptions/{folderName}/{storedFileName}";
+        return Ok(new
+        {
+            attachmentUrl,
+            attachmentFileName = originalFileName,
+            size = file.Length
+        });
+    }
+
+    /// <summary>
+    /// POST /api/parent/children/{studentId}/fees/exemptions
+    /// Gửi hồ sơ đề nghị miễn giảm học phí / gia hạn đóng phí tới Phòng Kế toán.
+    /// </summary>
+    [HttpPost("children/{studentId:guid}/fees/exemptions")]
+    [ProducesResponseType(typeof(StudentFeeExemptionRequestDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CreateChildFeeExemption(
+        Guid studentId,
+        [FromBody] CreateFeeExemptionRequestInput input,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền gửi hồ sơ miễn giảm cho học sinh này." });
+
+        var result = await _studentPortalService.CreateFeeExemptionAsync(studentId, input, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// GET /api/parent/fees/family-overview
+    /// Tổng hợp công nợ học phí của tất cả các con trong gia đình.
+    /// </summary>
+    [HttpGet("fees/family-overview")]
+    [ProducesResponseType(typeof(FamilyFeeOverviewDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetFamilyFeeOverview(
+        [FromQuery] string? academicYear,
+        [FromQuery] string? semester,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var overview = await _parentPortalService.GetFamilyFeeOverviewAsync(userId, academicYear, semester, cancellationToken);
+        return Ok(overview);
+    }
+
+    /// <summary>
+    /// GET /api/parent/children/{studentId}/fees/transactions
+    /// Lịch sử giao dịch thanh toán chi tiết (bao gồm chờ đối soát, hết hạn, thành công).
+    /// </summary>
+    [HttpGet("children/{studentId:guid}/fees/transactions")]
+    [ProducesResponseType(typeof(List<ParentPaymentTransactionDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChildPaymentTransactions(
+        Guid studentId,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem giao dịch của học sinh này." });
+
+        var list = await _parentPortalService.GetChildPaymentTransactionsAsync(userId, studentId, cancellationToken);
+        return Ok(list);
+    }
+
+    /// <summary>
+    /// GET /api/parent/children/{studentId}/fees/notifications
+    /// Danh sách nhắc hạn đóng phí & thông báo duyệt miễn giảm tự động cho phụ huynh.
+    /// </summary>
+    [HttpGet("children/{studentId:guid}/fees/notifications")]
+    [ProducesResponseType(typeof(List<ParentFeeNotificationDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChildFeeNotifications(
+        Guid studentId,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem thông báo học phí của học sinh này." });
+
+        var list = await _parentPortalService.GetChildFeeNotificationsAsync(userId, studentId, cancellationToken);
+        return Ok(list);
+    }
+
+    /// <summary>
+    /// GET /api/parent/children/{studentId}/fees/export
+    /// Xuất bảng kê khoản thu ra file CSV (mở trực tiếp bằng Excel).
+    /// </summary>
+    [HttpGet("children/{studentId:guid}/fees/export")]
+    public async Task<IActionResult> ExportChildFeesCsv(
+        Guid studentId,
+        [FromQuery] string? academicYear,
+        [FromQuery] string? semester,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xuất bảng kê của học sinh này." });
+
+        var (content, fileName) = await _parentPortalService.ExportChildFeesCsvAsync(userId, studentId, academicYear, semester, cancellationToken);
+        return File(content, "text/csv; charset=utf-8", fileName);
+    }
+
+    /// <summary>
+    /// POST /api/parent/fees/webhook
+    /// Webhook IPN an toàn (HMAC-SHA256) nhận biến động số dư từ cổng thanh toán / ngân hàng.
+    /// </summary>
+    [HttpPost("fees/webhook")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ParentPaymentWebhook(
+        [FromBody] PaymentWebhookDto webhook,
+        CancellationToken cancellationToken)
+    {
+        var paymentSettings = HttpContext.RequestServices
+            .GetService<Microsoft.Extensions.Options.IOptions<SOMS.Application.Common.Models.PaymentSettings>>()?.Value;
+
+        if (paymentSettings != null && !string.IsNullOrWhiteSpace(paymentSettings.WebhookSecret))
+        {
+            var signatureHeader = Request.Headers["X-Webhook-Signature"].FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(signatureHeader))
+            {
+                return Unauthorized(new { success = false, message = "Thiếu chữ ký xác thực X-Webhook-Signature." });
+            }
+
+            var payloadToSign = $"{webhook.OrderCode}|{Convert.ToInt64(webhook.Amount)}|{webhook.Reference ?? string.Empty}";
+            using var hmac = new System.Security.Cryptography.HMACSHA256(System.Text.Encoding.UTF8.GetBytes(paymentSettings.WebhookSecret));
+            var expectedBytes = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(payloadToSign));
+            var expectedHex = Convert.ToHexString(expectedBytes).ToLowerInvariant();
+            var providedHex = signatureHeader.Trim().ToLowerInvariant();
+
+            if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                    System.Text.Encoding.UTF8.GetBytes(expectedHex),
+                    System.Text.Encoding.UTF8.GetBytes(providedHex)))
+            {
+                return Unauthorized(new { success = false, message = "Chữ ký xác thực webhook không hợp lệ." });
+            }
+        }
+
+        var success = await _studentPortalService.ProcessPaymentWebhookAsync(webhook, cancellationToken);
+        if (!success)
+        {
+            return BadRequest(new { success = false, message = "Không thể xử lý webhook hoặc không tìm thấy giao dịch." });
+        }
+
+        return Ok(new { success = true, message = "Gạch nợ học phí và phát hành biên lai thành công." });
+    }
+
+    /// <summary>
+    /// GET /api/parent/announcements
+    /// Danh sách thông báo nhà trường gửi tới phụ huynh (hỗ trợ lọc theo học sinh, năm học, từ khóa).
+    /// </summary>
+    [HttpGet("announcements")]
+    [ProducesResponseType(typeof(List<ParentAnnouncementDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAnnouncements(
+        [FromQuery] Guid? studentId,
+        [FromQuery] string? academicYear,
+        [FromQuery] string? search,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var announcements = await _parentPortalService.GetAnnouncementsAsync(userId, studentId, academicYear, search, cancellationToken);
+        return Ok(announcements);
+    }
+
+    /// <summary>
+    /// PUT /api/parent/announcements/{id}/read
+    /// Đánh dấu đã đọc / chưa đọc thông báo (lưu bền vững DB).
+    /// </summary>
+    [HttpPut("announcements/{id:guid}/read")]
+    [ProducesResponseType(typeof(ParentAnnouncementDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ToggleAnnouncementRead(
+        Guid id,
+        [FromQuery] bool? isRead,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var updated = await _parentPortalService.ToggleAnnouncementReadAsync(userId, id, isRead, cancellationToken);
+        if (updated == null) return NotFound(new { message = "Không tìm thấy thông báo." });
+        return Ok(updated);
+    }
+
+    /// <summary>
+    /// PUT /api/parent/announcements/{id}/star
+    /// Gắn sao / bỏ gắn sao thông báo quan trọng (lưu bền vững DB).
+    /// </summary>
+    [HttpPut("announcements/{id:guid}/star")]
+    [ProducesResponseType(typeof(ParentAnnouncementDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ToggleAnnouncementStar(
+        Guid id,
+        [FromQuery] bool? isStarred,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var updated = await _parentPortalService.ToggleAnnouncementStarAsync(userId, id, isStarred, cancellationToken);
+        if (updated == null) return NotFound(new { message = "Không tìm thấy thông báo." });
+        return Ok(updated);
+    }
+
+    /// <summary>
+    /// PUT /api/parent/announcements/{id}/acknowledge
+    /// Phụ huynh xác nhận đã nắm thông tin cho thông báo quan trọng (lưu bền vững DB).
+    /// </summary>
+    [HttpPut("announcements/{id:guid}/acknowledge")]
+    [ProducesResponseType(typeof(ParentAnnouncementDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AcknowledgeAnnouncement(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var updated = await _parentPortalService.AcknowledgeAnnouncementAsync(userId, id, cancellationToken);
+        if (updated == null) return NotFound(new { message = "Không tìm thấy thông báo." });
+        return Ok(updated);
+    }
+
+    /// <summary>
+    /// PUT /api/parent/announcements/read-all
+    /// Đánh dấu tất cả thông báo là đã đọc (lưu bền vững DB).
+    /// </summary>
+    [HttpPut("announcements/read-all")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> MarkAllAnnouncementsRead(CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var count = await _parentPortalService.MarkAllAnnouncementsReadAsync(userId, cancellationToken);
+        return Ok(new { success = true, updatedCount = count });
+    }
+
+    /// <summary>
+    /// GET /api/parent/announcements/attachments/{fileName}
+    /// Tải xuống tệp đính kèm thông báo (đọc từ wwwroot/attachments hoặc xuất tệp tài liệu chuẩn UTF-8).
+    /// </summary>
+    [HttpGet("announcements/attachments/{fileName}")]
+    [AllowAnonymous]
+    public async Task<IActionResult> DownloadAnnouncementAttachment(string fileName, CancellationToken cancellationToken)
+    {
+        var safeName = Path.GetFileName(fileName ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(safeName))
+        {
+            return BadRequest(new { message = "Tên tệp đính kèm không hợp lệ." });
+        }
+
+        var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+        var physicalPath = Path.Combine(env.ContentRootPath, "wwwroot", "attachments", safeName);
+        if (System.IO.File.Exists(physicalPath))
+        {
+            var bytes = await System.IO.File.ReadAllBytesAsync(physicalPath, cancellationToken);
+            return File(bytes, "application/octet-stream", safeName);
+        }
+
+        var ext = Path.GetExtension(safeName).ToLowerInvariant();
+        var utf8Bom = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+        if (ext == ".xlsx" || ext == ".csv")
+        {
+            var csvContent = "Môn học,Thời gian,Phòng thi,Ghi chú\n"
+                           + "Ngữ văn,\"Thứ Hai, 18/11/2026 (Tiết 2)\",P.A203,Mang đầy đủ dụng cụ học tập\n"
+                           + "Toán,\"Thứ Tư, 20/11/2026 (Tiết 2)\",P.A203,Được mang máy tính bỏ túi hợp lệ\n"
+                           + "Tiếng Anh,\"Thứ Sáu, 22/11/2026 (Tiết 3)\",P.A203,Có mặt trước giờ thi 15 phút\n";
+            var csvName = ext == ".xlsx" ? Path.ChangeExtension(safeName, ".csv") : safeName;
+            return File(utf8Bom.GetBytes(csvContent), "text/csv; charset=utf-8", csvName);
+        }
+
+        var textContent = $"TRƯỜNG THPT CHUYÊN “HỌC LẠI” - HỆ THỐNG SOMS\r\n"
+                        + $"Tài liệu đính kèm: {safeName}\r\n"
+                        + $"Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}\r\n"
+                        + $"--------------------------------------------------\r\n"
+                        + $"Nội dung: Kế hoạch kiểm tra giữa học kỳ I năm học 2025 – 2026.\r\n"
+                        + $"Quý phụ huynh vui lòng nhắc nhở học sinh ôn tập đầy đủ và đi học đúng giờ.\r\n";
+        var docName = ext == ".pdf" ? Path.ChangeExtension(safeName, ".txt") : safeName;
+        return File(utf8Bom.GetBytes(textContent), "text/plain; charset=utf-8", docName);
+    }
+
+    /// <summary>
+    /// POST /api/parent/announcements
+    /// Cổng Nhà trường / GVCN đăng thông báo mới gửi tới phụ huynh.
+    /// </summary>
+    [HttpPost("announcements")]
+    [Authorize(Roles = "teacher,academic_affairs,school_management,system_admin")]
+    [ProducesResponseType(typeof(ParentAnnouncementDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CreateAnnouncement(
+        [FromBody] CreateParentAnnouncementInput input,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(input.Title) || string.IsNullOrWhiteSpace(input.Content))
+        {
+            return BadRequest(new { message = "Vui lòng nhập đầy đủ tiêu đề và nội dung thông báo." });
+        }
+        var created = await _parentPortalService.CreateAnnouncementAsync(input, cancellationToken);
+        BroadcastParentEvent(null, "new_announcement", created.Title, $"{created.Sender}: {created.Summary}", "/parent/announcements");
+        return Ok(created);
+    }
+
+    /// <summary>
+    /// POST /api/parent/announcements/upload
+    /// Tải lên tệp đính kèm cho thông báo (PDF, XLSX, DOCX, JPG, PNG, tối đa 10MB).
+    /// </summary>
+    [HttpPost("announcements/upload")]
+    [Authorize(Roles = "teacher,academic_affairs,school_management,system_admin")]
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    public async Task<IActionResult> UploadAnnouncementAttachment(
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        if (file == null || file.Length == 0)
+        {
+            return BadRequest(new { message = "Vui lòng chọn tệp đính kèm hợp lệ." });
+        }
+
+        var ext = Path.GetExtension(file.FileName)?.ToLowerInvariant() ?? string.Empty;
+        var allowed = new HashSet<string> { ".pdf", ".xlsx", ".xls", ".csv", ".docx", ".doc", ".jpg", ".jpeg", ".png" };
+        if (!allowed.Contains(ext))
+        {
+            return BadRequest(new { message = "Định dạng tệp không được hỗ trợ." });
+        }
+
+        var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+        var uploadDir = Path.Combine(env.ContentRootPath, "wwwroot", "attachments");
+        Directory.CreateDirectory(uploadDir);
+
+        var originalName = Path.GetFileName(file.FileName);
+        var safeBase = System.Text.RegularExpressions.Regex.Replace(
+            Path.GetFileNameWithoutExtension(originalName),
+            @"[^a-zA-Z0-9_\-]",
+            "_");
+        if (string.IsNullOrWhiteSpace(safeBase)) safeBase = "tai_lieu";
+        var storedName = $"{DateTime.UtcNow:yyyyMMddHHmmss}_{safeBase}{ext}";
+        var fullPath = Path.Combine(uploadDir, storedName);
+
+        await using (var stream = new FileStream(fullPath, FileMode.Create))
+        {
+            await file.CopyToAsync(stream, cancellationToken);
+        }
+
+        var sizeText = file.Length >= 1024 * 1024
+            ? $"{(file.Length / (1024.0 * 1024.0)):0.0} MB"
+            : $"{Math.Max(1, file.Length / 1024)} KB";
+
+        return Ok(new SOMS.Application.Modules.ParentPortal.DTOs.AnnouncementAttachmentDto
+        {
+            Name = storedName,
+            Size = sizeText,
+            Type = ext.TrimStart('.'),
+            Url = $"/api/parent/announcements/attachments/{Uri.EscapeDataString(storedName)}"
+        });
+    }
+
+    /// <summary>
+    /// DELETE /api/parent/announcements/{id}
+    /// Xóa thông báo khỏi hệ thống.
+    /// </summary>
+    [HttpDelete("announcements/{id:guid}")]
+    [Authorize(Roles = "teacher,academic_affairs,school_management,system_admin")]
+    public async Task<IActionResult> DeleteAnnouncement(Guid id, CancellationToken cancellationToken)
+    {
+        var ok = await _parentPortalService.DeleteAnnouncementAsync(id, cancellationToken);
+        if (!ok) return NotFound(new { message = "Không tìm thấy thông báo." });
+        return Ok(new { success = true });
+    }
+
+    /// <summary>
+    /// GET /api/parent/announcements/stats
+    /// Thống kê tỷ lệ phụ huynh đã đọc & đã xác nhận thông báo.
+    /// </summary>
+    [HttpGet("announcements/stats")]
+    [Authorize(Roles = "teacher,academic_affairs,school_management,system_admin")]
+    [ProducesResponseType(typeof(List<AnnouncementReadStatsDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAnnouncementStats(CancellationToken cancellationToken)
+    {
+        var stats = await _parentPortalService.GetAnnouncementStatsAsync(cancellationToken);
+        return Ok(stats);
+    }
+
+    /// <summary>
+    /// GET /api/parent/announcements/preferences
+    /// Lấy cấu hình nhận thông báo đa kênh của phụ huynh.
+    /// </summary>
+    [HttpGet("announcements/preferences")]
+    [ProducesResponseType(typeof(ParentNotificationPreferencesDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetNotificationPreferences(CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var prefs = await _parentPortalService.GetNotificationPreferencesAsync(userId, cancellationToken);
+        return Ok(prefs);
+    }
+
+    /// <summary>
+    /// PUT /api/parent/announcements/preferences
+    /// Cập nhật cấu hình nhận thông báo đa kênh (Web Real-time, Email, Zalo/SMS).
+    /// </summary>
+    [HttpPut("announcements/preferences")]
+    [ProducesResponseType(typeof(ParentNotificationPreferencesDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateNotificationPreferences(
+        [FromBody] ParentNotificationPreferencesDto prefs,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var updated = await _parentPortalService.UpdateNotificationPreferencesAsync(userId, prefs, cancellationToken);
+        return Ok(updated);
+    }
+
+    /// <summary>
+    /// GET /api/parent/notifications/stream
+    /// Kênh đẩy thông báo thời gian thực (Server-Sent Events) cho Cổng Phụ huynh.
+    /// </summary>
+    [HttpGet("notifications/stream")]
+    [AllowAnonymous]
+    public async Task StreamNotifications([FromQuery(Name = "access_token")] string? accessToken, CancellationToken cancellationToken)
+    {
+        Response.Headers["Content-Type"] = "text/event-stream; charset=utf-8";
+        Response.Headers["Cache-Control"] = "no-cache";
+        Response.Headers["Connection"] = "keep-alive";
+
+        Guid? streamUserId = TryGetUserId(out var claimUid) ? claimUid : TryExtractUserIdFromAccessToken(accessToken);
+
+        var clientId = Guid.NewGuid();
+        var channel = Channel.CreateUnbounded<string>();
+        _sseClients[clientId] = (streamUserId, channel);
+
+        try
+        {
+            await Response.WriteAsync(": connected\n\n", cancellationToken);
+            await Response.Body.FlushAsync(cancellationToken);
+
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                using var heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                heartbeatCts.CancelAfter(TimeSpan.FromSeconds(25));
+                try
+                {
+                    var msg = await channel.Reader.ReadAsync(heartbeatCts.Token);
+                    await Response.WriteAsync($"data: {msg}\n\n", cancellationToken);
+                    await Response.Body.FlushAsync(cancellationToken);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    await Response.WriteAsync(": keepalive\n\n", cancellationToken);
+                    await Response.Body.FlushAsync(cancellationToken);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Client disconnected normally
+        }
+        finally
+        {
+            _sseClients.TryRemove(clientId, out _);
+        }
+    }
+
+    /// <summary>
+    /// POST /api/parent/leave-requests/upload
+    /// Tải lên tệp minh chứng (PDF, JPG, PNG, WEBP, tối đa 5MB) cho đơn xin nghỉ học.
+    /// </summary>
+    [HttpPost("leave-requests/upload")]
+    [RequestSizeLimit(5 * 1024 * 1024)]
+    public async Task<IActionResult> UploadLeaveAttachment(IFormFile file, CancellationToken cancellationToken)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(new { message = "Vui lòng chọn tệp minh chứng hợp lệ." });
+
+        var ext = Path.GetExtension(file.FileName)?.ToLowerInvariant() ?? string.Empty;
+        var allowed = new HashSet<string> { ".pdf", ".jpg", ".jpeg", ".png", ".webp" };
+        if (!allowed.Contains(ext))
+            return BadRequest(new { message = "Chỉ hỗ trợ định dạng PDF, JPG, PNG hoặc WEBP." });
+
+        TryGetUserId(out var userId);
+        var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+        var uploadDir = Path.Combine(env.ContentRootPath, "wwwroot", "uploads", "leave-requests", userId.ToString("N"));
+        Directory.CreateDirectory(uploadDir);
+
+        var originalName = Path.GetFileName(file.FileName);
+        var safeBase = System.Text.RegularExpressions.Regex.Replace(
+            Path.GetFileNameWithoutExtension(originalName),
+            @"[^a-zA-Z0-9_\-]",
+            "_");
+        if (string.IsNullOrWhiteSpace(safeBase)) safeBase = "minh_chung";
+        var storedName = $"{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid():N}"[..24] + $"_{safeBase}{ext}";
+        var fullPath = Path.Combine(uploadDir, storedName);
+
+        await using (var stream = new FileStream(fullPath, FileMode.Create))
+        {
+            await file.CopyToAsync(stream, cancellationToken);
+        }
+
+        return Ok(new
+        {
+            url = $"/uploads/leave-requests/{userId:N}/{storedName}",
+            fileName = originalName,
+            size = file.Length
+        });
+    }
+
+    /// <summary>
+    /// GET /api/parent/leave-requests
+    /// Danh sách đơn xin nghỉ học của phụ huynh.
+    /// </summary>
+    [HttpGet("leave-requests")]
+    [ProducesResponseType(typeof(List<ParentLeaveRequestDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetLeaveRequests([FromQuery] Guid? studentId, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var requests = await _parentPortalService.GetLeaveRequestsAsync(userId, studentId, cancellationToken);
+        return Ok(requests);
+    }
+
+    /// <summary>
+    /// POST /api/parent/leave-requests
+    /// Gửi đơn xin phép nghỉ học cho con em tới GVCN.
+    /// </summary>
+    [HttpPost("leave-requests")]
+    [ProducesResponseType(typeof(ParentLeaveRequestDto), StatusCodes.Status201Created)]
+    public async Task<IActionResult> CreateLeaveRequest([FromBody] CreateParentLeaveRequestDto request, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (string.IsNullOrWhiteSpace(request.Reason))
+        {
+            return BadRequest(new { message = "Lý do xin nghỉ học không được để trống." });
+        }
+
+        var created = await _parentPortalService.CreateLeaveRequestAsync(userId, request, cancellationToken);
+        return Created($"/api/parent/leave-requests/{created.Id}", created);
+    }
+
+    /// <summary>
+    /// PUT /api/parent/leave-requests/{id}/confirm
+    /// Phụ huynh ký xác nhận đơn xin nghỉ phép của con trực tuyến.
+    /// </summary>
+    [HttpPut("leave-requests/{id}/confirm")]
+    [ProducesResponseType(typeof(ParentLeaveRequestDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ConfirmLeaveRequest([FromRoute] string id, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var confirmed = await _parentPortalService.ConfirmLeaveRequestByParentAsync(userId, id, cancellationToken);
+        return Ok(confirmed);
+    }
+
+    /// <summary>
+    /// GET /api/parent/children/{studentId}/procedures
+    /// Tổng hợp toàn bộ thủ tục & xác nhận của con (Nghỉ học, Về sớm, Hoãn thi, Phúc khảo, Giấy tờ, Miễn giảm).
+    /// </summary>
+    [HttpGet("children/{studentId:guid}/procedures")]
+    [ProducesResponseType(typeof(List<ParentUnifiedProcedureDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChildProcedures(Guid studentId, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var list = await _parentPortalService.GetChildProceduresAsync(userId, studentId, cancellationToken);
+        return Ok(list);
+    }
+
+    /// <summary>
+    /// POST /api/parent/children/{studentId}/procedures/upload
+    /// Tải lên tệp minh chứng cho thủ tục của phụ huynh (PDF, JPG, PNG, tối đa 5MB).
+    /// </summary>
+    [HttpPost("children/{studentId:guid}/procedures/upload")]
+    [RequestSizeLimit(5 * 1024 * 1024)]
+    public async Task<IActionResult> UploadChildProcedureAttachment(
+        Guid studentId,
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        if (file == null || file.Length == 0)
+        {
+            return BadRequest(new { message = "Vui lòng chọn tệp minh chứng hợp lệ." });
+        }
+
+        const long maxFileSize = 5 * 1024 * 1024;
+        if (file.Length > maxFileSize)
+        {
+            return BadRequest(new { message = "Kích thước tệp vượt quá giới hạn 5 MB." });
+        }
+
+        var ext = Path.GetExtension(file.FileName)?.ToLowerInvariant() ?? string.Empty;
+        var allowedExts = new HashSet<string> { ".pdf", ".jpg", ".jpeg", ".png" };
+        if (!allowedExts.Contains(ext))
+        {
+            return BadRequest(new { message = "Chỉ hỗ trợ định dạng tệp PDF, JPG hoặc PNG." });
+        }
+
+        var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+        var folderName = studentId.ToString("N");
+        var uploadDir = Path.Combine(env.ContentRootPath, "wwwroot", "uploads", "procedures", folderName);
+        Directory.CreateDirectory(uploadDir);
+
+        var originalFileName = Path.GetFileName(file.FileName);
+        var safeBaseName = System.Text.RegularExpressions.Regex.Replace(
+            Path.GetFileNameWithoutExtension(originalFileName),
+            @"[^a-zA-Z0-9_\-]",
+            "_");
+        if (string.IsNullOrWhiteSpace(safeBaseName)) safeBaseName = "minh_chung";
+        var storedFileName = $"{Guid.NewGuid():N}_{safeBaseName}{ext}";
+        var fullPath = Path.Combine(uploadDir, storedFileName);
+
+        await using (var stream = new FileStream(fullPath, FileMode.Create))
+        {
+            await file.CopyToAsync(stream, cancellationToken);
+        }
+
+        var attachmentUrl = $"/uploads/procedures/{folderName}/{storedFileName}";
+        return Ok(new
+        {
+            attachmentUrl,
+            attachmentFileName = originalFileName,
+            size = file.Length
+        });
+    }
+
+    /// <summary>
+    /// POST /api/parent/children/{studentId}/procedures
+    /// Phụ huynh tạo mới thủ tục trực tiếp (Xin nghỉ học, Xin về sớm / Đón muộn, Yêu cầu cấp giấy tờ).
+    /// </summary>
+    [HttpPost("children/{studentId:guid}/procedures")]
+    [ProducesResponseType(typeof(ParentUnifiedProcedureDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CreateChildProcedure(
+        Guid studentId,
+        [FromBody] CreateParentProcedureInput input,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var created = await _parentPortalService.CreateChildProcedureAsync(userId, studentId, input, cancellationToken);
+        BroadcastParentEvent(userId, "procedure_updated", $"Đã gửi thủ tục: {created.CategoryLabel}", created.Title, "/parent/procedures");
+        return Ok(created);
+    }
+
+    /// <summary>
+    /// PUT /api/parent/children/{studentId}/procedures/{procedureKey}/confirm
+    /// Phụ huynh ký xác nhận trực tuyến bất kỳ thủ tục nào của con (Nghỉ học, Hoãn thi, Phúc khảo...).
+    /// </summary>
+    [HttpPut("children/{studentId:guid}/procedures/{procedureKey}/confirm")]
+    [ProducesResponseType(typeof(ParentUnifiedProcedureDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ConfirmChildProcedure(
+        Guid studentId,
+        string procedureKey,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var confirmed = await _parentPortalService.ConfirmChildProcedureAsync(userId, studentId, procedureKey, cancellationToken);
+        BroadcastParentEvent(userId, "procedure_updated", "Đã ký xác nhận thủ tục", $"{confirmed.Title} đã được ký xác nhận.", "/parent/procedures");
+        return Ok(confirmed);
+    }
+
+    /// <summary>
+    /// GET /api/parent/children/{studentId}/procedures/{procedureKey}/print
+    /// Xuất bản in phiếu xác nhận thủ tục điện tử.
+    /// </summary>
+    [HttpGet("children/{studentId:guid}/procedures/{procedureKey}/print")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> PrintChildProcedure(
+        Guid studentId,
+        string procedureKey,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var html = await _parentPortalService.GenerateProcedureConfirmationPrintHtmlAsync(userId, studentId, procedureKey, cancellationToken);
+        return Content(html, "text/html; charset=utf-8");
+    }
+
+    /// <summary>
+    /// GET /api/parent/messages/conversations
+    /// Danh sách giáo viên phụ trách & hội thoại theo từng con.
+    /// </summary>
+    [HttpGet("messages/conversations")]
+    [ProducesResponseType(typeof(List<TeacherConversationDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetTeacherConversations([FromQuery] Guid? studentId, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var list = await _parentPortalService.GetTeacherConversationsAsync(userId, studentId, cancellationToken);
+        return Ok(list);
+    }
+
+    /// <summary>
+    /// GET /api/parent/messages
+    /// Danh sách tin nhắn trao đổi với giáo viên (lọc theo học sinh và giáo viên).
+    /// </summary>
+    [HttpGet("messages")]
+    [ProducesResponseType(typeof(List<ParentTeacherMessageDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetTeacherMessages(
+        [FromQuery] Guid? studentId,
+        [FromQuery] string? teacherId,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var messages = await _parentPortalService.GetTeacherMessagesAsync(userId, studentId, teacherId, cancellationToken);
+        return Ok(messages);
+    }
+
+    /// <summary>
+    /// PUT /api/parent/messages/read
+    /// Đánh dấu đã đọc tất cả tin nhắn trong hội thoại với giáo viên.
+    /// </summary>
+    [HttpPut("messages/read")]
+    public async Task<IActionResult> MarkTeacherMessagesRead(
+        [FromQuery] Guid studentId,
+        [FromQuery] string teacherId,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var updated = await _parentPortalService.MarkTeacherMessagesReadAsync(userId, studentId, teacherId, cancellationToken);
+        return Ok(new { success = true, updated });
+    }
+
+    /// <summary>
+    /// POST /api/parent/messages/upload
+    /// Tải lên tệp đính kèm trong tin nhắn trao đổi với giáo viên (tối đa 5MB).
+    /// </summary>
+    [HttpPost("messages/upload")]
+    [RequestSizeLimit(5 * 1024 * 1024)]
+    public async Task<IActionResult> UploadTeacherMessageAttachment(
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(new { message = "Vui lòng chọn tệp đính kèm hợp lệ." });
+
+        var ext = Path.GetExtension(file.FileName)?.ToLowerInvariant() ?? string.Empty;
+        var allowed = new HashSet<string> { ".pdf", ".jpg", ".jpeg", ".png", ".docx", ".doc", ".xlsx", ".xls", ".txt" };
+        if (!allowed.Contains(ext))
+            return BadRequest(new { message = "Định dạng tệp không được hỗ trợ." });
+
+        var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+        var uploadDir = Path.Combine(env.ContentRootPath, "wwwroot", "uploads", "messages");
+        Directory.CreateDirectory(uploadDir);
+
+        var originalName = Path.GetFileName(file.FileName);
+        var safeBase = System.Text.RegularExpressions.Regex.Replace(
+            Path.GetFileNameWithoutExtension(originalName),
+            @"[^a-zA-Z0-9_\-]",
+            "_");
+        if (string.IsNullOrWhiteSpace(safeBase)) safeBase = "tep_dinh_kem";
+        var storedName = $"{DateTime.UtcNow:yyyyMMddHHmmss}_{safeBase}{ext}";
+        var fullPath = Path.Combine(uploadDir, storedName);
+
+        await using (var stream = new FileStream(fullPath, FileMode.Create))
+        {
+            await file.CopyToAsync(stream, cancellationToken);
+        }
+
+        var sizeText = file.Length >= 1024 * 1024
+            ? $"{(file.Length / (1024.0 * 1024.0)):0.0} MB"
+            : $"{Math.Max(1, file.Length / 1024)} KB";
+
+        return Ok(new
+        {
+            attachmentName = originalName,
+            attachmentSize = sizeText,
+            attachmentUrl = $"/api/parent/messages/attachments/{Uri.EscapeDataString(storedName)}"
+        });
+    }
+
+    /// <summary>
+    /// GET /api/parent/messages/attachments/{fileName}
+    /// Tải xuống tệp đính kèm trong tin nhắn.
+    /// </summary>
+    [HttpGet("messages/attachments/{fileName}")]
+    public async Task<IActionResult> DownloadTeacherMessageAttachment(string fileName, CancellationToken cancellationToken)
+    {
+        var safeName = Path.GetFileName(fileName ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(safeName)) return BadRequest();
+
+        var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+        var msgPath = Path.Combine(env.ContentRootPath, "wwwroot", "uploads", "messages", safeName);
+        if (System.IO.File.Exists(msgPath))
+        {
+            var bytes = await System.IO.File.ReadAllBytesAsync(msgPath, cancellationToken);
+            return File(bytes, "application/octet-stream", safeName);
+        }
+
+        return await DownloadAnnouncementAttachment(safeName, cancellationToken);
+    }
+
+    /// <summary>
+    /// GET /api/parent/appointments
+    /// Danh sách lịch hẹn gặp giáo viên theo từng con.
+    /// </summary>
+    [HttpGet("appointments")]
+    [ProducesResponseType(typeof(List<TeacherAppointmentDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetTeacherAppointments([FromQuery] Guid? studentId, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var list = await _parentPortalService.GetTeacherAppointmentsAsync(userId, studentId, cancellationToken);
+        return Ok(list);
+    }
+
+    /// <summary>
+    /// POST /api/parent/appointments
+    /// Đặt lịch hẹn gặp trực tiếp / trực tuyến với giáo viên.
+    /// </summary>
+    [HttpPost("appointments")]
+    [ProducesResponseType(typeof(TeacherAppointmentDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CreateTeacherAppointment(
+        [FromBody] CreateTeacherAppointmentInput input,
+        CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var created = await _parentPortalService.CreateTeacherAppointmentAsync(userId, input, cancellationToken);
+        BroadcastParentEvent(userId, "appointment_created", $"Đã đặt lịch hẹn với {created.TeacherName}", $"{created.AppointmentDate} ({created.TimeSlot}) – {created.Format}", "/parent/messages");
+        return Ok(created);
+    }
+
+    /// <summary>
+    /// PUT /api/parent/appointments/{id}/confirm
+    /// Giáo viên xác nhận lịch hẹn với phụ huynh (đẩy real-time qua SSE).
+    /// </summary>
+    [HttpPut("appointments/{id:guid}/confirm")]
+    [Authorize(Roles = "teacher,academic_affairs,school_management,system_admin")]
+    public async Task<IActionResult> ConfirmTeacherAppointment(Guid id, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var ok = await _parentPortalService.ConfirmTeacherAppointmentAsync(userId, id, cancellationToken);
+        if (!ok) return NotFound(new { message = "Không tìm thấy lịch hẹn." });
+        BroadcastParentEvent(null, "appointment_confirmed", "Giáo viên đã xác nhận lịch hẹn", "Lịch hẹn gặp giáo viên của bạn đã được xác nhận.", "/parent/messages");
+        return Ok(new { success = true });
+    }
+
+    /// <summary>
+    /// PUT /api/parent/appointments/{id}/cancel
+    /// Hủy lịch hẹn đã đặt với giáo viên.
+    /// </summary>
+    [HttpPut("appointments/{id:guid}/cancel")]
+    public async Task<IActionResult> CancelTeacherAppointment(Guid id, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var ok = await _parentPortalService.CancelTeacherAppointmentAsync(userId, id, cancellationToken);
+        if (!ok) return NotFound(new { message = "Không tìm thấy lịch hẹn." });
+        return Ok(new { success = true });
+    }
+
+    /// <summary>
+    /// POST /api/parent/messages
+    /// Gửi tin nhắn tới giáo viên chủ nhiệm.
+    /// </summary>
+    [HttpPost("messages")]
+    [ProducesResponseType(typeof(ParentTeacherMessageDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SendTeacherMessage([FromBody] SendTeacherMessageDto request, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (string.IsNullOrWhiteSpace(request.Message))
+        {
+            return BadRequest(new { message = "Nội dung tin nhắn không được để trống." });
+        }
+
+        var result = await _parentPortalService.SendTeacherMessageAsync(userId, request, cancellationToken);
+        BroadcastParentEvent(userId, "teacher_message_sent", $"Đã gửi tin nhắn tới {result.TeacherName}", result.Message, "/parent/messages");
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// POST /api/parent/messages/teacher-reply
+    /// Giáo viên phản hồi tin nhắn tới phụ huynh (đẩy real-time qua SSE).
+    /// </summary>
+    [HttpPost("messages/teacher-reply")]
+    [Authorize(Roles = "teacher,academic_affairs,school_management,system_admin")]
+    [ProducesResponseType(typeof(ParentTeacherMessageDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ReceiveTeacherReply(
+        [FromBody] SendTeacherMessageDto request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Message))
+            return BadRequest(new { message = "Nội dung tin nhắn không được để trống." });
+
+        TryGetUserId(out var userId);
+        var reply = await _parentPortalService.ReceiveTeacherReplyAsync(userId, request, cancellationToken);
+        BroadcastParentEvent(null, "teacher_message", $"Tin nhắn mới từ {reply.TeacherName}", reply.Message, "/parent/messages");
+        return Ok(reply);
+    }
+
+    /// <summary>
+    /// GET /api/parent/support-requests
+    /// Danh sách phản ánh & hỗ trợ của phụ huynh (lọc theo học sinh, từ khóa, loại yêu cầu).
+    /// </summary>
+    [HttpGet("support-requests")]
+    [ProducesResponseType(typeof(List<ParentSupportRequestDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetSupportRequests(
+        [FromQuery] Guid? studentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? requestType = null,
+        CancellationToken cancellationToken = default)
+    {
+        TryGetUserId(out var userId);
+        var requests = await _parentPortalService.GetSupportRequestsAsync(userId, studentId, search, requestType, cancellationToken);
+        return Ok(requests);
+    }
+
+    /// <summary>
+    /// GET /api/parent/support-faqs
+    /// Danh sách câu hỏi thường gặp (FAQ) từ cơ sở dữ liệu nhà trường.
+    /// </summary>
+    [HttpGet("support-faqs")]
+    [ProducesResponseType(typeof(List<SupportFaqDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetSupportFaqs(CancellationToken cancellationToken = default)
+    {
+        var faqs = await _parentPortalService.GetSupportFaqsAsync(cancellationToken);
+        return Ok(faqs);
+    }
+
+    /// <summary>
+    /// POST /api/parent/support-requests/upload
+    /// Tải lên tệp đính kèm cho yêu cầu phản ánh / hỗ trợ (tối đa 10MB).
+    /// </summary>
+    [HttpPost("support-requests/upload")]
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    public async Task<IActionResult> UploadSupportRequestAttachment(
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(new { message = "Vui lòng chọn tệp đính kèm hợp lệ." });
+
+        var ext = Path.GetExtension(file.FileName)?.ToLowerInvariant() ?? string.Empty;
+        var allowed = new HashSet<string> { ".pdf", ".jpg", ".jpeg", ".png", ".docx", ".doc", ".xlsx", ".xls", ".txt" };
+        if (!allowed.Contains(ext))
+            return BadRequest(new { message = "Định dạng tệp không được hỗ trợ (chấp nhận PDF, JPG, PNG, DOC, DOCX, XLS, XLSX, TXT)." });
+
+        var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+        var uploadDir = Path.Combine(env.ContentRootPath, "wwwroot", "uploads", "support");
+        Directory.CreateDirectory(uploadDir);
+
+        var originalName = Path.GetFileName(file.FileName);
+        var safeBase = System.Text.RegularExpressions.Regex.Replace(
+            Path.GetFileNameWithoutExtension(originalName),
+            @"[^a-zA-Z0-9_\-]",
+            "_");
+        if (string.IsNullOrWhiteSpace(safeBase)) safeBase = "minh_chung";
+        var storedName = $"{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid().ToString("N")[..6]}_{safeBase}{ext}";
+        var fullPath = Path.Combine(uploadDir, storedName);
+
+        await using (var stream = new FileStream(fullPath, FileMode.Create))
+        {
+            await file.CopyToAsync(stream, cancellationToken);
+        }
+
+        var sizeText = file.Length >= 1024 * 1024
+            ? $"{(file.Length / (1024.0 * 1024.0)):0.0} MB"
+            : $"{Math.Max(1, file.Length / 1024)} KB";
+
+        return Ok(new
+        {
+            attachmentName = originalName,
+            attachmentSize = sizeText,
+            attachmentUrl = $"/api/parent/support-requests/attachments/{Uri.EscapeDataString(storedName)}"
+        });
+    }
+
+    /// <summary>
+    /// GET /api/parent/support-requests/attachments/{fileName}
+    /// Tải xuống tệp đính kèm của yêu cầu hỗ trợ / phản ánh.
+    /// </summary>
+    [HttpGet("support-requests/attachments/{fileName}")]
+    public async Task<IActionResult> DownloadSupportRequestAttachment(string fileName, CancellationToken cancellationToken)
+    {
+        var safeName = Path.GetFileName(fileName ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(safeName)) return BadRequest();
+
+        var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+        var supportPath = Path.Combine(env.ContentRootPath, "wwwroot", "uploads", "support", safeName);
+        if (!System.IO.File.Exists(supportPath))
+            return NotFound(new { message = "Không tìm thấy tệp đính kèm." });
+
+        var bytes = await System.IO.File.ReadAllBytesAsync(supportPath, cancellationToken);
+        return File(bytes, "application/octet-stream", safeName);
+    }
+
+    /// <summary>
+    /// POST /api/parent/support-requests
+    /// Gửi yêu cầu phản ánh / hỗ trợ tới nhà trường.
+    /// </summary>
+    [HttpPost("support-requests")]
+    [ProducesResponseType(typeof(ParentSupportRequestDto), StatusCodes.Status201Created)]
+    public async Task<IActionResult> CreateSupportRequest([FromBody] CreateParentSupportRequestDto request, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (string.IsNullOrWhiteSpace(request.Subject) || string.IsNullOrWhiteSpace(request.Description))
+        {
+            return BadRequest(new { message = "Tiêu đề và nội dung phản ánh không được để trống." });
+        }
+
+        var created = await _parentPortalService.CreateSupportRequestAsync(userId, request, cancellationToken);
+        BroadcastParentEvent(userId, "support_request", $"Đã tiếp nhận yêu cầu {created.RequestCode}", created.Subject, "/parent/support");
+        return Created($"/api/parent/support-requests/{created.Id}", created);
+    }
+
+    /// <summary>
+    /// POST /api/parent/support-requests/{id}/replies
+    /// Gửi phản hồi bổ sung trong luồng trao đổi yêu cầu hỗ trợ.
+    /// </summary>
+    [HttpPost("support-requests/{id:guid}/replies")]
+    [ProducesResponseType(typeof(ParentSupportRequestDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AddSupportReply(Guid id, [FromBody] CreateSupportReplyDto request, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (string.IsNullOrWhiteSpace(request.Content))
+        {
+            return BadRequest(new { message = "Nội dung phản hồi không được để trống." });
+        }
+
+        if (!IsStaffRole())
+        {
+            request.SenderRole = "parent";
+        }
+
+        var updated = await _parentPortalService.AddSupportReplyAsync(userId, id, request, cancellationToken);
+        if (updated == null) return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
+        var title = string.Equals(request.SenderRole, "school", StringComparison.OrdinalIgnoreCase)
+            ? $"Nhà trường đã phản hồi {updated.RequestCode}"
+            : $"Cập nhật trao đổi {updated.RequestCode}";
+        BroadcastParentEvent(userId, "support_request", title, request.Content.Trim(), "/parent/support");
+        return Ok(updated);
+    }
+
+    /// <summary>
+    /// PATCH /api/parent/support-requests/{id}/close
+    /// Đóng yêu cầu hỗ trợ.
+    /// </summary>
+    [HttpPatch("support-requests/{id:guid}/close")]
+    [ProducesResponseType(typeof(ParentSupportRequestDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CloseSupportRequest(Guid id, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var updated = await _parentPortalService.CloseSupportRequestAsync(userId, id, cancellationToken);
+        if (updated == null) return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
+        BroadcastParentEvent(userId, "support_request", $"Yêu cầu {updated.RequestCode} đã đóng", updated.Subject, "/parent/support");
+        return Ok(updated);
+    }
+
+    /// <summary>
+    /// PATCH /api/parent/support-requests/{id}/reopen
+    /// Mở lại yêu cầu hỗ trợ để tiếp tục trao đổi.
+    /// </summary>
+    [HttpPatch("support-requests/{id:guid}/reopen")]
+    [ProducesResponseType(typeof(ParentSupportRequestDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ReopenSupportRequest(Guid id, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        var updated = await _parentPortalService.ReopenSupportRequestAsync(userId, id, cancellationToken);
+        if (updated == null) return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
+        BroadcastParentEvent(userId, "support_request", $"Đã mở lại yêu cầu {updated.RequestCode}", updated.Subject, "/parent/support");
+        return Ok(updated);
+    }
+
+    /// <summary>
+    /// POST /api/parent/support-requests/{id}/rate
+    /// Đánh giá mức độ hài lòng cho yêu cầu hỗ trợ.
+    /// </summary>
+    [HttpPost("support-requests/{id:guid}/rate")]
+    [ProducesResponseType(typeof(ParentSupportRequestDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RateSupportRequest(Guid id, [FromBody] RateSupportRequestDto request, CancellationToken cancellationToken)
+    {
+        TryGetUserId(out var userId);
+        if (request.Rating < 1 || request.Rating > 5)
+        {
+            return BadRequest(new { message = "Số sao đánh giá phải từ 1 đến 5." });
+        }
+
+        var updated = await _parentPortalService.RateSupportRequestAsync(userId, id, request, cancellationToken);
+        if (updated == null) return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
+        return Ok(updated);
+    }
+}

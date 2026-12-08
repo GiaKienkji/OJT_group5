@@ -3,12 +3,12 @@ import { StudentLayout } from '../layouts/StudentLayout';
 import { StudentAnnouncementsProvider } from '../context/StudentAnnouncementsContext';
 import { StudentDashboardPage } from '../pages/StudentDashboardPage';
 import { StudentProfilePage } from '../pages/StudentProfilePage';
-import { StudentTimetablePage } from '../pages/StudentTimetablePage';
+import { PublishedSchedulePage } from '../../academic/pages/PublishedSchedulePage';
 import { StudentAttendancePage } from '../pages/StudentAttendancePage';
 import { StudentGradesPage } from '../pages/StudentGradesPage';
-import { StudentExamsPage } from '../pages/StudentExamsPage';
 import { StudentAnnouncementsPage } from '../pages/StudentAnnouncementsPage';
 import { StudentFeesPage } from '../pages/StudentFeesPage';
+import { StudentProceduresPage } from '../pages/StudentProceduresPage';
 import { StudentSupportPage } from '../pages/StudentSupportPage';
 import { useAuth } from '../../../context/AuthContext';
 import { ShieldAlert } from 'lucide-react';
@@ -92,7 +92,7 @@ export const StudentRoutes: React.FC = () => {
         return <StudentProfilePage />;
 
       case '/student/timetable':
-        return <StudentTimetablePage />;
+        return <PublishedSchedulePage />;
 
       case '/student/attendance':
         return <StudentAttendancePage />;
@@ -101,7 +101,7 @@ export const StudentRoutes: React.FC = () => {
         return <StudentGradesPage />;
 
       case '/student/exams':
-        return <StudentExamsPage />;
+        return <PublishedSchedulePage key="student-exams" examsOnly />;
 
       case '/student/announcements':
         return <StudentAnnouncementsPage />;
@@ -109,8 +109,11 @@ export const StudentRoutes: React.FC = () => {
       case '/student/fees':
         return <StudentFeesPage />;
 
+      case '/student/procedures':
+        return <StudentProceduresPage onNavigate={handleNavigate} />;
+
       case '/student/support':
-        return <StudentSupportPage />;
+        return <StudentSupportPage onNavigate={handleNavigate} />;
 
       default:
         return <StudentDashboardPage onNavigate={handleNavigate} />;

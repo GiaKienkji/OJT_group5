@@ -1,26 +1,97 @@
 import React from 'react';
 import { useAuth } from './context/AuthContext';
 import { LoginPage } from './components/LoginPage';
+import { Forbidden403Page } from './components/Forbidden403Page';
+import { DepartmentPortal, TeacherPortal } from './features/teaching/TeachingPortals';
 import { DashboardLayout } from './components/DashboardLayout';
-import { DepartmentPortal, HomeroomChat, ParentMeetingInvitations, TeacherPortal } from './features/teaching/TeachingPortals';
-import { StudentRoutes } from './features/student/routes/studentRoutes';
-import { 
-  Users, 
-  Settings, 
-  FileText, 
-  CheckCircle, 
-  Calendar, 
-  DollarSign, 
-  Wrench, 
-  GraduationCap, 
+import { ClassesPage } from './features/academic/pages/ClassesPage';
+import { SubjectsPage } from './features/academic/pages/SubjectsPage';
+import { TimetablesPage } from './features/academic/pages/TimetablesPage';
+import { PublishedSchedulePage } from './features/academic/pages/PublishedSchedulePage';
+import { ScheduleExceptionsPage } from './features/academic/pages/ScheduleExceptionsPage';
+import { AcademicEventsPage } from './features/academic/pages/AcademicEventsPage';
+import { AcademicDashboardSummary } from './features/academic/pages/AcademicDashboardSummary';
+import { StudentsPage } from './features/academic/pages/StudentsPage';
+import { TeachersPage } from './features/academic/pages/TeachersPage';
+import { AcademicAccount } from './features/academic/pages/AcademicDataTools';
+import { AcademicReportsPage } from './features/academic/pages/AcademicReportsPage';
+import { AcademicWorkspace } from './features/academic/AcademicWorkspace';
+import { AdminRoutes } from './features/admin/routes/adminRoutes';
+import { ManagementRoutes } from './features/management/routes/managementRoutes';
+import {
+  Calendar,
+  GraduationCap,
   Award,
-  BookOpen,
-  Clock,
-  ShieldCheck
+  ArrowLeftRight,
 } from 'lucide-react';
 
+const AccountantRoutes = React.lazy(() =>
+  import('./features/accountant/routes/accountantRoutes').then((m) => ({ default: m.AccountantRoutes })),
+);
+const AccountantFeesDashboard = React.lazy(() =>
+  import('./features/accountant/pages/AccountantFeesDashboard').then((m) => ({ default: m.AccountantFeesDashboard })),
+);
+const FacilityRoutes = React.lazy(() =>
+  import('./features/facility/routes/facilityRoutes').then((m) => ({ default: m.FacilityRoutes })),
+);
+const ParentRoutes = React.lazy(() =>
+  import('./features/parent/routes/parentRoutes').then((m) => ({ default: m.ParentRoutes })),
+);
+const StudentRoutes = React.lazy(() =>
+  import('./features/student/routes/studentRoutes').then((m) => ({ default: m.StudentRoutes })),
+);
+
+const PortalFallback: React.FC = () => (
+  <div className="py-12 text-center text-sm text-slate-600">Đang tải phân hệ...</div>
+);
+
+const AccountantPortalSwitch: React.FC = () => {
+  const [portalMode, setPortalMode] = React.useState<'tv4' | 'student_fees'>('tv4');
+
+  return (
+    <div className="tv4-shell space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+        <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+          <ArrowLeftRight className="w-4 h-4 text-[#0B4F8A] shrink-0" aria-hidden="true" />
+          <span>Không gian Kế toán</span>
+        </div>
+        <div role="group" aria-label="Chọn giao diện làm việc Kế toán" className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={portalMode === 'tv4'}
+            onClick={() => setPortalMode('tv4')}
+            className={`px-3.5 py-2 rounded-xl text-sm font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B4F8A] ${
+              portalMode === 'tv4'
+                ? 'bg-[#0B4F8A] text-white border-[#0B4F8A]'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            Quản lý Tài chính (TV4)
+          </button>
+          <button
+            type="button"
+            aria-pressed={portalMode === 'student_fees'}
+            onClick={() => setPortalMode('student_fees')}
+            className={`px-3.5 py-2 rounded-xl text-sm font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B4F8A] ${
+              portalMode === 'student_fees'
+                ? 'bg-[#0B4F8A] text-white border-[#0B4F8A]'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            Thu học phí Cổng HS/PH
+          </button>
+        </div>
+      </div>
+
+      <React.Suspense fallback={<PortalFallback />}>
+        {portalMode === 'tv4' ? <AccountantRoutes /> : <AccountantFeesDashboard />}
+      </React.Suspense>
+    </div>
+  );
+};
+
 export const App: React.FC = () => {
-  const { user, isAuthenticated, isLoading, currentDashboard } = useAuth();
+  const { user, isAuthenticated, isLoading, currentDashboard, setCurrentDashboard, hasPermission } = useAuth();
 
   if (isLoading) {
     return (
@@ -39,117 +110,120 @@ export const App: React.FC = () => {
 
   const userRoles = user.roles.map(r => r.toLowerCase());
   const isStudent = userRoles.includes('student');
+  const isParent = userRoles.includes('parent');
+
+  // If user is currently on the Parent Dashboard or is a parent
+  const shouldRenderParentPortal =
+    currentDashboard === '/parent/dashboard' ||
+    currentDashboard.startsWith('/parent/') ||
+    (isParent && !currentDashboard.startsWith('/admin') && !currentDashboard.startsWith('/management') && !currentDashboard.startsWith('/academic') && !currentDashboard.startsWith('/teacher') && !currentDashboard.startsWith('/accountant') && !currentDashboard.startsWith('/facilities') && !currentDashboard.startsWith('/department') && !currentDashboard.startsWith('/student'));
+
+  if (shouldRenderParentPortal) {
+    return (
+      <React.Suspense fallback={<PortalFallback />}>
+        <ParentRoutes />
+      </React.Suspense>
+    );
+  }
+
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+
+  // Route Guard: Cổng Quản trị hệ thống (/admin/*)
+  if (pathname.startsWith('/admin') || currentDashboard.startsWith('/admin')) {
+    if (!userRoles.includes('system_admin')) {
+      return (
+        <Forbidden403Page
+          targetPortal="Cổng Quản trị hệ thống (System Admin)"
+          requiredRoleName="Quản trị hệ thống (system_admin)"
+        />
+      );
+    }
+    return <AdminRoutes />;
+  }
+
+  // Route Guard: Cổng Ban Giám Hiệu (/management/*)
+  if (pathname.startsWith('/management') || currentDashboard.startsWith('/management')) {
+    if (!userRoles.includes('school_management')) {
+      return (
+        <Forbidden403Page
+          targetPortal="Cổng điều hành Ban Giám Hiệu (School Management)"
+          requiredRoleName="Ban Giám Hiệu (school_management)"
+        />
+      );
+    }
+    return <ManagementRoutes />;
+  }
 
   // If user is currently on the Student Dashboard or is a student
   // Note: Only route to StudentRoutes if user explicitly navigated to student dashboard OR is a student
   const shouldRenderStudentPortal = 
+    pathname.startsWith('/student') ||
     currentDashboard === '/student/dashboard' || 
-    (isStudent && !currentDashboard.startsWith('/admin') && !currentDashboard.startsWith('/management') && !currentDashboard.startsWith('/academic') && !currentDashboard.startsWith('/teacher') && !currentDashboard.startsWith('/accountant') && !currentDashboard.startsWith('/facilities') && !currentDashboard.startsWith('/department') && !currentDashboard.startsWith('/parent'));
+    (isStudent && !currentDashboard.startsWith('/academic') && !currentDashboard.startsWith('/teacher') && !currentDashboard.startsWith('/accountant') && !currentDashboard.startsWith('/facilities') && !currentDashboard.startsWith('/department') && !currentDashboard.startsWith('/parent'));
 
   if (shouldRenderStudentPortal) {
-    return <StudentRoutes />;
+    return (
+      <React.Suspense fallback={<PortalFallback />}>
+        <StudentRoutes />
+      </React.Suspense>
+    );
   }
 
   // Render the appropriate dashboard based on currentDashboard route
   switch (currentDashboard) {
-    case '/admin/dashboard':
-      return (
-        <DashboardLayout
-          roleCode="system_admin"
-          roleName="Quản trị hệ thống"
-          title="Bảng điều khiển Quản trị viên"
-          description="Quản lý tài khoản, phân quyền vai trò 9 nhóm người dùng, cấu hình bảo mật và giám sát hệ thống."
-        >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <div className="flex items-center gap-3 mb-4 text-[#0B4F8A]">
-                <Users className="w-6 h-6" />
-                <h3 className="font-bold text-lg text-slate-900">Quản lý Người dùng</h3>
-              </div>
-              <p className="text-sm text-slate-500 mb-4">Quản lý danh sách tài khoản, kích hoạt, khóa hoặc cấp lại mật khẩu.</p>
-              <span className="inline-block px-3 py-1 bg-blue-50 text-[#0B4F8A] text-xs font-semibold rounded-lg">9 vai trò lõi</span>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <div className="flex items-center gap-3 mb-4 text-emerald-600">
-                <Settings className="w-6 h-6" />
-                <h3 className="font-bold text-lg text-slate-900">Phân quyền RBAC</h3>
-              </div>
-              <p className="text-sm text-slate-500 mb-4">Ánh xạ danh mục quyền chi tiết và giám sát chính sách truy cập.</p>
-              <span className="inline-block px-3 py-1 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-lg">56 Permissions</span>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <div className="flex items-center gap-3 mb-4 text-purple-600">
-                <ShieldCheck className="w-6 h-6" />
-                <h3 className="font-bold text-lg text-slate-900">Nhật ký Kiểm toán</h3>
-              </div>
-              <p className="text-sm text-slate-500 mb-4">Theo dõi toàn bộ lịch sử thay đổi dữ liệu nhạy cảm và bảo mật.</p>
-              <span className="inline-block px-3 py-1 bg-purple-50 text-purple-700 text-xs font-semibold rounded-lg">Audit Logs</span>
-            </div>
-          </div>
-        </DashboardLayout>
-      );
+    case '/academic/schedule-exceptions':
+      return hasPermission('scheduling.manage')
+        ? <AcademicWorkspace title="Ngoại lệ lịch"><ScheduleExceptionsPage /></AcademicWorkspace>
+        : <Forbidden403Page targetPortal="Ngoại lệ lịch" requiredRoleName="Giáo vụ có quyền quản lý lịch" />;
 
-    case '/management/dashboard':
-      return (
-        <DashboardLayout
-          roleCode="school_management"
-          roleName="Ban giám hiệu"
-          title="Bảng điều hành Ban giám hiệu"
-          description="Giám sát toàn diện vận hành trường học, phê duyệt thời khóa biểu, lịch giảng dạy và báo cáo thống kê."
-        >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <div className="flex items-center gap-3 mb-3 text-blue-600">
-                <CheckCircle className="w-6 h-6" />
-                <h3 className="font-bold text-lg text-slate-900">Phê duyệt Điều hành</h3>
-              </div>
-              <p className="text-sm text-slate-500">Duyệt thời khóa biểu, lịch thi và các đề xuất chuyên môn theo thẩm quyền.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <div className="flex items-center gap-3 mb-3 text-teal-600">
-                <Calendar className="w-6 h-6" />
-                <h3 className="font-bold text-lg text-slate-900">Chuyên môn &amp; Giảng dạy</h3>
-              </div>
-              <p className="text-sm text-slate-500">Theo dõi tiến độ chương trình đào tạo và phân công chuyên môn nhà trường.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <div className="flex items-center gap-3 mb-3 text-amber-600">
-                <FileText className="w-6 h-6" />
-                <h3 className="font-bold text-lg text-slate-900">Báo cáo Toàn trường</h3>
-              </div>
-              <p className="text-sm text-slate-500">Tổng hợp sĩ số, chuyên cần, chất lượng học tập và tài chính tổng quát.</p>
-            </div>
-          </div>
-        </DashboardLayout>
-      );
+    case '/academic/events':
+    case '/academic/adjustments':
+    case '/academic/exams': {
+      const exams = hasPermission('exams.manage') && (currentDashboard === '/academic/exams' || !hasPermission('scheduling.manage'));
+      return <AcademicWorkspace title={exams ? 'Lịch kiểm tra' : 'Dạy thay và đổi tiết'}>
+        <AcademicEventsPage key={exams ? 'exams' : 'adjustments'} mode={exams ? 'exams' : 'adjustments'} />
+      </AcademicWorkspace>;
+    }
+
+    case '/academic/timetables':
+      return <AcademicWorkspace title="Thời khóa biểu" description="Xếp tiết, kiểm tra xung đột và theo dõi phiên bản từng học kỳ.">
+        <TimetablesPage />
+      </AcademicWorkspace>;
+
+    case '/academic/subjects':
+      return <AcademicWorkspace title="Môn học" description="Quản lý danh mục môn học của trường.">
+        <SubjectsPage />
+      </AcademicWorkspace>;
+
+    case '/academic/students':
+      return <AcademicWorkspace title="Học sinh" description="Tìm, cập nhật và nhập hồ sơ học sinh.">
+        <StudentsPage />
+      </AcademicWorkspace>;
+
+    case '/academic/teachers':
+      return <AcademicWorkspace title="Giáo viên" description="Tra cứu giáo viên đang công tác theo mã hoặc họ tên.">
+        <TeachersPage />
+      </AcademicWorkspace>;
+
+    case '/academic/classes':
+      return <AcademicWorkspace title="Lớp học" description="Quản lý lớp, ghi danh và phân công theo năm học.">
+        <ClassesPage />
+      </AcademicWorkspace>;
+
+    case '/academic/reports':
+      return <AcademicWorkspace title="Báo cáo Giáo vụ" description="Theo dõi điểm danh, nhập điểm và lịch giảng dạy.">
+        <AcademicReportsPage />
+      </AcademicWorkspace>;
+
+    case '/academic/account':
+      return <AcademicWorkspace title="Tài khoản">
+        <AcademicAccount />
+      </AcademicWorkspace>;
 
     case '/academic/dashboard':
-      return (
-        <DashboardLayout
-          roleCode="academic_affairs"
-          roleName="Giáo vụ"
-          title="Không gian làm việc Giáo vụ"
-          description="Quản lý hồ sơ học sinh, phân lớp, lập dự thảo thời khóa biểu và lịch thi."
-        >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <BookOpen className="w-6 h-6 text-emerald-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Thời khóa biểu</h3>
-              <p className="text-sm text-slate-500">Xếp lịch, kiểm tra trùng phòng, giáo viên và xuất bản TKB chính thức.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Users className="w-6 h-6 text-blue-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Hồ sơ Học sinh</h3>
-              <p className="text-sm text-slate-500">Tiếp nhận, phân bổ lớp học, chuyển lớp và quản lý danh sách học sinh.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Calendar className="w-6 h-6 text-amber-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Kỳ thi &amp; Đánh giá</h3>
-              <p className="text-sm text-slate-500">Lên lịch thi giữa kỳ, cuối kỳ, phân phòng thi và giám thị coi thi.</p>
-            </div>
-          </div>
-        </DashboardLayout>
-      );
+      return <AcademicWorkspace title="Tổng quan Giáo vụ" description="Theo dõi sĩ số, phân công và lịch học theo trường, năm học và học kỳ.">
+        {hasPermission('academic.manage') && <AcademicDashboardSummary />}
+      </AcademicWorkspace>;
 
     case '/department/dashboard':
       if (!userRoles.includes('head_of_department')) return <LoginPage />;
@@ -164,6 +238,13 @@ export const App: React.FC = () => {
         </DashboardLayout>
       );
 
+    case '/teacher/schedule':
+      return <DashboardLayout roleCode="teacher" roleName="Giáo viên"
+        title="Lịch đã công bố" description="Tra cứu lịch theo ngày.">
+        <button className="mb-4 font-semibold underline" onClick={() => setCurrentDashboard('/teacher/dashboard')}>Về tổng quan</button>
+        <PublishedSchedulePage />
+      </DashboardLayout>;
+
     case '/teacher/dashboard':
       if (!userRoles.includes('teacher')) return <LoginPage />;
       return (
@@ -173,6 +254,8 @@ export const App: React.FC = () => {
           title="Không gian Giáo viên Giảng dạy"
           description="Lịch dạy cá nhân, ghi nhận chuyên cần, nhập điểm bài kiểm tra và công tác chủ nhiệm lớp."
         >
+          {hasPermission('teaching_schedule.view') && <button className="mb-4 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white"
+            onClick={() => setCurrentDashboard('/teacher/schedule')}>Lịch đã công bố</button>}
           <TeacherPortal />
         </DashboardLayout>
       );
@@ -182,26 +265,10 @@ export const App: React.FC = () => {
         <DashboardLayout
           roleCode="accountant"
           roleName="Kế toán"
-          title="Bảng quản lý Thu chi &amp; Học phí"
-          description="Quản lý danh mục học phí, chiến dịch thu, ghi nhận thanh toán và đối soát giao dịch."
+          title="Bảng quản lý Thu chi & Học phí"
+          description="Quản lý danh mục học phí, chiến dịch thu, thanh toán, đối soát và đồng bộ học phí Cổng Học sinh/Phụ huynh."
         >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <DollarSign className="w-6 h-6 text-rose-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Đợt thu Học phí</h3>
-              <p className="text-sm text-slate-500">Tạo đợt thu, mức thu theo khối lớp và áp dụng chính sách miễn giảm.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <CheckCircle className="w-6 h-6 text-emerald-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Đối soát Thanh toán</h3>
-              <p className="text-sm text-slate-500">Khớp giao dịch ngân hàng, tạo biên lai và theo dõi công nợ học sinh.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <FileText className="w-6 h-6 text-blue-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Báo cáo Tài chính</h3>
-              <p className="text-sm text-slate-500">Tổng hợp thu theo tháng, học kỳ và tình trạng hoàn thành nghĩa vụ phí.</p>
-            </div>
-          </div>
+          <AccountantPortalSwitch />
         </DashboardLayout>
       );
 
@@ -210,21 +277,12 @@ export const App: React.FC = () => {
         <DashboardLayout
           roleCode="facility_staff"
           roleName="Nhân viên CSVC"
-          title="Quản lý Cơ sở vật chất &amp; Thiết bị"
+          title="Quản lý Cơ sở vật chất & Thiết bị"
           description="Quản lý phòng học, mượn trả thiết bị, tiếp nhận sự cố và lập lịch bảo trì định kỳ."
         >
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Wrench className="w-6 h-6 text-orange-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Sự cố &amp; Sửa chữa</h3>
-              <p className="text-sm text-slate-500">Tiếp nhận báo hỏng thiết bị từ giáo viên, cập nhật tiến độ khắc phục.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <FileText className="w-6 h-6 text-blue-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Danh mục Tài sản</h3>
-              <p className="text-sm text-slate-500">Theo dõi số lượng, tình trạng sử dụng và phân bổ tài sản tại các phòng học.</p>
-            </div>
-          </div>
+          <React.Suspense fallback={<PortalFallback />}>
+            <FacilityRoutes />
+          </React.Suspense>
         </DashboardLayout>
       );
 
@@ -253,36 +311,6 @@ export const App: React.FC = () => {
               <p className="text-sm text-slate-500">Xem số buổi học, số tiết vắng và lịch thi các môn học trong kỳ.</p>
             </div>
           </div>
-        </DashboardLayout>
-      );
-
-    case '/parent/dashboard':
-      if (!userRoles.includes('parent')) return <LoginPage />;
-      return (
-        <DashboardLayout
-          roleCode="parent"
-          roleName="Phụ huynh"
-          title="Cổng thông tin Phụ huynh"
-          description="Theo dõi quá trình học tập, chuyên cần của con em, nộp đơn xin phép nghỉ và tra cứu học phí."
-        >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Award className="w-6 h-6 text-purple-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Kết quả Học tập của Con</h3>
-              <p className="text-sm text-slate-500">Xem điểm số, nhận xét của giáo viên bộ môn và giáo viên chủ nhiệm.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <Clock className="w-6 h-6 text-teal-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Điểm danh &amp; Xin nghỉ</h3>
-              <p className="text-sm text-slate-500">Nhận cảnh báo chuyên cần và gửi đơn xin phép nghỉ trực tuyến đến GVCN.</p>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <DollarSign className="w-6 h-6 text-rose-600 mb-3" />
-              <h3 className="font-bold text-lg text-slate-900 mb-1">Học phí &amp; Khoản thu</h3>
-              <p className="text-sm text-slate-500">Tra cứu thông báo thu học phí, lịch sử giao dịch và biên lai thu tiền.</p>
-            </div>
-          </div>
-          <div className="mt-6 grid gap-5"><ParentMeetingInvitations /><HomeroomChat mode="parent" /></div>
         </DashboardLayout>
       );
 

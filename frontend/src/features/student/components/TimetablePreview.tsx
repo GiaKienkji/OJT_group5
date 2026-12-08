@@ -44,12 +44,12 @@ export const TimetablePreview: React.FC<TimetablePreviewProps> = ({
   onViewAll
 }) => {
   // If no lessons today, provide sensible dynamic periods from timetable or default lessons
-  const displayItems = timetable.length > 0 ? timetable : [
-    { periodNo: 1, startTime: '07:00', endTime: '07:45', subjectName: 'Toán', teacherName: 'Thầy Trần Quốc Huy', roomName: 'A203' },
-    { periodNo: 2, startTime: '07:50', endTime: '08:35', subjectName: 'Ngữ văn', teacherName: 'Cô Lê Thị Mai', roomName: 'A203' },
-    { periodNo: 3, startTime: '08:45', endTime: '09:30', subjectName: 'Tiếng Anh', teacherName: 'Cô Phạm Minh Thư', roomName: 'A203' },
-    { periodNo: 4, startTime: '09:35', endTime: '10:20', subjectName: 'Vật lý', teacherName: 'Thầy Nguyễn Văn An', roomName: 'B101' },
-    { periodNo: 5, startTime: '10:30', endTime: '11:15', subjectName: 'Tin học', teacherName: 'Cô Đặng Thu Trang', roomName: 'B201' },
+  const displayItems: TimetableItem[] = timetable.length > 0 ? timetable : [
+    { periodNo: 1, startTime: '07:00', endTime: '07:45', subjectName: 'Toán', teacherName: 'Thầy Trần Quốc Huy', roomName: '302 - Nhà A', weekday: 2, periodName: 'Tiết 1' },
+    { periodNo: 2, startTime: '07:50', endTime: '08:35', subjectName: 'Ngữ văn', teacherName: 'Cô Lê Thị Mai', roomName: '302 - Nhà A', weekday: 2, periodName: 'Tiết 2' },
+    { periodNo: 3, startTime: '08:55', endTime: '09:40', subjectName: 'Tiếng Anh', teacherName: 'Cô Phạm Minh Thư', roomName: '302 - Nhà A', weekday: 2, periodName: 'Tiết 3' },
+    { periodNo: 4, startTime: '09:45', endTime: '10:30', subjectName: 'Vật lý', teacherName: 'Thầy Nguyễn Văn An', roomName: 'Phòng TN Hóa - Lý', weekday: 2, periodName: 'Tiết 4', isRoomChanged: true },
+    { periodNo: 5, startTime: '10:40', endTime: '11:25', subjectName: 'Tin học', teacherName: 'Cô Đặng Thu Trang', roomName: 'Phòng máy 2', weekday: 2, periodName: 'Tiết 5', isRoomChanged: true },
   ];
 
   return (
@@ -93,9 +93,21 @@ export const TimetablePreview: React.FC<TimetablePreviewProps> = ({
                     {item.startTime} – {item.endTime}
                   </td>
                   <td className="py-3.5 px-3">
-                    <span className={`inline-block px-3 py-1 rounded-lg text-xs sm:text-sm font-bold ${getSubjectBadgeStyle(item.subjectName)}`}>
-                      {item.subjectName}
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className={`inline-block px-3 py-1 rounded-lg text-xs sm:text-sm font-bold ${getSubjectBadgeStyle(item.subjectName)}`}>
+                        {item.subjectName}
+                      </span>
+                      {item.testInfo && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-black uppercase bg-rose-100 text-rose-700 border border-rose-200">
+                          KT {item.testInfo.format}
+                        </span>
+                      )}
+                      {item.isRoomChanged && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                          Đổi phòng
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="py-3.5 px-3 text-slate-700 font-bold text-xs sm:text-sm">
                     {item.roomName}
