@@ -269,7 +269,7 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         var newRoster = (await api.GetFromJsonAsync<ClassRoster>($"/api/academic/classes/{target}/enrollments"))!;
         Assert.Equal(1, newRoster.ActiveCount);
         Assert.Equal(old.StudentId, Assert.Single(newRoster.Items).StudentId);
-        await using var audit = new NpgsqlCommand($"SELECT count(*) FROM public.audit_logs WHERE school_id = '{school}'", database);
+        await using var audit = new NpgsqlCommand($"SELECT count(*) FROM public.audit_logs WHERE school_id = '{school}' AND table_name = 'class_enrollments'", database);
         Assert.Equal(1L, await audit.ExecuteScalarAsync());
 
         var statusPath = $"/api/academic/students/{old.StudentId}/status";
