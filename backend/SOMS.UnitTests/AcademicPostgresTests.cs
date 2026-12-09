@@ -65,21 +65,21 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
             INSERT INTO public.profiles (id, full_name)
             VALUES ('{actor}', 'Academic staff'), ('{studentAccount}', 'Học Sinh Kiểm Thử'), ('{otherAccount}', 'Học Sinh Kiểm Thử'),
                    ('{reviewer}', 'Reviewer');
-            INSERT INTO public.roles (code, name_vi) VALUES ('{role}', 'Academic test'), ('student', 'Student'), ('{reviewerRole}', 'Reviewer')
+            INSERT INTO public.roles (code, name_vi) VALUES ('{role}', 'Academic test'), ('student', 'Student'), ('{reviewerRole}', 'Reviewer'), ('school_management', 'Ban giám hiệu')
             ON CONFLICT (code) DO NOTHING;
             INSERT INTO public.permissions (code, description)
             VALUES ('academic.manage', 'Context'), ('classes.manage', 'Classes'), ('students.manage', 'Students'),
                    ('subjects.manage', 'Subjects'), ('teaching_assignments.manage', 'Teaching'), ('homeroom.assign', 'Homeroom'),
                    ('timetables.draft', 'Draft'), ('timetables.approve', 'Approve'), ('timetables.publish', 'Publish'),
                    ('exams.manage', 'Exams'), ('scheduling.manage', 'Substitutions'), ('scheduling.approve', 'Approve Scheduling'),
-                   ('student_timetable.view', 'View Calendar')
+                   ('student_timetable.view', 'View Calendar'), ('workflow.approve', 'Review requests')
             ON CONFLICT (code) DO NOTHING;
             INSERT INTO public.role_permissions (role_code, permission_code)
             VALUES ('{role}', 'academic.manage'), ('{role}', 'classes.manage'), ('{role}', 'students.manage'),
                    ('{role}', 'subjects.manage'), ('{role}', 'teaching_assignments.manage'), ('{role}', 'homeroom.assign'),
                    ('{role}', 'timetables.draft'), ('{role}', 'timetables.publish'), ('{role}', 'timetables.approve'),
                    ('{reviewerRole}', 'timetables.approve'), ('{role}', 'exams.manage'), ('{role}', 'scheduling.manage'),
-                   ('{reviewerRole}', 'scheduling.approve'), ('{role}', 'scheduling.approve'),
+                   ('{reviewerRole}', 'scheduling.approve'), ('{role}', 'scheduling.approve'), ('{reviewerRole}', 'workflow.approve'),
                    ('student', 'student_timetable.view') ON CONFLICT DO NOTHING;
             INSERT INTO public.school_memberships (school_id, user_id, role_code, valid_from, valid_to)
             VALUES ('{school}', '{actor}', '{role}', DATE '2026-11-19', DATE '2026-11-19'),
@@ -112,6 +112,7 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
             """);
 
         var key = new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(32));
+        var clock = new SchoolClock();
         using var host = factory.WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
@@ -119,7 +120,7 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
             {
                 services.AddScoped(_ => new SomsDbContext(new DbContextOptionsBuilder<SomsDbContext>()
                     .UseNpgsql(connection.ConnectionString, options => options.EnableRetryOnFailure()).Options));
-                services.AddSingleton<TimeProvider>(new SchoolClock());
+                services.AddSingleton<TimeProvider>(clock);
                 services.PostConfigure<JwtBearerOptions>("Bearer", options =>
                 {
                     options.TokenValidationParameters.IssuerSigningKey = key;
@@ -203,14 +204,47 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         Assert.Equal(HttpStatusCode.BadRequest, (await api.PostAsJsonAsync("/api/academic/teaching-assignments",
             assignment with { StaffId = foreignTeacher })).StatusCode);
         var assignmentResponse = await api.PostAsJsonAsync("/api/academic/teaching-assignments", assignment);
-        Assert.Equal(HttpStatusCode.Created, assignmentResponse.StatusCode);
-        var savedAssignment = (await assignmentResponse.Content.ReadFromJsonAsync<TeachingAssignmentRow>())!;
+        var savedAssignment = await ReviewTeachingAssignment(api, reviewApi, assignmentResponse, school);
         Assert.Equal(HttpStatusCode.Conflict, (await api.PostAsJsonAsync("/api/academic/teaching-assignments",
             assignment with { StaffId = secondTeacher })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await api.PutAsJsonAsync(curriculumPath,
             new CurriculumInput(semester, []))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await api.PostAsJsonAsync($"/api/academic/teaching-assignments/{savedAssignment.Id}/archive",
-            new RevisionInput(savedAssignment.Revision))).StatusCode);
+        var department = Guid.NewGuid();
+        var departmentHead = Guid.NewGuid();
+        await Execute(database, $"""
+            INSERT INTO auth.users (id) VALUES ('{departmentHead}');
+            INSERT INTO public.profiles (id, full_name) VALUES ('{departmentHead}', 'Tổ trưởng thử');
+            INSERT INTO public.roles (code, name_vi) VALUES ('head_of_department', 'Tổ trưởng') ON CONFLICT DO NOTHING;
+            INSERT INTO public.school_memberships (school_id, user_id, role_code) VALUES ('{school}', '{departmentHead}', 'head_of_department');
+            INSERT INTO public.departments (id, school_id, code, name, head_teacher_id) VALUES ('{department}', '{school}', 'TO', 'Tổ thử', '{teacher}');
+            UPDATE public.staff SET department_id = '{department}' WHERE id IN ('{teacher}', '{secondTeacher}');
+            UPDATE public.staff SET user_id = '{departmentHead}' WHERE id = '{teacher}';
+            """);
+        using var departmentApi = host.CreateClient();
+        SignIn(departmentApi, departmentHead, key);
+        var proposalPath = $"/api/department/{department}/assignment-proposals";
+        var proposals = $"/api/academic/teaching-assignments/review-queue";
+        var rejectable = await departmentApi.PostAsJsonAsync(proposalPath,
+            new { assignmentId = savedAssignment.Id, staffId = secondTeacher, weeklyPeriods = 2, reason = "Đề xuất điều chuyển" });
+        Assert.Equal(HttpStatusCode.Created, rejectable.StatusCode);
+        var rejectedId = (await rejectable.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await reviewApi.PostAsJsonAsync($"{proposals}/{rejectedId}/decision?schoolId={school}", new { decision = "approved" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await api.PostAsJsonAsync($"{proposals}/{rejectedId}/decision?schoolId={school}",
+            new { decision = "rejected", reason = "Giữ nguyên phân công" })).StatusCode);
+        var assignmentList = $"/api/academic/teaching-assignments?classId={origin}&semesterId={semester}";
+        Assert.Equal(teacher, Assert.Single((await api.GetFromJsonAsync<TeachingAssignmentRow[]>(assignmentList))!).StaffId);
+        var submittedDepartmentProposal = await departmentApi.PostAsJsonAsync(proposalPath,
+            new { assignmentId = savedAssignment.Id, staffId = teacher, weeklyPeriods = 1, reason = "Điều chỉnh số tiết" });
+        Assert.Equal(HttpStatusCode.Created, submittedDepartmentProposal.StatusCode);
+        var proposalId = (await submittedDepartmentProposal.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK,
+            (await api.PostAsJsonAsync($"{proposals}/{proposalId}/decision?schoolId={school}", new { decision = "approved" })).StatusCode);
+        var updatedAssignment = Assert.Single((await api.GetFromJsonAsync<TeachingAssignmentRow[]>(assignmentList))!);
+        Assert.Equal(teacher, updatedAssignment.StaffId);
+        Assert.Equal(1, updatedAssignment.WeeklyPeriods);
+        Assert.Equal(HttpStatusCode.OK, (await api.PostAsJsonAsync($"/api/academic/teaching-assignments/{updatedAssignment.Id}/archive",
+            new RevisionInput(updatedAssignment.Revision))).StatusCode);
 
         var homeroomPath = $"/api/academic/classes/{origin}/homeroom-assignments";
         var initialHomeroom = (await api.GetFromJsonAsync<HomeroomHistory>(homeroomPath))!;
@@ -269,7 +303,7 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         var newRoster = (await api.GetFromJsonAsync<ClassRoster>($"/api/academic/classes/{target}/enrollments"))!;
         Assert.Equal(1, newRoster.ActiveCount);
         Assert.Equal(old.StudentId, Assert.Single(newRoster.Items).StudentId);
-        await using var audit = new NpgsqlCommand($"SELECT count(*) FROM public.audit_logs WHERE school_id = '{school}'", database);
+        await using var audit = new NpgsqlCommand($"SELECT count(*) FROM public.audit_logs WHERE school_id = '{school}' AND table_name = 'class_enrollments'", database);
         Assert.Equal(1L, await audit.ExecuteScalarAsync());
 
         var statusPath = $"/api/academic/students/{old.StudentId}/status";
@@ -330,8 +364,7 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
 
         var scheduledResponse = await api.PostAsJsonAsync("/api/academic/teaching-assignments",
             assignment with { StaffId = secondTeacher, WeeklyPeriods = 1 });
-        Assert.Equal(HttpStatusCode.Created, scheduledResponse.StatusCode);
-        var scheduled = (await scheduledResponse.Content.ReadFromJsonAsync<TeachingAssignmentRow>())!;
+        var scheduled = await ReviewTeachingAssignment(api, reviewApi, scheduledResponse, school);
         var versionResponse = await api.PostAsJsonAsync("/api/academic/timetables", new TimetableInput(semester));
         Assert.Equal(HttpStatusCode.Created, versionResponse.StatusCode);
         var timetable = (await versionResponse.Content.ReadFromJsonAsync<TimetableDetail>())!;
@@ -376,6 +409,11 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         Assert.Equal(HttpStatusCode.OK, submittedResponse.StatusCode);
         var submitted = (await submittedResponse.Content.ReadFromJsonAsync<TimetableDetail>())!;
         Assert.Equal("pending_approval", submitted.Version.Status);
+        const string timetableQueue = "/api/academic/timetables/review-queue";
+        Assert.Empty((await api.GetFromJsonAsync<JsonElement[]>(timetableQueue))!);
+        var queued = Assert.Single((await reviewApi.GetFromJsonAsync<JsonElement[]>(timetableQueue))!);
+        Assert.Equal(submitted.Version.Id, queued.GetProperty("versionId").GetGuid());
+        Assert.Equal(school, queued.GetProperty("schoolId").GetGuid());
         Assert.Equal(HttpStatusCode.Forbidden,
             (await api.PostAsJsonAsync($"{path}/approve", new RevisionInput(submitted.Version.Revision))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,
@@ -395,6 +433,7 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         Assert.Equal(HttpStatusCode.OK, approvedResponse.StatusCode);
         var approved = (await approvedResponse.Content.ReadFromJsonAsync<TimetableDetail>())!;
         Assert.Equal(approved.Version.ContentRevision, approved.Version.ApprovedRevision);
+        Assert.Empty((await reviewApi.GetFromJsonAsync<JsonElement[]>(timetableQueue))!);
         var publishedResponse = await api.PostAsJsonAsync($"{path}/publish", new TimetablePublishInput(approved.Version.Revision));
         Assert.Equal(HttpStatusCode.OK, publishedResponse.StatusCode);
         var published = (await publishedResponse.Content.ReadFromJsonAsync<TimetableDetail>())!;
@@ -409,13 +448,41 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         var lesson = Assert.Single((await api.GetFromJsonAsync<ScheduleOccurrence[]>(scheduleQuery))!);
         Assert.Equal(Assert.Single(published.Items).Id, lesson.Id);
         Assert.Equal(secondTeacher, lesson.StaffId);
-        var leaveId = Guid.NewGuid();
+        var teacherAccount = Guid.NewGuid();
         await Execute(database, $"""
-            INSERT INTO public.workflow_requests (id, school_id, requester_id, request_type, subject, staff_id, starts_on, ends_on, status)
-            VALUES ('{leaveId}', '{school}', '{actor}', 'teacher_leave', 'Nghỉ nhiều ngày', '{secondTeacher}',
-                    DATE '2026-11-18', DATE '2026-11-20', 'approved');
+            INSERT INTO auth.users (id) VALUES ('{teacherAccount}');
+            INSERT INTO public.profiles (id, full_name) VALUES ('{teacherAccount}', 'Giáo viên báo cáo');
+            INSERT INTO public.roles (code, name_vi) VALUES ('teacher', 'Giáo viên') ON CONFLICT DO NOTHING;
+            INSERT INTO public.school_memberships (school_id, user_id, role_code) VALUES ('{school}', '{teacherAccount}', 'teacher');
+            UPDATE public.staff SET user_id = '{teacherAccount}' WHERE id = '{secondTeacher}';
             """);
+        using var teacherApi = host.CreateClient();
+        SignIn(teacherApi, teacherAccount, key);
+        var teacherSchoolPath = $"/api/teacher/schools/{school}";
+        var sourceResponse = await teacherApi.PostAsJsonAsync($"{teacherSchoolPath}/schedule-changes",
+            new { slotId = lesson.Id, proposedDate = today, reason = "Đổi tiết thử" });
+        Assert.Equal(HttpStatusCode.Created, sourceResponse.StatusCode);
+        var swapId = (await sourceResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var sources = $"/api/academic/schedule-requests?onDate={today:yyyy-MM-dd}";
+        Assert.Equal(swapId, Assert.Single((await api.GetFromJsonAsync<JsonElement[]>(sources))!).GetProperty("id").GetGuid());
+
+        var leaveResponse = await teacherApi.PostAsJsonAsync($"{teacherSchoolPath}/requests/leave",
+            new { subject = "Nghỉ nhiều ngày", reason = "Đơn nghỉ thử", startsOn = today.AddDays(-1), endsOn = today.AddDays(1) });
+        Assert.Equal(HttpStatusCode.Created, leaveResponse.StatusCode);
+        var leaveId = (await leaveResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         var affectedPath = $"/api/academic/substitutions/affected-lessons?onDate={today:yyyy-MM-dd}";
+        Assert.Empty((await api.GetFromJsonAsync<JsonElement[]>(affectedPath))!);
+        Assert.Equal(leaveId, Assert.Single((await reviewApi.GetFromJsonAsync<JsonElement[]>("/api/academic/teacher-leave/review-queue"))!)
+            .GetProperty("id").GetGuid());
+        var leaveDecision = $"/api/academic/teacher-leave/{leaveId}/decision?schoolId={school}";
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await teacherApi.PostAsJsonAsync(leaveDecision, new { decision = "approved" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await reviewApi.PostAsJsonAsync(leaveDecision, new { decision = "rejected" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,
+            (await reviewApi.PostAsJsonAsync(leaveDecision, new { decision = "approved" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await reviewApi.PostAsJsonAsync(leaveDecision, new { decision = "approved" })).StatusCode);
         var affected = Assert.Single((await api.GetFromJsonAsync<JsonElement[]>(affectedPath))!);
         Assert.Equal(lesson.Id, affected.GetProperty("lesson").GetProperty("id").GetGuid());
         Assert.Equal(leaveId, affected.GetProperty("source").GetProperty("id").GetGuid());
@@ -506,6 +573,10 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         using var report = (await api.GetFromJsonAsync<JsonDocument>($"/api/academic/reports/progress?from={today:yyyy-MM-dd}&to={today:yyyy-MM-dd}"))!;
         Assert.Empty(report.RootElement.GetProperty("grades").EnumerateArray());
         Assert.Contains("Mã", await api.GetStringAsync("/api/academic/classes/export"));
+        var scheduleExport = await api.GetStringAsync($"/api/academic/reports/schedule?from={today:yyyy-MM-dd}&to={today:yyyy-MM-dd}&classId={origin}&semesterId={semester}&csv=true");
+        var differentClass = await api.GetStringAsync($"/api/academic/reports/schedule?from={today:yyyy-MM-dd}&to={today:yyyy-MM-dd}&classId={target}&semesterId={semester}&csv=true");
+        Assert.Contains("6A", scheduleExport);
+        Assert.DoesNotContain("6A", differentClass);
         var examPublishedResponse = await api.PostAsJsonAsync($"/api/academic/exams/{draftExam.Id}/publish",
             new RevisionInput(draftExam.Revision));
         Assert.Equal(HttpStatusCode.OK, examPublishedResponse.StatusCode);
@@ -516,6 +587,30 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         Assert.Equal(HttpStatusCode.OK, (await api.PostAsJsonAsync($"/api/academic/exams/{draftExam.Id}/cancel",
             new RevisionInput(examPublished.Revision))).StatusCode);
         Assert.Single((await studentApi.GetFromJsonAsync<ScheduleOccurrence[]>(scheduleQuery))!);
+
+        var assignmentPath = $"/api/teacher/assignments/{scheduled.Id}";
+        Assert.Equal(HttpStatusCode.OK, (await teacherApi.GetAsync($"{assignmentPath}/gradebook")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await studentApi.GetAsync($"{assignmentPath}/gradebook")).StatusCode);
+        var createdAssessment = await teacherApi.PostAsJsonAsync($"{assignmentPath}/assessments",
+            new { name = "Kiểm tra tích hợp", kind = "regular", assessedOn = today, maxScore = 10, weight = 1 });
+        Assert.Equal(HttpStatusCode.Created, createdAssessment.StatusCode);
+        var assessment = (await createdAssessment.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await teacherApi.PutAsJsonAsync($"{assignmentPath}/assessments/{assessment}/grades/{portalStudent}",
+                new { score = 8 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,
+            (await teacherApi.PutAsJsonAsync($"{assignmentPath}/attendance/{lesson.Id}/{today:yyyy-MM-dd}",
+                new { finalize = true, marks = new[] { new { studentId = portalStudent, status = "present" } } })).StatusCode);
+
+        clock.Now = clock.Now.AddHours(10);
+        var dashboardScope = $"academicYearId={year}&semesterId={semester}&classId={origin}";
+        var dashboard = await api.GetFromJsonAsync<JsonElement>($"/api/academic/dashboard?{dashboardScope}");
+        Assert.Equal(1, dashboard.GetProperty("classes").GetInt32());
+        Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync($"/api/academic/dashboard?classId={foreignClass}")).StatusCode);
+        var progress = await api.GetFromJsonAsync<JsonElement>(
+            $"/api/academic/reports/progress?from={today:yyyy-MM-dd}&to={today:yyyy-MM-dd}&{dashboardScope}");
+        Assert.Equal(1, Assert.Single(progress.GetProperty("attendance").EnumerateArray()).GetProperty("completed").GetInt32());
+        Assert.Equal(1, Assert.Single(progress.GetProperty("grades").EnumerateArray()).GetProperty("entered").GetInt64());
 
         var clonePath = $"/api/academic/timetables/{cloned.Version.Id}";
         var nextSubmit = await api.PostAsJsonAsync($"{clonePath}/submit", new RevisionInput(cloned.Version.Revision));
@@ -584,6 +679,23 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(token));
     }
 
+    private static async Task<TeachingAssignmentRow> ReviewTeachingAssignment(HttpClient author, HttpClient reviewer,
+        HttpResponseMessage submitted, Guid school)
+    {
+        Assert.Equal(HttpStatusCode.Accepted, submitted.StatusCode);
+        var id = (await submitted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        const string queue = "/api/academic/teaching-assignments/review-queue";
+        var reviewPath = $"{queue}/{id}/decision?schoolId={school}";
+        Assert.Equal(HttpStatusCode.Forbidden, (await author.PostAsJsonAsync(reviewPath, new { decision = "approved" })).StatusCode);
+        Assert.Contains((await reviewer.GetFromJsonAsync<JsonElement[]>(queue))!, item => item.GetProperty("id").GetGuid() == id);
+        Assert.Equal(HttpStatusCode.BadRequest, (await reviewer.PostAsJsonAsync(reviewPath, new { decision = "rejected" })).StatusCode);
+        var response = await reviewer.PostAsJsonAsync(reviewPath, new { decision = "approved" });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await reviewer.PostAsJsonAsync(reviewPath, new { decision = "approved" })).StatusCode);
+        var applied = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("assignment");
+        return applied.Deserialize<TeachingAssignmentRow>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+    }
+
     private static async Task Execute(NpgsqlConnection connection, string sql)
     {
         await using var command = new NpgsqlCommand(sql, connection);
@@ -592,7 +704,8 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
 
     private sealed class SchoolClock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 18, 18, 0, 0, TimeSpan.Zero);
+        public DateTimeOffset Now { get; set; } = new(2026, 11, 18, 18, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 }
 

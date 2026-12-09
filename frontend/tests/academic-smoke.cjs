@@ -125,8 +125,19 @@ async function run() {
     await select(assignmentForm, 'Môn học').selectOption({ label: subjectName });
     await select(assignmentForm, 'Giáo viên').selectOption({ label: 'GVDEMO1 · Giáo viên Demo' });
     await select(assignmentForm, 'Trạng thái').selectOption('active');
+    const submittedAssignment = academic.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/academic/teaching-assignments' && response.request().method() === 'POST');
     await button(assignments, 'Lưu phân công').click();
-    await assignments.getByText('Đã lưu phân công.').waitFor();
+    await assignments.getByText('Đã gửi phân công để duyệt.').waitFor();
+    const { id: assignmentRequestId } = await (await submittedAssignment).json();
+    const review = await login(browser, 'bgh@tv2-demo.invalid');
+    await review.goto(new URL('/management/approvals', base).href);
+    const assignmentQueue = review.getByRole('region', { name: 'Phân công giáo viên' });
+    await button(assignmentQueue.locator('li').filter({ hasText: secondClass }), 'Xử lý phân công').click();
+    const decision = review.waitForResponse(response => new URL(response.url()).pathname.endsWith('/' + assignmentRequestId + '/decision')
+      && response.request().method() === 'POST');
+    await button(assignmentQueue, 'Duyệt phân công').click();
+    assert.equal((await decision).status(), 200);
     await button(academic, 'Chủ nhiệm').click();
     await select(assignments, 'Chủ nhiệm mới').selectOption({ label: 'GVDEMO1 · Giáo viên Demo' });
     await button(assignments, 'Phân công chủ nhiệm').click();
@@ -165,11 +176,11 @@ async function run() {
     await button(academic, 'Gửi duyệt').click();
     await academic.getByText('Đã gửi duyệt.').waitFor();
 
-    page = await login(browser, 'bgh@tv2-demo.invalid');
-    const review = page;
-    await button(review, 'Duyệt thời khóa biểu').click();
-    await selectSemester(review);
-    await select(review, 'Phiên bản').selectOption(versionId);
+    page = review;
+    await review.goto(new URL('/management/approvals', base).href);
+    const timetableQueue = review.getByRole('region', { name: 'Thời khóa biểu chờ phê duyệt' });
+    await button(timetableQueue, 'Xét duyệt thời khóa biểu').click();
+    await review.waitForURL(url => url.searchParams.get('versionId') === versionId);
     await button(review, 'Duyệt').click();
     await review.getByText('Đã duyệt phiên bản.').waitFor();
 
@@ -192,10 +203,28 @@ async function run() {
     await button(academic, 'Dạy thay và đổi tiết').click();
     const substitute = academic.getByRole('region', { name: 'Yêu cầu lịch' });
     await substitute.getByLabel('Ngày điều chỉnh').fill(tomorrow);
-    await button(substitute, 'Tạo phương án').click();
-    const slot = select(substitute, 'Ca học');
-    const slotLabel = `07:00 · ${secondClass} · ${subjectName} · Giáo viên Demo · P101`;
-    await slot.selectOption({ label: slotLabel });
+    const teacherPage = await login(browser, 'giaovien@tv2-demo.invalid');
+    await select(teacherPage, 'Trường').selectOption({ label: 'Trường Giáo vụ Demo' });
+    const leaveForm = teacherPage.locator('form').filter({ hasText: 'Gửi đơn' });
+    const leaveTitle = `Đơn nghỉ ${code}`;
+    await leaveForm.getByLabel('Tiêu đề', { exact: true }).fill(leaveTitle);
+    await leaveForm.getByLabel('Từ ngày').fill(tomorrow);
+    await leaveForm.getByLabel('Đến ngày').fill(tomorrow);
+    await leaveForm.getByLabel('Lý do', { exact: true }).fill('Kiểm tra liên thông đơn nghỉ và dạy thay');
+    await button(leaveForm, 'Gửi đơn').click();
+    await teacherPage.getByText(leaveTitle + ' · submitted', { exact: true }).waitFor();
+    await review.goto(new URL('/management/approvals', base).href);
+    const leaveQueue = review.getByRole('region', { name: 'Đơn nghỉ giáo viên', exact: true });
+    await button(leaveQueue.locator('li').filter({ hasText: leaveTitle }), 'Xử lý đơn nghỉ').click();
+    const leaveDecision = review.waitForResponse(response => new URL(response.url()).pathname.startsWith('/api/academic/teacher-leave/')
+      && response.request().method() === 'POST');
+    await button(leaveQueue, 'Duyệt đơn').click();
+    assert.equal((await leaveDecision).status(), 200);
+    await academic.reload();
+    await substitute.getByLabel('Ngày điều chỉnh').fill(tomorrow);
+    const affected = substitute.getByRole('region', { name: 'Ca cần dạy thay' });
+    await button(affected.locator('li').filter({ hasText: secondClass }), 'Bố trí dạy thay').click();
+    await substitute.getByText(`Yêu cầu nguồn: ${leaveTitle}`, { exact: false }).waitFor();
     await button(substitute, 'Tìm giáo viên rảnh').click();
     await select(substitute, 'Giáo viên thay').selectOption({ label: 'Giáo viên Dạy thay' });
     await button(substitute, 'Lưu phương án nháp').click();
