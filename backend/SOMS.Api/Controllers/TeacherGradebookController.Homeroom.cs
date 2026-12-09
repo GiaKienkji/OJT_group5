@@ -38,7 +38,7 @@ public sealed partial class TeacherGradebookController
             JOIN public.semesters term ON term.id = v.semester_id AND term.academic_year_id = c.academic_year_id
             WHERE s.id = {input.SlotId} AND a.status = 'active' AND v.status = 'published'
               AND {input.ProposedDate} BETWEEN term.start_date AND term.end_date
-              AND {input.ProposedDate} >= (now() AT TIME ZONE sc.timezone)::date
+              AND {input.ProposedDate} >= ({clock.GetUtcNow()} AT TIME ZONE sc.timezone)::date
             ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
             """, ct);
         return count == 0 ? BadRequest("Tiết học hoặc ngày đề xuất không hợp lệ.") : StatusCode(201, new { id });

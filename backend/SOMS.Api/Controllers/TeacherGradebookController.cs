@@ -11,7 +11,7 @@ namespace SOMS.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/teacher")]
-public sealed partial class TeacherGradebookController(SomsDbContext db) : ControllerBase
+public sealed partial class TeacherGradebookController(SomsDbContext db, TimeProvider clock) : ControllerBase
 {
     private Guid ActorId => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
         ? id : Guid.Empty;
