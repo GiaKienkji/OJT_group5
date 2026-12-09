@@ -147,6 +147,8 @@ async function checkAcademicAccess(browser, academic) {
   await button(nav, 'Lịch kiểm tra').click();
   const exams = academic.getByRole('region', { name: 'Lịch kiểm tra' });
   await select(exams, 'Học kỳ kiểm tra').selectOption(term);
+  await button(exams, 'Thêm ca kiểm tra').waitFor();
+  await select(exams, 'Học kỳ kiểm tra').selectOption(term);
   await button(exams, 'Thêm ca kiểm tra').click();
   await select(exams, 'Lớp kiểm tra').selectOption(sampleClass);
   await select(exams, 'Môn kiểm tra').selectOption(sampleSubject);
