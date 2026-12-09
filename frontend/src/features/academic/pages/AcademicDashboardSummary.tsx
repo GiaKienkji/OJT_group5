@@ -4,7 +4,10 @@ import { useAuth } from '../../../context/AuthContext';
 import { academicRequest, AcademicYear, School } from '../services/classApi';
 
 type Semester = { id: string; name: string; academicYearId: string };
-type Counts = { students: number; classes: number; unmetAssignments: number; drafts: number; conflictedDrafts: number; needsSubstitute: number };
+type ClassOption = { id: string; code: string; academicYearId: string };
+type Progress = { attendance: { completed: number; expected: number }[]; grades: { entered: number; expected: number }[] };
+type DashboardFilters = { years: AcademicYear[]; semesters: Semester[]; classes: ClassOption[] };
+type Counts = { progressFrom: string; progressTo: string; students: number; classes: number; unmetAssignments: number; drafts: number; conflictedDrafts: number; needsSubstitute: number };
 const field = 'rounded-lg border border-slate-300 bg-white px-3 py-2';
 
 export function AcademicDashboardSummary() {
@@ -13,14 +16,18 @@ export function AcademicDashboardSummary() {
   const [school, setSchool] = useState('');
   const [year, setYear] = useState<string | null>(null);
   const [semester, setSemester] = useState('');
-  const [filters, setFilters] = useState<{ years: AcademicYear[]; semesters: Semester[] } | null>(null);
+  const [classId, setClassId] = useState('');
+  const [filters, setFilters] = useState<DashboardFilters | null>(null);
   const [summary, setSummary] = useState<Counts | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const [retry, setRetry] = useState(0);
   const workflowScope = new URLSearchParams({ schoolId: school });
   if (year) workflowScope.set('academicYearId', year);
   if (semester) workflowScope.set('semesterId', semester);
+  if (classId) workflowScope.set('classId', classId);
+  const classYear = filters?.semesters.find(term => term.id === semester)?.academicYearId ?? year;
 
   useEffect(() => {
     const abort = new AbortController();
@@ -37,7 +44,7 @@ export function AcademicDashboardSummary() {
   useEffect(() => {
     if (!school) return;
     const abort = new AbortController();
-    academicRequest<{ years: AcademicYear[]; semesters: Semester[] }>(`dashboard/filters?schoolId=${school}`, { signal: abort.signal })
+    academicRequest<DashboardFilters>(`dashboard/filters?schoolId=${school}`, { signal: abort.signal })
       .then(data => {
         if (abort.signal.aborted) return;
         setFilters(data);
@@ -53,33 +60,48 @@ export function AcademicDashboardSummary() {
     const query = new URLSearchParams({ schoolId: school });
     if (year) query.set('academicYearId', year);
     if (semester) query.set('semesterId', semester);
-    setPending(true); setSummary(null);
+    if (classId) query.set('classId', classId);
+    setPending(true); setSummary(null); setProgress(null);
     academicRequest<Counts>(`dashboard?${query}`, { signal: abort.signal })
-      .then(data => { if (!abort.signal.aborted) setSummary(data); })
+      .then(async data => {
+        if (abort.signal.aborted) return;
+        setSummary(data);
+        if (data.progressFrom > data.progressTo) return;
+        query.set('from', data.progressFrom);
+        query.set('to', data.progressTo);
+        const details = await academicRequest<Progress>(`reports/progress?${query}`, { signal: abort.signal });
+        if (!abort.signal.aborted) setProgress(details);
+      })
       .catch(err => { if (!abort.signal.aborted) setError(err.message); })
       .finally(() => { if (!abort.signal.aborted) setPending(false); });
     return () => abort.abort();
-  }, [school, year, semester, retry]);
+  }, [school, year, semester, classId, retry]);
 
   return <section className="space-y-4" aria-label="Tổng quan Giáo vụ">
     <div className="academic-surface flex flex-wrap items-end gap-3">
       {schools.length > 0 && <label className="grid gap-1">Trường
         <select className={field} value={school} disabled={schools.length === 1} onChange={event => {
-          setSchool(event.target.value); setFilters(null); setYear(null); setSemester(''); setSummary(null); setError('');
+          setSchool(event.target.value); setFilters(null); setYear(null); setSemester(''); setClassId(''); setSummary(null); setError('');
         }}><option value="">Chọn trường</option>
           {schools.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>}
       {filters && <>
         <label className="grid gap-1">Năm học<select className={field} value={year ?? ''}
-          onChange={event => { setYear(event.target.value); setSemester(''); setError(''); }}>
+          onChange={event => { setYear(event.target.value); setSemester(''); setClassId(''); setError(''); }}>
           <option value="">Tất cả năm</option>{filters.years.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
         <label className="grid gap-1">Học kỳ<select className={field} value={semester}
-          onChange={event => { setSemester(event.target.value); setError(''); }}>
+          onChange={event => { setSemester(event.target.value); setClassId(''); setError(''); }}>
           <option value="">Tất cả học kỳ</option>
           {filters.semesters.filter(item => !year || item.academicYearId === year)
             .map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select></label>
+        <label className="grid gap-1">Lớp<select className={field} value={classId}
+          onChange={event => { setClassId(event.target.value); setError(''); }}>
+          <option value="">Tất cả lớp</option>
+          {filters.classes.filter(item => !classYear || item.academicYearId === classYear)
+            .map(item => <option key={item.id} value={item.id}>{item.code}</option>)}
         </select></label>
       </>}
     </div>
@@ -102,6 +124,25 @@ export function AcademicDashboardSummary() {
         <dd className="mt-1 text-3xl font-extrabold text-slate-900">{value}</dd>
       </div>)}
       </dl>
+      <h2 className="text-base font-bold">Tiến độ điểm danh và nhập điểm</h2>
+      <div className="academic-surface space-y-2">
+        {summary.progressFrom <= summary.progressTo && <p>{summary.progressFrom} – {summary.progressTo}</p>}
+        <dl>
+          <dt>Ca đã chốt điểm danh</dt>
+          <dd>{progress?.attendance.length
+            ? `${progress.attendance.reduce((total, item) => total + item.completed, 0)} / ${progress.attendance.reduce((total, item) => total + item.expected, 0)}`
+            : pending ? 'Đang tải' : error ? 'Chưa tải được số liệu' : 'Chưa có ca cần chốt'}</dd>
+          <dt>Lượt điểm đã nhập</dt>
+          <dd>{progress?.grades.length
+            ? `${progress.grades.reduce((total, item) => total + item.entered, 0)} / ${progress.grades.reduce((total, item) => total + item.expected, 0)}`
+            : pending ? 'Đang tải' : error ? 'Chưa tải được số liệu' : 'Chưa có dữ liệu nhập điểm'}</dd>
+        </dl>
+        {summary.progressFrom <= summary.progressTo && <button type="button" className="academic-metric-link" onClick={() => {
+          workflowScope.set('from', summary.progressFrom);
+          workflowScope.set('to', summary.progressTo);
+          setCurrentDashboard(`/academic/reports?${workflowScope}`);
+        }}>Xem báo cáo tiến độ</button>}
+      </div>
       <h2 className="text-base font-bold">Việc cần xử lý</h2>
       <ul className="academic-surface divide-y">
         {([
