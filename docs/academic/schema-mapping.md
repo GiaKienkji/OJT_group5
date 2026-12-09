@@ -2,6 +2,21 @@
 
 Catalog Supabase `jaivisftvckbaxnnzhbi`, PostgreSQL 17.11, ngày 18/11/2026. 32 bảng trong phạm vi TV2 và các bảng phụ thuộc trực tiếp được liệt kê bên dưới. Kiểu, nullability, giá trị mặc định, ràng buộc, index, trigger và policy lấy từ catalog.
 
+Phần catalog bên dưới là ảnh chụp baseline. ERD và bảng hợp đồng tại đây bổ sung các thay đổi đã được áp dụng từ thư mục `supabase/migrations`. Dùng [quy trình fixture](README.md) để dựng catalog kết hợp trước khi so sánh khóa và ràng buộc.
+
+## Hợp đồng dữ liệu sau migration
+
+| Phạm vi | Bên ghi | Ràng buộc và bên đọc |
+|---|---|---|
+| Trường, năm học, học kỳ, nhân sự, tài khoản | Quản trị/Hệ thống | Giáo vụ tham chiếu theo trường. Giáo viên và học sinh nhận phạm vi qua tài khoản và quan hệ trường. |
+| Học sinh, khối, lớp, ghi danh | Giáo vụ | Lớp đặt trong trường, khối và năm học. Ghi danh nối học sinh với lớp. Chuyển lớp giữ cả lượt cũ và lượt mới. Giáo viên đọc danh sách lớp qua phân công. |
+| Môn học | Giáo vụ quản lý môn cấp trường. Danh mục chung do hệ thống quản lý. | Mã và tên vật lý là `subject_code` và `subject_name`. Mã duy nhất theo trường hoặc trong phạm vi chung khi `school_id` rỗng. Giữ ID khi chuyển đổi danh mục để Giáo viên và cổng học sinh tiếp tục đọc cùng tham chiếu. |
+| Chương trình và GVCN | Giáo vụ | Chương trình khóa theo lớp, kỳ, môn và số tiết dương. GVCN có tối đa một bản ghi còn hiệu lực; giữ các giai đoạn trước. |
+| Phân công và lịch | Giáo vụ, BGH quyết định theo quyền | Phân công tham chiếu lớp, kỳ, môn và giáo viên. Ô lịch tham chiếu phiên bản, phân công, phòng và tiết. Phiên bản lưu người gửi, người duyệt, revision nội dung và khoảng hiệu lực. Cổng người dùng đọc lịch đã công bố theo phạm vi. |
+| Đơn nghỉ, đổi tiết, điều chỉnh lịch | Giáo viên gửi dữ liệu nguồn. Giáo vụ lập phương án, BGH duyệt. | Mỗi phương án có tối đa một yêu cầu nguồn và đúng một phương thức điều chỉnh. Mỗi ca chỉ có một bản ghi dịch chuyển trong một ngày. |
+| Phòng, ngoại lệ và ca kiểm tra | Cơ sở vật chất quản lý phòng. Giáo vụ quản lý ngoại lệ, ca kiểm tra và giám thị. | Ngày nghỉ có tối đa một bản ghi mỗi trường/ngày. Khóa phòng có phòng và giờ bắt đầu nhỏ hơn giờ kết thúc. Giám thị có khóa cặp ca/nhân sự, xóa liên kết khi xóa ca. |
+| Điểm danh, bài đánh giá và điểm | Giáo viên | Giáo vụ báo cáo trên điểm danh đã chốt và bài đánh giá của phân công. Cổng học sinh và phụ huynh đọc theo quan hệ học sinh. |
+
 ## Quan hệ khóa ngoại
 
 ```mermaid
@@ -49,7 +64,7 @@ erDiagram
     profiles o|--o| staff : "user_id"
     schools ||--o{ students : "school_id"
     profiles o|--o| students : "user_id"
-    schools ||--o{ subjects : "school_id"
+    schools o|--o{ subjects : "school_id"
     profiles o|--o{ substitutions : "confirmed_by"
     timetable_slots ||--o{ substitutions : "original_slot_id"
     schedule_change_requests o|--o{ substitutions : "request_id"
@@ -76,6 +91,26 @@ erDiagram
     profiles o|--o{ guardians : "user_id"
     guardians ||--o{ student_guardians : "guardian_id"
     students ||--o{ student_guardians : "student_id"
+    classes ||--o{ academic_class_subjects : "class_id"
+    semesters ||--o{ academic_class_subjects : "semester_id"
+    subjects ||--o{ academic_class_subjects : "subject_id"
+    classes ||--o{ academic_homeroom_assignments : "class_id"
+    staff ||--o{ academic_homeroom_assignments : "staff_id"
+    profiles o|--o{ timetable_versions : "submitted_by"
+    profiles o|--o{ timetable_versions : "approved_by"
+    workflow_requests ||--o| academic_schedule_adjustments : "id"
+    workflow_requests o|--o{ academic_schedule_adjustments : "leave_request_id"
+    schedule_change_requests o|--o{ academic_schedule_adjustments : "source_request_id"
+    timetable_slots ||--o{ academic_schedule_adjustments : "slot_id"
+    timetable_slots o|--o{ academic_schedule_adjustments : "other_slot_id"
+    staff o|--o{ academic_schedule_adjustments : "substitute_staff_id"
+    timetable_slots ||--o{ academic_slot_moves : "slot_id"
+    timetable_slots ||--o{ academic_slot_moves : "target_slot_id"
+    academic_schedule_adjustments ||--o{ academic_slot_moves : "adjustment_id"
+    schools ||--o{ academic_schedule_exceptions : "school_id"
+    rooms o|--o{ academic_schedule_exceptions : "room_id"
+    exam_schedules ||--o{ academic_exam_invigilators : "exam_id"
+    staff ||--o{ academic_exam_invigilators : "staff_id"
 ```
 
 ## `academic_years`
