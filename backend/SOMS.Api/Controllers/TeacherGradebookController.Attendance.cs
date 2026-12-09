@@ -44,6 +44,8 @@ public sealed partial class TeacherGradebookController
             """);
 
     [HttpGet("assignments/{assignmentId:guid}/attendance")]
+    [ProducesResponseType(typeof(List<AttendanceRow>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetAttendance(Guid assignmentId, CancellationToken ct)
     {
         if (!await Assignments().AnyAsync(row => row.Id == assignmentId, ct)) return NotFound();
@@ -58,6 +60,10 @@ public sealed partial class TeacherGradebookController
     }
 
     [HttpPut("assignments/{assignmentId:guid}/attendance/{slotId:guid}/{date}")]
+    [ProducesResponseType(typeof(AttendanceSaved), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public Task<IActionResult> SaveAttendance(Guid assignmentId, Guid slotId, DateOnly date,
         AttendanceInput input, CancellationToken ct)
     {
@@ -125,13 +131,14 @@ public sealed partial class TeacherGradebookController
                 WHERE id = {session.Id}
                 """, token);
             await tx.CommitAsync(token);
-            return Ok(new { sessionId = session.Id });
+            return Ok(new AttendanceSaved(session.Id));
         }, ct);
     }
 
     public sealed record AttendanceInput([Required, MinLength(1), MaxLength(500)] AttendanceMark[] Marks, bool Finalize);
     public sealed record AttendanceMark(Guid StudentId, [Required] string Status, [StringLength(1000)] string? Note);
     public sealed record AttendanceSession(Guid Id, string Status);
+    public sealed record AttendanceSaved(Guid SessionId);
     public sealed record ScheduleSlot(Guid Id, int Weekday, Guid PeriodId, int PeriodNumber, string Shift, Guid RoomId,
         DateOnly StartsOn, DateOnly EndsOn);
     public sealed record AttendanceRow(Guid SessionId, DateOnly Date, Guid? SlotId, string SessionStatus,

@@ -34,8 +34,29 @@ Mốc đối chiếu ban đầu: `601d070`. Ma trận phân biệt ca đã có t
 3. Với thiết bị, báo sự cố từ cổng giáo viên, mở Cơ sở vật chất xử lý, quay lại cổng giáo viên để tải danh sách. Xác minh người báo thấy trạng thái mới và giáo viên khác trong cùng trường không thấy sự cố. Lặp lại với yêu cầu mượn và trả.
 4. Trên cùng môi trường, chạy kế hoạch và giao việc tổ, nghỉ phép, đổi tiết, dạy thay, đơn nghỉ học, chat và họp. Ghi kết quả riêng theo issue và theo tiêu chí.
 
+### Đăng nhập nhanh trên fixture mới
+
+Tạo database rỗng `academic_m0_test` trên một PostgreSQL riêng chỉ nghe loopback. Nạp theo thứ tự như job Academic, với `psql -X -v ON_ERROR_STOP=1`.
+
+1. Nạp `M0-rls-catalog-fixture.sql`, `M0-rls-smoke.sql`, `M1-M2-api-fixture.sql` và `M6-api-fixture.sql` trong `docs/academic`. Nạp từng file trong `supabase/migrations` theo thứ tự tên. File M1–M2 có lệnh psql `\ir` để chạy migration danh mục trong quá trình dựng fixture.
+2. Đặt `SOMS_ACADEMIC_DEMO_PASSWORD` thành mật khẩu dành riêng cho dữ liệu tổng hợp rồi chạy `docs/academic/M7-demo-seed.sql` qua kết nối TCP loopback. Đặt `ConnectionStrings__DefaultConnection` trỏ vào fixture và chạy API trên cổng 5062.
+3. Đặt `VITE_ACADEMIC_DEMO_PASSWORD` cùng giá trị demo trong môi trường của Vite rồi chạy `npm run dev` từ `frontend`. Mật khẩu demo có thể đọc được từ frontend. Chỉ bật với fixture cô lập. Mở trang đăng nhập và chọn vai trò trong **Đăng nhập nhanh**.
+4. Chạy `node frontend/tests/tv3-quick-login.cjs` và `node frontend/tests/academic-smoke.cjs` với `SOMS_CHROME_BIN` trỏ tới Chrome/Edge và `SOMS_PLAYWRIGHT_MODULE` trỏ tới Playwright Core như cấu hình CI.
+
+### Ví dụ sổ điểm và điểm danh
+
+- `GET /api/teacher/assignments` trả phân công của giáo viên. Dùng `id` để gọi `GET /api/teacher/assignments/{assignmentId}/gradebook` và lấy roster, đợt đánh giá, điểm. Giáo viên ngoài phân công nhận 404.
+- `PUT /api/teacher/assignments/{assignmentId}/attendance/{slotId}/{date}` nhận `{"marks":[{"studentId":"<UUID học sinh>","status":"present"}],"finalize":true}` và trả `sessionId`. Chốt lại ca đã chốt trả 409. Token hợp lệ vẫn phải có quyền đối với phân công và ca.
+
 ## Kết quả kiểm tra cục bộ
 
 - PostgreSQL 17.12 trên loopback: test TV3 mở rộng và test mượn thiết bị/xử lý sự cố của Cơ sở vật chất đều đạt (2 chạy, 0 bỏ qua).
 - Bộ backend không cấu hình PostgreSQL: 262 đạt, 24 bỏ qua. Build frontend đạt, Vite báo cảnh báo CSS và kích thước bundle.
-- CI GitHub và smoke test đăng nhập qua trình duyệt vẫn cần xác minh khi review PR.
+- Trên fixture mới, hai bài kiểm thử PostgreSQL TV3/Academic, smoke đăng nhập nhanh của tám tài khoản và smoke Academic qua trình duyệt đều đạt. Smoke đăng nhập kiểm tra phiên mô phỏng cũ, lỗi 401 và bốn API của dashboard giáo viên.
+- Kiểm tra hai job GitHub Actions trên commit xin review trước khi đóng issue.
+
+## Bàn giao đợt chuẩn hóa
+
+- PR nháp [#103](https://github.com/GiaKienkji/OJT_group5/pull/103) chứa thay đổi để loại phiên mô phỏng khỏi đăng nhập, chuẩn hóa cột môn học và bổ sung các tài khoản demo thật.
+- Job Academic trước đó thất bại tại API `/api/student/timetable` vì token fixture thiếu role `student`. Test local sau khi bổ sung claim đạt cùng với test TV3. Kiểm tra lịch sử, sức chứa, phân quyền và tranh chấp ghi danh vẫn nằm trong bài kiểm thử.
+- [#40](https://github.com/GiaKienkji/OJT_group5/issues/40#issuecomment-7565524950) và [#45](https://github.com/GiaKienkji/OJT_group5/issues/45#issuecomment-7565525916) cần quyết định của nhóm sở hữu trước khi nối thay đổi trạng thái liên module. Giữ mở cho tới khi có kết quả chạy xuyên luồng.

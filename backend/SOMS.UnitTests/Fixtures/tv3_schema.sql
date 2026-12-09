@@ -9,7 +9,7 @@ CREATE TABLE public.classes (id uuid PRIMARY KEY, school_id uuid, academic_year_
 CREATE TABLE public.academic_homeroom_assignments (class_id uuid, staff_id uuid, starts_on date, ends_before date);
 CREATE TABLE public.students (id uuid PRIMARY KEY, school_id uuid, full_name text);
 CREATE TABLE public.class_enrollments (class_id uuid, student_id uuid, status text, enrolled_on date, left_on date);
-CREATE TABLE public.subjects (id uuid PRIMARY KEY, name text);
+CREATE TABLE public.subjects (id uuid PRIMARY KEY, subject_name text);
 CREATE TABLE public.teaching_assignments (id uuid PRIMARY KEY, class_id uuid, subject_id uuid, semester_id uuid, staff_id uuid, status text, weekly_periods integer);
 CREATE TABLE public.assessments (id uuid PRIMARY KEY, teaching_assignment_id uuid, name text, kind text, assessed_on date, max_score numeric(5,2), weight numeric(6,2), status text DEFAULT 'open');
 CREATE TABLE public.grades (assessment_id uuid, student_id uuid, score numeric(5,2), feedback text, entered_by uuid, updated_at timestamptz DEFAULT now(), UNIQUE (assessment_id, student_id));

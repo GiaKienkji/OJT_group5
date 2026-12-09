@@ -77,6 +77,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/tv2-browser" --no-audit --no-fund playwright-core@1.56.1
           export SOMS_PLAYWRIGHT_MODULE="$RUNNER_TEMP/tv2-browser/node_modules/playwright-core"
           export SOMS_CHROME_BIN="$(command -v google-chrome)"
+          export VITE_ACADEMIC_DEMO_PASSWORD="$SOMS_ACADEMIC_DEMO_PASSWORD"
           export ConnectionStrings__DefaultConnection="$SOMS_ACADEMIC_TEST_DB"
           dotnet run --project backend/SOMS.Api --no-build --no-launch-profile -- --urls http://localhost:5062 > "$RUNNER_TEMP/tv2-api.log" 2>&1 &
           api=$!
@@ -85,4 +86,5 @@ jobs:
           trap 'kill "$api" "$vite" 2>/dev/null || true' EXIT
           curl --retry 30 --retry-connrefused --retry-delay 1 -sS -o /dev/null http://localhost:5062/api/academic/context
           curl --retry 30 --retry-connrefused --retry-delay 1 -fsS -o /dev/null http://127.0.0.1:5173/
+          node frontend/tests/tv3-quick-login.cjs
           node frontend/tests/academic-smoke.cjs
