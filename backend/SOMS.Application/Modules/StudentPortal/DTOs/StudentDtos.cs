@@ -7,8 +7,8 @@ public class StudentProfileDto
     public string StudentCode { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public DateTime? DateOfBirth { get; set; }
-    public string Gender { get; set; } = "Nữ";
-    public string Status { get; set; } = "Đang học";
+    public string Gender { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
     public string ClassName { get; set; } = string.Empty;
     public string GradeLevel { get; set; } = string.Empty;
     public string AcademicYear { get; set; } = string.Empty;
@@ -20,34 +20,34 @@ public class StudentProfileDto
     public string? AvatarUrl { get; set; }
 
     // Detailed identity & personal
-    public string BirthPlace { get; set; } = "Hà Nội";
-    public string NationalId { get; set; } = "001308012345";
-    public string NationalIdIssueDate { get; set; } = "10/05/2023";
-    public string NationalIdIssuePlace { get; set; } = "Cục Cảnh sát QLHC về TTXH";
-    public string MinistryId { get; set; } = "012008014589";
-    public string PermanentAddress { get; set; } = "Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội";
-    public string ContactAddress { get; set; } = "Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội";
-    public string StudentEmail { get; set; } = "minhanh.hs230145@nguyentrai.edu.vn";
-    public string Ethnicity { get; set; } = "Kinh";
-    public string Religion { get; set; } = "Không";
-    public string Nationality { get; set; } = "Việt Nam";
-    public string UnionMember { get; set; } = "Đoàn viên TNCS Hồ Chí Minh (Ngày vào Đoàn: 26/03/2024)";
-    public string BloodType { get; set; } = "O+";
-    public string HealthInsuranceNo { get; set; } = "HS4010234567890";
-    public string HealthStatus { get; set; } = "Tốt, thị lực 10/10, không có bệnh lý nền";
-    public string PolicyCategory { get; set; } = "Học sinh phổ thông (Không thuộc diện ưu tiên)";
-    public string ScholarshipStatus { get; set; } = "Học bổng Khuyến khích học tập HK I";
-    public string ClubsAndTalents { get; set; } = "CLB Tin học trẻ, Đội tuyển Toán 11";
-    public string EmergencyContactName { get; set; } = "Nguyễn Văn Hùng (Cha)";
-    public string EmergencyContactPhone { get; set; } = "0912 345 678";
-    public string PreviousSchool { get; set; } = "Trường THCS Nguyễn Trãi – Q. Thanh Xuân";
-    public string AdmissionScore { get; set; } = "42,75 / 50 điểm (Tuyển thẳng / Lớp chọn)";
+    public string BirthPlace { get; set; } = string.Empty;
+    public string NationalId { get; set; } = string.Empty;
+    public string NationalIdIssueDate { get; set; } = string.Empty;
+    public string NationalIdIssuePlace { get; set; } = string.Empty;
+    public string MinistryId { get; set; } = string.Empty;
+    public string PermanentAddress { get; set; } = string.Empty;
+    public string ContactAddress { get; set; } = string.Empty;
+    public string StudentEmail { get; set; } = string.Empty;
+    public string Ethnicity { get; set; } = string.Empty;
+    public string Religion { get; set; } = string.Empty;
+    public string Nationality { get; set; } = string.Empty;
+    public string UnionMember { get; set; } = string.Empty;
+    public string BloodType { get; set; } = string.Empty;
+    public string HealthInsuranceNo { get; set; } = string.Empty;
+    public string HealthStatus { get; set; } = string.Empty;
+    public string PolicyCategory { get; set; } = string.Empty;
+    public string ScholarshipStatus { get; set; } = string.Empty;
+    public string ClubsAndTalents { get; set; } = string.Empty;
+    public string EmergencyContactName { get; set; } = string.Empty;
+    public string EmergencyContactPhone { get; set; } = string.Empty;
+    public string PreviousSchool { get; set; } = string.Empty;
+    public string AdmissionScore { get; set; } = string.Empty;
 
     // Academic specifics
-    public DateTime? AdmissionDate { get; set; } = new DateTime(2023, 9, 5);
-    public string ClassRoom { get; set; } = "Phòng A203 - Tầng 2 Dãy A";
-    public string Combination { get; set; } = "Khoa học Tự nhiên (Toán, Vật lý, Hóa học, Sinh học)";
-    public string StudentRole { get; set; } = "Lớp phó Học tập";
+    public DateTime? AdmissionDate { get; set; }
+    public string ClassRoom { get; set; } = string.Empty;
+    public string Combination { get; set; } = string.Empty;
+    public string StudentRole { get; set; } = string.Empty;
 
     // Sub-collections
     public List<StudentGuardianDto> Guardians { get; set; } = new();
@@ -138,13 +138,13 @@ public class StudentDocumentDto
 
 public class StudentAccountSecurityDto
 {
-    public string Username { get; set; } = "hs230145";
-    public string LoginEmail { get; set; } = "minhanh.hs230145@nguyentrai.edu.vn";
-    public bool GoogleLinked { get; set; } = true;
-    public string GoogleEmail { get; set; } = "minhanh.hs230145@nguyentrai.edu.vn";
-    public bool IsVerified { get; set; } = true;
-    public string LastLogin { get; set; } = "Hôm nay - 07:42 (trên trình duyệt Chrome, Windows)";
-    public string CurrentDevice { get; set; } = "Chrome 122 • Windows 11 (IP: 14.161.42.10)";
+    public string Username { get; set; } = string.Empty;
+    public string LoginEmail { get; set; } = string.Empty;
+    public bool GoogleLinked { get; set; }
+    public string GoogleEmail { get; set; } = string.Empty;
+    public bool IsVerified { get; set; }
+    public string LastLogin { get; set; } = string.Empty;
+    public string CurrentDevice { get; set; } = string.Empty;
 }
 
 public class TimetableTestInfoDto

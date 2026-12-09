@@ -45,6 +45,7 @@ export const StudentProfilePage: React.FC = () => {
   const [isIdCardModalOpen, setIsIdCardModalOpen] = useState(false);
   const [isIdCardQrLoaded, setIsIdCardQrLoaded] = useState(false);
   const [previewDocument, setPreviewDocument] = useState<StudentDocument | null>(null);
+  const [isDevicesModalOpen, setIsDevicesModalOpen] = useState(false);
 
   // Privacy & Password-gated Sensitive Fields
   const SENSITIVE_KEYS = ['nationalId', 'ministryId', 'healthInsuranceNo', 'phone', 'emergencyPhone', 'fatherPhone', 'motherPhone'] as const;
@@ -171,18 +172,34 @@ export const StudentProfilePage: React.FC = () => {
   // Handle save contact inline
   const handleSaveContact = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedPhone = contactPhone.trim();
+    const trimmedAddress = contactAddress.trim();
+
+    if (trimmedPhone) {
+      const digitsCount = (trimmedPhone.match(/\d/g) || []).length;
+      if (!/^[\d\s+\-()]{9,20}$/.test(trimmedPhone) || digitsCount < 9 || digitsCount > 15) {
+        studentToast('Số điện thoại không đúng định dạng (cần từ 9 đến 15 chữ số).', 'warning');
+        return;
+      }
+    }
+
+    if (trimmedAddress.length > 300) {
+      studentToast('Địa chỉ liên hệ không được vượt quá 300 ký tự.', 'warning');
+      return;
+    }
+
     setIsSavingContact(true);
     try {
       await studentApi.updateContact({
-        phone: contactPhone,
-        contactAddress: contactAddress
+        phone: trimmedPhone,
+        contactAddress: trimmedAddress
       });
       setContactSaveSuccess(true);
       setIsEditingContact(false);
       await refetch();
       setTimeout(() => setContactSaveSuccess(false), 3000);
-    } catch (err) {
-      studentToast('Không thể lưu thông tin liên hệ.', 'error');
+    } catch (err: any) {
+      studentToast(err?.message || 'Không thể lưu thông tin liên hệ.', 'error');
     } finally {
       setIsSavingContact(false);
     }
@@ -276,11 +293,11 @@ export const StudentProfilePage: React.FC = () => {
     { id: 'security', label: 'Tài khoản & Bảo mật', icon: ShieldCheck }
   ];
 
-  const fullName = profile?.fullName || 'Nguyễn Minh Anh';
-  const studentCode = profile?.studentCode || 'HS230145';
-  const className = profile?.className || '11A1';
-  const academicYear = profile?.academicYear || '2025 – 2026';
-  const schoolName = profile?.schoolName || 'Trường THPT Chuyên “Học Lại”';
+  const fullName = profile?.fullName || 'Học sinh';
+  const studentCode = profile?.studentCode || 'Chưa cập nhật';
+  const className = profile?.className || 'Chưa xếp lớp';
+  const academicYear = profile?.academicYear || 'Chưa cập nhật';
+  const schoolName = profile?.schoolName || 'Chưa cập nhật';
   const avatarUrl = profile?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=face';
 
   if (isLoading) {
@@ -563,78 +580,84 @@ export const StudentProfilePage: React.FC = () => {
                   <div className="py-2.5 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Ngày sinh</span>
                     <span className="font-bold text-slate-900">
-                      {profile?.dateOfBirth ? new Date(profile.dateOfBirth).toLocaleDateString('vi-VN') : '15/08/2008'}
+                      {profile?.dateOfBirth ? new Date(profile.dateOfBirth).toLocaleDateString('vi-VN') : 'Chưa cập nhật'}
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Giới tính</span>
-                    <span className="font-bold text-slate-900">{profile?.gender || 'Nữ'}</span>
+                    <span className="font-bold text-slate-900">{profile?.gender || 'Chưa cập nhật'}</span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Nơi sinh</span>
-                    <span className="font-bold text-slate-900">{profile?.birthPlace || 'Hà Nội'}</span>
+                    <span className="font-bold text-slate-900">{profile?.birthPlace || 'Chưa cập nhật'}</span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
                     <span className="text-slate-500 font-medium">Mã định danh Bộ GD&amp;ĐT</span>
                     <div className="flex items-center gap-1.5">
                       <span className="font-mono font-bold text-slate-900 bg-slate-50 px-2 py-0.5 rounded border border-slate-200/60">
-                        {revealedFields.ministryId
-                          ? (profile?.ministryId || '012008014589')
-                          : maskValue(profile?.ministryId || '012008014589', 4)}
+                        {profile?.ministryId
+                          ? (revealedFields.ministryId ? profile.ministryId : maskValue(profile.ministryId, 4))
+                          : 'Chưa cập nhật'}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSensitiveField('ministryId')}
-                        className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                        title={revealedFields.ministryId ? 'Ẩn mã định danh' : 'Nhập mật khẩu để xem'}
-                      >
-                        {revealedFields.ministryId ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
+                      {profile?.ministryId && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleSensitiveField('ministryId')}
+                          className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                          title={revealedFields.ministryId ? 'Ẩn mã định danh' : 'Nhập mật khẩu để xem'}
+                        >
+                          {revealedFields.ministryId ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      )}
                     </div>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
                     <span className="text-slate-500 font-medium">CCCD / Mã định danh</span>
                     <div className="flex items-center gap-1.5">
                       <span className="font-mono font-bold text-slate-900 bg-slate-50 px-2 py-0.5 rounded border border-slate-200/60">
-                        {revealedFields.nationalId
-                          ? (profile?.nationalId || '001308012345')
-                          : maskValue(profile?.nationalId || '001308012345', 4)}
+                        {profile?.nationalId
+                          ? (revealedFields.nationalId ? profile.nationalId : maskValue(profile.nationalId, 4))
+                          : 'Chưa cập nhật'}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSensitiveField('nationalId')}
-                        className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                        title={revealedFields.nationalId ? 'Ẩn số CCCD' : 'Nhập mật khẩu để xem'}
-                      >
-                        {revealedFields.nationalId ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
+                      {profile?.nationalId && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleSensitiveField('nationalId')}
+                          className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                          title={revealedFields.nationalId ? 'Ẩn số CCCD' : 'Nhập mật khẩu để xem'}
+                        >
+                          {revealedFields.nationalId ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      )}
                     </div>
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Ngày cấp / Nơi cấp CCCD</span>
                     <span className="font-semibold text-slate-800 text-right">
-                      {profile?.nationalIdIssueDate || '10/05/2023'} &bull; {profile?.nationalIdIssuePlace || 'Cục Cảnh sát QLHC về TTXH'}
+                      {profile?.nationalIdIssueDate || profile?.nationalIdIssuePlace
+                        ? `${profile?.nationalIdIssueDate || '—'} • ${profile?.nationalIdIssuePlace || '—'}`
+                        : 'Chưa cập nhật'}
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Diện chính sách / Ưu tiên</span>
-                    <span className="font-semibold text-slate-800 text-right">{profile?.policyCategory || 'Học sinh phổ thông'}</span>
+                    <span className="font-semibold text-slate-800 text-right">{profile?.policyCategory || 'Chưa cập nhật'}</span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Dân tộc</span>
-                    <span className="font-bold text-slate-900">{profile?.ethnicity || 'Kinh'}</span>
+                    <span className="font-bold text-slate-900">{profile?.ethnicity || 'Chưa cập nhật'}</span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Tôn giáo</span>
-                    <span className="font-bold text-slate-900">{profile?.religion || 'Không'}</span>
+                    <span className="font-bold text-slate-900">{profile?.religion || 'Chưa cập nhật'}</span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Quốc tịch</span>
-                    <span className="font-bold text-slate-900">{profile?.nationality || 'Việt Nam'}</span>
+                    <span className="font-bold text-slate-900">{profile?.nationality || 'Chưa cập nhật'}</span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Đoàn thể</span>
-                    <span className="font-semibold text-blue-700">{profile?.unionMember || 'Đoàn viên TNCS Hồ Chí Minh'}</span>
+                    <span className="font-semibold text-blue-700">{profile?.unionMember || 'Chưa cập nhật'}</span>
                   </div>
                 </div>
               </div>
@@ -697,56 +720,73 @@ export const StudentProfilePage: React.FC = () => {
                       <div className="py-2.5">
                         <span className="text-slate-500 font-medium block">Địa chỉ thường trú (theo CCCD)</span>
                         <span className="font-semibold text-slate-900 mt-0.5 block">
-                          {profile?.permanentAddress || 'Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội'}
+                          {profile?.permanentAddress || 'Chưa cập nhật'}
                         </span>
                       </div>
                       <div className="py-2.5">
                         <span className="text-slate-500 font-medium block">Địa chỉ liên hệ hiện tại</span>
                         <span className="font-semibold text-slate-900 mt-0.5 block">
-                          {contactAddress}
+                          {contactAddress || 'Chưa cập nhật'}
                         </span>
                       </div>
                       <div className="py-2.5 flex items-center justify-between">
                         <span className="text-slate-500 font-medium">Email học sinh</span>
                         <span className="font-mono font-bold text-blue-700">
-                          {profile?.studentEmail || profile?.email || 'minhanh.hs230145@nguyentrai.edu.vn'}
+                          {profile?.studentEmail || profile?.email || 'Chưa cập nhật'}
                         </span>
                       </div>
                       <div className="py-2.5 flex items-center justify-between gap-2">
                         <span className="text-slate-500 font-medium">Số điện thoại cá nhân</span>
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono font-bold text-slate-900">
-                            {revealedFields.phone ? contactPhone : maskValue(contactPhone, 4)}
+                            {contactPhone
+                              ? (revealedFields.phone ? contactPhone : maskValue(contactPhone, 4))
+                              : 'Chưa cập nhật'}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleSensitiveField('phone')}
-                            className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                            title={revealedFields.phone ? 'Ẩn SĐT' : 'Nhập mật khẩu để xem'}
-                          >
-                            {revealedFields.phone ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                          </button>
+                          {contactPhone && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleSensitiveField('phone')}
+                              className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                              title={revealedFields.phone ? 'Ẩn SĐT' : 'Nhập mật khẩu để xem'}
+                            >
+                              {revealedFields.phone ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                          )}
                         </div>
                       </div>
                       <div className="py-2.5 flex items-center justify-between gap-2">
                         <span className="text-slate-500 font-medium">Liên hệ khẩn cấp</span>
                         <div className="flex items-center gap-1.5 text-right">
-                          <span className="font-semibold text-slate-800">
-                            {profile?.emergencyContactName || 'Nguyễn Văn Hùng (Cha)'} &bull;{' '}
-                            <span className="font-mono text-rose-700 font-bold">
-                              {revealedFields.emergencyPhone
-                                ? (profile?.emergencyContactPhone || '0912 345 678')
-                                : maskValue(profile?.emergencyContactPhone || '0912 345 678', 4)}
-                            </span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleSensitiveField('emergencyPhone')}
-                            className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                            title={revealedFields.emergencyPhone ? 'Ẩn SĐT khẩn cấp' : 'Nhập mật khẩu để xem'}
-                          >
-                            {revealedFields.emergencyPhone ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                          </button>
+                          {profile?.emergencyContactName || profile?.emergencyContactPhone ? (
+                            <>
+                              <span className="font-semibold text-slate-800">
+                                {profile?.emergencyContactName || 'Chưa cập nhật'}
+                                {profile?.emergencyContactPhone && (
+                                  <>
+                                    {' '}&bull;{' '}
+                                    <span className="font-mono text-rose-700 font-bold">
+                                      {revealedFields.emergencyPhone
+                                        ? profile.emergencyContactPhone
+                                        : maskValue(profile.emergencyContactPhone, 4)}
+                                    </span>
+                                  </>
+                                )}
+                              </span>
+                              {profile?.emergencyContactPhone && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSensitiveField('emergencyPhone')}
+                                  className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                                  title={revealedFields.emergencyPhone ? 'Ẩn SĐT khẩn cấp' : 'Nhập mật khẩu để xem'}
+                                >
+                                  {revealedFields.emergencyPhone ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <span className="font-semibold text-slate-500">Chưa cập nhật</span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -764,27 +804,29 @@ export const StudentProfilePage: React.FC = () => {
                       <span className="text-slate-500">Mã thẻ BHYT:</span>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         <strong className="text-slate-900 font-mono">
-                          {revealedFields.healthInsuranceNo
-                            ? (profile?.healthInsuranceNo || 'HS4010234567890')
-                            : maskValue(profile?.healthInsuranceNo || 'HS4010234567890', 5)}
+                          {profile?.healthInsuranceNo
+                            ? (revealedFields.healthInsuranceNo ? profile.healthInsuranceNo : maskValue(profile.healthInsuranceNo, 5))
+                            : 'Chưa cập nhật'}
                         </strong>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleSensitiveField('healthInsuranceNo')}
-                          className="p-0.5 rounded text-slate-400 hover:text-blue-600 cursor-pointer"
-                          title={revealedFields.healthInsuranceNo ? 'Ẩn mã BHYT' : 'Nhập mật khẩu để xem'}
-                        >
-                          {revealedFields.healthInsuranceNo ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
+                        {profile?.healthInsuranceNo && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleSensitiveField('healthInsuranceNo')}
+                            className="p-0.5 rounded text-slate-400 hover:text-blue-600 cursor-pointer"
+                            title={revealedFields.healthInsuranceNo ? 'Ẩn mã BHYT' : 'Nhập mật khẩu để xem'}
+                          >
+                            {revealedFields.healthInsuranceNo ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        )}
                       </div>
                     </div>
                     <div>
                       <span className="text-slate-500">Nhóm máu:</span>
-                      <strong className="block text-slate-900 mt-0.5">{profile?.bloodType || 'O+'}</strong>
+                      <strong className="block text-slate-900 mt-0.5">{profile?.bloodType || 'Chưa cập nhật'}</strong>
                     </div>
                   </div>
                   <div className="text-xs text-slate-600 font-medium pt-1 border-t border-blue-100">
-                    Sức khỏe: <strong className="text-slate-800">{profile?.healthStatus || 'Tốt, không có bệnh lý nền'}</strong>
+                    Sức khỏe: <strong className="text-slate-800">{profile?.healthStatus || 'Chưa cập nhật'}</strong>
                   </div>
                 </div>
               </div>
@@ -866,7 +908,11 @@ export const StudentProfilePage: React.FC = () => {
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Ngày nhập học</span>
-                    <span className="font-bold text-slate-900">05/09/2023</span>
+                    <span className="font-bold text-slate-900">
+                      {profile?.admissionDate
+                        ? new Date(profile.admissionDate).toLocaleDateString('vi-VN')
+                        : '05/09/2023'}
+                    </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Chức vụ trong lớp</span>
@@ -894,20 +940,20 @@ export const StudentProfilePage: React.FC = () => {
                       </div>
                       <div>
                         <div className="text-sm sm:text-base font-bold text-slate-900">
-                          {profile?.homeroomTeacher || 'Cô Phạm Minh Thư'}
+                          {profile?.homeroomTeacher || 'Chưa cập nhật GVCN'}
                         </div>
-                        <div className="text-xs text-blue-600 font-semibold">Giáo viên Chủ nhiệm lớp 11A1</div>
+                        <div className="text-xs text-blue-600 font-semibold">Giáo viên Chủ nhiệm lớp {className}</div>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/60 text-xs">
                       <div className="flex items-center gap-1.5 text-slate-600">
                         <Phone className="w-3.5 h-3.5 text-slate-400" />
-                        <span className="font-mono">0987 654 321</span>
+                        <span className="font-mono">{profile?.emergencyContactPhone || 'Liên hệ Văn phòng'}</span>
                       </div>
                       <div className="flex items-center gap-1.5 text-slate-600">
                         <Mail className="w-3.5 h-3.5 text-slate-400" />
-                        <span className="truncate">gvcn.11a1@nguyentrai.edu.vn</span>
+                        <span className="truncate">{`gvcn.${className.toLowerCase().replace(/\s+/g, '')}@soms.edu.vn`}</span>
                       </div>
                     </div>
                   </div>
@@ -927,124 +973,81 @@ export const StudentProfilePage: React.FC = () => {
         {/* ================= TAB 1 (PHẦN 2): PHỤ HUYNH & NGƯỜI GIÁM HỘ ================= */}
         {activeTab === 'personal' && (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Card Cha */}
-              <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-                      <User className="w-4 h-4" />
-                    </div>
-                    <h3 className="text-base sm:text-lg font-bold text-slate-900">Cha (Bố)</h3>
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                    Liên hệ chính
-                  </span>
-                </div>
+            {profile?.guardians && profile.guardians.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {profile.guardians.map((guardian, idx) => {
+                  const revealKey = idx === 0 ? 'fatherPhone' : 'motherPhone';
+                  const isRevealed = Boolean(revealedFields[revealKey]);
+                  const isMother = guardian.relationship.toLowerCase().includes('mẹ');
+                  return (
+                    <div key={`${guardian.relationship}-${idx}`} className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm space-y-4">
+                      <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                        <div className="flex items-center gap-2">
+                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${isMother ? 'bg-pink-50 text-pink-600' : 'bg-blue-50 text-blue-600'}`}>
+                            <User className="w-4 h-4" />
+                          </div>
+                          <h3 className="text-base sm:text-lg font-bold text-slate-900">{guardian.relationship}</h3>
+                        </div>
+                        {guardian.isPrimaryContact && (
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                            Liên hệ chính
+                          </span>
+                        )}
+                      </div>
 
-                <div className="divide-y divide-slate-100 text-xs sm:text-sm">
-                  <div className="py-2.5 flex items-center justify-between">
-                    <span className="text-slate-500 font-medium">Họ và tên</span>
-                    <span className="font-bold text-slate-900">Nguyễn Văn Hùng</span>
-                  </div>
-                  <div className="py-2.5 flex items-center justify-between">
-                    <span className="text-slate-500 font-medium">Quan hệ</span>
-                    <span className="font-bold text-slate-900">Cha</span>
-                  </div>
-                  <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="text-slate-500 font-medium">Số điện thoại</span>
-                    <div className="flex items-center gap-1.5">
-                      {revealedFields.fatherPhone ? (
-                        <a href="tel:0912345678" className="font-mono font-bold text-blue-600 hover:underline">
-                          0912 345 678
-                        </a>
-                      ) : (
-                        <span className="font-mono font-bold text-slate-900">{maskValue('0912 345 678', 4)}</span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSensitiveField('fatherPhone')}
-                        className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
-                        title={revealedFields.fatherPhone ? 'Ẩn SĐT' : 'Nhập mật khẩu để xem'}
-                      >
-                        {revealedFields.fatherPhone ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
+                      <div className="divide-y divide-slate-100 text-xs sm:text-sm">
+                        <div className="py-2.5 flex items-center justify-between">
+                          <span className="text-slate-500 font-medium">Họ và tên</span>
+                          <span className="font-bold text-slate-900">{guardian.fullName}</span>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between">
+                          <span className="text-slate-500 font-medium">Quan hệ</span>
+                          <span className="font-bold text-slate-900">{guardian.relationship}</span>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between gap-2">
+                          <span className="text-slate-500 font-medium">Số điện thoại</span>
+                          <div className="flex items-center gap-1.5">
+                            {isRevealed ? (
+                              <a href={`tel:${guardian.phone.replace(/\s+/g, '')}`} className="font-mono font-bold text-blue-600 hover:underline">
+                                {guardian.phone}
+                              </a>
+                            ) : (
+                              <span className="font-mono font-bold text-slate-900">{maskValue(guardian.phone, 4)}</span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleToggleSensitiveField(revealKey)}
+                              className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
+                              title={isRevealed ? 'Ẩn SĐT' : 'Nhập mật khẩu để xem'}
+                            >
+                              {isRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between">
+                          <span className="text-slate-500 font-medium">Email</span>
+                          <span className="font-mono font-bold text-slate-700">{guardian.email || 'Chưa cập nhật'}</span>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between">
+                          <span className="text-slate-500 font-medium">Nghề nghiệp</span>
+                          <span className="font-semibold text-slate-800">{guardian.occupation || 'Chưa cập nhật'}</span>
+                        </div>
+                        <div className="py-2.5">
+                          <span className="text-slate-500 font-medium block">Địa chỉ liên hệ</span>
+                          <span className="font-semibold text-slate-800 mt-0.5 block">
+                            {guardian.address || profile?.permanentAddress || 'Chưa cập nhật'}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="py-2.5 flex items-center justify-between">
-                    <span className="text-slate-500 font-medium">Email</span>
-                    <span className="font-mono font-bold text-slate-700">hungnv@gmail.com</span>
-                  </div>
-                  <div className="py-2.5 flex items-center justify-between">
-                    <span className="text-slate-500 font-medium">Nghề nghiệp</span>
-                    <span className="font-semibold text-slate-800">Kỹ sư công nghệ thông tin</span>
-                  </div>
-                  <div className="py-2.5">
-                    <span className="text-slate-500 font-medium block">Địa chỉ liên hệ</span>
-                    <span className="font-semibold text-slate-800 mt-0.5 block">
-                      Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội
-                    </span>
-                  </div>
-                </div>
+                  );
+                })}
               </div>
-
-              {/* Card Mẹ */}
-              <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-pink-50 text-pink-600 flex items-center justify-center">
-                      <User className="w-4 h-4" />
-                    </div>
-                    <h3 className="text-base sm:text-lg font-bold text-slate-900">Mẹ</h3>
-                  </div>
-                </div>
-
-                <div className="divide-y divide-slate-100 text-xs sm:text-sm">
-                  <div className="py-2.5 flex items-center justify-between">
-                    <span className="text-slate-500 font-medium">Họ và tên</span>
-                    <span className="font-bold text-slate-900">Trần Thị Lan</span>
-                  </div>
-                  <div className="py-2.5 flex items-center justify-between">
-                    <span className="text-slate-500 font-medium">Quan hệ</span>
-                    <span className="font-bold text-slate-900">Mẹ</span>
-                  </div>
-                  <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="text-slate-500 font-medium">Số điện thoại</span>
-                    <div className="flex items-center gap-1.5">
-                      {revealedFields.motherPhone ? (
-                        <a href="tel:0904567890" className="font-mono font-bold text-blue-600 hover:underline">
-                          0904 567 890
-                        </a>
-                      ) : (
-                        <span className="font-mono font-bold text-slate-900">{maskValue('0904 567 890', 4)}</span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSensitiveField('motherPhone')}
-                        className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
-                        title={revealedFields.motherPhone ? 'Ẩn SĐT' : 'Nhập mật khẩu để xem'}
-                      >
-                        {revealedFields.motherPhone ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
-                  </div>
-                  <div className="py-2.5 flex items-center justify-between">
-                    <span className="text-slate-500 font-medium">Email</span>
-                    <span className="font-mono font-bold text-slate-700">lantran@gmail.com</span>
-                  </div>
-                  <div className="py-2.5 flex items-center justify-between">
-                    <span className="text-slate-500 font-medium">Nghề nghiệp</span>
-                    <span className="font-semibold text-slate-800">Dược sĩ</span>
-                  </div>
-                  <div className="py-2.5">
-                    <span className="text-slate-500 font-medium block">Địa chỉ liên hệ</span>
-                    <span className="font-semibold text-slate-800 mt-0.5 block">
-                      Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội
-                    </span>
-                  </div>
-                </div>
+            ) : (
+              <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm text-center text-xs sm:text-sm text-slate-500">
+                Chưa có thông tin phụ huynh / người giám hộ trong hồ sơ. Vui lòng gửi yêu cầu cập nhật hồ sơ nếu cần bổ sung.
               </div>
-            </div>
+            )}
           </div>
         )}
 
@@ -1082,8 +1085,8 @@ export const StudentProfilePage: React.FC = () => {
                         {hist.schoolName}
                       </td>
                       <td className="py-3.5 px-3 text-center">
-                        <span className="font-bold text-slate-900 font-mono">{hist.gpa?.toFixed(1) || '8.6'}</span>
-                        <span className="text-xs text-slate-500 ml-1.5">({hist.academicRank || 'Tốt'})</span>
+                        <span className="font-bold text-slate-900 font-mono">{hist.gpa != null ? hist.gpa.toFixed(1) : '—'}</span>
+                        <span className="text-xs text-slate-500 ml-1.5">({hist.academicRank || '—'})</span>
                       </td>
                       <td className="py-3.5 px-3 text-right">
                         <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
@@ -1213,25 +1216,37 @@ export const StudentProfilePage: React.FC = () => {
             <div className="divide-y divide-slate-100 text-xs sm:text-sm">
               <div className="py-3 flex items-center justify-between">
                 <span className="text-slate-500 font-medium">Tên đăng nhập</span>
-                <span className="font-mono font-bold text-slate-900">{profile?.accountSecurity?.username || 'hs230145'}</span>
+                <span className="font-mono font-bold text-slate-900">{profile?.accountSecurity?.username || profile?.studentCode || '—'}</span>
               </div>
               <div className="py-3 flex items-center justify-between">
                 <span className="text-slate-500 font-medium">Email đăng nhập hệ thống</span>
-                <span className="font-mono font-bold text-blue-700">{profile?.accountSecurity?.loginEmail || 'minhanh.hs230145@nguyentrai.edu.vn'}</span>
+                <span className="font-mono font-bold text-blue-700">{profile?.accountSecurity?.loginEmail || profile?.email || 'Chưa cập nhật'}</span>
               </div>
               <div className="py-3 flex items-center justify-between">
                 <span className="text-slate-500 font-medium">Tài khoản Google liên kết</span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Đã liên kết (Google Workspace Education)</span>
-                </span>
+                {profile?.accountSecurity?.googleLinked !== false ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Đã liên kết (Google Workspace Education)</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                    <span>Chưa liên kết</span>
+                  </span>
+                )}
               </div>
               <div className="py-3 flex items-center justify-between">
                 <span className="text-slate-500 font-medium">Trạng thái xác thực</span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Đã xác thực</span>
-                </span>
+                {profile?.accountSecurity?.isVerified !== false ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Đã xác thực</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                    <span>Chờ xác thực</span>
+                  </span>
+                )}
               </div>
               <div className="py-3 flex items-center justify-between">
                 <span className="text-slate-500 font-medium">Lần đăng nhập gần nhất</span>
@@ -1250,7 +1265,7 @@ export const StudentProfilePage: React.FC = () => {
               </button>
 
               <button
-                onClick={() => studentToast('Phiên đăng nhập hiện tại trên thiết bị này đang hoạt động an toàn.', 'success')}
+                onClick={() => setIsDevicesModalOpen(true)}
                 className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-xs sm:text-sm flex items-center gap-2 transition-all cursor-pointer"
               >
                 <KeyRound className="w-4 h-4 text-slate-500" />
@@ -1555,14 +1570,21 @@ export const StudentProfilePage: React.FC = () => {
                   <div>Giới tính: <strong>{profile?.gender || 'Nữ'}</strong></div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
-                  <div>Nơi sinh: <strong>{profile?.birthPlace || 'Hà Nội'}</strong></div>
-                  <div>Số CCCD: <strong className="font-mono">{profile?.nationalId || '001308012345'}</strong></div>
+                  <div>Nơi sinh: <strong>{profile?.birthPlace || '—'}</strong></div>
+                  <div>Số CCCD: <strong className="font-mono">{isSensitiveUnlocked ? (profile?.nationalId || '—') : maskValue(profile?.nationalId || '001308012345', 4)}</strong></div>
                 </div>
                 <div>Lớp học: <strong>{className}</strong> — Ban/Tổ hợp: <strong>{profile?.combination || 'Khoa học Tự nhiên'}</strong></div>
-                <div>Giáo viên chủ nhiệm: <strong>{profile?.homeroomTeacher || 'Cô Phạm Minh Thư'}</strong></div>
-                <div>Địa chỉ thường trú: <strong>{profile?.permanentAddress || 'Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội'}</strong></div>
-                <div>Cha: <strong>Nguyễn Văn Hùng</strong> (SĐT: 0912 345 678)</div>
-                <div>Mẹ: <strong>Trần Thị Lan</strong> (SĐT: 0904 567 890)</div>
+                <div>Giáo viên chủ nhiệm: <strong>{profile?.homeroomTeacher || '—'}</strong></div>
+                <div>Địa chỉ thường trú: <strong>{profile?.permanentAddress || '—'}</strong></div>
+                {profile?.guardians && profile.guardians.length > 0 ? (
+                  profile.guardians.map((g, idx) => (
+                    <div key={idx}>
+                      {g.relationship}: <strong>{g.fullName}</strong> (SĐT: {isSensitiveUnlocked ? g.phone : maskValue(g.phone, 4)})
+                    </div>
+                  ))
+                ) : (
+                  <div>Phụ huynh / Người giám hộ: <strong>Chưa cập nhật</strong></div>
+                )}
               </div>
 
               {/* Signatures */}
@@ -1700,10 +1722,77 @@ export const StudentProfilePage: React.FC = () => {
               </p>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              {previewDocument.fileUrl && previewDocument.fileUrl !== '#' ? (
+                <a
+                  href={previewDocument.fileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Mở / Tải tài liệu</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>In bản xác nhận</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setPreviewDocument(null)}
+                className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL 5B: QUẢN LÝ THIẾT BỊ & PHIÊN ĐĂNG NHẬP ================= */}
+      {isDevicesModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-4">
+            <button
+              onClick={() => setIsDevicesModalOpen(false)}
+              className="absolute top-4 right-4 p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <KeyRound className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-slate-900">Thiết bị &amp; Phiên đăng nhập</h3>
+                <p className="text-xs text-slate-500">Quản lý phiên đang hoạt động của tài khoản</p>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-900">Thiết bị hiện tại</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold text-[10px]">
+                  Đang hoạt động
+                </span>
+              </div>
+              <p className="text-slate-600 break-all text-[11px]">{navigator.userAgent}</p>
+              <p className="text-slate-500 text-[11px]">
+                Đăng nhập gần nhất: <strong>{profile?.accountSecurity?.lastLogin || new Date().toLocaleString('vi-VN')}</strong>
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsDevicesModalOpen(false)}
                 className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
               >
                 Đóng
