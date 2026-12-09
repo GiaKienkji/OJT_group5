@@ -66,7 +66,7 @@ export function AcademicDashboardSummary() {
       .then(async data => {
         if (abort.signal.aborted) return;
         setSummary(data);
-        if (data.progressFrom > data.progressTo) return;
+        if (!data.progressFrom || !data.progressTo || data.progressFrom > data.progressTo) return;
         query.set('from', data.progressFrom);
         query.set('to', data.progressTo);
         const details = await academicRequest<Progress>(`reports/progress?${query}`, { signal: abort.signal });
@@ -100,7 +100,7 @@ export function AcademicDashboardSummary() {
         <label className="grid gap-1">Lớp<select className={field} value={classId}
           onChange={event => { setClassId(event.target.value); setError(''); }}>
           <option value="">Tất cả lớp</option>
-          {filters.classes.filter(item => !classYear || item.academicYearId === classYear)
+          {(filters.classes ?? []).filter(item => !classYear || item.academicYearId === classYear)
             .map(item => <option key={item.id} value={item.id}>{item.code}</option>)}
         </select></label>
       </>}
