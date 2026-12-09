@@ -7,7 +7,7 @@ import {
 import {
   PageHeader, Card, CardHeader, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Select, Field, Textarea,
-  statusTone, statusLabel, auditOperationLabel, fmtDate, fmtDateTime, fmtMoney, Loading, ErrorBox, Empty, Toast,
+  statusTone, statusLabel, auditOperationLabel, fmtDate, fmtDateTime, fmtMoney, Loading, ErrorBox, Empty, Toast, useToast,
 } from '../../shared/ui';
 
 export const IncidentsAndRepairsPage: React.FC = () => {
@@ -24,7 +24,8 @@ export const IncidentsAndRepairsPage: React.FC = () => {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const { toast, showToast, clearToast } = useToast();
 
   const [reportOpen, setReportOpen] = useState(false);
   const [reportAssetId, setReportAssetId] = useState('');
@@ -61,11 +62,6 @@ export const IncidentsAndRepairsPage: React.FC = () => {
   const [progressError, setProgressError] = useState('');
   const [resultError, setResultError] = useState('');
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
-  const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
 
   const load = async () => {
     if (!canManageRepairs && !canSubmit) {
@@ -117,6 +113,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
       return;
     }
     setReportError('');
+    setSubmitting(true);
     try {
       await facilityApi.createIncident({
         assetId: reportAssetId,
@@ -131,6 +128,8 @@ export const IncidentsAndRepairsPage: React.FC = () => {
       showToast('Đã tiếp nhận báo cáo sự cố thành công.');
     } catch (e: unknown) {
       setReportError(e instanceof Error ? e.message : 'Báo cáo sự cố thất bại.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -138,6 +137,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
     e.preventDefault();
     if (!selectedIncident) return;
     setSeverityError('');
+    setSubmitting(true);
     try {
       await facilityApi.setIncidentSeverity(selectedIncident.id, { severity: newSeverity });
       setSeverityOpen(false);
@@ -147,6 +147,8 @@ export const IncidentsAndRepairsPage: React.FC = () => {
       showToast('Đã cập nhật mức độ sự cố.');
     } catch (e: unknown) {
       setSeverityError(e instanceof Error ? e.message : 'Cập nhật mức độ thất bại.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -158,6 +160,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
       return;
     }
     setRepairError('');
+    setSubmitting(true);
     try {
       await facilityApi.createRepairRequest({
         incidentId: selectedIncident.id,
@@ -173,6 +176,8 @@ export const IncidentsAndRepairsPage: React.FC = () => {
       showToast('Đã lập phiếu sửa chữa thành công.');
     } catch (e: unknown) {
       setRepairError(e instanceof Error ? e.message : 'Tạo phiếu sửa chữa thất bại.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -183,6 +188,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
       return;
     }
     setAssignError('');
+    setSubmitting(true);
     try {
       await facilityApi.assignRepairHandler(selectedRepair.id, {
         staffId: selectedStaffId,
@@ -196,6 +202,8 @@ export const IncidentsAndRepairsPage: React.FC = () => {
       showToast('Đã phân công nhân sự xử lý.');
     } catch (e: unknown) {
       setAssignError(e instanceof Error ? e.message : 'Phân công nhân sự thất bại.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -206,6 +214,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
       return;
     }
     setProgressError('');
+    setSubmitting(true);
     try {
       await facilityApi.addRepairProgress(selectedRepair.id, { progressNote: progressNote.trim() });
       setProgressOpen(false);
@@ -215,6 +224,8 @@ export const IncidentsAndRepairsPage: React.FC = () => {
       showToast('Đã cập nhật tiến độ xử lý.');
     } catch (e: unknown) {
       setProgressError(e instanceof Error ? e.message : 'Cập nhật tiến độ thất bại.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -224,11 +235,17 @@ export const IncidentsAndRepairsPage: React.FC = () => {
       setResultError('Vui lòng nhập kết quả xử lý.');
       return;
     }
+    const parsedCost = Number(cost || 0);
+    if (isNaN(parsedCost) || parsedCost < 0) {
+      setResultError('Chi phí sửa chữa không được âm.');
+      return;
+    }
     setResultError('');
+    setSubmitting(true);
     try {
       await facilityApi.setRepairResult(selectedRepair.id, {
         result: workResult.trim(),
-        cost: Number(cost) || 0,
+        cost: parsedCost,
         condition: resCondition.trim(),
         status: resStatus,
       });
@@ -240,16 +257,21 @@ export const IncidentsAndRepairsPage: React.FC = () => {
       showToast('Đã ghi nhận kết quả sửa chữa.');
     } catch (e: unknown) {
       setResultError(e instanceof Error ? e.message : 'Ghi nhận kết quả thất bại.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleComplete = async (r: RepairRequest) => {
+    setSubmitting(true);
     try {
       await facilityApi.completeRepairRequest(r.id);
       await load();
       showToast('Đã xác nhận hoàn thành sửa chữa.');
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : 'Xác nhận hoàn thành thất bại.', 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -300,7 +322,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
         }
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <div role="tablist" aria-label="Quản lý sự cố và sửa chữa" className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 mb-6">
         {subTabs.map((t, idx) => {
@@ -347,59 +369,95 @@ export const IncidentsAndRepairsPage: React.FC = () => {
                     <Th>Người báo</Th>
                     <Th>Mức độ</Th>
                     <Th>Trạng thái</Th>
+                    <Th>Phiếu sửa &amp; Phụ trách</Th>
                     <Th>Thời gian</Th>
                     <Th>Thao tác</Th>
                   </tr>
                 </thead>
                 <tbody>
-                  {incidents.map((inc) => (
-                    <tr key={inc.id} className="hover:bg-slate-50">
-                      <Td className="font-semibold text-slate-900">
-                        {inc.assetCode} - {inc.assetName}
-                      </Td>
-                      <Td>{inc.description}</Td>
-                      <Td className="text-xs text-slate-600">{inc.reporterName || '-'}</Td>
-                      <Td>
-                        <Badge tone={statusTone(inc.priority)}>{statusLabel(inc.priority)}</Badge>
-                      </Td>
-                      <Td>
-                        <Badge tone={statusTone(inc.status)}>{statusLabel(inc.status)}</Badge>
-                      </Td>
-                      <Td className="text-xs text-slate-600 tabular-nums">{fmtDateTime(inc.reportedAt)}</Td>
-                      <Td>
-                        <div className="flex items-center gap-1.5">
-                          {canManageRepairs && (
-                            <>
-                              <SecondaryButton
-                                size="sm"
-                                onClick={() => {
-                                  setSelectedIncident(inc);
-                                  setNewSeverity(inc.priority);
-                                  setSeverityError('');
-                                  setSeverityOpen(true);
-                                }}
-                              >
-                                Phân loại
-                              </SecondaryButton>
-                              {inc.status === 'open' && (
-                                <PrimaryButton
-                                  size="sm"
-                                  onClick={() => {
-                                    setSelectedIncident(inc);
-                                    setRepairTitle(`Sửa chữa sự cố: ${inc.description}`);
-                                    setRepairError('');
-                                    setRepairOpen(true);
-                                  }}
-                                >
-                                  Lập phiếu sửa
-                                </PrimaryButton>
+                  {incidents.map((inc) => {
+                    const hasLinkedRepair = Boolean(inc.repairId || inc.repairTitle || inc.repairStatus);
+                    const canClassify = inc.status !== 'resolved' && inc.status !== 'closed';
+                    const canCreateRepair = inc.status === 'open' && (!inc.repairId || inc.repairStatus === 'cancelled');
+                    return (
+                      <tr key={inc.id} className="hover:bg-slate-50">
+                        <Td className="font-semibold text-slate-900">
+                          {inc.assetCode} - {inc.assetName}
+                        </Td>
+                        <Td>{inc.description}</Td>
+                        <Td className="text-xs text-slate-600">{inc.reporterName || '-'}</Td>
+                        <Td>
+                          <Badge tone={statusTone(inc.priority)}>{statusLabel(inc.priority)}</Badge>
+                        </Td>
+                        <Td>
+                          <Badge tone={statusTone(inc.status)}>{statusLabel(inc.status)}</Badge>
+                        </Td>
+                        <Td>
+                          {hasLinkedRepair ? (
+                            <div className="space-y-1 text-xs">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-slate-900">{inc.repairTitle || 'Phiếu sửa chữa'}</span>
+                                {inc.repairStatus && (
+                                  <Badge tone={statusTone(inc.repairStatus)}>{statusLabel(inc.repairStatus)}</Badge>
+                                )}
+                              </div>
+                              <div className="text-slate-600">
+                                Phụ trách: <span className="font-medium text-slate-800">{inc.handlerName || 'Chưa phân công'}</span>
+                              </div>
+                              {inc.repairResult && (
+                                <div className="text-slate-600">KQ: {inc.repairResult}</div>
                               )}
-                            </>
+                              {inc.repairCompletedAt && (
+                                <div className="text-slate-600 tabular-nums">Hoàn tất: {fmtDateTime(inc.repairCompletedAt)}</div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-600">Chưa lập phiếu</span>
                           )}
-                        </div>
-                      </Td>
-                    </tr>
-                  ))}
+                        </Td>
+                        <Td className="text-xs text-slate-600 tabular-nums">{fmtDateTime(inc.reportedAt)}</Td>
+                        <Td>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {canManageRepairs && (
+                              <>
+                                {canClassify && (
+                                  <SecondaryButton
+                                    size="sm"
+                                    onClick={() => {
+                                      setSelectedIncident(inc);
+                                      setNewSeverity(inc.priority);
+                                      setSeverityError('');
+                                      setSeverityOpen(true);
+                                    }}
+                                  >
+                                    Phân loại
+                                  </SecondaryButton>
+                                )}
+                                {canCreateRepair && (
+                                  <PrimaryButton
+                                    size="sm"
+                                    onClick={() => {
+                                      setSelectedIncident(inc);
+                                      setRepairTitle(`Sửa chữa sự cố: ${inc.description}`);
+                                      setRepairError('');
+                                      setRepairOpen(true);
+                                    }}
+                                  >
+                                    Lập phiếu sửa
+                                  </PrimaryButton>
+                                )}
+                                {inc.repairId && (
+                                  <SecondaryButton size="sm" onClick={() => setActiveTab('repairs')}>
+                                    Xem phiếu
+                                  </SecondaryButton>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </Td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </TableWrap>
@@ -488,7 +546,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
                                   </>
                                 )}
                                 {hasResult && (
-                                  <PrimaryButton size="sm" onClick={() => handleComplete(r)}>
+                                  <PrimaryButton size="sm" disabled={submitting} onClick={() => handleComplete(r)}>
                                     Hoàn thành
                                   </PrimaryButton>
                                 )}
@@ -600,7 +658,9 @@ export const IncidentsAndRepairsPage: React.FC = () => {
             <SecondaryButton type="button" onClick={() => setReportOpen(false)}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Gửi báo cáo sự cố</PrimaryButton>
+            <PrimaryButton type="submit" disabled={submitting}>
+              {submitting ? 'Đang gửi...' : 'Gửi báo cáo sự cố'}
+            </PrimaryButton>
           </div>
         </form>
       </Modal>
@@ -623,7 +683,9 @@ export const IncidentsAndRepairsPage: React.FC = () => {
             <SecondaryButton type="button" onClick={() => { setSeverityOpen(false); setSeverityError(''); }}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Lưu mức độ</PrimaryButton>
+            <PrimaryButton type="submit" disabled={submitting}>
+              {submitting ? 'Đang lưu...' : 'Lưu mức độ'}
+            </PrimaryButton>
           </div>
         </form>
       </Modal>
@@ -649,7 +711,9 @@ export const IncidentsAndRepairsPage: React.FC = () => {
             <SecondaryButton type="button" onClick={() => setRepairOpen(false)}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Lập phiếu</PrimaryButton>
+            <PrimaryButton type="submit" disabled={submitting}>
+              {submitting ? 'Đang lập...' : 'Lập phiếu'}
+            </PrimaryButton>
           </div>
         </form>
       </Modal>
@@ -678,7 +742,9 @@ export const IncidentsAndRepairsPage: React.FC = () => {
             <SecondaryButton type="button" onClick={() => setAssignOpen(false)}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Phân công</PrimaryButton>
+            <PrimaryButton type="submit" disabled={submitting}>
+              {submitting ? 'Đang phân công...' : 'Phân công'}
+            </PrimaryButton>
           </div>
         </form>
       </Modal>
@@ -698,7 +764,9 @@ export const IncidentsAndRepairsPage: React.FC = () => {
             <SecondaryButton type="button" onClick={() => setProgressOpen(false)}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Lưu tiến độ</PrimaryButton>
+            <PrimaryButton type="submit" disabled={submitting}>
+              {submitting ? 'Đang lưu...' : 'Lưu tiến độ'}
+            </PrimaryButton>
           </div>
         </form>
       </Modal>
@@ -740,7 +808,9 @@ export const IncidentsAndRepairsPage: React.FC = () => {
             <SecondaryButton type="button" onClick={() => setResultOpen(false)}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Lưu kết quả</PrimaryButton>
+            <PrimaryButton type="submit" disabled={submitting}>
+              {submitting ? 'Đang lưu...' : 'Lưu kết quả'}
+            </PrimaryButton>
           </div>
         </form>
       </Modal>

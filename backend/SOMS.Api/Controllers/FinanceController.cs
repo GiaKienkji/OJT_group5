@@ -19,7 +19,7 @@ public sealed class FinanceController : Tv4Controller
     public Task<IActionResult> UpdateProfile(ProfileUpdate input, CancellationToken ct) => Execute(() => _service.Profile(input, ct));
     [HttpGet("lookups"), RequirePermission(PermissionCodes.FinanceManage, PermissionCodes.FeeCampaignsManage, PermissionCodes.DebtsTrack, PermissionCodes.PaymentsRecord, PermissionCodes.WorkflowApprove)]
     public Task<IActionResult> Lookups([FromQuery] LookupQuery query, CancellationToken ct) => Execute(() => _service.Lookups(query, ct));
-    [HttpGet("dashboard"), RequirePermission(PermissionCodes.FinanceManage)]
+    [HttpGet("dashboard"), RequirePermission(PermissionCodes.FinanceManage, PermissionCodes.FinanceSummaryView, PermissionCodes.OperationsView, PermissionCodes.AnalyticsView)]
     public Task<IActionResult> Dashboard(CancellationToken ct) => Execute(() => _service.Dashboard(ct));
     [HttpGet("fee-categories"), RequirePermission(PermissionCodes.FeeCategoriesManage)]
     public Task<IActionResult> Categories(CancellationToken ct) => Execute(() => _service.Categories(null, null, ct));
@@ -39,9 +39,9 @@ public sealed class FinanceController : Tv4Controller
     public Task<IActionResult> SaveRules(Guid id, List<FeeRuleInput> input, CancellationToken ct) => Execute(() => _service.Rules(id, input, ct));
     [HttpPost("fee-campaigns/{id:guid}/assignments"), RequirePermission(PermissionCodes.FeeCampaignsManage)]
     public Task<IActionResult> Apply(Guid id, ApplyFeesInput input, CancellationToken ct) => Execute(() => _service.Apply(id, input, ct));
-    [HttpGet("fee-assignments"), RequirePermission(PermissionCodes.FeeCampaignsManage, PermissionCodes.FinanceManage, PermissionCodes.DebtsTrack, PermissionCodes.PaymentsRecord, PermissionCodes.WorkflowApprove)]
+    [HttpGet("fee-assignments"), HttpGet("charges"), RequirePermission(PermissionCodes.FeeCampaignsManage, PermissionCodes.FinanceManage, PermissionCodes.DebtsTrack, PermissionCodes.PaymentsRecord, PermissionCodes.WorkflowApprove, PermissionCodes.ParentChildrenView, PermissionCodes.StudentProfileView)]
     public Task<IActionResult> Charges([FromQuery] ChargeQuery query, CancellationToken ct) => Execute(() => _service.Charges(query, false, ct));
-    [HttpGet("debts"), RequirePermission(PermissionCodes.DebtsTrack)]
+    [HttpGet("debts"), RequirePermission(PermissionCodes.DebtsTrack, PermissionCodes.ParentChildrenView, PermissionCodes.StudentProfileView)]
     public Task<IActionResult> Debts([FromQuery] ChargeQuery query, CancellationToken ct) => Execute(() => _service.Charges(query, true, ct));
     [HttpGet("exemptions"), RequirePermission(PermissionCodes.FinanceManage, PermissionCodes.WorkflowApprove)]
     public Task<IActionResult> AllExemptions([FromQuery] Guid? chargeId, CancellationToken ct) => Execute(() => _service.AllExemptions(chargeId, ct));
@@ -59,7 +59,7 @@ public sealed class FinanceController : Tv4Controller
     public Task<IActionResult> SendNotice(Guid id, CancellationToken ct) => Execute(() => _service.SendNotice(id, ct));
     [HttpPost("debts/{id:guid}/reminder"), RequirePermission(PermissionCodes.DebtsTrack)]
     public Task<IActionResult> Reminder(Guid id, ReminderInput input, CancellationToken ct) => Execute(() => _service.Reminder(id, input, ct));
-    [HttpGet("payments"), RequirePermission(PermissionCodes.PaymentsRecord)]
+    [HttpGet("payments"), RequirePermission(PermissionCodes.PaymentsRecord, PermissionCodes.ParentChildrenView, PermissionCodes.StudentProfileView)]
     public Task<IActionResult> Payments([FromQuery] Guid? studentId, [FromQuery] string? status, CancellationToken ct) => Execute(() => _service.Payments(studentId, status, ct));
     [HttpPost("payments"), RequirePermission(PermissionCodes.PaymentsRecord)]
     public Task<IActionResult> RecordPayment(RecordPaymentInput input, CancellationToken ct) => Execute(() => _service.RecordPayment(input, ct), true);
@@ -81,14 +81,14 @@ public sealed class FinanceController : Tv4Controller
     public Task<IActionResult> ExecuteAdjustment(Guid id, CancellationToken ct) => Execute(() => _service.ExecuteAdjustment(id, ct));
     [HttpPost("receipts/{paymentId:guid}"), RequirePermission(PermissionCodes.PaymentsRecord)]
     public Task<IActionResult> CreateReceipt(Guid paymentId, CancellationToken ct) => Execute(() => _service.Receipt(paymentId, true, ct));
-    [HttpGet("receipts/{id:guid}"), RequirePermission(PermissionCodes.PaymentsRecord)]
+    [HttpGet("receipts/{id:guid}"), RequirePermission(PermissionCodes.PaymentsRecord, PermissionCodes.ParentChildrenView, PermissionCodes.StudentProfileView)]
     public Task<IActionResult> Receipt(Guid id, CancellationToken ct) => Execute(() => _service.Receipt(id, false, ct));
-    [HttpGet("receipts/{id:guid}/download"), RequirePermission(PermissionCodes.PaymentsRecord)]
+    [HttpGet("receipts/{id:guid}/download"), RequirePermission(PermissionCodes.PaymentsRecord, PermissionCodes.ParentChildrenView, PermissionCodes.StudentProfileView)]
     public Task<IActionResult> ReceiptFile(Guid id, CancellationToken ct) => Download(() => _service.ReceiptFile(id, ct));
-    [HttpGet("payment-history"), RequirePermission(PermissionCodes.PaymentsRecord)]
+    [HttpGet("payment-history"), RequirePermission(PermissionCodes.PaymentsRecord, PermissionCodes.ParentChildrenView, PermissionCodes.StudentProfileView)]
     public Task<IActionResult> History([FromQuery] Guid? studentId, CancellationToken ct) => Execute(() => _service.Payments(studentId, null, ct));
-    [HttpGet("reports"), RequirePermission(PermissionCodes.FinanceManage)]
+    [HttpGet("reports"), RequirePermission(PermissionCodes.FinanceManage, PermissionCodes.FinanceSummaryView, PermissionCodes.OperationsView, PermissionCodes.AnalyticsView)]
     public Task<IActionResult> Reports([FromQuery] ChargeQuery query, CancellationToken ct) => Execute(() => _service.Reports(query, ct));
-    [HttpPost("reports/export"), RequirePermission(PermissionCodes.FinanceManage)]
+    [HttpPost("reports/export"), RequirePermission(PermissionCodes.FinanceManage, PermissionCodes.FinanceSummaryView)]
     public Task<IActionResult> Export(FinanceExportInput input, CancellationToken ct) => Download(() => _service.Export(input, ct));
 }

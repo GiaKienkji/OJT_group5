@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Wallet, AlertTriangle, Megaphone, Receipt, Landmark, RefreshCcw } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
-import { financeApi, FinanceDashboard, FeeAssignment, Payment, FeeCampaign } from '../../../services/tv4Api';
+import { financeApi, FinanceDashboard, FeeAssignment, Payment } from '../../../services/tv4Api';
 import {
   PageHeader, Stat, Card, CardHeader, TableWrap, Th, Td, Badge, SecondaryButton,
   fmtMoney, fmtDate, statusTone, statusLabel, Loading, ErrorBox, Empty,
@@ -11,7 +11,6 @@ interface DashData {
   dash: FinanceDashboard;
   debts: FeeAssignment[];
   payments: Payment[];
-  campaigns: FeeCampaign[];
 }
 
 export const FinanceDashboardPage: React.FC = () => {
@@ -21,18 +20,23 @@ export const FinanceDashboardPage: React.FC = () => {
   const [error, setError] = useState('');
 
   const canView = hasPermission('finance.manage');
+  const canTrackDebts = hasPermission('debts.track');
+  const canRecordPayments = hasPermission('payments.record');
 
   const load = async () => {
+    if (!canView) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
-      const [dash, debts, payments, campaigns] = await Promise.all([
+      const [dash, debts, payments] = await Promise.all([
         financeApi.getDashboard(),
-        financeApi.getDebts(),
-        financeApi.getPayments(),
-        financeApi.getFeeCampaigns(),
+        canTrackDebts ? financeApi.getDebts().catch(() => [] as FeeAssignment[]) : Promise.resolve([] as FeeAssignment[]),
+        canRecordPayments ? financeApi.getPayments().catch(() => [] as Payment[]) : Promise.resolve([] as Payment[]),
       ]);
-      setData({ dash, debts, payments, campaigns });
+      setData({ dash, debts, payments });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Không tải được dữ liệu');
     } finally {

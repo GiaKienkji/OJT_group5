@@ -7,7 +7,7 @@ import {
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Select, Field,
-  statusTone, statusLabel, fmtDateTime, Loading, ErrorBox, Empty, Toast,
+  statusTone, statusLabel, fmtDateTime, Loading, ErrorBox, Empty, Toast, useToast,
 } from '../../shared/ui';
 
 interface ObsRow {
@@ -30,7 +30,7 @@ export const InventoryPage: React.FC = () => {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const { toast, showToast, clearToast } = useToast();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -41,16 +41,22 @@ export const InventoryPage: React.FC = () => {
   const [detailOpen, setDetailOpen] = useState(false);
   const [selectedInv, setSelectedInv] = useState<InventoryDetail | null>(null);
 
-  const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
-
   const roomMap = useMemo(() => {
     const m = new Map<string, Room>();
     for (const r of rooms) m.set(r.id, r);
     return m;
   }, [rooms]);
+
+  const detailStats = useMemo(() => {
+    const obs = selectedInv?.observations || [];
+    let present = 0;
+    let discrepancy = 0;
+    for (const o of obs) {
+      if (o.present) present++;
+      if (o.discrepancy) discrepancy++;
+    }
+    return { total: obs.length, present, discrepancy };
+  }, [selectedInv]);
 
   const load = async () => {
     if (!canManage) {
@@ -175,7 +181,7 @@ export const InventoryPage: React.FC = () => {
         }
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <Card>
         {list.length === 0 ? (
@@ -308,6 +314,13 @@ export const InventoryPage: React.FC = () => {
           <div>
             <div className="font-bold text-slate-900 text-base">{selectedInv?.session?.title}</div>
             <div className="text-xs text-slate-600 mt-0.5 tabular-nums">{fmtDateTime(selectedInv?.session?.countedAt)}</div>
+            <div className="mt-2 flex flex-wrap gap-2 text-xs font-medium text-slate-700 tabular-nums">
+              <span className="px-2.5 py-1 rounded-lg bg-slate-100">Tổng thiết bị: {detailStats.total}</span>
+              <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700">Có mặt: {detailStats.present}</span>
+              <span className={`px-2.5 py-1 rounded-lg ${detailStats.discrepancy > 0 ? 'bg-amber-50 text-amber-800' : 'bg-slate-100'}`}>
+                Lệch kiểm kê: {detailStats.discrepancy}
+              </span>
+            </div>
           </div>
           <div className="flex-1 overflow-y-auto border border-slate-200 rounded-xl">
             <TableWrap label="Chi tiết đối chiếu kiểm kê">

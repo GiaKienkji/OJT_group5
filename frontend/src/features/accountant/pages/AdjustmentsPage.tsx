@@ -5,7 +5,7 @@ import { financeApi, Adjustment, Payment } from '../../../services/tv4Api';
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Field, Textarea, Select,
-  statusTone, statusLabel, fmtMoney, Loading, ErrorBox, Empty, Toast,
+  statusTone, statusLabel, fmtMoney, Loading, ErrorBox, Empty, Toast, useToast,
 } from '../../shared/ui';
 
 export const AdjustmentsPage: React.FC = () => {
@@ -33,16 +33,12 @@ export const AdjustmentsPage: React.FC = () => {
   const [decision, setDecision] = useState<'approved' | 'rejected'>('approved');
   const [decideNote, setDecideNote] = useState('');
   const [decideError, setDecideError] = useState('');
+  const [deciding, setDeciding] = useState(false);
 
   const [executeTarget, setExecuteTarget] = useState<Adjustment | null>(null);
   const [executing, setExecuting] = useState(false);
 
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
-
-  const showToast = (msg: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message: msg, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
+  const { toast, showToast, clearToast } = useToast();
 
   const load = async () => {
     if (!canAccess) {
@@ -136,6 +132,7 @@ export const AdjustmentsPage: React.FC = () => {
   const handleDecide = async () => {
     if (!decideAdjustment) return;
     setDecideError('');
+    setDeciding(true);
     try {
       await financeApi.decideAdjustment(decideAdjustment.id, {
         decision,
@@ -148,6 +145,8 @@ export const AdjustmentsPage: React.FC = () => {
       showToast(decision === 'approved' ? 'Đã duyệt điều chỉnh.' : 'Đã từ chối điều chỉnh.');
     } catch (e: unknown) {
       setDecideError(e instanceof Error ? e.message : 'Duyệt thất bại.');
+    } finally {
+      setDeciding(false);
     }
   };
 
@@ -198,7 +197,7 @@ export const AdjustmentsPage: React.FC = () => {
         }
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <Card>
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -335,7 +334,9 @@ export const AdjustmentsPage: React.FC = () => {
           </Field>
           <div className="flex justify-end gap-2">
             <SecondaryButton type="button" onClick={() => setDecideOpen(false)}>Hủy</SecondaryButton>
-            <PrimaryButton type="submit" disabled={!canApprove}>{decision === 'approved' ? 'Duyệt' : 'Từ chối'}</PrimaryButton>
+            <PrimaryButton type="submit" disabled={!canApprove || deciding}>
+              {deciding ? 'Đang lưu...' : (decision === 'approved' ? 'Duyệt' : 'Từ chối')}
+            </PrimaryButton>
           </div>
         </form>
       </Modal>

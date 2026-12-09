@@ -6,7 +6,9 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using SOMS.Application.Common.Security;
 using Xunit;
+using static SOMS.UnitTests.FacilityServiceTests;
 using static SOMS.UnitTests.FinanceServiceTests;
 
 namespace SOMS.UnitTests;
@@ -133,6 +135,144 @@ public sealed class Tv4HttpTests
             await process.WaitForExitAsync();
             await stdout;
             await stderr;
+        }
+    }
+
+    private async Task<Guid> SeedHttpMember(string role, string fullName, params string[] permissions)
+    {
+        var userId = Guid.NewGuid();
+        await _db.Sql(
+            "INSERT INTO auth.users(id,email,encrypted_password) VALUES(@id,@email,@hash); INSERT INTO public.profiles(id,full_name) VALUES(@id,@name); INSERT INTO public.roles(code,name_vi) VALUES(@role,@role) ON CONFLICT DO NOTHING; INSERT INTO public.school_memberships(school_id,user_id,role_code) VALUES(@school,@id,@role)",
+            ("id", userId),
+            ("email", Tv4PostgresFixture.Email(userId)),
+            ("hash", BCrypt.Net.BCrypt.HashPassword(_db.TestPassword, 4)),
+            ("name", fullName),
+            ("role", role),
+            ("school", _db.School));
+        foreach (var permission in permissions)
+        {
+            await _db.Sql(
+                "INSERT INTO public.permissions(code,description) VALUES(@code,@code) ON CONFLICT DO NOTHING; INSERT INTO public.role_permissions(role_code,permission_code) VALUES(@role,@code) ON CONFLICT DO NOTHING",
+                ("code", permission),
+                ("role", role));
+        }
+        return userId;
+    }
+
+    [PostgresFact]
+    public async Task CrossModuleRoles_AcademicBghTeacherParentStudent_EnforcePermissionsAndOwnership()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Testing");
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnection"] = _db.ConnectionString
+            }));
+        });
+        using var client = factory.CreateClient();
+
+        var academic = await SeedHttpMember("academic_affairs", "Giáo vụ", PermissionCodes.ClassesManage, PermissionCodes.TimetablesDraft, PermissionCodes.ExamsManage);
+        var bghExec = await SeedHttpMember("bgh_exec", "Hiệu trưởng", PermissionCodes.FinanceSummaryView, PermissionCodes.OperationsView, PermissionCodes.AnalyticsView, PermissionCodes.FacilitiesApprovePurchase);
+        var bghOpsOnly = await SeedHttpMember("bgh_ops", "Quản trị vận hành", PermissionCodes.OperationsView, PermissionCodes.AnalyticsView);
+        var teacher = await SeedHttpMember("teacher_http", "Giáo viên HTTP", PermissionCodes.WorkflowSubmit);
+        var studentUser = await SeedHttpMember("student_http", "Học sinh HTTP", PermissionCodes.StudentProfileView);
+        var parentUser = await SeedHttpMember("parent_http", "Phụ huynh HTTP", PermissionCodes.ParentChildrenView);
+
+        var testYear = Guid.NewGuid();
+        var testClass = Guid.NewGuid();
+        var suffix = testYear.ToString("N")[..8];
+        await _db.Sql(
+            "INSERT INTO public.academic_years(id,school_id,name,start_date,end_date) VALUES(@y,@school,@yname,'2027-09-01','2028-06-01'); INSERT INTO public.classes(id,school_id,academic_year_id,grade_level_id,code,name) VALUES(@c,@school,@y,@grade,@code,@cname)",
+            ("y", testYear), ("school", _db.School), ("yname", "YH-" + suffix),
+            ("c", testClass), ("grade", _db.Grade), ("code", "CH-" + suffix), ("cname", "Lớp HTTP " + suffix));
+
+        var ownedStudent = Guid.NewGuid();
+        var otherStudent = Guid.NewGuid();
+        await _db.Sql(
+            "INSERT INTO public.students(id,school_id,user_id,student_code,full_name) VALUES(@s1,@school,@u1,@c1,'HS HTTP 1'),(@s2,@school,NULL,@c2,'HS HTTP 2'); INSERT INTO public.class_enrollments(class_id,student_id) VALUES(@cls,@s1),(@cls,@s2)",
+            ("s1", ownedStudent), ("u1", studentUser), ("c1", "H1-" + ownedStudent.ToString("N")[..6]),
+            ("s2", otherStudent), ("c2", "H2-" + otherStudent.ToString("N")[..6]),
+            ("school", _db.School), ("cls", testClass));
+        var gId = Guid.NewGuid();
+        await _db.Sql(
+            "INSERT INTO public.guardians(id,school_id,user_id,full_name) VALUES(@g,@school,@u,'PH HTTP'); INSERT INTO public.student_guardians(student_id,guardian_id,relationship,can_view_finance,verified_at) VALUES(@st,@g,'guardian',true,now())",
+            ("g", gId), ("school", _db.School), ("u", parentUser), ("st", ownedStudent));
+
+        var finance = _db.Finance();
+        var cat = Row(await finance.Categories(null, new("HTTP-" + Guid.NewGuid().ToString("N"), "Học phí HTTP", true), CancellationToken.None));
+        var camp = Row(await finance.Campaigns(null, new("Đợt HTTP", testYear, null, null, "draft"), CancellationToken.None));
+        var campId = camp.Get<Guid>("id");
+        await finance.Rules(campId, new() { new(cat.Get<Guid>("id"), _db.Grade, null, 120, null) }, CancellationToken.None);
+        await finance.Apply(campId, new(new() { ownedStudent, otherStudent }), CancellationToken.None);
+        var charges = Rows(await finance.Charges(new(CampaignId: campId), false, CancellationToken.None));
+        var ownCharge = charges.Single(r => r.Get<Guid>("student_id") == ownedStudent).Get<Guid>("id");
+        var otherCharge = charges.Single(r => r.Get<Guid>("student_id") == otherStudent).Get<Guid>("id");
+        var ownPay = Row(await finance.RecordPayment(new(ownedStudent, 120, "cash", null, new() { new(ownCharge, 120) }), CancellationToken.None));
+        var otherPay = Row(await finance.RecordPayment(new(otherStudent, 120, "cash", null, new() { new(otherCharge, 120) }), CancellationToken.None));
+        await finance.Verify(ownPay.Get<Guid>("id"), new("verified", null), CancellationToken.None);
+        await finance.Verify(otherPay.Get<Guid>("id"), new("verified", null), CancellationToken.None);
+        var ownReceipt = Row(await finance.Receipt(ownPay.Get<Guid>("id"), true, CancellationToken.None)).Get<Guid>("id");
+        var otherReceipt = Row(await finance.Receipt(otherPay.Get<Guid>("id"), true, CancellationToken.None)).Get<Guid>("id");
+
+        var asset = await SetupAsset(_db);
+        var otherLoan = Rows(await _db.Facility().Loans(new(await SetupAsset(_db), "Khoa mượn", DateTimeOffset.UtcNow.AddDays(1)), CancellationToken.None)).First().Get<Guid>("id");
+
+        await Login(client, academic);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/facility/rooms")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/facility/rooms", new { code = "NO", name = "No", roomType = "classroom", capacity = 10, status = "available" })).StatusCode);
+
+        await Login(client, bghExec);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/finance/dashboard")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/finance/reports?reportType=collection")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/finance/reports/export", new { reportType = "collection", format = "pdf", filters = new { reportType = "collection" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/facility/dashboard")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/facility/stats")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/facility/rooms")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/finance/fee-categories", new { code = "X", name = "X", isActive = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/facility/rooms", new { code = "X", name = "X", roomType = "classroom", capacity = 10, status = "available" })).StatusCode);
+
+        await Login(client, bghOpsOnly);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/finance/dashboard")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/finance/reports?reportType=collection")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/finance/reports/export", new { reportType = "collection", format = "pdf", filters = new { reportType = "collection" } })).StatusCode);
+
+        await Login(client, teacher);
+        var borrowRes = await client.PostAsJsonAsync("/api/facility/borrow-requests", new { assetId = asset, purpose = "Dạy thực hành", dueAt = DateTimeOffset.UtcNow.AddDays(1) });
+        Assert.Equal(HttpStatusCode.Created, borrowRes.StatusCode);
+        var loansJson = await client.GetFromJsonAsync<JsonElement>("/api/facility/borrow-requests");
+        Assert.All(loansJson.EnumerateArray(), item => Assert.Equal(teacher, item.GetProperty("borrowerUserId").GetGuid()));
+        Assert.DoesNotContain(loansJson.EnumerateArray(), item => item.GetProperty("id").GetGuid() == otherLoan);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync($"/api/facility/borrow-requests/{otherLoan}/handover", new { note = "no" })).StatusCode);
+
+        var incRes = await client.PostAsJsonAsync("/api/facility/incidents", new { assetId = asset, description = "Hỏng dây nguồn", severity = "medium" });
+        Assert.Equal(HttpStatusCode.Created, incRes.StatusCode);
+        var incJson = await client.GetFromJsonAsync<JsonElement>("/api/facility/incidents");
+        var firstInc = Assert.Single(incJson.EnumerateArray());
+        Assert.Equal(teacher, firstInc.GetProperty("reportedBy").GetGuid());
+        Assert.True(firstInc.TryGetProperty("repairStatus", out _));
+        Assert.True(firstInc.TryGetProperty("handlerName", out _));
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync($"/api/facility/incidents/{firstInc.GetProperty("id").GetGuid()}/severity", new { severity = "high" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/finance/dashboard")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/finance/reports/export", new { reportType = "collection", format = "pdf", filters = new { reportType = "collection" } })).StatusCode);
+
+        foreach (var viewer in new[] { parentUser, studentUser })
+        {
+            await Login(client, viewer);
+            foreach (var route in new[] { "/api/finance/fee-assignments", "/api/finance/charges", "/api/finance/debts", "/api/finance/payments", "/api/finance/payment-history" })
+            {
+                var res = await client.GetAsync(route);
+                Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+                var arr = await res.Content.ReadFromJsonAsync<JsonElement>();
+                Assert.All(arr.EnumerateArray(), row => Assert.Equal(ownedStudent, row.GetProperty("studentId").GetGuid()));
+            }
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/finance/receipts/{ownReceipt}")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/finance/receipts/{ownReceipt}/download")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/finance/receipts/{otherReceipt}")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/finance/receipts/{otherReceipt}/download")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/finance/dashboard")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/finance/reports/export", new { reportType = "collection", format = "pdf", filters = new { reportType = "collection" } })).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/finance/payments", new { studentId = ownedStudent, amount = 10, paymentMethod = "cash", allocations = new[] { new { chargeId = ownCharge, amount = 10 } } })).StatusCode);
         }
     }
 }
