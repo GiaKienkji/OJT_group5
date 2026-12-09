@@ -1,3 +1,14 @@
+-- Shared catalog dependency for the TV3 department plans migration.
+CREATE TABLE public.departments (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    school_id uuid NOT NULL REFERENCES public.schools(id),
+    code text NOT NULL,
+    name text NOT NULL,
+    head_teacher_id uuid REFERENCES public.staff(id),
+    UNIQUE (school_id, code)
+);
+ALTER TABLE public.departments ENABLE ROW LEVEL SECURITY;
+
 CREATE TABLE public.substitutions (
     id uuid PRIMARY KEY,
     original_slot_id uuid NOT NULL REFERENCES public.timetable_slots(id),
