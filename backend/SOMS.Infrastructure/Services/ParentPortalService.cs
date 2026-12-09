@@ -290,349 +290,312 @@ public class ParentPortalService : IParentPortalService
         _logger = logger;
     }
 
+    private static string MapRelationshipVi(string? relationship) => relationship?.Trim().ToLowerInvariant() switch
+    {
+        "mother" => "Mẹ",
+        "father" => "Bố",
+        "guardian" => "Người giám hộ",
+        "other" => "Người thân",
+        _ => string.IsNullOrWhiteSpace(relationship) ? "Phụ huynh" : relationship
+    };
+
+    private static string MapStudentStatusVi(string? status) => status?.Trim().ToLowerInvariant() switch
+    {
+        "active" or "enrolled" => "Đang theo học",
+        "graduated" => "Đã tốt nghiệp",
+        "transferred" => "Đã chuyển trường",
+        "suspended" => "Tạm ngưng",
+        _ => string.IsNullOrWhiteSpace(status) ? string.Empty : status
+    };
+
     public async Task<ParentProfileDto?> GetProfileAsync(Guid userId, CancellationToken ct = default)
     {
-        // Try reading user profile from db
-        string fullName = "Trần Thị Lan";
-        string email = "phuhuynh@soms.edu.vn";
-        string phone = "0912 345 678";
-        string address = "Số 15, Phố Hoàng Cầu, Ô Chợ Dừa, Đống Đa, Hà Nội";
+        if (userId == Guid.Empty) return null;
 
-        try
+        var conn = _dbContext.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            SELECT p.full_name, p.phone, p.avatar_path, u.email,
+                   sch.name as school_name,
+                   (SELECT COUNT(DISTINCT sg.student_id)
+                    FROM public.guardians g
+                    JOIN public.student_guardians sg ON sg.guardian_id = g.id AND sg.verified_at IS NOT NULL
+                    WHERE g.user_id = p.id) as linked_children_count
+            FROM public.profiles p
+            LEFT JOIN auth.users u ON u.id = p.id
+            LEFT JOIN public.school_memberships sm ON sm.user_id = p.id AND sm.role_code = 'parent' AND sm.status = 'active'
+            LEFT JOIN public.schools sch ON sch.id = sm.school_id
+            WHERE p.id = @userId
+            LIMIT 1;";
+
+        var pUser = cmd.CreateParameter();
+        pUser.ParameterName = "userId";
+        pUser.Value = userId;
+        cmd.Parameters.Add(pUser);
+
+        await using var rdr = await cmd.ExecuteReaderAsync(ct);
+        if (!await rdr.ReadAsync(ct))
         {
-            var profile = await _dbContext.Profiles.FirstOrDefaultAsync(p => p.Id == userId, ct);
-            if (profile != null)
-            {
-                fullName = !string.IsNullOrWhiteSpace(profile.FullName) ? profile.FullName : fullName;
-                phone = profile.Phone ?? phone;
-            }
+            return null;
         }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Could not fetch parent profile from DB. Using resilient defaults.");
-        }
+
+        var fullName = !rdr.IsDBNull(0) ? rdr.GetString(0) : string.Empty;
+        var phone = !rdr.IsDBNull(1) ? rdr.GetString(1) : string.Empty;
+        var avatarUrl = !rdr.IsDBNull(2) ? rdr.GetString(2) : string.Empty;
+        var email = !rdr.IsDBNull(3) ? rdr.GetString(3) : string.Empty;
+        var schoolName = !rdr.IsDBNull(4) ? rdr.GetString(4) : string.Empty;
+        var linkedCount = !rdr.IsDBNull(5) ? Convert.ToInt32(rdr.GetValue(5)) : 0;
 
         return new ParentProfileDto
         {
             UserId = userId,
             FullName = fullName,
-            ParentTitle = "cô " + fullName,
+            ParentTitle = string.IsNullOrWhiteSpace(fullName) ? "Phụ huynh" : fullName,
             Email = email,
             Phone = phone,
-            Address = address,
-            AvatarUrl = "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200&h=200&fit=crop&crop=face",
-            SchoolName = "Trường THPT Chuyên “Học Lại”",
-            LinkedChildrenCount = 2
+            Address = string.Empty,
+            AvatarUrl = avatarUrl,
+            SchoolName = schoolName,
+            LinkedChildrenCount = linkedCount
         };
     }
 
     public async Task<ParentDashboardSummaryDto> GetDashboardSummaryAsync(Guid userId, Guid? studentId = null, CancellationToken ct = default)
     {
-        var profile = await GetProfileAsync(userId, ct) ?? new ParentProfileDto();
+        var profile = await GetProfileAsync(userId, ct) ?? new ParentProfileDto { UserId = userId };
         var children = await GetLinkedChildrenAsync(userId, ct);
 
-        var selectedChild = children.FirstOrDefault(c => studentId.HasValue && c.StudentId == studentId.Value)
-                            ?? children.FirstOrDefault()
-                            ?? new LinkedChildDto();
-
-        bool isPrimary = selectedChild.StudentId != SecondaryChildId;
-
-        // Today's timetable matching the design image (Thứ Hai, 09/11/2026)
-        var todayTimetable = isPrimary
-            ? new List<TodayPeriodDto>
-            {
-                new() { PeriodNo = 1, PeriodLabel = "Tiết 1", TimeRange = "07:00 – 07:45", SubjectName = "Ngữ văn", RoomName = "Phòng A203" },
-                new() { PeriodNo = 2, PeriodLabel = "Tiết 2", TimeRange = "07:50 – 08:35", SubjectName = "Toán", RoomName = "Phòng A203" },
-                new() { PeriodNo = 3, PeriodLabel = "Tiết 3", TimeRange = "08:50 – 09:35", SubjectName = "Tiếng Anh", RoomName = "Phòng A203" },
-                new() { PeriodNo = 4, PeriodLabel = "Tiết 4", TimeRange = "09:40 – 10:25", SubjectName = "Vật lí", RoomName = "Phòng A203" }
-            }
-            : new List<TodayPeriodDto>
-            {
-                new() { PeriodNo = 1, PeriodLabel = "Tiết 1", TimeRange = "07:15 – 08:00", SubjectName = "Toán học", RoomName = "Phòng B102" },
-                new() { PeriodNo = 2, PeriodLabel = "Tiết 2", TimeRange = "08:05 – 08:50", SubjectName = "Lịch sử & Địa lí", RoomName = "Phòng B102" },
-                new() { PeriodNo = 3, PeriodLabel = "Tiết 3", TimeRange = "09:10 – 09:55", SubjectName = "Khoa học Tự nhiên", RoomName = "Phòng B102" },
-                new() { PeriodNo = 4, PeriodLabel = "Tiết 4", TimeRange = "10:00 – 10:45", SubjectName = "Tin học", RoomName = "Phòng Lab 2" }
-            };
-
-        // Announcements matching design image
-        var recentAnnouncements = new List<ParentAnnouncementDto>
-        {
-            new()
-            {
-                Id = Guid.Parse("30000000-0000-0000-0000-000000000001"),
-                Title = "Thông báo họp phụ huynh học kỳ I",
-                PublishedAt = "Thời gian: 15/11/2026 (Chủ Nhật)",
-                Summary = "Thời gian: 15/11/2026 (Chủ Nhật)",
-                IconType = "megaphone",
-                IsNew = true,
-                IsImportant = true
-            },
-            new()
-            {
-                Id = Guid.Parse("30000000-0000-0000-0000-000000000002"),
-                Title = "Kế hoạch kiểm tra giữa kỳ – Khối 11",
-                PublishedAt = "08/11/2026",
-                Summary = "Cập nhật lịch kiểm tra các môn.",
-                IconType = "document",
-                IsNew = true,
-                IsImportant = false
-            },
-            new()
-            {
-                Id = Guid.Parse("30000000-0000-0000-0000-000000000003"),
-                Title = "Hướng dẫn đăng ký câu lạc bộ học thuật",
-                PublishedAt = "05/11/2026",
-                Summary = "Đăng ký trước ngày 12/11/2026.",
-                IconType = "book",
-                IsNew = false,
-                IsImportant = false
-            }
-        };
-
-        // Events matching design image
-        var importantEvents = new List<ImportantEventDto>
-        {
-            new() { Id = Guid.NewGuid(), DateFormatted = "15/11/2026", Title = "Họp phụ huynh học kỳ I", IsPrimary = true },
-            new() { Id = Guid.NewGuid(), DateFormatted = "18/11/2026", Title = "Kiểm tra giữa kỳ – Môn Toán", IsPrimary = false },
-            new() { Id = Guid.NewGuid(), DateFormatted = "20/11/2026", Title = "Hoạt động chào mừng Ngày Nhà giáo VN", IsPrimary = false }
-        };
+        var selectedChild = studentId.HasValue
+            ? children.FirstOrDefault(c => c.StudentId == studentId.Value) ?? new LinkedChildDto()
+            : children.FirstOrDefault() ?? new LinkedChildDto();
 
         var schoolContact = new SchoolContactDto
         {
-            SchoolName = "Trường THPT Chuyên “Học Lại”",
-            PhoneNumber = "0255 3 123 456",
-            WorkingHours = "Thứ 2 – Thứ 6 (7:00 – 17:00)",
-            Email = "vanphong@nguyentrai.edu.vn",
-            Address = "Số 50, Phố Nam Cao, Giảng Võ, Ba Đình, Hà Nội"
+            SchoolName = !string.IsNullOrWhiteSpace(selectedChild.SchoolName)
+                ? selectedChild.SchoolName
+                : profile.SchoolName,
+            PhoneNumber = string.Empty,
+            WorkingHours = "Thứ 2 – Thứ 6 (07:00 – 17:00)",
+            Email = string.Empty,
+            Address = string.Empty
         };
 
-        decimal outstandingFeeAmount = isPrimary ? 350000 : 0;
-        try
+        decimal outstandingFeeAmount = 0;
+        if (selectedChild.StudentId != Guid.Empty)
         {
-            var targetStudentId = selectedChild.StudentId;
-            await StudentFeeDataSeeder.SeedAsync(_dbContext, targetStudentId, ct);
-            var unpaidFees = await _dbContext.StudentFeeRecords.AsNoTracking()
-                .Where(r => r.StudentId == targetStudentId && r.Status != "paid")
-                .SumAsync(r => r.RemainingAmount, ct);
-            outstandingFeeAmount = unpaidFees;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Không thể đồng bộ công nợ thực tế cho dashboard phụ huynh, dùng giá trị dự phòng.");
+            try
+            {
+                outstandingFeeAmount = await _dbContext.StudentFeeRecords.AsNoTracking()
+                    .Where(r => r.StudentId == selectedChild.StudentId && r.Status != "paid")
+                    .SumAsync(r => r.RemainingAmount, ct);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Không thể truy vấn công nợ thực tế cho học sinh {StudentId}.", selectedChild.StudentId);
+            }
         }
 
         var viCulture = new System.Globalization.CultureInfo("vi-VN");
+        var todayLabel = DateTime.Today.ToString("dddd, dd/MM/yyyy", viCulture);
 
         return new ParentDashboardSummaryDto
         {
             Parent = profile,
             SelectedChild = selectedChild,
             Children = children,
-            AcademicPerformance = isPrimary ? "Khá" : "Giỏi",
-            AttendanceRate = isPrimary ? "97,8%" : "99,2%",
+            AcademicPerformance = "Chưa có dữ liệu",
+            AttendanceRate = "0%",
             OutstandingFeeFormatted = outstandingFeeAmount.ToString("N0", viCulture) + "đ",
             OutstandingFeeAmount = outstandingFeeAmount,
-            UpcomingExamsText = isPrimary ? "2 bài sắp tới" : "1 bài sắp tới",
-            TodayDateText = "Thứ Hai, 09/11/2026",
-            TodayTimetable = todayTimetable,
-            RecentAnnouncements = recentAnnouncements,
-            ImportantEvents = importantEvents,
+            UpcomingExamsText = "0 bài sắp tới",
+            TodayDateText = todayLabel,
+            TodayTimetable = new List<TodayPeriodDto>(),
+            RecentAnnouncements = new List<ParentAnnouncementDto>(),
+            ImportantEvents = new List<ImportantEventDto>(),
             SchoolContact = schoolContact
         };
     }
 
-    public Task<List<LinkedChildDto>> GetLinkedChildrenAsync(Guid userId, CancellationToken ct = default)
+    public async Task<List<LinkedChildDto>> GetLinkedChildrenAsync(Guid userId, CancellationToken ct = default)
     {
-        var children = new List<LinkedChildDto>
-        {
-            new()
-            {
-                StudentId = PrimaryChildId,
-                StudentCode = "HS110045",
-                FullName = "Nguyễn Minh Anh",
-                ClassName = "Lớp 11A1",
-                GradeLevel = "Khối 11",
-                AcademicYear = "2025 – 2026",
-                HomeroomTeacher = "Cô Lê Thu Hà",
-                SchoolName = "Trường THPT Chuyên “Học Lại”",
-                AvatarUrl = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=face",
-                Relationship = "Mẹ",
-                IsPrimaryGuardian = true,
-                DateOfBirth = "18/05/2008",
-                Gender = "Nữ",
-                Status = "Đang học"
-            },
-            new()
-            {
-                StudentId = SecondaryChildId,
-                StudentCode = "HS250089",
-                FullName = "Nguyễn Hải Đăng",
-                ClassName = "Lớp 8A2",
-                GradeLevel = "Khối 8",
-                AcademicYear = "2025 – 2026",
-                HomeroomTeacher = "Thầy Hoàng Văn Phúc",
-                SchoolName = "Trường THCS Nguyễn Trãi",
-                AvatarUrl = "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=200&h=200&fit=crop&crop=face",
-                Relationship = "Mẹ",
-                IsPrimaryGuardian = true,
-                DateOfBirth = "12/09/2011",
-                Gender = "Nam",
-                Status = "Đang học"
-            }
-        };
+        var children = new List<LinkedChildDto>();
+        if (userId == Guid.Empty) return children;
 
-        return Task.FromResult(children);
+        var conn = _dbContext.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            SELECT DISTINCT ON (s.id)
+                   s.id AS student_id,
+                   s.student_code,
+                   s.full_name,
+                   s.date_of_birth,
+                   s.status,
+                   c.name AS class_name,
+                   gl.grade_number,
+                   ay.name AS academic_year_name,
+                   st.full_name AS homeroom_teacher,
+                   sch.name AS school_name,
+                   p.avatar_path,
+                   sg.relationship,
+                   sg.is_primary
+            FROM public.guardians g
+            JOIN public.student_guardians sg ON sg.guardian_id = g.id AND sg.verified_at IS NOT NULL
+            JOIN public.students s ON s.id = sg.student_id AND s.school_id = g.school_id
+            LEFT JOIN public.profiles p ON p.id = s.user_id
+            LEFT JOIN public.schools sch ON sch.id = s.school_id
+            LEFT JOIN public.class_enrollments ce ON ce.student_id = s.id AND ce.status = 'active'
+            LEFT JOIN public.classes c ON c.id = ce.class_id
+            LEFT JOIN public.grade_levels gl ON gl.id = c.grade_level_id
+            LEFT JOIN public.academic_years ay ON ay.id = c.academic_year_id
+            LEFT JOIN public.staff st ON st.id = c.homeroom_staff_id
+            WHERE g.user_id = @userId
+            ORDER BY s.id, sg.is_primary DESC, ce.enrolled_on DESC;";
+
+        var pUser = cmd.CreateParameter();
+        pUser.ParameterName = "userId";
+        pUser.Value = userId;
+        cmd.Parameters.Add(pUser);
+
+        await using var rdr = await cmd.ExecuteReaderAsync(ct);
+        while (await rdr.ReadAsync(ct))
+        {
+            var dob = !rdr.IsDBNull(3) ? rdr.GetDateTime(3).ToString("dd/MM/yyyy") : string.Empty;
+            children.Add(new LinkedChildDto
+            {
+                StudentId = rdr.GetGuid(0),
+                StudentCode = !rdr.IsDBNull(1) ? rdr.GetString(1) : string.Empty,
+                FullName = !rdr.IsDBNull(2) ? rdr.GetString(2) : string.Empty,
+                DateOfBirth = dob,
+                Status = MapStudentStatusVi(!rdr.IsDBNull(4) ? rdr.GetString(4) : null),
+                ClassName = !rdr.IsDBNull(5) ? rdr.GetString(5) : string.Empty,
+                GradeLevel = !rdr.IsDBNull(6) ? $"Khối {rdr.GetValue(6)}" : string.Empty,
+                AcademicYear = !rdr.IsDBNull(7) ? rdr.GetString(7) : string.Empty,
+                HomeroomTeacher = !rdr.IsDBNull(8) ? rdr.GetString(8) : string.Empty,
+                SchoolName = !rdr.IsDBNull(9) ? rdr.GetString(9) : string.Empty,
+                AvatarUrl = !rdr.IsDBNull(10) ? rdr.GetString(10) : string.Empty,
+                Relationship = MapRelationshipVi(!rdr.IsDBNull(11) ? rdr.GetString(11) : null),
+                IsPrimaryGuardian = !rdr.IsDBNull(12) && rdr.GetBoolean(12),
+                Gender = string.Empty
+            });
+        }
+
+        return children
+            .OrderByDescending(c => c.IsPrimaryGuardian)
+            .ThenBy(c => c.FullName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
-    public Task<ChildProfileDetailDto?> GetChildDetailAsync(Guid userId, Guid studentId, CancellationToken ct = default)
+    public async Task<ChildProfileDetailDto?> GetChildDetailAsync(Guid userId, Guid studentId, CancellationToken ct = default)
     {
-        bool isPrimary = studentId != SecondaryChildId;
+        if (userId == Guid.Empty || studentId == Guid.Empty) return null;
 
-        if (isPrimary)
+        var conn = _dbContext.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            SELECT s.id AS student_id,
+                   s.student_code,
+                   s.full_name,
+                   s.date_of_birth,
+                   s.admitted_on,
+                   s.status,
+                   c.name AS class_name,
+                   gl.grade_number,
+                   ay.name AS academic_year_name,
+                   st.full_name AS homeroom_teacher,
+                   sch.name AS school_name,
+                   p.avatar_path,
+                   u.email AS student_email,
+                   sg.relationship,
+                   sg.is_primary
+            FROM public.guardians g
+            JOIN public.student_guardians sg ON sg.guardian_id = g.id AND sg.verified_at IS NOT NULL
+            JOIN public.students s ON s.id = sg.student_id AND s.school_id = g.school_id
+            LEFT JOIN public.profiles p ON p.id = s.user_id
+            LEFT JOIN auth.users u ON u.id = s.user_id
+            LEFT JOIN public.schools sch ON sch.id = s.school_id
+            LEFT JOIN public.class_enrollments ce ON ce.student_id = s.id AND ce.status = 'active'
+            LEFT JOIN public.classes c ON c.id = ce.class_id
+            LEFT JOIN public.grade_levels gl ON gl.id = c.grade_level_id
+            LEFT JOIN public.academic_years ay ON ay.id = c.academic_year_id
+            LEFT JOIN public.staff st ON st.id = c.homeroom_staff_id
+            WHERE g.user_id = @userId AND s.id = @studentId
+            LIMIT 1;";
+
+        var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+        var pStudent = cmd.CreateParameter(); pStudent.ParameterName = "studentId"; pStudent.Value = studentId; cmd.Parameters.Add(pStudent);
+
+        ChildProfileDetailDto? detail = null;
+        await using (var rdr = await cmd.ExecuteReaderAsync(ct))
         {
-            var child = new ChildProfileDetailDto
+            if (await rdr.ReadAsync(ct))
             {
-                StudentId = PrimaryChildId,
-                StudentCode = "HS110045",
-                FullName = "Nguyễn Minh Anh",
-                ClassName = "11A1",
-                GradeLevel = "Khối 11",
-                AcademicYear = "2025 – 2026",
-                HomeroomTeacher = "Cô Lê Thu Hà",
-                SchoolName = "Trường THPT Chuyên “Học Lại”",
-                AvatarUrl = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=face",
-                Relationship = "Mẹ",
-                IsPrimaryGuardian = true,
-                DateOfBirth = "15/08/2008",
-                Age = 17,
-                Gender = "Nữ",
-                Status = "Đang học",
-                BirthPlace = "Quảng Nam",
-                NationalId = "001308012345",
-                PermanentAddress = "Thôn Quế Long, xã Quế Sơn, TP. Đà Nẵng",
-                ContactAddress = "Thôn Quế Long, xã Quế Sơn, TP. Đà Nẵng",
-                StudentEmail = "minhanh.hs110045@nguyentrai.edu.vn",
-                Ethnicity = "Kinh",
-                Religion = "Không",
-                HealthInsuranceNo = "HS4012345678901",
-                BloodType = "A+",
-                AdmissionDate = "05/09/2023",
-                ClassRoom = "Phòng A203 - Tầng 2 Dãy A",
-                ProfileStatus = "Đã xác thực",
-                HealthNote = "Chưa có thông tin đặc biệt về sức khỏe.",
-                Guardians = new List<ChildGuardianDto>
+                DateTime? dob = !rdr.IsDBNull(3) ? rdr.GetDateTime(3) : null;
+                var age = dob.HasValue
+                    ? Math.Max(0, DateTime.Today.Year - dob.Value.Year - (DateTime.Today < dob.Value.AddYears(DateTime.Today.Year - dob.Value.Year) ? 1 : 0))
+                    : 0;
+
+                detail = new ChildProfileDetailDto
                 {
-                    new()
-                    {
-                        Relationship = "Mẹ",
-                        FullName = "Trần Thị Lan",
-                        Phone = "0912 345 678",
-                        Email = "phuhuynh@soms.edu.vn",
-                        Occupation = "Kế toán trưởng",
-                        IsPrimaryContact = true
-                    },
-                    new()
-                    {
-                        Relationship = "Bố",
-                        FullName = "Nguyễn Văn Hùng",
-                        Phone = "0988 765 432",
-                        Email = "hungnguyen@gmail.com",
-                        Occupation = "Kỹ sư công nghệ",
-                        IsPrimaryContact = false
-                    }
-                },
-                AcademicHistory = new List<ChildAcademicHistoryDto>
-                {
-                    new()
-                    {
-                        AcademicYear = "2025 – 2026",
-                        ClassName = "Lớp 11A1",
-                        SchoolName = "Trường THPT Chuyên “Học Lại”",
-                        Status = "Đang học",
-                        Gpa = 8.5,
-                        AcademicRank = "Khá",
-                        ConductRank = "Tốt"
-                    },
-                    new()
-                    {
-                        AcademicYear = "2024 – 2025",
-                        ClassName = "Lớp 10A1",
-                        SchoolName = "Trường THPT Chuyên “Học Lại”",
-                        Status = "Hoàn thành",
-                        Gpa = 8.8,
-                        AcademicRank = "Tốt",
-                        ConductRank = "Tốt"
-                    },
-                    new()
-                    {
-                        AcademicYear = "2023 – 2024",
-                        ClassName = "Lớp 9A1",
-                        SchoolName = "Trường THCS Giảng Võ",
-                        Status = "Hoàn thành",
-                        Gpa = 9.1,
-                        AcademicRank = "Xuất sắc",
-                        ConductRank = "Tốt"
-                    }
-                }
-            };
-            return Task.FromResult<ChildProfileDetailDto?>(child);
+                    StudentId = rdr.GetGuid(0),
+                    StudentCode = !rdr.IsDBNull(1) ? rdr.GetString(1) : string.Empty,
+                    FullName = !rdr.IsDBNull(2) ? rdr.GetString(2) : string.Empty,
+                    DateOfBirth = dob.HasValue ? dob.Value.ToString("dd/MM/yyyy") : string.Empty,
+                    Age = age,
+                    AdmissionDate = !rdr.IsDBNull(4) ? rdr.GetDateTime(4).ToString("dd/MM/yyyy") : string.Empty,
+                    Status = MapStudentStatusVi(!rdr.IsDBNull(5) ? rdr.GetString(5) : null),
+                    ClassName = !rdr.IsDBNull(6) ? rdr.GetString(6) : string.Empty,
+                    GradeLevel = !rdr.IsDBNull(7) ? $"Khối {rdr.GetValue(7)}" : string.Empty,
+                    AcademicYear = !rdr.IsDBNull(8) ? rdr.GetString(8) : string.Empty,
+                    HomeroomTeacher = !rdr.IsDBNull(9) ? rdr.GetString(9) : string.Empty,
+                    SchoolName = !rdr.IsDBNull(10) ? rdr.GetString(10) : string.Empty,
+                    AvatarUrl = !rdr.IsDBNull(11) ? rdr.GetString(11) : string.Empty,
+                    StudentEmail = !rdr.IsDBNull(12) ? rdr.GetString(12) : string.Empty,
+                    Relationship = MapRelationshipVi(!rdr.IsDBNull(13) ? rdr.GetString(13) : null),
+                    IsPrimaryGuardian = !rdr.IsDBNull(14) && rdr.GetBoolean(14),
+                    ProfileStatus = "Đã xác thực",
+                    Guardians = new List<ChildGuardianDto>(),
+                    AcademicHistory = new List<ChildAcademicHistoryDto>()
+                };
+            }
         }
-        else
+
+        if (detail == null) return null;
+
+        await using var gCmd = conn.CreateCommand();
+        gCmd.CommandText = @"
+            SELECT sg.relationship, COALESCE(p.full_name, '') AS full_name,
+                   COALESCE(p.phone, '') AS phone, COALESCE(u.email, '') AS email,
+                   sg.is_primary
+            FROM public.student_guardians sg
+            JOIN public.guardians g ON g.id = sg.guardian_id
+            LEFT JOIN public.profiles p ON p.id = g.user_id
+            LEFT JOIN auth.users u ON u.id = g.user_id
+            WHERE sg.student_id = @studentId AND sg.verified_at IS NOT NULL
+            ORDER BY sg.is_primary DESC;";
+        var pgStudent = gCmd.CreateParameter(); pgStudent.ParameterName = "studentId"; pgStudent.Value = studentId; gCmd.Parameters.Add(pgStudent);
+
+        await using (var gRdr = await gCmd.ExecuteReaderAsync(ct))
         {
-            var child = new ChildProfileDetailDto
+            while (await gRdr.ReadAsync(ct))
             {
-                StudentId = SecondaryChildId,
-                StudentCode = "HS250089",
-                FullName = "Nguyễn Hải Đăng",
-                ClassName = "8A2",
-                GradeLevel = "Khối 8",
-                AcademicYear = "2025 – 2026",
-                HomeroomTeacher = "Thầy Hoàng Văn Phúc",
-                SchoolName = "Trường THCS Nguyễn Trãi",
-                AvatarUrl = "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=200&h=200&fit=crop&crop=face",
-                Relationship = "Bố",
-                IsPrimaryGuardian = true,
-                DateOfBirth = "12/09/2011",
-                Gender = "Nam",
-                BirthPlace = "Hà Nội",
-                NationalId = "001311054321",
-                PermanentAddress = "Số 15, Phố Hoàng Cầu, Ô Chợ Dừa, Đống Đa, Hà Nội",
-                ContactAddress = "Số 15, Phố Hoàng Cầu, Ô Chợ Dừa, Đống Đa, Hà Nội",
-                StudentEmail = "haidang.hs25@nguyentrai.edu.vn",
-                Ethnicity = "Kinh",
-                Religion = "Không",
-                HealthInsuranceNo = "HS4019876543210",
-                BloodType = "O+",
-                AdmissionDate = "05/09/2024",
-                ClassRoom = "Phòng B102 - Tầng 1 Dãy B",
-                Guardians = new List<ChildGuardianDto>
+                detail.Guardians.Add(new ChildGuardianDto
                 {
-                    new()
-                    {
-                        Relationship = "Bố",
-                        FullName = "Nguyễn Văn Hùng",
-                        Phone = "0912 345 678",
-                        Email = "phuhuynh@soms.edu.vn",
-                        Occupation = "Kỹ sư công nghệ",
-                        IsPrimaryContact = true
-                    }
-                },
-                AcademicHistory = new List<ChildAcademicHistoryDto>
-                {
-                    new()
-                    {
-                        AcademicYear = "2024 – 2025",
-                        ClassName = "7A2",
-                        SchoolName = "Trường THCS Nguyễn Trãi",
-                        Status = "Hoàn thành",
-                        Gpa = 8.5,
-                        AcademicRank = "Tốt",
-                        ConductRank = "Tốt"
-                    }
-                }
-            };
-            return Task.FromResult<ChildProfileDetailDto?>(child);
+                    Relationship = MapRelationshipVi(!gRdr.IsDBNull(0) ? gRdr.GetString(0) : null),
+                    FullName = !gRdr.IsDBNull(1) ? gRdr.GetString(1) : string.Empty,
+                    Phone = !gRdr.IsDBNull(2) ? gRdr.GetString(2) : string.Empty,
+                    Email = !gRdr.IsDBNull(3) ? gRdr.GetString(3) : string.Empty,
+                    IsPrimaryContact = !gRdr.IsDBNull(4) && gRdr.GetBoolean(4)
+                });
+            }
         }
+
+        return detail;
     }
 
     public Task<List<ChildTimetableItemDto>> GetChildTimetableAsync(Guid userId, Guid studentId, int? weekday = null, CancellationToken ct = default)

@@ -89,10 +89,18 @@ public class ParentController : ControllerBase
     /// Lấy toàn bộ dữ liệu tổng quan cho giao diện Dashboard của phụ huynh.
     /// </summary>
     [HttpGet("dashboard")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(ParentDashboardSummaryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetDashboardSummary([FromQuery] Guid? studentId, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (studentId.HasValue && !await IsChildLinkedToParentAsync(userId, studentId.Value, cancellationToken))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền truy cập dữ liệu của học sinh này." });
+        }
+
         var summary = await _parentPortalService.GetDashboardSummaryAsync(userId, studentId, cancellationToken);
         return Ok(summary);
     }
@@ -102,10 +110,14 @@ public class ParentController : ControllerBase
     /// Lấy thông tin hồ sơ của phụ huynh đang đăng nhập.
     /// </summary>
     [HttpGet("me")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(ParentProfileDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetProfile(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         var profile = await _parentPortalService.GetProfileAsync(userId, cancellationToken);
         if (profile == null) return NotFound(new { message = "Không tìm thấy hồ sơ phụ huynh." });
         return Ok(profile);
@@ -116,10 +128,13 @@ public class ParentController : ControllerBase
     /// Danh sách học sinh (con em) được liên kết với phụ huynh.
     /// </summary>
     [HttpGet("children")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(List<LinkedChildDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetChildren(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         var children = await _parentPortalService.GetLinkedChildrenAsync(userId, cancellationToken);
         return Ok(children);
     }
@@ -129,10 +144,14 @@ public class ParentController : ControllerBase
     /// Thông tin hồ sơ chi tiết của con em (read-only).
     /// </summary>
     [HttpGet("children/{studentId:guid}")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(ChildProfileDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetChildDetail(Guid studentId, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền truy cập hồ sơ học sinh này." });
 
@@ -146,10 +165,11 @@ public class ParentController : ControllerBase
     /// Thời khóa biểu của học sinh theo ngày hoặc tuần.
     /// </summary>
     [HttpGet("children/{studentId:guid}/timetable")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(List<ChildTimetableItemDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetChildTimetable(Guid studentId, [FromQuery] int? weekday, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem thời khóa biểu của học sinh này." });
 
@@ -162,10 +182,11 @@ public class ParentController : ControllerBase
     /// Kết quả học tập và bảng điểm thành phần của con em.
     /// </summary>
     [HttpGet("children/{studentId:guid}/grades")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(ChildGradesSummaryDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetChildGrades(Guid studentId, [FromQuery] string? semester, [FromQuery] string? academicYear, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem bảng điểm của học sinh này." });
 
@@ -178,10 +199,11 @@ public class ParentController : ControllerBase
     /// Thống kê chuyên cần và lịch sử điểm danh của con em.
     /// </summary>
     [HttpGet("children/{studentId:guid}/attendance")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(ChildAttendanceSummaryDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetChildAttendance(Guid studentId, [FromQuery] string? semester, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem điểm danh của học sinh này." });
 
@@ -194,10 +216,11 @@ public class ParentController : ControllerBase
     /// Lịch thi và kiểm tra định kỳ của con em.
     /// </summary>
     [HttpGet("children/{studentId:guid}/exams")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(List<ChildExamItemDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetChildExams(Guid studentId, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem lịch thi của học sinh này." });
 
@@ -210,6 +233,7 @@ public class ParentController : ControllerBase
     /// Thông tin học phí, công nợ và biên lai của con em.
     /// </summary>
     [HttpGet("children/{studentId:guid}/fees")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(ChildFeeSummaryDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetChildFees(
         Guid studentId,
@@ -217,7 +241,7 @@ public class ParentController : ControllerBase
         [FromQuery] string? semester,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem học phí của học sinh này." });
 
