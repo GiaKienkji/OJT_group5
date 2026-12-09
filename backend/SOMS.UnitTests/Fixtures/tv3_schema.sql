@@ -24,12 +24,24 @@ CREATE TABLE public.student_guardians (student_id uuid, guardian_id uuid, verifi
 CREATE TABLE public.conversations (id uuid PRIMARY KEY, school_id uuid, student_id uuid);
 CREATE TABLE public.conversation_members (conversation_id uuid REFERENCES public.conversations, user_id uuid, PRIMARY KEY(conversation_id, user_id));
 CREATE TABLE public.messages (id uuid PRIMARY KEY, conversation_id uuid REFERENCES public.conversations, sender_id uuid, body text, sent_at timestamptz DEFAULT now(), deleted_at timestamptz);
-CREATE TABLE public.workflow_requests (id uuid PRIMARY KEY, school_id uuid, requester_id uuid, request_type text, subject text, description text, staff_id uuid, status text, submitted_at timestamptz);
-CREATE TABLE public.workflow_events (request_id uuid REFERENCES public.workflow_requests, actor_id uuid, event_type text, new_status text);
+CREATE TABLE public.workflow_requests (id uuid PRIMARY KEY, school_id uuid, requester_id uuid, request_type text, subject text, description text, staff_id uuid, status text, submitted_at timestamptz, starts_on date, ends_on date);
+CREATE TABLE public.workflow_events (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), request_id uuid REFERENCES public.workflow_requests,
+    actor_id uuid, event_type text, old_status text, new_status text, note text
+);
 CREATE TABLE public.approval_steps (request_id uuid REFERENCES public.workflow_requests, step_no integer, assigned_role_code text, status text);
 CREATE TABLE public.meetings (id uuid PRIMARY KEY, school_id uuid, class_id uuid, department_id uuid, title text, starts_at timestamptz, ends_at timestamptz, organizer_id uuid, location text);
 CREATE TABLE public.meeting_rsvps (meeting_id uuid REFERENCES public.meetings, user_id uuid, response text DEFAULT 'pending', responded_at timestamptz, PRIMARY KEY (meeting_id, user_id));
 CREATE TABLE public.notifications (user_id uuid, title text, message text, kind text, payload jsonb);
+CREATE TABLE public.tasks (
+    id uuid PRIMARY KEY, school_id uuid NOT NULL, department_id uuid, created_by uuid, assigned_to uuid,
+    title text NOT NULL, description text, priority text NOT NULL, status text NOT NULL,
+    due_at timestamptz, completed_at timestamptz
+);
+CREATE TABLE public.task_comments (
+    id uuid PRIMARY KEY, task_id uuid NOT NULL REFERENCES public.tasks(id), author_id uuid NOT NULL,
+    body text NOT NULL, created_at timestamptz NOT NULL
+);
 CREATE TABLE public.assets (id uuid PRIMARY KEY, school_id uuid NOT NULL, name text NOT NULL, status text NOT NULL);
 CREATE TABLE public.asset_incidents (
     id uuid PRIMARY KEY,

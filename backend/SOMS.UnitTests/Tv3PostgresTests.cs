@@ -173,6 +173,63 @@ public sealed class Tv3PostgresTests
             Assert.Equal(Department, departmentTeacher.DepartmentId);
             Assert.Equal(2, departmentTeacher.WeeklyPeriods);
             Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.GetAsync(departmentPath + "/plans")).StatusCode);
+
+            var departmentTasks = departmentPath + "/tasks";
+            var dueAt = DateTimeOffset.UtcNow.AddDays(1).ToOffset(TimeSpan.FromHours(7));
+            var createdTask = await teacher.PostAsJsonAsync(departmentTasks, new
+            {
+                staffId = Staff, title = "Fixture assignment", priority = "medium", dueAt
+            });
+            Assert.Equal(HttpStatusCode.Created, createdTask.StatusCode);
+            var taskId = (await createdTask.Content.ReadFromJsonAsync<Identifier>())!.Id;
+            var taskProgress = $"/api/teacher/schools/{School}/tasks/{taskId}/progress";
+            var feedback = new { status = "blocked", note = "  Fixture feedback  " };
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PutAsJsonAsync(taskProgress, feedback)).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PutAsJsonAsync(
+                taskProgress, new { status = "done", note = "Invalid state" })).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await teacher.PutAsJsonAsync(taskProgress, feedback)).StatusCode);
+            var task = Assert.Single((await teacher.GetFromJsonAsync<DepartmentTask[]>(departmentTasks))!);
+            Assert.Equal(taskId, task.Id);
+            Assert.Equal("blocked", task.Status);
+            Assert.Equal("Fixture feedback", task.LatestFeedback);
+            Assert.Equal(dueAt.ToUnixTimeSeconds(), task.DueAt!.Value.ToUnixTimeSeconds());
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.GetAsync(departmentTasks)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await teacher.PutAsync(departmentTasks + $"/{taskId}/complete", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await teacher.PutAsJsonAsync(taskProgress, feedback)).StatusCode);
+            Assert.Equal("done", Assert.Single((await teacher.GetFromJsonAsync<DepartmentTask[]>(departmentTasks))!).Status);
+
+            var gradeProgress = await teacher.GetFromJsonAsync<DepartmentGradeProgress[]>(departmentPath + "/grade-progress");
+            var progress = Assert.Single(gradeProgress!);
+            Assert.Equal(Assignment, progress.AssignmentId);
+            Assert.Equal(1, progress.EnteredScores);
+            Assert.Equal(8m, progress.MeanOutOfTen);
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.GetAsync(departmentPath + "/grade-progress?csv=true")).StatusCode);
+            var reportCsv = await teacher.GetAsync(departmentPath + "/grade-progress?csv=true");
+            Assert.Equal(HttpStatusCode.OK, reportCsv.StatusCode);
+            Assert.Equal("text/csv", reportCsv.Content.Headers.ContentType!.MediaType);
+            Assert.Contains("\"Fixture teacher\",\"Fixture class\",\"Fixture subject\",1,1,8", await reportCsv.Content.ReadAsStringAsync());
+
+            var teacherRequests = $"/api/teacher/schools/{School}/requests";
+            var leaveApplication = new { subject = "Fixture leave", reason = "Fixture reason", startsOn = date, endsOn = date };
+            Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PostAsJsonAsync(teacherRequests + "/leave",
+                leaveApplication with { endsOn = date.AddDays(-1) })).StatusCode);
+            var submittedLeave = await teacher.PostAsJsonAsync(teacherRequests + "/leave", leaveApplication);
+            Assert.Equal(HttpStatusCode.Created, submittedLeave.StatusCode);
+            var leaveId = (await submittedLeave.Content.ReadFromJsonAsync<Identifier>())!.Id;
+            var teacherLeave = Assert.Single((await teacher.GetFromJsonAsync<TeacherLeave[]>(teacherRequests))!);
+            Assert.Equal(leaveId, teacherLeave.Id);
+            Assert.Equal("submitted", teacherLeave.Status);
+            Assert.Empty((await otherTeacher.GetFromJsonAsync<TeacherLeave[]>(teacherRequests))!);
+            var leaveComment = departmentPath + $"/requests/{leaveId}/comments";
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PostAsJsonAsync(leaveComment,
+                new { comment = "Outside department" })).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await teacher.PostAsJsonAsync(leaveComment,
+                new { comment = "Department review note" })).StatusCode);
+            await using var recordedComment = new NpgsqlCommand("""
+                SELECT note FROM public.workflow_events WHERE request_id = @id AND event_type = 'department_comment'
+                """, postgres);
+            recordedComment.Parameters.AddWithValue("id", leaveId);
+            Assert.Equal("Department review note", (string?)await recordedComment.ExecuteScalarAsync());
             var plan = new { title = "Fixture plan", startsOn = day, endsOn = day };
             Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync(departmentPath + "/plans", plan)).StatusCode);
             var planResponse = await teacher.PostAsJsonAsync(departmentPath + "/plans", plan);
@@ -267,6 +324,9 @@ public sealed class Tv3PostgresTests
     public sealed record AttendanceCount(int Present);
     public sealed record GradeMean(decimal MeanOutOfTen);
     public sealed record DepartmentTeacher(Guid DepartmentId, int? WeeklyPeriods);
+    public sealed record DepartmentTask(Guid Id, string Status, DateTimeOffset? DueAt, string? LatestFeedback);
+    public sealed record DepartmentGradeProgress(Guid AssignmentId, int EnteredScores, decimal MeanOutOfTen);
+    public sealed record TeacherLeave(Guid Id, string Status);
     public sealed record ChatEntry(bool IsMine);
     public sealed record MeetingSummary(int Accepted);
 

@@ -5,13 +5,13 @@ Mốc đối chiếu ban đầu: `601d070`. Ma trận phân biệt ca đã có t
 | Issue | Điểm vào và nguồn dữ liệu | Bằng chứng cần cho nghiệm thu |
 | --- | --- | --- |
 | #34 | Cổng tổ chuyên môn, `/api/department`, phân công và lịch Giáo vụ | Kiểm tra danh sách tổ, số tiết, thời khóa biểu và tiến độ điểm bằng hai tổ. Test PostgreSQL hiện kiểm tra đề xuất tạo bước chờ Giáo vụ. Cần xác minh Giáo vụ tiếp nhận trên UI. |
-| #35 | Kế hoạch, họp, nhiệm vụ, thông báo và báo cáo tổ | Test hiện kiểm tra chuyển trạng thái kế hoạch và từ chối ngoài tổ. Cần demo giao việc, cập nhật, phản hồi, xác nhận, gửi đúng người và đối chiếu tệp xuất. |
+| #35 | Kế hoạch, họp, nhiệm vụ, thông báo và báo cáo tổ | Test PostgreSQL kiểm tra kế hoạch, thời hạn giao việc, phản hồi, từ chối ngoài tổ và chặn cập nhật sau hoàn thành. Đã đối chiếu số điểm, trung bình và CSV. Smoke UI đạt chuỗi tổ trưởng giao → giáo viên phản hồi → tổ trưởng đọc lại và xác nhận. Còn nghiệm thu gửi thông báo tổ và lịch họp. |
 | #36 | Cổng giáo viên, lịch, nhiệm vụ và thông báo | So sánh dashboard với lịch công bố và lịch đổi, nhiệm vụ theo tài khoản và điều hướng theo quyền. Chạy cả khi danh sách trống. |
 | #37 | Danh sách phân công, lịch kiểm tra và danh sách lớp | Đối chiếu lớp/môn có hiệu lực, học sinh và lịch thi với Giáo vụ. Dùng giáo viên có quyền ở lớp khác để xác minh phạm vi. |
 | #38 | API điểm danh, lịch sử, Giáo vụ và cổng học sinh/phụ huynh | Test hiện kiểm tra chốt và từ chối chốt lại. Cần đối chiếu kết quả tổng hợp sau khi tải lại cổng nhận và thử ghi cho lớp ngoài phân công. |
 | #39 | Sổ điểm và API đọc điểm của các cổng | Test hiện kiểm tra tạo đợt, điểm hợp lệ, vượt thang, điểm khóa và đọc ngoài phạm vi. Cần đối chiếu thống kê và kết quả hiển thị sau khi giáo viên nhập. |
 | #40 | Điểm khóa và yêu cầu `grade_change` trong `workflow_requests` | Test hiện kiểm tra chặn sửa trực tiếp. Cần xác nhận vai trò duyệt, bước phê duyệt và cơ chế áp dụng điểm mới có audit trước/sau cùng module Phê duyệt. |
-| #41 | Đơn nghỉ giáo viên, yêu cầu phê duyệt và dữ liệu Giáo vụ | Tạo đơn hợp lệ, thử khoảng ngày sai, xác minh tổ trưởng đúng tổ và Giáo vụ nhận thấy đơn đã duyệt. |
+| #41 | Đơn nghỉ giáo viên, yêu cầu phê duyệt và dữ liệu Giáo vụ | Test PostgreSQL đạt các ca nộp đơn, từ chối khoảng ngày sai, giáo viên khác không thấy đơn, và tổ trưởng đúng tổ ghi nhận xét vào lịch sử. Còn nghiệm thu bước phê duyệt đến lúc Giáo vụ thấy đơn đã duyệt. |
 | #42 | Yêu cầu đổi tiết, lịch Giáo vụ và xác nhận dạy thay | Test hiện kiểm tra xác nhận đúng người và hủy lịch xóa trạng thái xác nhận. Cần chạy từ yêu cầu đổi tiết đến điều phối và đối chiếu lịch cập nhật. |
 | #43 | Thiết bị, yêu cầu mượn và sự cố dùng bảng Cơ sở vật chất | Test bổ sung kiểm tra tạo sự cố, trạng thái nguồn cập nhật, thiết bị khác trường, người báo khác và mức độ sai. Cần chạy luồng trưởng bộ phận tiếp nhận, xử lý sự cố và duyệt/trả thiết bị qua UI. |
 | #44 | Danh sách và tổng hợp lớp chủ nhiệm | Test bổ sung xác minh số ca và điểm theo kỳ, học kỳ trống, kỳ không thuộc lớp và từ chối người ngoài lớp. Cần đối chiếu hồ sơ và báo cáo qua UI. |
@@ -47,6 +47,7 @@ Tạo database rỗng `academic_m0_test` trên một PostgreSQL riêng chỉ ngh
 
 - `GET /api/teacher/assignments` trả phân công của giáo viên. Dùng `id` để gọi `GET /api/teacher/assignments/{assignmentId}/gradebook` và lấy roster, đợt đánh giá, điểm. Giáo viên ngoài phân công nhận 404.
 - `PUT /api/teacher/assignments/{assignmentId}/attendance/{slotId}/{date}` nhận `{"marks":[{"studentId":"<UUID học sinh>","status":"present"}],"finalize":true}` và trả `sessionId`. Chốt lại ca đã chốt trả 409. Token hợp lệ vẫn phải có quyền đối với phân công và ca.
+- `PUT /api/teacher/schools/{schoolId}/tasks/{taskId}/progress` nhận `{"status":"blocked","note":"Cần bổ sung tài liệu"}`. Chỉ giáo viên được giao mới cập nhật nhiệm vụ đang mở. `note` tùy chọn, tối đa 2.000 ký tự. Danh sách nhiệm vụ tổ trả `latestFeedback` để tổ trưởng xem trước khi xác nhận hoàn thành.
 
 ## Kết quả kiểm tra cục bộ
 

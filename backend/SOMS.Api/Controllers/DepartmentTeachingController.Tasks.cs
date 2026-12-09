@@ -32,9 +32,12 @@ public sealed partial class DepartmentTeachingController
         var department = await Departments().SingleOrDefaultAsync(row => row.Id == departmentId, ct);
         if (department is null) return NotFound();
         return Ok(await db.Database.SqlQuery<DepartmentTaskRow>($"""
-            SELECT id AS "Id", title AS "Title", description AS "Description",
-                   assigned_to AS "AssigneeId", status AS "Status", priority AS "Priority", due_at AS "DueAt"
-            FROM public.tasks WHERE department_id = {departmentId} AND school_id = {department.SchoolId}
+            SELECT t.id AS "Id", t.title AS "Title", t.description AS "Description",
+                   t.assigned_to AS "AssigneeId", t.status AS "Status", t.priority AS "Priority", t.due_at AS "DueAt",
+                   (SELECT c.body FROM public.task_comments c
+                    WHERE c.task_id = t.id AND c.author_id = t.assigned_to
+                    ORDER BY c.created_at DESC, c.id DESC LIMIT 1) AS "LatestFeedback"
+            FROM public.tasks t WHERE t.department_id = {departmentId} AND t.school_id = {department.SchoolId}
             """).OrderBy(row => row.DueAt).ThenBy(row => row.Title).ToListAsync(ct));
     }
 
@@ -51,7 +54,7 @@ public sealed partial class DepartmentTeachingController
             INSERT INTO public.tasks
                 (id, school_id, department_id, title, description, created_by, assigned_to, priority, status, due_at)
             SELECT {id}, {department.SchoolId}, {departmentId}, {input.Title.Trim()}, {input.Description},
-                   {ActorId}, st.user_id, {input.Priority}, 'todo', {input.DueAt}
+                   {ActorId}, st.user_id, {input.Priority}, 'todo', {input.DueAt?.ToUniversalTime()}
             FROM public.staff st
             WHERE st.id = {input.StaffId} AND st.school_id = {department.SchoolId} AND st.department_id = {departmentId}
               AND st.kind = 'teacher' AND st.employment_status = 'active' AND st.user_id IS NOT NULL
@@ -82,5 +85,5 @@ public sealed partial class DepartmentTeachingController
     public sealed record DepartmentTaskInput(Guid StaffId, [Required, StringLength(150)] string Title,
         [StringLength(2000)] string? Description, [Required] string Priority, DateTimeOffset? DueAt);
     public sealed record DepartmentTaskRow(Guid Id, string Title, string? Description, Guid? AssigneeId,
-        string Status, string Priority, DateTimeOffset? DueAt);
+        string Status, string Priority, DateTimeOffset? DueAt, string? LatestFeedback);
 }

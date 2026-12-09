@@ -48,7 +48,7 @@ function Choose({ label, value, options, onChange }: {
   label: string; value: string; options: { id: string; name: string }[]; onChange: (value: string) => void;
 }) {
   return <label className="grid gap-1">{label}
-    <select className={control} value={value} onChange={event => onChange(event.target.value)}>
+    <select className={control} aria-label={label} value={value} onChange={event => onChange(event.target.value)}>
       <option value="">Chọn {label.toLowerCase()}</option>
       {options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
     </select>
@@ -82,7 +82,7 @@ type Gradebook = {
 };
 type Slot = { id: string; weekday: number; periodNumber: number; shift: string; startsOn: string; endsOn: string };
 type Mark = { sessionId: string; slotId?: string; date: string; sessionStatus: string; studentId?: string; status?: string; note?: string };
-type Task = { id: string; title: string; status: string; priority: string };
+type Task = { id: string; title: string; status: string; priority: string; latestFeedback?: string };
 type Leave = { id: string; studentName?: string; subject: string; status: string };
 type School = { schoolId: string; name: string };
 type Swap = { id: string; reason: string; proposedDate?: string; status: string };
@@ -389,10 +389,18 @@ function TeacherSchool({ id }: { id: string }) {
     <h2 className="font-bold">Nhiệm vụ được giao</h2>
     <Panel result={tasks}>{rows => rows.map(task => <div className="flex flex-wrap items-center gap-2" key={task.id}>
       <span>{task.title} · {task.status}</span>
-      {['todo', 'in_progress', 'blocked'].includes(task.status) && <>
-        <button className={button} disabled={mutation.busy} onClick={() => void mutation.save(base + '/tasks/' + task.id + '/progress', 'PUT', { status: 'in_progress' })}>Đang thực hiện</button>
-        <button className={button} disabled={mutation.busy} onClick={() => void mutation.save(base + '/tasks/' + task.id + '/progress', 'PUT', { status: 'blocked' })}>Báo vướng mắc</button>
-      </>}
+      {['todo', 'in_progress', 'blocked'].includes(task.status) && <form className="flex flex-wrap gap-2" onSubmit={event => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+        if (submitter) void mutation.save(base + '/tasks/' + task.id + '/progress', 'PUT', {
+          status: submitter.value, note: form.get('note'),
+        });
+      }}>
+        <input className={control} name="note" aria-label={'Phản hồi nhiệm vụ ' + task.title} placeholder="Phản hồi" maxLength={2000} />
+        <button className={button} value="in_progress" disabled={mutation.busy}>Đang thực hiện</button>
+        <button className={button} value="blocked" disabled={mutation.busy}>Báo vướng mắc</button>
+      </form>}
     </div>)}</Panel>
     <h2 className="font-bold">Lớp chủ nhiệm</h2>
     <Panel result={classes}>{rows => rows.length ? <Choose label="Lớp chủ nhiệm" value={classId} options={rows} onChange={id => {
@@ -676,6 +684,7 @@ export function DepartmentPortal() {
           <p role="status">{mutation.message}</p>
           <Panel result={tasks}>{items => items.map(task => <div key={task.id} className="mb-2 flex gap-2">
             <span>{task.title} · {task.status}</span>
+            {task.latestFeedback && <p>Phản hồi: {task.latestFeedback}</p>}
             {!['done', 'cancelled'].includes(task.status) && <button className={button} disabled={mutation.busy}
               onClick={() => void mutation.save(base + '/' + task.id + '/complete', 'PUT')}>Xác nhận hoàn thành</button>}
           </div>)}</Panel>

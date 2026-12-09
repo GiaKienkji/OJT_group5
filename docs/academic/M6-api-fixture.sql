@@ -152,6 +152,13 @@ CREATE TABLE public.tasks (
     due_at timestamptz,
     completed_at timestamptz
 );
+CREATE TABLE public.task_comments (
+    id uuid PRIMARY KEY,
+    task_id uuid NOT NULL REFERENCES public.tasks(id),
+    author_id uuid NOT NULL REFERENCES public.profiles(id),
+    body text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE public.meetings (
     id uuid PRIMARY KEY,
     school_id uuid NOT NULL REFERENCES public.schools(id),
