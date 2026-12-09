@@ -19,6 +19,12 @@ CREATE TABLE public.timetable_slots (id uuid PRIMARY KEY, period_id uuid, room_i
 CREATE TABLE public.attendance_sessions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teaching_assignment_id uuid, session_date date, slot_id uuid, taken_by uuid, status text DEFAULT 'draft', finalized_at timestamptz, UNIQUE(teaching_assignment_id, session_date, slot_id));
 CREATE TABLE public.attendance_records (session_id uuid REFERENCES public.attendance_sessions, student_id uuid, status text, note text, updated_at timestamptz DEFAULT now(), UNIQUE(session_id, student_id));
 CREATE TABLE public.substitutions (id uuid PRIMARY KEY, original_slot_id uuid, on_date date, substitute_staff_id uuid, confirmed_by uuid, status text);
+CREATE TABLE public.schedule_change_requests (
+    id uuid PRIMARY KEY, school_id uuid NOT NULL REFERENCES public.schools(id),
+    requester_id uuid NOT NULL REFERENCES public.profiles(id), slot_id uuid NOT NULL REFERENCES public.timetable_slots(id),
+    proposed_date date NOT NULL, request_type text NOT NULL, reason text NOT NULL, status text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE public.guardians (id uuid PRIMARY KEY, school_id uuid, user_id uuid, full_name text);
 CREATE TABLE public.student_guardians (student_id uuid, guardian_id uuid, verified_at timestamptz);
 CREATE TABLE public.conversations (id uuid PRIMARY KEY, school_id uuid, student_id uuid);

@@ -230,6 +230,21 @@ public sealed class Tv3PostgresTests
                 """, postgres);
             recordedComment.Parameters.AddWithValue("id", leaveId);
             Assert.Equal("Department review note", (string?)await recordedComment.ExecuteScalarAsync());
+
+            var swaps = $"/api/teacher/schools/{School}/schedule-changes";
+            var swap = new { slotId = Slot, proposedDate = date.AddDays(1), reason = "Fixture timetable change" };
+            Assert.Equal(HttpStatusCode.BadRequest, (await otherTeacher.PostAsJsonAsync(swaps, swap)).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PostAsJsonAsync(swaps,
+                swap with { proposedDate = date.AddDays(30) })).StatusCode);
+            var submittedSwap = await teacher.PostAsJsonAsync(swaps, swap);
+            Assert.Equal(HttpStatusCode.Created, submittedSwap.StatusCode);
+            var swapId = (await submittedSwap.Content.ReadFromJsonAsync<Identifier>())!.Id;
+            Assert.Equal(swapId, Assert.Single((await teacher.GetFromJsonAsync<Identifier[]>(swaps))!).Id);
+            Assert.Empty((await otherTeacher.GetFromJsonAsync<Identifier[]>(swaps))!);
+            var departmentRequests = (await teacher.GetFromJsonAsync<DepartmentRequest[]>(departmentPath + "/requests"))!;
+            Assert.Contains(departmentRequests, row => row.Id == swapId && row.Type == "schedule_change" && row.Status == "submitted");
+            Assert.Contains(departmentRequests, row => row.Id == leaveId && row.Type == "teacher_leave" && row.Status == "submitted");
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.GetAsync(departmentPath + "/requests")).StatusCode);
             var plan = new { title = "Fixture plan", startsOn = day, endsOn = day };
             Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync(departmentPath + "/plans", plan)).StatusCode);
             var planResponse = await teacher.PostAsJsonAsync(departmentPath + "/plans", plan);
@@ -327,6 +342,7 @@ public sealed class Tv3PostgresTests
     public sealed record DepartmentTask(Guid Id, string Status, DateTimeOffset? DueAt, string? LatestFeedback);
     public sealed record DepartmentGradeProgress(Guid AssignmentId, int EnteredScores, decimal MeanOutOfTen);
     public sealed record TeacherLeave(Guid Id, string Status);
+    public sealed record DepartmentRequest(Guid Id, string Type, string Status);
     public sealed record ChatEntry(bool IsMine);
     public sealed record MeetingSummary(int Accepted);
 

@@ -54,11 +54,13 @@ CREATE TABLE public.workflow_requests (
 CREATE TABLE public.schedule_change_requests (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     school_id uuid NOT NULL REFERENCES public.schools(id),
+    requester_id uuid REFERENCES public.profiles(id),
     slot_id uuid REFERENCES public.timetable_slots(id),
     proposed_date date,
     request_type text NOT NULL,
     reason text NOT NULL,
-    status text NOT NULL
+    status text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE public.substitutions ADD COLUMN request_id uuid REFERENCES public.schedule_change_requests(id);
 CREATE TABLE public.approval_steps (
