@@ -240,9 +240,9 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({ onNa
       {/* Row 1: 4 KPI Overview Cards */}
       <div className="animate-fade-up" style={{ animationDelay: '80ms' }}>
         <StudentOverviewCards
-          todayLessonsCount={data.todayLessonsCount}
-          attendanceRate={data.attendanceRate}
-          averageScore={data.academicSummary?.overallGpa ?? 8.6}
+          todayLessonsCount={data.todayLessonsCount ?? 0}
+          attendanceRate={data.attendanceRate ?? 0}
+          averageScore={data.academicSummary?.overallGpa ?? null}
           unreadAnnouncementsCount={effectiveUnreadCount}
           onNavigate={onNavigate}
         />
@@ -302,12 +302,16 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({ onNa
               <TrendingUp className="w-3.5 h-3.5 text-blue-600" />
               <span>Mục tiêu Điểm trung bình HK I (Mục tiêu: 9,0)</span>
             </span>
-            <span className="font-black text-blue-600">{(data.academicSummary?.overallGpa ?? 8.6).toFixed(1).replace('.', ',')} / 10</span>
+            <span className="font-black text-blue-600">
+              {data.academicSummary?.overallGpa != null
+                ? `${data.academicSummary.overallGpa.toFixed(1).replace('.', ',')} / 10`
+                : 'Chưa có dữ liệu'}
+            </span>
           </div>
           <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full transition-all duration-500"
-              style={{ width: `${Math.min(100, ((data.academicSummary?.overallGpa ?? 8.6) / 10) * 100)}%` }}
+              style={{ width: `${Math.min(100, ((data.academicSummary?.overallGpa ?? 0) / 10) * 100)}%` }}
             />
           </div>
         </div>
@@ -318,13 +322,13 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({ onNa
               <span>Tỷ lệ chuyên cần &amp; Bài tập hôm nay</span>
             </span>
             <span className="font-black text-emerald-600">
-              {(data.attendanceRate ?? 98.2).toFixed(1).replace('.', ',')}% &bull; {data.pendingHomeworkCount ?? 0} bài chưa nộp
+              {(data.attendanceRate ?? 0).toFixed(1).replace('.', ',')}% &bull; {data.pendingHomeworkCount ?? 0} bài chưa nộp
             </span>
           </div>
           <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-500"
-              style={{ width: `${Math.min(100, data.attendanceRate ?? 98.2)}%` }}
+              style={{ width: `${Math.min(100, data.attendanceRate ?? 0)}%` }}
             />
           </div>
         </div>
