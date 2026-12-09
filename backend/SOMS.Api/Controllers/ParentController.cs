@@ -167,9 +167,16 @@ public class ParentController : ControllerBase
     [HttpGet("children/{studentId:guid}/timetable")]
     [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(List<ChildTimetableItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetChildTimetable(Guid studentId, [FromQuery] int? weekday, CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (weekday.HasValue && (weekday.Value < 2 || weekday.Value > 8))
+        {
+            return BadRequest(new { message = "Thứ trong tuần không hợp lệ (chỉ chấp nhận từ 2 đến 8)." });
+        }
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem thời khóa biểu của học sinh này." });
 
