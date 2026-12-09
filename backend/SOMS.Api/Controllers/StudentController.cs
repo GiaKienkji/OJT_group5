@@ -206,16 +206,43 @@ public class StudentController : ControllerBase
         return Ok(changes);
     }
 
+    private static bool IsValidMonthFilter(string? month)
+    {
+        if (string.IsNullOrWhiteSpace(month)) return true;
+        var trimmed = month.Trim();
+        if (trimmed.Equals("all", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("tất cả", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        if (int.TryParse(trimmed, out var m)) return m >= 1 && m <= 12;
+        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^\d{4}-(0[1-9]|1[0-2])$")) return true;
+        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^Tháng\s*(0?[1-9]|1[0-2])(\/\d{4})?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+        return false;
+    }
+
     /// <summary>
     /// Báo cáo thống kê chuyên cần và lịch sử điểm danh.
     /// </summary>
     [HttpGet("attendance")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(AttendanceSummaryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetAttendance([FromQuery] string? semester, [FromQuery] string? month, [FromQuery] string? academicYear, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (!IsValidSemesterFilter(semester))
+        {
+            return BadRequest(new { message = "Bộ lọc học kỳ không hợp lệ (chấp nhận Học kỳ I, Học kỳ II, Cả năm)." });
+        }
+        if (!IsValidMonthFilter(month))
+        {
+            return BadRequest(new { message = "Bộ lọc tháng không hợp lệ (chấp nhận 1–12 hoặc YYYY-MM)." });
+        }
 
-        var attendance = await _studentPortalService.GetAttendanceAsync(userId, semester, month, academicYear, cancellationToken);
+        var attendance = await _studentPortalService.GetAttendanceAsync(userId, semester?.Trim(), month?.Trim(), academicYear?.Trim(), cancellationToken);
         return Ok(attendance);
     }
 
@@ -223,10 +250,13 @@ public class StudentController : ControllerBase
     /// Danh sách khiếu nại báo sai điểm danh của học sinh gửi tới GVCN & Giám thị.
     /// </summary>
     [HttpGet("attendance/disputes")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<StudentAttendanceDisputeDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetAttendanceDisputes(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var disputes = await _studentPortalService.GetAttendanceDisputesAsync(userId, cancellationToken);
         return Ok(disputes);
     }
@@ -235,11 +265,14 @@ public class StudentController : ControllerBase
     /// Gửi khiếu nại / báo sai trạng thái điểm danh cho một buổi học hoặc tiết học.
     /// </summary>
     [HttpPost("attendance/disputes")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(StudentAttendanceDisputeDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> CreateAttendanceDispute([FromBody] CreateAttendanceDisputeInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         if (string.IsNullOrWhiteSpace(input.AttendanceDate) || string.IsNullOrWhiteSpace(input.Reason))
         {
             return BadRequest(new { message = "Vui lòng chọn ngày điểm danh và nhập rõ lý do khiếu nại." });
@@ -257,7 +290,7 @@ public class StudentController : ControllerBase
     [ProducesResponseType(typeof(StudentAttendanceDisputeDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> ResolveAttendanceDispute([FromRoute] string id, [FromBody] ResolveAttendanceDisputeInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var resolved = await _studentPortalService.ResolveAttendanceDisputeAsync(userId, id, input.Approve, input.ResolutionNote, cancellationToken);
         return Ok(resolved);
     }

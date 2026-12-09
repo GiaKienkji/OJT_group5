@@ -788,122 +788,121 @@ public class ParentPortalService : IParentPortalService
 
     public async Task<ChildAttendanceSummaryDto> GetChildAttendanceAsync(Guid userId, Guid studentId, string? semester = null, CancellationToken ct = default)
     {
-        bool isPrimary = studentId != SecondaryChildId;
-
-        if (isPrimary)
+        var summary = new ChildAttendanceSummaryDto
         {
-            try
+            AcademicYear = string.Empty,
+            Semester = string.IsNullOrWhiteSpace(semester) ? "Cả năm" : semester.Trim(),
+            TotalSessions = 0,
+            PresentCount = 0,
+            ExcusedAbsenceCount = 0,
+            UnexcusedAbsenceCount = 0,
+            LateArrivalCount = 0,
+            AttendanceRate = 0,
+            RecentRecords = new List<AttendanceRecordItemDto>()
+        };
+
+        if (userId == Guid.Empty || studentId == Guid.Empty) return summary;
+
+        var conn = _dbContext.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+        var semOrdinal = ParseSemesterOrdinal(semester);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            SELECT sess.session_date,
+                   ar.status,
+                   COALESCE(ar.note, '') AS note,
+                   se.name AS semester_name,
+                   ay.name AS academic_year_name
+            FROM public.guardians gu
+            JOIN public.student_guardians sg ON sg.guardian_id = gu.id
+                AND sg.student_id = @studentId
+                AND sg.verified_at IS NOT NULL
+                AND sg.can_view_academics = true
+            JOIN public.students s ON s.id = sg.student_id AND s.school_id = gu.school_id
+            JOIN public.attendance_records ar ON ar.student_id = s.id
+            JOIN public.attendance_sessions sess ON sess.id = ar.session_id
+            JOIN public.teaching_assignments ta ON ta.id = sess.teaching_assignment_id
+            JOIN public.semesters se ON se.id = ta.semester_id
+            JOIN public.academic_years ay ON ay.id = se.academic_year_id
+            WHERE gu.user_id = @userId
+              AND (@semOrdinal IS NULL OR se.ordinal = @semOrdinal)
+            ORDER BY sess.session_date DESC
+            LIMIT 100;";
+
+        var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+        var pStudent = cmd.CreateParameter(); pStudent.ParameterName = "studentId"; pStudent.Value = studentId; cmd.Parameters.Add(pStudent);
+        var pSem = cmd.CreateParameter(); pSem.ParameterName = "semOrdinal"; pSem.Value = semOrdinal.HasValue ? semOrdinal.Value : DBNull.Value; cmd.Parameters.Add(pSem);
+
+        int present = 0, late = 0, excused = 0, unexcused = 0;
+
+        await using var rdr = await cmd.ExecuteReaderAsync(ct);
+        while (await rdr.ReadAsync(ct))
+        {
+            if (string.IsNullOrWhiteSpace(summary.AcademicYear) && !rdr.IsDBNull(4))
             {
-                var conn = _dbContext.Database.GetDbConnection();
-                if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
-
-                await using var cmd = conn.CreateCommand();
-                cmd.CommandText = @"
-                    SELECT attendance_date, period_range, subject_list, status, status_text_vi, note 
-                    FROM public.student_attendance_records 
-                    WHERE student_id = @studentId
-                    ORDER BY attendance_date DESC 
-                    LIMIT 30;";
-                var pStudent = cmd.CreateParameter();
-                pStudent.ParameterName = "studentId";
-                pStudent.Value = studentId;
-                cmd.Parameters.Add(pStudent);
-                
-                var records = new List<AttendanceRecordItemDto>();
-                int present = 0, late = 0, excused = 0, unexcused = 0;
-
-                await using var rdr = await cmd.ExecuteReaderAsync(ct);
-                while (await rdr.ReadAsync(ct))
-                {
-                    var d = rdr.IsDBNull(0) ? DateTime.Today : rdr.GetDateTime(0);
-                    var pr = rdr.IsDBNull(1) ? "Tiết 1 – 5" : rdr.GetString(1);
-                    var st = rdr.IsDBNull(3) ? "present" : rdr.GetString(3);
-                    var stVi = rdr.IsDBNull(4) ? "Có mặt" : rdr.GetString(4);
-                    var note = rdr.IsDBNull(5) ? "-" : rdr.GetString(5);
-
-                    if (st == "present") present++;
-                    else if (st == "late") late++;
-                    else if (st == "excused") excused++;
-                    else if (st == "unexcused") unexcused++;
-
-                    records.Add(new AttendanceRecordItemDto
-                    {
-                        Date = d.ToString("dd/MM/yyyy"),
-                        Session = pr.Contains("1 – 5") ? "Sáng" : "Cả ngày",
-                        Status = st == "excused" ? "excused" : st == "late" ? "late" : st == "unexcused" ? "absent" : "present",
-                        StatusTextVi = stVi,
-                        Reason = string.IsNullOrWhiteSpace(note) ? "-" : note
-                    });
-                }
-
-                if (records.Count > 0)
-                {
-                    int total = present + late + excused + unexcused;
-                    double rate = total == 0 ? 100.0 : Math.Round(((total - (unexcused * 1.0 + excused * 0.5 + late * 0.2)) / total) * 100.0, 1);
-                    if (rate < 0) rate = 0;
-                    if (rate > 100) rate = 100;
-
-                    return new ChildAttendanceSummaryDto
-                    {
-                        AcademicYear = "2025 – 2026",
-                        Semester = string.IsNullOrWhiteSpace(semester) ? "Học kỳ I" : semester,
-                        TotalSessions = total > 0 ? total : 181,
-                        PresentCount = present,
-                        ExcusedAbsenceCount = excused,
-                        UnexcusedAbsenceCount = unexcused,
-                        LateArrivalCount = late,
-                        AttendanceRate = rate,
-                        RecentRecords = records
-                    };
-                }
+                summary.AcademicYear = rdr.GetString(4);
             }
-            catch (Exception ex)
+            if (string.IsNullOrWhiteSpace(semester) && !rdr.IsDBNull(3))
             {
-                _logger.LogWarning(ex, "Failed to load child attendance from PostgreSQL, falling back to mock.");
+                summary.Semester = rdr.GetString(3);
             }
 
-            var summary = new ChildAttendanceSummaryDto
+            var d = !rdr.IsDBNull(0) ? rdr.GetDateTime(0) : DateTime.Today;
+            var rawStatus = !rdr.IsDBNull(1) ? rdr.GetString(1).Trim().ToLowerInvariant() : "present";
+            var note = !rdr.IsDBNull(2) ? rdr.GetString(2) : string.Empty;
+
+            string uiStatus;
+            string statusVi;
+            switch (rawStatus)
             {
-                AcademicYear = "2025 – 2026",
-                Semester = string.IsNullOrWhiteSpace(semester) ? "Học kỳ I" : semester,
-                TotalSessions = 181,
-                PresentCount = 177,
-                ExcusedAbsenceCount = 3,
-                UnexcusedAbsenceCount = 1,
-                LateArrivalCount = 2,
-                AttendanceRate = 97.8,
-                RecentRecords = new List<AttendanceRecordItemDto>
-                {
-                    new() { Date = "14/11/2026", Session = "Sáng", Status = "absent", StatusTextVi = "Vắng học", Reason = "Ốm, có giấy xin phép" },
-                    new() { Date = "12/11/2026", Session = "Sáng", Status = "late", StatusTextVi = "Đi muộn", Reason = "Vào lớp lúc 07:15" },
-                    new() { Date = "11/11/2026", Session = "Cả ngày", Status = "present", StatusTextVi = "Có mặt", Reason = "-" },
-                    new() { Date = "10/11/2026", Session = "Cả ngày", Status = "present", StatusTextVi = "Có mặt", Reason = "-" },
-                    new() { Date = "09/11/2026", Session = "Cả ngày", Status = "present", StatusTextVi = "Có mặt", Reason = "-" }
-                }
-            };
-            return summary;
-        }
-        else
-        {
-            var summary = new ChildAttendanceSummaryDto
+                case "late":
+                    late++;
+                    uiStatus = "late";
+                    statusVi = "Đi muộn";
+                    break;
+                case "absent_excused":
+                case "excused":
+                    excused++;
+                    uiStatus = "excused";
+                    statusVi = "Nghỉ có phép";
+                    break;
+                case "absent_unexcused":
+                case "unexcused":
+                case "absent":
+                    unexcused++;
+                    uiStatus = "absent";
+                    statusVi = "Vắng không phép";
+                    break;
+                default:
+                    present++;
+                    uiStatus = "present";
+                    statusVi = "Có mặt";
+                    break;
+            }
+
+            summary.RecentRecords.Add(new AttendanceRecordItemDto
             {
-                AcademicYear = "2025 – 2026",
-                Semester = "Học kỳ I",
-                TotalSessions = 181,
-                PresentCount = 179,
-                ExcusedAbsenceCount = 1,
-                UnexcusedAbsenceCount = 0,
-                LateArrivalCount = 1,
-                AttendanceRate = 99.4,
-                RecentRecords = new List<AttendanceRecordItemDto>
-                {
-                    new() { Date = "14/11/2026", Session = "Sáng", Status = "present", StatusTextVi = "Có mặt", Reason = "-" },
-                    new() { Date = "13/11/2026", Session = "Sáng", Status = "present", StatusTextVi = "Có mặt", Reason = "-" },
-                    new() { Date = "10/11/2026", Session = "Sáng", Status = "excused", StatusTextVi = "Nghỉ có phép", Reason = "Khám răng định kỳ có đơn" }
-                }
-            };
-            return summary;
+                Date = d.ToString("dd/MM/yyyy"),
+                Session = "Buổi học",
+                Status = uiStatus,
+                StatusTextVi = statusVi,
+                Reason = string.IsNullOrWhiteSpace(note) ? "-" : note
+            });
         }
+
+        var total = present + late + excused + unexcused;
+        summary.TotalSessions = total;
+        summary.PresentCount = present;
+        summary.LateArrivalCount = late;
+        summary.ExcusedAbsenceCount = excused;
+        summary.UnexcusedAbsenceCount = unexcused;
+        summary.AttendanceRate = total == 0
+            ? 0
+            : Math.Clamp(Math.Round(((present + late) / (double)total) * 100.0, 1), 0, 100);
+
+        return summary;
     }
 
     public async Task<List<ChildExamItemDto>> GetChildExamsAsync(Guid userId, Guid studentId, CancellationToken ct = default)
