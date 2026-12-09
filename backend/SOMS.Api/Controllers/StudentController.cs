@@ -158,7 +158,11 @@ public class StudentController : ControllerBase
     /// Tra cứu thời khóa biểu của học sinh (theo ngày hoặc cả tuần, có thể lọc buổi sáng/buổi chiều).
     /// </summary>
     [HttpGet("timetable")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<TimetableItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetTimetable(
         [FromQuery] int? weekday,
         [FromQuery] string? session,
@@ -167,8 +171,22 @@ public class StudentController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (weekday.HasValue && (weekday.Value < 2 || weekday.Value > 8))
+        {
+            return BadRequest(new { message = "Thứ trong tuần không hợp lệ (chỉ chấp nhận từ 2 đến 8)." });
+        }
+        if (!string.IsNullOrWhiteSpace(session) &&
+            !string.Equals(session.Trim(), "morning", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(session.Trim(), "afternoon", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { message = "Buổi học không hợp lệ (chỉ chấp nhận 'morning' hoặc 'afternoon')." });
+        }
+        if (weekNo.HasValue && (weekNo.Value < 1 || weekNo.Value > 52))
+        {
+            return BadRequest(new { message = "Số tuần học không hợp lệ (chỉ chấp nhận từ 1 đến 52)." });
+        }
 
-        var timetable = await _studentPortalService.GetTimetableAsync(userId, weekday, session, weekNo, semester, cancellationToken);
+        var timetable = await _studentPortalService.GetTimetableAsync(userId, weekday, session?.Trim(), weekNo, semester, cancellationToken);
         return Ok(timetable);
     }
 
@@ -176,7 +194,10 @@ public class StudentController : ControllerBase
     /// Danh sách thông báo thay đổi lịch học, dạy thay và chuyển phòng học.
     /// </summary>
     [HttpGet("timetable/changes")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<TimetableChangeNotificationDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetTimetableChanges(CancellationToken cancellationToken)
     {
         if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
@@ -360,7 +381,10 @@ public class StudentController : ControllerBase
     /// Lịch kiểm tra định kỳ và thi học kỳ.
     /// </summary>
     [HttpGet("exams")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<ExamItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetExams(CancellationToken cancellationToken)
     {
         if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
@@ -372,7 +396,10 @@ public class StudentController : ControllerBase
     /// Báo cáo tổng hợp lịch thi, thống kê và chi tiết bài kiểm tra theo học kỳ và năm học.
     /// </summary>
     [HttpGet("exams/summary")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(ExamScheduleSummaryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetExamScheduleSummary(
         [FromQuery] string? semester,
         [FromQuery] string? academicYear,

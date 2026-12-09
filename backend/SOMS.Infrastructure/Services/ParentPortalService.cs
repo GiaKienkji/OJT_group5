@@ -11,6 +11,8 @@ public class ParentPortalService : IParentPortalService
 {
     private readonly SomsDbContext _dbContext;
     private readonly ILogger<ParentPortalService> _logger;
+    private readonly AcademicScheduleStore _schedule;
+    private readonly TimeProvider _clock;
 
     // Default Child IDs for realistic simulation and multi-child support
     public static readonly Guid PrimaryChildId = Guid.Parse("11111111-1111-1111-1111-111111111111");
@@ -284,10 +286,16 @@ public class ParentPortalService : IParentPortalService
         }
     };
 
-    public ParentPortalService(SomsDbContext dbContext, ILogger<ParentPortalService> logger)
+    public ParentPortalService(
+        SomsDbContext dbContext,
+        ILogger<ParentPortalService> logger,
+        AcademicScheduleStore? schedule = null,
+        TimeProvider? clock = null)
     {
         _dbContext = dbContext;
         _logger = logger;
+        _schedule = schedule ?? new AcademicScheduleStore(dbContext);
+        _clock = clock ?? TimeProvider.System;
     }
 
     private static string MapRelationshipVi(string? relationship) => relationship?.Trim().ToLowerInvariant() switch
@@ -598,76 +606,38 @@ public class ParentPortalService : IParentPortalService
         return detail;
     }
 
-    public Task<List<ChildTimetableItemDto>> GetChildTimetableAsync(Guid userId, Guid studentId, int? weekday = null, CancellationToken ct = default)
+    public async Task<List<ChildTimetableItemDto>> GetChildTimetableAsync(Guid userId, Guid studentId, int? weekday = null, CancellationToken ct = default)
     {
-        bool isPrimary = studentId != SecondaryChildId;
+        if (userId == Guid.Empty || studentId == Guid.Empty) return new List<ChildTimetableItemDto>();
 
-        var items = new List<ChildTimetableItemDto>();
-
-        if (isPrimary)
+        var occurrences = await _schedule.ForLinkedChild(userId, studentId, _clock.GetUtcNow(), exams: false, ct);
+        var items = occurrences.Select(item =>
         {
-            // Class 11A1 timetable (matching the exact schedule)
-            items.AddRange(new[]
+            var tz = TimeZoneInfo.FindSystemTimeZoneById(item.Timezone);
+            var startLocal = TimeZoneInfo.ConvertTime(item.StartsAt, tz);
+            var endLocal = TimeZoneInfo.ConvertTime(item.EndsAt, tz);
+            var vnWeekday = item.OnDate.DayOfWeek == DayOfWeek.Sunday ? 8 : (int)item.OnDate.DayOfWeek + 1;
+            var periodNo = item.PeriodNo ?? 1;
+            return new ChildTimetableItemDto
             {
-                // Thứ 2 (Tuần 12: 09/11 – 15/11/2026)
-                new ChildTimetableItemDto { Weekday = 2, PeriodNo = 1, PeriodName = "Tiết 1", StartTime = "07:00", EndTime = "07:45", SubjectName = "Ngữ văn", SubjectCode = "VAN", TeacherName = "Cô Lê Thu Hà", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 2, PeriodNo = 2, PeriodName = "Tiết 2", StartTime = "07:50", EndTime = "08:35", SubjectName = "Toán", SubjectCode = "TOAN", TeacherName = "Thầy Nguyễn Văn Minh", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 2, PeriodNo = 3, PeriodName = "Tiết 3", StartTime = "08:50", EndTime = "09:35", SubjectName = "Tiếng Anh", SubjectCode = "ANH", TeacherName = "Cô Phạm Thị Mai", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 2, PeriodNo = 4, PeriodName = "Tiết 4", StartTime = "09:40", EndTime = "10:25", SubjectName = "Vật lí", SubjectCode = "LY", TeacherName = "Thầy Trần Quốc Bảo", RoomName = "A203" },
+                Weekday = vnWeekday,
+                PeriodNo = periodNo,
+                PeriodName = $"Tiết {periodNo}",
+                StartTime = startLocal.ToString("HH:mm"),
+                EndTime = endLocal.ToString("HH:mm"),
+                SubjectName = item.SubjectName,
+                SubjectCode = item.SubjectCode ?? string.Empty,
+                TeacherName = item.TeacherName ?? string.Empty,
+                RoomName = item.RoomCode ?? string.Empty
+            };
+        }).AsEnumerable();
 
-                // Thứ 3
-                new ChildTimetableItemDto { Weekday = 3, PeriodNo = 1, PeriodName = "Tiết 1", StartTime = "07:00", EndTime = "07:45", SubjectName = "Hóa học", SubjectCode = "HOA", TeacherName = "Cô Đỗ Mai Lan", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 3, PeriodNo = 2, PeriodName = "Tiết 2", StartTime = "07:50", EndTime = "08:35", SubjectName = "Sinh học", SubjectCode = "SINH", TeacherName = "Thầy Hoàng Trọng Nghĩa", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 3, PeriodNo = 3, PeriodName = "Tiết 3", StartTime = "08:50", EndTime = "09:35", SubjectName = "Toán", SubjectCode = "TOAN", TeacherName = "Thầy Nguyễn Văn Minh", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 3, PeriodNo = 4, PeriodName = "Tiết 4", StartTime = "09:40", EndTime = "10:25", SubjectName = "Tin học", SubjectCode = "TIN", TeacherName = "Cô Đặng Thu Trang", RoomName = "Lab 1" },
-
-                // Thứ 4
-                new ChildTimetableItemDto { Weekday = 4, PeriodNo = 1, PeriodName = "Tiết 1", StartTime = "07:00", EndTime = "07:45", SubjectName = "Tiếng Anh", SubjectCode = "ANH", TeacherName = "Cô Phạm Thị Mai", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 4, PeriodNo = 2, PeriodName = "Tiết 2", StartTime = "07:50", EndTime = "08:35", SubjectName = "Ngữ văn", SubjectCode = "VAN", TeacherName = "Cô Lê Thu Hà", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 4, PeriodNo = 3, PeriodName = "Tiết 3", StartTime = "08:50", EndTime = "09:35", SubjectName = "Lịch sử", SubjectCode = "SU", TeacherName = "Cô Phan Hoàng Oanh", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 4, PeriodNo = 4, PeriodName = "Tiết 4", StartTime = "09:40", EndTime = "10:25", SubjectName = "Địa lí", SubjectCode = "DIA", TeacherName = "Thầy Bùi Minh Đức", RoomName = "A203" },
-
-                // Thứ 5
-                new ChildTimetableItemDto { Weekday = 5, PeriodNo = 1, PeriodName = "Tiết 1", StartTime = "07:00", EndTime = "07:45", SubjectName = "Vật lí", SubjectCode = "LY", TeacherName = "Thầy Trần Quốc Bảo", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 5, PeriodNo = 2, PeriodName = "Tiết 2", StartTime = "07:50", EndTime = "08:35", SubjectName = "Hóa học", SubjectCode = "HOA", TeacherName = "Cô Đỗ Mai Lan", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 5, PeriodNo = 3, PeriodName = "Tiết 3", StartTime = "08:50", EndTime = "09:35", SubjectName = "Toán", SubjectCode = "TOAN", TeacherName = "Thầy Nguyễn Văn Minh", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 5, PeriodNo = 4, PeriodName = "Tiết 4", StartTime = "09:40", EndTime = "10:25", SubjectName = "GDQP-AN", SubjectCode = "QP", TeacherName = "Thầy Mai Văn Trọng", RoomName = "Sân GDTC" },
-
-                // Thứ 6
-                new ChildTimetableItemDto { Weekday = 6, PeriodNo = 1, PeriodName = "Tiết 1", StartTime = "07:00", EndTime = "07:45", SubjectName = "Toán", SubjectCode = "TOAN", TeacherName = "Thầy Nguyễn Văn Minh", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 6, PeriodNo = 2, PeriodName = "Tiết 2", StartTime = "07:50", EndTime = "08:35", SubjectName = "Ngữ văn", SubjectCode = "VAN", TeacherName = "Cô Lê Thu Hà", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 6, PeriodNo = 3, PeriodName = "Tiết 3", StartTime = "08:50", EndTime = "09:35", SubjectName = "Tiếng Anh", SubjectCode = "ANH", TeacherName = "Cô Phạm Thị Mai", RoomName = "A203" },
-                new ChildTimetableItemDto { Weekday = 6, PeriodNo = 4, PeriodName = "Tiết 4", StartTime = "09:40", EndTime = "10:25", SubjectName = "Sinh hoạt lớp", SubjectCode = "SHL", TeacherName = "Cô Lê Thu Hà", RoomName = "A203" },
-
-                // Thứ 7
-                new ChildTimetableItemDto { Weekday = 7, PeriodNo = 1, PeriodName = "Tiết 1", StartTime = "07:30", EndTime = "08:15", SubjectName = "Hoạt động trải nghiệm", SubjectCode = "HNTN", TeacherName = "Đoàn Trường", RoomName = "Hội trường" },
-                new ChildTimetableItemDto { Weekday = 7, PeriodNo = 2, PeriodName = "Tiết 2", StartTime = "08:20", EndTime = "09:05", SubjectName = "CLB Học thuật", SubjectCode = "CLB", TeacherName = "Cô Phạm Thị Mai", RoomName = "A203" }
-            });
-        }
-        else
+        if (weekday.HasValue && weekday.Value >= 2 && weekday.Value <= 8)
         {
-            // Class 8A2 timetable
-            items.AddRange(new[]
-            {
-                new ChildTimetableItemDto { Weekday = 2, PeriodNo = 1, PeriodName = "Tiết 1", StartTime = "07:15", EndTime = "08:00", SubjectName = "Ngữ văn", SubjectCode = "VAN", TeacherName = "Cô Nguyễn Thị Loan", RoomName = "B102" },
-                new ChildTimetableItemDto { Weekday = 2, PeriodNo = 2, PeriodName = "Tiết 2", StartTime = "08:05", EndTime = "08:50", SubjectName = "Toán", SubjectCode = "TOAN", TeacherName = "Thầy Hoàng Văn Phúc", RoomName = "B102" },
-                new ChildTimetableItemDto { Weekday = 2, PeriodNo = 3, PeriodName = "Tiết 3", StartTime = "09:05", EndTime = "09:50", SubjectName = "KHTN (Lý)", SubjectCode = "KHTN", TeacherName = "Thầy Phạm Tuấn Anh", RoomName = "B102" },
-                new ChildTimetableItemDto { Weekday = 2, PeriodNo = 4, PeriodName = "Tiết 4", StartTime = "09:55", EndTime = "10:40", SubjectName = "Tiếng Anh", SubjectCode = "ANH", TeacherName = "Cô Đào Thu Hà", RoomName = "B102" },
-
-                new ChildTimetableItemDto { Weekday = 3, PeriodNo = 1, PeriodName = "Tiết 1", StartTime = "07:15", EndTime = "08:00", SubjectName = "Toán", SubjectCode = "TOAN", TeacherName = "Thầy Hoàng Văn Phúc", RoomName = "B102" },
-                new ChildTimetableItemDto { Weekday = 3, PeriodNo = 2, PeriodName = "Tiết 2", StartTime = "08:05", EndTime = "08:50", SubjectName = "Lịch sử & Địa lý", SubjectCode = "LS_DL", TeacherName = "Thầy Lê Minh", RoomName = "B102" },
-                new ChildTimetableItemDto { Weekday = 3, PeriodNo = 3, PeriodName = "Tiết 3", StartTime = "09:05", EndTime = "09:50", SubjectName = "Tin học", SubjectCode = "TIN", TeacherName = "Cô Ngô Minh Nguyệt", RoomName = "Phòng Máy 1" },
-                new ChildTimetableItemDto { Weekday = 3, PeriodNo = 4, PeriodName = "Tiết 4", StartTime = "09:55", EndTime = "10:40", SubjectName = "GDCD", SubjectCode = "GDCD", TeacherName = "Cô Vũ Thị Hoa", RoomName = "B102" }
-            });
+            items = items.Where(i => i.Weekday == weekday.Value);
         }
 
-        var query = items.AsEnumerable();
-        if (weekday.HasValue && weekday >= 2 && weekday <= 7)
-        {
-            query = query.Where(i => i.Weekday == weekday.Value);
-        }
-
-        return Task.FromResult(query.OrderBy(i => i.Weekday).ThenBy(i => i.PeriodNo).ToList());
+        return items.OrderBy(i => i.Weekday).ThenBy(i => i.PeriodNo).ToList();
     }
 
     public Task<ChildGradesSummaryDto> GetChildGradesAsync(Guid userId, Guid studentId, string? semester = null, string? academicYear = null, CancellationToken ct = default)
@@ -945,72 +915,32 @@ public class ParentPortalService : IParentPortalService
         }
     }
 
-    public Task<List<ChildExamItemDto>> GetChildExamsAsync(Guid userId, Guid studentId, CancellationToken ct = default)
+    public async Task<List<ChildExamItemDto>> GetChildExamsAsync(Guid userId, Guid studentId, CancellationToken ct = default)
     {
-        bool isPrimary = studentId != SecondaryChildId;
+        if (userId == Guid.Empty || studentId == Guid.Empty) return new List<ChildExamItemDto>();
 
-        if (isPrimary)
+        var now = _clock.GetUtcNow();
+        var occurrences = await _schedule.ForLinkedChild(userId, studentId, now, exams: true, ct);
+        return occurrences.Select(item =>
         {
-            var exams = new List<ChildExamItemDto>
+            var tz = TimeZoneInfo.FindSystemTimeZoneById(item.Timezone);
+            var startLocal = TimeZoneInfo.ConvertTime(item.StartsAt, tz);
+            var endLocal = TimeZoneInfo.ConvertTime(item.EndsAt, tz);
+            var duration = Math.Max(0, (int)Math.Round((item.EndsAt - item.StartsAt).TotalMinutes));
+            var status = item.EndsAt < now ? "completed" : "upcoming";
+            return new ChildExamItemDto
             {
-                new()
-                {
-                    Id = Guid.Parse("60000000-0000-0000-0000-000000000001"),
-                    SubjectName = "Ngữ văn",
-                    ExamName = "Kiểm tra giữa kỳ – Ngữ văn",
-                    ExamDate = "12/11/2026",
-                    StartTime = "Tiết 3 (08:50 – 09:35)",
-                    DurationMinutes = 45,
-                    RoomName = "Phòng A203",
-                    SeatNumber = "SBD-HS110045",
-                    Status = "upcoming"
-                },
-                new()
-                {
-                    Id = Guid.Parse("60000000-0000-0000-0000-000000000002"),
-                    SubjectName = "Toán",
-                    ExamName = "Kiểm tra giữa kỳ – Toán",
-                    ExamDate = "14/11/2026",
-                    StartTime = "Tiết 2 (07:50 – 08:35)",
-                    DurationMinutes = 45,
-                    RoomName = "Phòng A203",
-                    SeatNumber = "SBD-HS110045",
-                    Status = "upcoming"
-                },
-                new()
-                {
-                    Id = Guid.Parse("60000000-0000-0000-0000-000000000003"),
-                    SubjectName = "Tiếng Anh",
-                    ExamName = "Kiểm tra giữa kỳ – Tiếng Anh",
-                    ExamDate = "17/11/2026",
-                    StartTime = "Tiết 4 (09:40 – 10:25)",
-                    DurationMinutes = 45,
-                    RoomName = "Phòng A203",
-                    SeatNumber = "SBD-HS110045",
-                    Status = "upcoming"
-                }
+                Id = item.Id,
+                SubjectName = item.SubjectName,
+                ExamName = $"Kiểm tra – {item.SubjectName}",
+                ExamDate = startLocal.ToString("dd/MM/yyyy"),
+                StartTime = $"{startLocal:HH:mm} – {endLocal:HH:mm}",
+                DurationMinutes = duration,
+                RoomName = item.RoomCode ?? string.Empty,
+                SeatNumber = string.Empty,
+                Status = status
             };
-            return Task.FromResult(exams);
-        }
-        else
-        {
-            var exams = new List<ChildExamItemDto>
-            {
-                new()
-                {
-                    Id = Guid.Parse("60000000-0000-0000-0000-000000000004"),
-                    SubjectName = "Toán 8",
-                    ExamName = "Kiểm tra định kỳ Đợt 2",
-                    ExamDate = "21/01/2026",
-                    StartTime = "08:15",
-                    DurationMinutes = 60,
-                    RoomName = "Phòng B102",
-                    SeatNumber = "SBD-08012",
-                    Status = "upcoming"
-                }
-            };
-            return Task.FromResult(exams);
-        }
+        }).ToList();
     }
 
     private static string NormalizeAcademicYear(string? value)

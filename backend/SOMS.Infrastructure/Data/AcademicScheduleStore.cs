@@ -119,6 +119,41 @@ public sealed class AcademicScheduleStore(SomsDbContext db)
             && enrollment.EnrolledOn <= item.OnDate && (enrollment.LeftOn == null || enrollment.LeftOn > item.OnDate))).ToList();
     }
 
+    public async Task<List<ScheduleOccurrence>> ForLinkedChild(Guid parentUserId, Guid studentId, DateTimeOffset now,
+        bool exams, CancellationToken ct)
+    {
+        var school = (await db.Database.SqlQuery<StudentScheduleSchool>($"""
+            SELECT sc.id AS "Id", ({now} AT TIME ZONE sc.timezone)::date AS "Today"
+            FROM public.guardians g
+            JOIN public.student_guardians sg ON sg.guardian_id = g.id
+                AND sg.student_id = {studentId}
+                AND sg.verified_at IS NOT NULL
+                AND sg.can_view_academics = true
+            JOIN public.students st ON st.id = sg.student_id AND st.school_id = g.school_id
+            JOIN public.schools sc ON sc.id = st.school_id AND sc.status = 'active'
+            WHERE g.user_id = {parentUserId}
+            LIMIT 1
+            """).ToListAsync(ct)).SingleOrDefault();
+        if (school == null) return [];
+
+        var from = exams
+            ? school.Today
+            : school.Today.AddDays(-(((int)school.Today.DayOfWeek + 6) % 7));
+        var to = exams ? school.Today.AddDays(90) : from.AddDays(6);
+
+        var enrollments = await db.Database.SqlQuery<ScheduleEnrollment>($"""
+            SELECT e.class_id AS "ClassId", e.enrolled_on AS "EnrolledOn", e.left_on AS "LeftOn"
+            FROM public.class_enrollments e
+            WHERE e.student_id = {studentId}
+              AND e.enrolled_on <= {to} AND (e.left_on IS NULL OR e.left_on > {from})
+            """).ToListAsync(ct);
+        if (enrollments.Count == 0) return [];
+
+        var items = exams ? await Exams(school.Id, from, to, ct) : await Lessons(school.Id, from, to, ct);
+        return items.Where(item => enrollments.Any(enrollment => enrollment.ClassId == item.ClassId
+            && enrollment.EnrolledOn <= item.OnDate && (enrollment.LeftOn == null || enrollment.LeftOn > item.OnDate))).ToList();
+    }
+
     public static bool Overlaps(DateTimeOffset starts, DateTimeOffset ends, ScheduleOccurrence existing) =>
         existing.StartsAt < ends && starts < existing.EndsAt;
 }

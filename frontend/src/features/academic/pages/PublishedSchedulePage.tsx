@@ -26,18 +26,50 @@ export function PublishedSchedulePage({ examsOnly = false }: { examsOnly?: boole
   const [to, setTo] = useState('');
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const [rows, setRows] = useState<CalendarRow[]>([]);
+  const [selectedClass, setSelectedClass] = useState('');
+  const [kindFilter, setKindFilter] = useState<'all' | 'lesson' | 'exam' | 'substitution'>('all');
   const [loadingScope, setLoadingScope] = useState(true);
   const [loadingData, setLoadingData] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const shown = examsOnly ? rows.filter(item => item.kind === 'exam') : rows;
+
+  const selectedSchool = schools.find(item => item.id === schoolId);
+  const availableClasses = Array.from(new Set(rows.map(item => item.classCode).filter(Boolean))).sort();
+  const shown = rows.filter(item => {
+    if (examsOnly && item.kind !== 'exam') return false;
+    if (!examsOnly) {
+      if (kindFilter === 'lesson' && (item.kind !== 'lesson' || item.staffId !== item.originalStaffId)) return false;
+      if (kindFilter === 'exam' && item.kind !== 'exam') return false;
+      if (kindFilter === 'substitution' && (item.kind !== 'lesson' || item.staffId === item.originalStaffId)) return false;
+    }
+    if (selectedClass && item.classCode !== selectedClass) return false;
+    return true;
+  });
 
   function pick(school: CalendarSchool | undefined) {
     const start = school?.today ?? '';
     const end = start ? addDays(start, 6) : '';
     setFrom(start); setTo(end); setSchoolId(school?.id ?? '');
+    setSelectedClass(''); setKindFilter('all');
     setRows([]); setError('');
     setRange(school ? { from: start, to: end } : null);
+  }
+
+  function applyQuickRange(mode: 'today' | 'thisWeek' | 'nextWeek') {
+    const base = selectedSchool?.today || from;
+    if (!base) return;
+    let start = base;
+    let end = base;
+    if (mode === 'thisWeek') {
+      end = addDays(base, 6);
+    } else if (mode === 'nextWeek') {
+      start = addDays(base, 7);
+      end = addDays(base, 13);
+    }
+    setFrom(start);
+    setTo(end);
+    setError('');
+    setRange({ from: start, to: end });
   }
 
   useEffect(() => {
@@ -66,6 +98,11 @@ export function PublishedSchedulePage({ examsOnly = false }: { examsOnly?: boole
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (from && to && to < from) {
+      setError('Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.');
+      return;
+    }
+    setError('');
     setRange({ from, to });
   }
 
@@ -80,13 +117,34 @@ export function PublishedSchedulePage({ examsOnly = false }: { examsOnly?: boole
         {schools.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select>
     </label>}
-    {schoolId && <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
-      <label className="grid gap-1">Từ ngày<input type="date" required className={field} value={from}
-        onChange={event => setFrom(event.target.value)} /></label>
-      <label className="grid gap-1">Đến ngày<input type="date" required min={from} className={field} value={to}
-        onChange={event => setTo(event.target.value)} /></label>
-      <button className={field} disabled={loadingData}>Xem lịch</button>
-    </form>}
+    {schoolId && <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={field} disabled={loadingData} onClick={() => applyQuickRange('today')}>Hôm nay</button>
+        <button type="button" className={field} disabled={loadingData} onClick={() => applyQuickRange('thisWeek')}>Tuần này</button>
+        <button type="button" className={field} disabled={loadingData} onClick={() => applyQuickRange('nextWeek')}>Tuần sau</button>
+      </div>
+      <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
+        <label className="grid gap-1">Từ ngày<input type="date" required className={field} value={from}
+          onChange={event => setFrom(event.target.value)} /></label>
+        <label className="grid gap-1">Đến ngày<input type="date" required min={from} className={field} value={to}
+          onChange={event => setTo(event.target.value)} /></label>
+        {availableClasses.length > 1 && <label className="grid gap-1">Lớp
+          <select className={field} value={selectedClass} onChange={event => setSelectedClass(event.target.value)}>
+            <option value="">Tất cả lớp</option>
+            {availableClasses.map(code => <option key={code} value={code}>{code}</option>)}
+          </select>
+        </label>}
+        {!examsOnly && <label className="grid gap-1">Loại lịch
+          <select className={field} value={kindFilter} onChange={event => setKindFilter(event.target.value as 'all' | 'lesson' | 'exam' | 'substitution')}>
+            <option value="all">Tất cả</option>
+            <option value="lesson">Tiết học</option>
+            <option value="exam">Kiểm tra</option>
+            <option value="substitution">Dạy thay</option>
+          </select>
+        </label>}
+        <button className={field} disabled={loadingData}>Xem lịch</button>
+      </form>
+    </div>}
     {(loadingScope || loadingData) && <p role="status">Đang tải lịch.</p>}
     {error && <p role="alert">{error}{' '}
       {schoolId && <button className="underline" onClick={() => setRetry(value => value + 1)}>Thử lại</button>}</p>}
