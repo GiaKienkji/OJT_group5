@@ -1,10 +1,10 @@
 CREATE TABLE public.profiles (id uuid PRIMARY KEY);
 CREATE TABLE public.schools (id uuid PRIMARY KEY, name text, timezone text, status text);
 CREATE TABLE public.school_memberships (user_id uuid, school_id uuid, role_code text, status text, valid_from date, valid_to date);
-CREATE TABLE public.departments (id uuid PRIMARY KEY, school_id uuid, head_teacher_id uuid);
+CREATE TABLE public.departments (id uuid PRIMARY KEY, school_id uuid, head_teacher_id uuid, name text NOT NULL);
 CREATE TABLE public.staff (id uuid PRIMARY KEY, school_id uuid, user_id uuid, full_name text, kind text, employment_status text, department_id uuid);
 CREATE TABLE public.academic_years (id uuid PRIMARY KEY, school_id uuid, status text);
-CREATE TABLE public.semesters (id uuid PRIMARY KEY, academic_year_id uuid, start_date date, end_date date);
+CREATE TABLE public.semesters (id uuid PRIMARY KEY, academic_year_id uuid, start_date date, end_date date, name text NOT NULL);
 CREATE TABLE public.classes (id uuid PRIMARY KEY, school_id uuid, academic_year_id uuid, name text, homeroom_staff_id uuid);
 CREATE TABLE public.academic_homeroom_assignments (class_id uuid, staff_id uuid, starts_on date, ends_before date);
 CREATE TABLE public.students (id uuid PRIMARY KEY, school_id uuid, full_name text);
@@ -30,3 +30,13 @@ CREATE TABLE public.approval_steps (request_id uuid REFERENCES public.workflow_r
 CREATE TABLE public.meetings (id uuid PRIMARY KEY, school_id uuid, class_id uuid, department_id uuid, title text, starts_at timestamptz, ends_at timestamptz, organizer_id uuid, location text);
 CREATE TABLE public.meeting_rsvps (meeting_id uuid REFERENCES public.meetings, user_id uuid, response text DEFAULT 'pending', responded_at timestamptz, PRIMARY KEY (meeting_id, user_id));
 CREATE TABLE public.notifications (user_id uuid, title text, message text, kind text, payload jsonb);
+CREATE TABLE public.assets (id uuid PRIMARY KEY, school_id uuid NOT NULL, name text NOT NULL, status text NOT NULL);
+CREATE TABLE public.asset_incidents (
+    id uuid PRIMARY KEY,
+    asset_id uuid NOT NULL REFERENCES public.assets,
+    reported_by uuid NOT NULL,
+    priority text NOT NULL,
+    description text NOT NULL,
+    status text NOT NULL,
+    reported_at timestamptz NOT NULL DEFAULT now()
+);

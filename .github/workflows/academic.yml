@@ -36,6 +36,7 @@ jobs:
       PGPASSWORD: academic-ci
       ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=55432;Database=soms_tv4_integration;Username=postgres;Password=academic-ci
       SOMS_ACADEMIC_TEST_DB: Host=127.0.0.1;Port=55432;Database=academic_m0_test;Username=postgres;Password=academic-ci
+      SOMS_TV3_TEST_POSTGRES: Host=127.0.0.1;Port=55432;Database=postgres;Username=postgres;Password=academic-ci
       SOMS_ACADEMIC_DEMO_PASSWORD: Disposable-academic-ci-only!
       SOMS_DEMO_URL: http://127.0.0.1:5173
       ASPNETCORE_ENVIRONMENT: Testing

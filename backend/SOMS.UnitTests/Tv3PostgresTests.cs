@@ -29,6 +29,14 @@ public sealed class Tv3PostgresTests
     private static readonly Guid Slot = Guid.NewGuid();
     private static readonly Guid Substitute = Guid.NewGuid();
     private static readonly Guid Department = Guid.NewGuid();
+    private static readonly Guid OtherSchool = Guid.NewGuid();
+    private static readonly Guid Asset = Guid.NewGuid();
+    private static readonly Guid OtherAsset = Guid.NewGuid();
+    private static readonly Guid Semester = Guid.NewGuid();
+    private static readonly Guid EmptySemester = Guid.NewGuid();
+    private static readonly Guid OtherTeacher = Guid.NewGuid();
+    private static readonly Guid OtherStaff = Guid.NewGuid();
+    private static readonly Guid OtherDepartment = Guid.NewGuid();
 
     [Tv3PostgresFact]
     public async Task TeacherAndParent_UseScopedPostgresWorkflows()
@@ -72,11 +80,13 @@ public sealed class Tv3PostgresTests
             using var teacher = Actor(factory, Teacher);
             using var parent = Actor(factory, Parent);
             using var other = Actor(factory, Other);
+            using var otherTeacher = Actor(factory, OtherTeacher);
 
             var assignmentPath = $"/api/teacher/assignments/{Assignment}";
             var initial = await teacher.GetAsync(assignmentPath + "/gradebook");
             Assert.Equal(HttpStatusCode.OK, initial.StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(assignmentPath + "/gradebook")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.GetAsync(assignmentPath + "/gradebook")).StatusCode);
             var created = await teacher.PostAsJsonAsync(assignmentPath + "/assessments",
                 new { name = "Fixture assessment", kind = "regular", maxScore = 10, weight = 1 });
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -91,6 +101,39 @@ public sealed class Tv3PostgresTests
             var attendance = new { finalize = true, marks = new[] { new { studentId = Student, status = "present" } } };
             Assert.Equal(HttpStatusCode.OK, (await teacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await teacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
+
+            var summaryPath = $"/api/teacher/schools/{School}/homeroom/{Class}/summary";
+            var summary = (await teacher.GetFromJsonAsync<HomeroomSummary>(summaryPath))!;
+            Assert.Equal(2, summary.Semesters.Length);
+            Assert.Equal(1, Assert.Single(summary.Attendance).Present);
+            Assert.Equal(8m, Assert.Single(summary.Grades).MeanOutOfTen);
+            var selected = (await teacher.GetFromJsonAsync<HomeroomSummary>($"{summaryPath}?semesterId={Semester}"))!;
+            Assert.Equal(1, Assert.Single(selected.Attendance).Present);
+            Assert.Equal(8m, Assert.Single(selected.Grades).MeanOutOfTen);
+            var empty = (await teacher.GetFromJsonAsync<HomeroomSummary>($"{summaryPath}?semesterId={EmptySemester}"))!;
+            Assert.Equal(0, Assert.Single(empty.Attendance).Present);
+            Assert.Empty(empty.Grades);
+            Assert.Equal(HttpStatusCode.NotFound, (await teacher.GetAsync($"{summaryPath}?semesterId={Guid.NewGuid()}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(summaryPath)).StatusCode);
+
+            var incidents = $"/api/teacher/schools/{School}/asset-incidents";
+            var incidentInput = new { priority = "medium", description = "Fixture incident" };
+            Assert.Equal(HttpStatusCode.NotFound, (await parent.GetAsync(incidents)).StatusCode);
+            Assert.Empty((await otherTeacher.GetFromJsonAsync<Incident[]>(incidents))!);
+            Assert.Equal(HttpStatusCode.NotFound, (await teacher.GetAsync($"/api/teacher/schools/{OtherSchool}/asset-incidents")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await teacher.PostAsJsonAsync(
+                $"/api/teacher/schools/{School}/assets/{OtherAsset}/incidents", incidentInput)).StatusCode);
+            var incidentPath = $"/api/teacher/schools/{School}/assets/{Asset}/incidents";
+            Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PostAsJsonAsync(
+                incidentPath, new { priority = "invalid", description = "Fixture incident" })).StatusCode);
+            var report = await teacher.PostAsJsonAsync(incidentPath, incidentInput);
+            Assert.Equal(HttpStatusCode.Created, report.StatusCode);
+            var incidentId = (await report.Content.ReadFromJsonAsync<Identifier>())!.Id;
+            Assert.Equal("open", Assert.Single((await teacher.GetFromJsonAsync<Incident[]>(incidents))!).Status);
+            await Execute(postgres, $"UPDATE public.asset_incidents SET status='closed' WHERE id='{incidentId}'");
+            var closedIncident = Assert.Single((await teacher.GetFromJsonAsync<Incident[]>(incidents))!);
+            Assert.Equal(incidentId, closedIncident.Id);
+            Assert.Equal("closed", closedIncident.Status);
 
             var acknowledgement = $"/api/teacher/schools/{School}/substitutions/{Substitute}/acknowledge";
             Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsync(acknowledgement, null)).StatusCode);
@@ -125,6 +168,11 @@ public sealed class Tv3PostgresTests
             Assert.Equal(HttpStatusCode.NotFound, (await parent.GetAsync(thread + Teacher + "/messages")).StatusCode);
 
             var departmentPath = $"/api/department/{Department}";
+            var departments = (await teacher.GetFromJsonAsync<DepartmentTeacher[]>("/api/department/teaching"))!;
+            var departmentTeacher = Assert.Single(departments);
+            Assert.Equal(Department, departmentTeacher.DepartmentId);
+            Assert.Equal(2, departmentTeacher.WeeklyPeriods);
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.GetAsync(departmentPath + "/plans")).StatusCode);
             var plan = new { title = "Fixture plan", startsOn = day, endsOn = day };
             Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync(departmentPath + "/plans", plan)).StatusCode);
             var planResponse = await teacher.PostAsJsonAsync(departmentPath + "/plans", plan);
@@ -153,27 +201,37 @@ public sealed class Tv3PostgresTests
     private static Task Seed(NpgsqlConnection connection, string day, int weekday)
     {
         var year = Guid.NewGuid();
-        var term = Guid.NewGuid();
         var subject = Guid.NewGuid();
         var version = Guid.NewGuid();
         var period = Guid.NewGuid();
         var guardian = Guid.NewGuid();
         return Execute(connection, $"""
-            INSERT INTO profiles VALUES ('{Teacher}'), ('{Parent}'), ('{Other}');
+            INSERT INTO profiles VALUES ('{Teacher}'), ('{Parent}'), ('{Other}'), ('{OtherTeacher}');
             INSERT INTO schools VALUES ('{School}', 'Fixture school', 'UTC', 'active');
+            INSERT INTO schools VALUES ('{OtherSchool}', 'Other fixture school', 'UTC', 'active');
+            INSERT INTO assets VALUES ('{Asset}', '{School}', 'Fixture asset', 'working'),
+                ('{OtherAsset}', '{OtherSchool}', 'Other fixture asset', 'working');
+            INSERT INTO asset_incidents (id, asset_id, reported_by, priority, description, status)
+                VALUES (gen_random_uuid(), '{Asset}', '{Other}', 'medium', 'Another report', 'open'),
+                       (gen_random_uuid(), '{OtherAsset}', '{Teacher}', 'medium', 'Report from another school', 'open');
             INSERT INTO school_memberships VALUES ('{Teacher}', '{School}', 'teacher', 'active', NULL, NULL),
                 ('{Teacher}', '{School}', 'head_of_department', 'active', NULL, NULL),
-                ('{Parent}', '{School}', 'parent', 'active', NULL, NULL);
-            INSERT INTO departments VALUES ('{Department}', '{School}', '{Staff}');
-            INSERT INTO staff VALUES ('{Staff}', '{School}', '{Teacher}', 'Fixture teacher', 'teacher', 'active', '{Department}');
+                ('{Parent}', '{School}', 'parent', 'active', NULL, NULL),
+                ('{OtherTeacher}', '{School}', 'teacher', 'active', NULL, NULL),
+                ('{OtherTeacher}', '{School}', 'head_of_department', 'active', NULL, NULL);
+            INSERT INTO departments VALUES ('{Department}', '{School}', '{Staff}', 'Fixture department'),
+                ('{OtherDepartment}', '{School}', '{OtherStaff}', 'Other department');
+            INSERT INTO staff VALUES ('{Staff}', '{School}', '{Teacher}', 'Fixture teacher', 'teacher', 'active', '{Department}'),
+                ('{OtherStaff}', '{School}', '{OtherTeacher}', 'Other teacher', 'teacher', 'active', '{OtherDepartment}');
             INSERT INTO academic_years VALUES ('{year}', '{School}', 'active');
-            INSERT INTO semesters VALUES ('{term}', '{year}', DATE '{day}' - 10, DATE '{day}' + 10);
+            INSERT INTO semesters VALUES ('{Semester}', '{year}', DATE '{day}' - 10, DATE '{day}' + 10, 'Current term'),
+                ('{EmptySemester}', '{year}', DATE '{day}' + 11, DATE '{day}' + 21, 'Next term');
             INSERT INTO classes VALUES ('{Class}', '{School}', '{year}', 'Fixture class', '{Staff}');
             INSERT INTO students VALUES ('{Student}', '{School}', 'Fixture student');
             INSERT INTO class_enrollments VALUES ('{Class}', '{Student}', 'active', DATE '{day}' - 1, NULL);
             INSERT INTO subjects VALUES ('{subject}', 'Fixture subject');
-            INSERT INTO teaching_assignments VALUES ('{Assignment}', '{Class}', '{subject}', '{term}', '{Staff}', 'active', 2);
-            INSERT INTO timetable_versions VALUES ('{version}', '{term}', 'published');
+            INSERT INTO teaching_assignments VALUES ('{Assignment}', '{Class}', '{subject}', '{Semester}', '{Staff}', 'active', 2);
+            INSERT INTO timetable_versions VALUES ('{version}', '{Semester}', 'published');
             INSERT INTO period_definitions VALUES ('{period}', 1, 'morning');
             INSERT INTO timetable_slots VALUES ('{Slot}', '{period}', gen_random_uuid(), '{version}', '{Assignment}', {weekday});
             INSERT INTO substitutions VALUES ('{Substitute}', '{Slot}', DATE '{day}', '{Staff}', '{Other}', 'confirmed', NULL);
@@ -204,6 +262,11 @@ public sealed class Tv3PostgresTests
     }
 
     public sealed record Identifier(Guid Id);
+    public sealed record Incident(Guid Id, string Status);
+    public sealed record HomeroomSummary(Identifier[] Semesters, AttendanceCount[] Attendance, GradeMean[] Grades);
+    public sealed record AttendanceCount(int Present);
+    public sealed record GradeMean(decimal MeanOutOfTen);
+    public sealed record DepartmentTeacher(Guid DepartmentId, int? WeeklyPeriods);
     public sealed record ChatEntry(bool IsMine);
     public sealed record MeetingSummary(int Accepted);
 
