@@ -216,6 +216,17 @@ public class ParentController : ControllerBase
         return Ok(grades);
     }
 
+    private static readonly ConcurrentDictionary<string, DateTimeOffset> _sentAbsenceAlertKeys = new(StringComparer.OrdinalIgnoreCase);
+
+    public sealed class AbsenceAlertEventInput
+    {
+        public Guid TargetParentUserId { get; set; }
+        public Guid StudentId { get; set; }
+        public string SessionDate { get; set; } = string.Empty;
+        public string Status { get; set; } = "absent_unexcused";
+        public string? Note { get; set; }
+    }
+
     /// <summary>
     /// GET /api/parent/children/{studentId}/attendance
     /// Thống kê chuyên cần và lịch sử điểm danh của con em.
@@ -223,14 +234,63 @@ public class ParentController : ControllerBase
     [HttpGet("children/{studentId:guid}/attendance")]
     [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(ChildAttendanceSummaryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetChildAttendance(Guid studentId, [FromQuery] string? semester, CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (!IsValidSemesterFilter(semester))
+        {
+            return BadRequest(new { message = "Bộ lọc học kỳ không hợp lệ (chấp nhận Học kỳ I, Học kỳ II, Cả năm)." });
+        }
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem điểm danh của học sinh này." });
 
-        var attendance = await _parentPortalService.GetChildAttendanceAsync(userId, studentId, semester, cancellationToken);
+        var attendance = await _parentPortalService.GetChildAttendanceAsync(userId, studentId, semester?.Trim(), cancellationToken);
         return Ok(attendance);
+    }
+
+    /// <summary>
+    /// POST /api/parent/attendance/absence-alert
+    /// Tiếp nhận sự kiện vắng học để gửi cảnh báo đến đúng phụ huynh liên kết hợp lệ và chống gửi trùng.
+    /// </summary>
+    [HttpPost("attendance/absence-alert")]
+    [Authorize(Roles = "teacher,academic_affairs,school_management,system_admin")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> DispatchAbsenceAlert([FromBody] AbsenceAlertEventInput? input, CancellationToken cancellationToken)
+    {
+        if (input == null || input.TargetParentUserId == Guid.Empty || input.StudentId == Guid.Empty || string.IsNullOrWhiteSpace(input.SessionDate))
+        {
+            return BadRequest(new { message = "Thiếu thông tin phụ huynh, học sinh hoặc ngày vắng học." });
+        }
+
+        var normalizedStatus = input.Status?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (normalizedStatus is not ("absent_unexcused" or "absent_excused" or "late"))
+        {
+            return BadRequest(new { message = "Trạng thái cảnh báo không hợp lệ (chấp nhận absent_unexcused, absent_excused, late)." });
+        }
+
+        if (!await IsChildLinkedToParentAsync(input.TargetParentUserId, input.StudentId, cancellationToken))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Phụ huynh không thuộc liên kết hợp lệ với học sinh này." });
+        }
+
+        var dedupKey = $"{input.TargetParentUserId:N}:{input.StudentId:N}:{input.SessionDate.Trim()}:{normalizedStatus}";
+        if (!_sentAbsenceAlertKeys.TryAdd(dedupKey, DateTimeOffset.UtcNow))
+        {
+            return Ok(new { sent = false, deduplicated = true, message = "Cảnh báo cho buổi học này đã được gửi trước đó." });
+        }
+
+        var title = normalizedStatus == "late" ? "Cảnh báo đi học muộn" : "Cảnh báo vắng học";
+        var body = string.IsNullOrWhiteSpace(input.Note)
+            ? $"Học sinh được ghi nhận trạng thái {normalizedStatus} ngày {input.SessionDate.Trim()}."
+            : $"Ngày {input.SessionDate.Trim()}: {input.Note.Trim()}";
+
+        BroadcastParentEvent(input.TargetParentUserId, "attendance_alert", title, body, "/parent/attendance");
+        return Ok(new { sent = true, deduplicated = false, targetParentUserId = input.TargetParentUserId });
     }
 
     /// <summary>

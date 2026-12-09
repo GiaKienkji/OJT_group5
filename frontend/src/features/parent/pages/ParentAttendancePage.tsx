@@ -91,7 +91,7 @@ export const ParentAttendancePage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [selectedChild]);
+  }, [selectedChild, selectedYear]);
 
   // Handle leave request creation
   const handleCreateLeaveRequest = async (e: React.FormEvent) => {
@@ -438,10 +438,23 @@ export const ParentAttendancePage: React.FC = () => {
           {/* MAIN 2-COLUMN VIEW */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* ================= LEFT COLUMN (8 COLS) ================= */}
-          <div className="lg:col-span-8 space-y-4">
+          <div className={`${activeTab === 'leave_requests' ? 'hidden' : 'lg:col-span-8'} space-y-4`}>
             {/* ROW 1: TWO CARDS SIDE BY SIDE */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* CARD 1A: TỶ LỆ CHUYÊN CẦN */}
+              {(() => {
+                const rate = typeof attendance?.attendanceRate === 'number' ? attendance.attendanceRate : 97.8;
+                const clampedRate = Math.max(0, Math.min(100, rate));
+                const dashOffset = +(251.2 * (1 - clampedRate / 100)).toFixed(1);
+                const presentCnt = attendance?.presentCount ?? 0;
+                const excusedCnt = attendance?.excusedAbsenceCount ?? 0;
+                const unexcusedCnt = attendance?.unexcusedAbsenceCount ?? 0;
+                const lateCnt = attendance?.lateArrivalCount ?? 0;
+                const totalSessions = attendance?.totalSessions ?? (presentCnt + excusedCnt + unexcusedCnt + lateCnt);
+                const totalAbsent = excusedCnt + unexcusedCnt;
+
+                return (
+                  <>
               <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
                 <div className="flex items-center gap-4">
                   {/* Circular Donut Ring */}
@@ -456,7 +469,7 @@ export const ParentAttendancePage: React.FC = () => {
                         stroke="#F1F5F9"
                         strokeWidth="10"
                       />
-                      {/* Attendance stroke (97.8% of 251.2 = ~245.6) */}
+                      {/* Dynamic Attendance stroke */}
                       <circle
                         cx="50"
                         cy="50"
@@ -465,13 +478,13 @@ export const ParentAttendancePage: React.FC = () => {
                         stroke="#10B981"
                         strokeWidth="10"
                         strokeDasharray="251.2"
-                        strokeDashoffset="5.5"
+                        strokeDashoffset={dashOffset}
                         strokeLinecap="round"
                       />
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
                       <span className="text-xl font-black text-slate-900 leading-none">
-                        {attendance?.attendanceRate ? `${attendance.attendanceRate.toString().replace('.', ',')}%` : '97,8%'}
+                        {`${clampedRate.toFixed(1).replace('.', ',')}%`}
                       </span>
                       <span className="text-[10px] text-slate-500 font-medium mt-0.5">
                         Tỷ lệ chuyên cần
@@ -484,22 +497,22 @@ export const ParentAttendancePage: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
                       <span className="text-slate-600">Có mặt:</span>
-                      <span className="font-bold text-slate-900">176 buổi</span>
+                      <span className="font-bold text-slate-900">{presentCnt} buổi</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
                       <span className="text-slate-600">Nghỉ có phép:</span>
-                      <span className="font-bold text-slate-900">3 buổi</span>
+                      <span className="font-bold text-slate-900">{excusedCnt} buổi</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
                       <span className="text-slate-600">Nghỉ không phép:</span>
-                      <span className="font-bold text-slate-900">1 buổi</span>
+                      <span className="font-bold text-slate-900">{unexcusedCnt} buổi</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0" />
                       <span className="text-slate-600">Đi muộn:</span>
-                      <span className="font-bold text-slate-900">2 buổi</span>
+                      <span className="font-bold text-slate-900">{lateCnt} buổi</span>
                     </div>
                   </div>
                 </div>
@@ -511,13 +524,13 @@ export const ParentAttendancePage: React.FC = () => {
                   <div className="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
                     <CalendarIcon className="w-3.5 h-3.5" />
                   </div>
-                  <span>Tóm tắt học kỳ I</span>
+                  <span>Tóm tắt chuyên cần ({selectedYear})</span>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 text-center pt-2">
                   <div className="p-2 rounded-xl bg-blue-50/50">
                     <div className="text-2xl font-black text-blue-600">
-                      {attendance?.totalSessions || 181}
+                      {totalSessions}
                     </div>
                     <div className="text-[11px] font-semibold text-slate-500 mt-1">
                       Tổng số buổi
@@ -526,7 +539,7 @@ export const ParentAttendancePage: React.FC = () => {
 
                   <div className="p-2 rounded-xl bg-emerald-50/50">
                     <div className="text-2xl font-black text-emerald-600">
-                      {attendance?.presentCount || 177}
+                      {presentCnt}
                     </div>
                     <div className="text-[11px] font-semibold text-slate-500 mt-1">
                       Có mặt
@@ -535,7 +548,7 @@ export const ParentAttendancePage: React.FC = () => {
 
                   <div className="p-2 rounded-xl bg-orange-50/50">
                     <div className="text-2xl font-black text-orange-500">
-                      4
+                      {totalAbsent}
                     </div>
                     <div className="text-[11px] font-semibold text-slate-500 mt-1">
                       Vắng học
@@ -543,6 +556,9 @@ export const ParentAttendancePage: React.FC = () => {
                   </div>
                 </div>
               </div>
+                  </>
+                );
+              })()}
             </div>
 
             {/* ROW 2: TWO CARDS SIDE BY SIDE */}
@@ -560,14 +576,14 @@ export const ParentAttendancePage: React.FC = () => {
 
                   <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
                     <button 
-                      onClick={() => setCurrentMonth(prev => ({ ...prev, month: prev.month === 1 ? 12 : prev.month - 1 }))}
+                      onClick={() => setCurrentMonth(prev => prev.month === 1 ? { month: 12, year: prev.year - 1 } : { ...prev, month: prev.month - 1 })}
                       className="p-1 hover:bg-slate-100 rounded-lg text-slate-500 transition-colors cursor-pointer"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
                     <span>Tháng {currentMonth.month}/{currentMonth.year}</span>
                     <button 
-                      onClick={() => setCurrentMonth(prev => ({ ...prev, month: prev.month === 12 ? 1 : prev.month + 1 }))}
+                      onClick={() => setCurrentMonth(prev => prev.month === 12 ? { month: 1, year: prev.year + 1 } : { ...prev, month: prev.month + 1 })}
                       className="p-1 hover:bg-slate-100 rounded-lg text-slate-500 transition-colors cursor-pointer"
                     >
                       <ChevronRight className="w-4 h-4" />
@@ -604,20 +620,22 @@ export const ParentAttendancePage: React.FC = () => {
                         <span className="text-slate-700 text-xs">{item.day}</span>
                       );
 
+                      const monthYearLabel = `${String(currentMonth.month).padStart(2, '0')}/${currentMonth.year}`;
+
                       if (item.status === 'present') {
                         cellContent = (
                           <div 
-                            title={`Ngày ${item.day}/11/2026: Có mặt`}
+                            title={`Ngày ${item.day}/${monthYearLabel}: Có mặt`}
                             className="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[11px] font-bold mx-auto cursor-pointer hover:scale-105 transition-transform"
                           >
-                            {item.day === 4 ? <Check className="w-3.5 h-3.5" /> : item.day}
+                            {item.day}
                           </div>
                         );
                       } else if (item.status === 'late') {
                         cellContent = (
                           <div 
-                            onClick={() => setSelectedDateDetail({ day: item.day, status: 'Đi muộn', note: item.note || 'Vào lớp lúc 07:15' })}
-                            title={`Ngày ${item.day}/11/2026: Đi muộn (07:15)`}
+                            onClick={() => setSelectedDateDetail({ day: item.day, status: 'Đi muộn', note: item.note || 'Vào lớp muộn' })}
+                            title={`Ngày ${item.day}/${monthYearLabel}: Đi muộn`}
                             className="w-7 h-7 rounded-full bg-amber-400 text-white flex items-center justify-center text-[11px] font-bold mx-auto cursor-pointer ring-2 ring-amber-200 hover:scale-105 transition-transform"
                           >
                             {item.day}
@@ -626,8 +644,8 @@ export const ParentAttendancePage: React.FC = () => {
                       } else if (item.status === 'absent') {
                         cellContent = (
                           <div 
-                            onClick={() => setSelectedDateDetail({ day: item.day, status: 'Vắng học', note: item.note || 'Ốm, có giấy xin phép' })}
-                            title={`Ngày ${item.day}/11/2026: Vắng học (Ốm, có giấy xin phép)`}
+                            onClick={() => setSelectedDateDetail({ day: item.day, status: 'Vắng học', note: item.note || 'Vắng học' })}
+                            title={`Ngày ${item.day}/${monthYearLabel}: Vắng học`}
                             className="w-7 h-7 rounded-full bg-rose-500 text-white flex items-center justify-center text-[11px] font-bold mx-auto cursor-pointer ring-2 ring-rose-200 hover:scale-105 transition-transform"
                           >
                             {item.day}
@@ -765,7 +783,7 @@ export const ParentAttendancePage: React.FC = () => {
           </div>
 
           {/* ================= RIGHT COLUMN (4 COLS) ================= */}
-          <div className="lg:col-span-4 space-y-4">
+          <div className={`${activeTab === 'leave_requests' ? 'lg:col-span-12' : 'lg:col-span-4'} space-y-4`}>
             {/* CARD 1: ĐƠN XIN NGHỈ HỌC */}
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
               {/* Header */}
