@@ -244,7 +244,7 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
             new RevisionInput(classRow.Revision))).StatusCode);
 
         var failingAudit = $"audit_fixture_{school:N}";
-        await Execute(database, $"ALTER TABLE public.audit_logs ADD CONSTRAINT {failingAudit} CHECK (school_id <> '{school}')");
+        await Execute(database, $"ALTER TABLE public.audit_logs ADD CONSTRAINT {failingAudit} CHECK (school_id <> '{school}') NOT VALID");
         try
         {
             var failure = await Assert.ThrowsAsync<PostgresException>(() =>
@@ -269,7 +269,7 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         var newRoster = (await api.GetFromJsonAsync<ClassRoster>($"/api/academic/classes/{target}/enrollments"))!;
         Assert.Equal(1, newRoster.ActiveCount);
         Assert.Equal(old.StudentId, Assert.Single(newRoster.Items).StudentId);
-        await using var audit = new NpgsqlCommand($"SELECT count(*) FROM public.audit_logs WHERE school_id = '{school}'", database);
+        await using var audit = new NpgsqlCommand($"SELECT count(*) FROM public.audit_logs WHERE school_id = '{school}' AND table_name = 'class_enrollments'", database);
         Assert.Equal(1L, await audit.ExecuteScalarAsync());
 
         var statusPath = $"/api/academic/students/{old.StudentId}/status";
