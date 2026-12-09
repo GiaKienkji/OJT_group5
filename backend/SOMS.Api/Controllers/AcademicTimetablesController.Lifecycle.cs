@@ -10,6 +10,27 @@ namespace SOMS.Api.Controllers;
 
 public sealed partial class AcademicTimetablesController
 {
+    public record QueuedTimetable(Guid VersionId, Guid SchoolId, string SchoolName, Guid SemesterId,
+        string SemesterName, string AcademicYear, int VersionNo);
+
+    [HttpGet("timetables/review-queue")]
+    public async Task<IActionResult> ReviewQueue(CancellationToken ct)
+    {
+        var schools = await GetSchools(PermissionCodes.TimetablesApprove, ct);
+        if (schools.Count == 0) return Forbid();
+        var schoolIds = schools.Select(school => school.Id).ToArray();
+        var actor = ActorId!.Value;
+        return Ok(await Db.Database.SqlQuery<QueuedTimetable>($"""
+            SELECT v.id AS "VersionId", s.id AS "SchoolId", s.name AS "SchoolName",
+                   t.id AS "SemesterId", t.name AS "SemesterName", y.name AS "AcademicYear", v.version_no AS "VersionNo"
+            FROM public.timetable_versions v JOIN public.semesters t ON t.id = v.semester_id
+            JOIN public.academic_years y ON y.id = t.academic_year_id JOIN public.schools s ON s.id = y.school_id
+            WHERE s.id = ANY({schoolIds}) AND v.status = 'pending_approval' AND v.approved_revision IS NULL
+              AND t.status <> 'closed' AND v.created_by IS DISTINCT FROM {actor} AND v.submitted_by IS DISTINCT FROM {actor}
+            ORDER BY s.name, t.start_date DESC, v.version_no DESC
+            """).ToListAsync(ct));
+    }
+
     [HttpPost("timetables/{id:guid}/submit")]
     public Task<IActionResult> Submit(Guid id, RevisionInput input, Guid? schoolId, CancellationToken ct) =>
         ChangeVersion(id, input.Revision, "submit", null, schoolId, ct);
