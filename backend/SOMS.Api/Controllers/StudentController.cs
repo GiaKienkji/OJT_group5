@@ -65,6 +65,13 @@ public class StudentController : ControllerBase
         return true;
     }
 
+    private bool TryGetAuthenticatedUser(out Guid userId)
+    {
+        userId = Guid.Empty;
+        return User.Identity?.IsAuthenticated == true &&
+            Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out userId);
+    }
+
     /// <summary>
     /// Tra cứu thông tin hồ sơ của học sinh đang đăng nhập.
     /// </summary>
@@ -106,7 +113,7 @@ public class StudentController : ControllerBase
     [ProducesResponseType(typeof(StudentDashboardDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetDashboard(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
 
         var dashboard = await _studentPortalService.GetDashboardAsync(userId, cancellationToken);
         return Ok(dashboard);
@@ -137,7 +144,7 @@ public class StudentController : ControllerBase
         [FromQuery] string? semester,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
 
         var timetable = await _studentPortalService.GetTimetableAsync(userId, weekday, session, weekNo, semester, cancellationToken);
         return Ok(timetable);
@@ -150,7 +157,7 @@ public class StudentController : ControllerBase
     [ProducesResponseType(typeof(List<TimetableChangeNotificationDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetTimetableChanges(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
 
         var changes = await _studentPortalService.GetTimetableChangesAsync(userId, cancellationToken);
         return Ok(changes);
@@ -334,7 +341,7 @@ public class StudentController : ControllerBase
     [ProducesResponseType(typeof(List<ExamItemDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetExams(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var exams = await _studentPortalService.GetExamsAsync(userId, cancellationToken);
         return Ok(exams);
     }
@@ -350,7 +357,7 @@ public class StudentController : ControllerBase
         [FromQuery] string? examPeriod,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var summary = await _studentPortalService.GetExamScheduleSummaryAsync(userId, semester, academicYear, examPeriod, cancellationToken);
         return Ok(summary);
     }

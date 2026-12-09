@@ -121,38 +121,32 @@ public static class DbInitializer
                 {
                     Id = Guid.Parse("b0000000-0000-0000-0000-000000000001"),
                     SchoolId = school.Id,
-                    Code = "2025-2026",
                     Name = "Năm học 2025 - 2026",
                     StartDate = new DateOnly(2025, 9, 1),
                     EndDate = new DateOnly(2026, 5, 31),
-                    IsActive = true,
-                    CreatedAt = DateTimeOffset.UtcNow
+                    Status = "active"
                 };
 
                 year.Semesters.Add(new Semester
                 {
                     Id = Guid.NewGuid(),
                     AcademicYearId = year.Id,
-                    Code = "HK1",
                     Name = "Học kỳ 1",
-                    TermNumber = 1,
+                    Ordinal = 1,
                     StartDate = new DateOnly(2025, 9, 1),
                     EndDate = new DateOnly(2026, 1, 15),
-                    IsCurrent = true,
-                    CreatedAt = DateTimeOffset.UtcNow
+                    Status = "active"
                 });
 
                 year.Semesters.Add(new Semester
                 {
                     Id = Guid.NewGuid(),
                     AcademicYearId = year.Id,
-                    Code = "HK2",
                     Name = "Học kỳ 2",
-                    TermNumber = 2,
+                    Ordinal = 2,
                     StartDate = new DateOnly(2026, 1, 16),
                     EndDate = new DateOnly(2026, 5, 31),
-                    IsCurrent = false,
-                    CreatedAt = DateTimeOffset.UtcNow
+                    Status = "planned"
                 });
 
                 context.AcademicYears.Add(year);

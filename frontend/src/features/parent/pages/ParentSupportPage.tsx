@@ -1251,7 +1251,7 @@ export const ParentSupportPage: React.FC = () => {
               {contactType === 'office' && (
                 <>
                   <p className="text-sm font-bold text-slate-900">Phòng Hành chính – Tầng 1, Nhà A</p>
-                  <p className="text-[11px] text-slate-500">Trường THPT Chuyên “Học Lại”, TP. Đà Nẵng</p>
+                  <p className="text-[11px] text-slate-500">Trường THPT Chuyên “Học Lại”, TP. Hà Nội</p>
                 </>
               )}
             </div>

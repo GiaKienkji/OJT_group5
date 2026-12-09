@@ -73,28 +73,30 @@ public class SystemConfigService : ISystemConfigService
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
-        return list.Select(y => new AcademicYearDto
-        {
-            Id = y.Id,
-            SchoolId = y.SchoolId,
-            Code = y.Code,
-            Name = y.Name,
-            StartDate = y.StartDate,
-            EndDate = y.EndDate,
-            IsActive = y.IsActive,
-            Semesters = y.Semesters.OrderBy(s => s.TermNumber).Select(s => new SemesterDto
-            {
-                Id = s.Id,
-                AcademicYearId = s.AcademicYearId,
-                Code = s.Code,
-                Name = s.Name,
-                TermNumber = s.TermNumber,
-                StartDate = s.StartDate,
-                EndDate = s.EndDate,
-                IsCurrent = s.IsCurrent
-            }).ToList()
-        }).ToList();
+        return list.Select(ToAcademicYearDto).ToList();
     }
+
+    private static AcademicYearDto ToAcademicYearDto(AcademicYear year) => new()
+    {
+        Id = year.Id,
+        SchoolId = year.SchoolId,
+        Code = $"{year.StartDate.Year}-{year.EndDate.Year}",
+        Name = year.Name,
+        StartDate = year.StartDate,
+        EndDate = year.EndDate,
+        IsActive = year.Status == "active",
+        Semesters = year.Semesters.OrderBy(semester => semester.Ordinal).Select(semester => new SemesterDto
+        {
+            Id = semester.Id,
+            AcademicYearId = semester.AcademicYearId,
+            Code = $"HK{semester.Ordinal}",
+            Name = semester.Name,
+            TermNumber = semester.Ordinal,
+            StartDate = semester.StartDate,
+            EndDate = semester.EndDate,
+            IsCurrent = semester.Status == "active"
+        }).ToList()
+    };
 
     public async Task<AcademicYearDto> CreateAcademicYearAsync(CreateAcademicYearRequest request, CancellationToken cancellationToken = default)
     {
@@ -102,84 +104,78 @@ public class SystemConfigService : ISystemConfigService
         {
             Id = Guid.NewGuid(),
             SchoolId = request.SchoolId,
-            Code = request.Code,
             Name = request.Name,
             StartDate = request.StartDate,
             EndDate = request.EndDate,
-            IsActive = request.IsActive,
-            CreatedAt = DateTimeOffset.UtcNow
+            Status = request.IsActive ? "active" : "planned"
         };
 
-        if (request.Semesters.Any())
+        var semesters = request.Semesters;
+        if (semesters.Count == 0)
         {
-            foreach (var s in request.Semesters)
-            {
-                year.Semesters.Add(new Semester
-                {
-                    Id = Guid.NewGuid(),
-                    AcademicYearId = year.Id,
-                    Code = s.Code,
-                    Name = s.Name,
-                    TermNumber = s.TermNumber,
-                    StartDate = s.StartDate,
-                    EndDate = s.EndDate,
-                    IsCurrent = s.IsCurrent,
-                    CreatedAt = DateTimeOffset.UtcNow
-                });
-            }
+            var firstEnd = year.StartDate.AddMonths(5);
+            if (firstEnd >= year.EndDate)
+                firstEnd = year.EndDate.AddDays(-1);
+
+            semesters =
+            [
+                new() { Name = "Học kỳ 1", TermNumber = 1, StartDate = year.StartDate, EndDate = firstEnd, IsCurrent = true },
+                new() { Name = "Học kỳ 2", TermNumber = 2, StartDate = firstEnd.AddDays(1), EndDate = year.EndDate }
+            ];
         }
-        else
+
+        foreach (var semester in semesters)
         {
-            // Create default Semester 1 & 2
             year.Semesters.Add(new Semester
             {
                 Id = Guid.NewGuid(),
                 AcademicYearId = year.Id,
-                Code = "HK1",
-                Name = "Học kỳ 1",
-                TermNumber = 1,
-                StartDate = request.StartDate,
-                EndDate = request.StartDate.AddMonths(5),
-                IsCurrent = true,
-                CreatedAt = DateTimeOffset.UtcNow
-            });
-            year.Semesters.Add(new Semester
-            {
-                Id = Guid.NewGuid(),
-                AcademicYearId = year.Id,
-                Code = "HK2",
-                Name = "Học kỳ 2",
-                TermNumber = 2,
-                StartDate = request.StartDate.AddMonths(5).AddDays(1),
-                EndDate = request.EndDate,
-                IsCurrent = false,
-                CreatedAt = DateTimeOffset.UtcNow
+                Name = semester.Name,
+                Ordinal = semester.TermNumber,
+                StartDate = semester.StartDate,
+                EndDate = semester.EndDate,
+                Status = semester.IsCurrent ? "active" : "planned"
             });
         }
 
-        _dbContext.AcademicYears.Add(year);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await _dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+            if (request.IsActive)
+                await CloseOtherActiveYearsAsync(request.SchoolId, year.Id, cancellationToken);
 
-        return (await GetAcademicYearsAsync(request.SchoolId, cancellationToken)).First(y => y.Id == year.Id);
+            _dbContext.AcademicYears.Add(year);
+            await _dbContext.SaveChangesAsync(acceptAllChangesOnSuccess: false, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            _dbContext.ChangeTracker.AcceptAllChanges();
+        });
+
+        return ToAcademicYearDto(year);
     }
 
-    public async Task<bool> SetActiveAcademicYearAsync(Guid schoolId, Guid academicYearId, CancellationToken cancellationToken = default)
+    public Task<bool> SetActiveAcademicYearAsync(Guid schoolId, Guid academicYearId, CancellationToken cancellationToken = default)
     {
-        var years = await _dbContext.AcademicYears.Where(y => y.SchoolId == schoolId).ToListAsync(cancellationToken);
-        foreach (var y in years)
+        var years = _dbContext.AcademicYears.Where(year => year.SchoolId == schoolId);
+        return _dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
-            if (y.Id == academicYearId)
-            {
-                y.Status = "active";
-            }
-            else if (y.Status == "active")
-            {
-                y.Status = "closed";
-            }
-        }
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+            var target = years.Where(year => year.Id == academicYearId);
+            if (!await target.AnyAsync(cancellationToken))
+                return false;
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
-        return true;
+            await CloseOtherActiveYearsAsync(schoolId, academicYearId, cancellationToken);
+            var updated = await target.ExecuteUpdateAsync(
+                setters => setters.SetProperty(year => year.Status, "active"), cancellationToken);
+            if (updated == 0)
+                return false;
+
+            await transaction.CommitAsync(cancellationToken);
+            return true;
+        });
     }
-}
 
+    private Task<int> CloseOtherActiveYearsAsync(Guid schoolId, Guid academicYearId, CancellationToken cancellationToken) =>
+        _dbContext.AcademicYears
+            .Where(year => year.SchoolId == schoolId && year.Id != academicYearId && year.Status == "active")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(year => year.Status, "closed"), cancellationToken);
+}

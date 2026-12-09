@@ -9,11 +9,13 @@ import { ParentProceduresPage } from '../pages/ParentProceduresPage';
 import { ParentAnnouncementsPage } from '../pages/ParentAnnouncementsPage';
 import { ParentMessagesPage } from '../pages/ParentMessagesPage';
 import { ParentSupportPage } from '../pages/ParentSupportPage';
+import { HomeroomChat, ParentMeetingInvitations } from '../../teaching/TeachingPortals';
+import { PublishedSchedulePage } from '../../academic/pages/PublishedSchedulePage';
 import { useAuth } from '../../../context/AuthContext';
 import { ShieldAlert } from 'lucide-react';
 
 export const ParentRoutes: React.FC = () => {
-  const { user, hasRole, logout, setCurrentDashboard } = useAuth();
+  const { user, hasRole, hasPermission, logout, setCurrentDashboard } = useAuth();
 
   // Initialize route from window.location.pathname
   const [currentRoute, setCurrentRoute] = useState<string>(() => {
@@ -85,13 +87,32 @@ export const ParentRoutes: React.FC = () => {
 
     switch (route) {
       case '/parent/dashboard':
-        return <ParentDashboardPage onNavigate={handleNavigate} />;
+        return <>
+          <ParentDashboardPage onNavigate={handleNavigate} />
+          {hasRole('parent') && (
+            <div className="mt-6 grid gap-5">
+              <ParentMeetingInvitations />
+              <HomeroomChat mode="parent" />
+            </div>
+          )}
+        </>;
 
       case '/parent/children':
         return <ChildrenProfilePage onNavigate={handleNavigate} />;
 
       case '/parent/academic':
-        return <ParentAcademicPage onNavigate={handleNavigate} />;
+        return <>
+          {hasPermission('parent_academics.view') && (
+            <button className="mb-4 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white"
+              onClick={() => handleNavigate('/parent/schedule')}>Lịch đã công bố</button>
+          )}
+          <ParentAcademicPage onNavigate={handleNavigate} />
+        </>;
+
+      case '/parent/schedule':
+        return hasPermission('parent_academics.view')
+          ? <PublishedSchedulePage />
+          : <ParentAcademicPage onNavigate={handleNavigate} />;
 
       case '/parent/attendance':
         return <ParentAttendancePage />;

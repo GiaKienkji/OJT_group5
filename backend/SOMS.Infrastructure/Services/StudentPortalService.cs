@@ -2,8 +2,10 @@ using System.Data;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using SOMS.Application.Modules.Academic;
 using SOMS.Application.Modules.StudentPortal.DTOs;
 using SOMS.Application.Modules.StudentPortal.Interfaces;
 using SOMS.Domain.Entities;
@@ -15,6 +17,9 @@ public class StudentPortalService : IStudentPortalService
 {
     private readonly SomsDbContext _dbContext;
     private readonly ILogger<StudentPortalService> _logger;
+    private readonly AcademicScheduleStore _schedule;
+    private readonly TimeProvider _clock;
+    private readonly bool _useDemoTimetable;
     private static bool _dataEnsured = false;
     private static readonly object _syncLock = new();
     private static readonly List<SupportRequestDto> _mockSupportRequests = new()
@@ -423,11 +428,17 @@ public class StudentPortalService : IStudentPortalService
     public StudentPortalService(
         SomsDbContext dbContext,
         ILogger<StudentPortalService> logger,
+        AcademicScheduleStore schedule,
+        TimeProvider clock,
         IGradeCalculationService? gradeCalculationService = null,
         IOptions<SOMS.Application.Common.Models.PaymentSettings>? paymentSettings = null,
         SOMS.Application.Common.Interfaces.IPayOsClient? payOsClient = null,
-        SOMS.Application.Common.Interfaces.IGeminiAiService? geminiAiService = null)
+        SOMS.Application.Common.Interfaces.IGeminiAiService? geminiAiService = null,
+        IConfiguration? configuration = null)
     {
+        _schedule = schedule;
+        _clock = clock;
+        _useDemoTimetable = configuration?.GetValue<bool>("StudentPortal:UseDemoTimetable") == true;
         _dbContext = dbContext;
         _logger = logger;
         _gradeCalculationService = gradeCalculationService ?? new GradeCalculationService();
@@ -1108,11 +1119,18 @@ public class StudentPortalService : IStudentPortalService
             profile.HomeroomTeacher = "Cô Phạm Minh Thư";
         }
 
-        // Tính toán thứ hiện tại của tuần: Thứ Hai (2) đến Thứ Bảy (7)
-        int currentDayOfWeek = (int)DateTime.Today.DayOfWeek;
-        int targetWeekday = currentDayOfWeek == 0 ? 2 : (currentDayOfWeek == 6 ? 6 : currentDayOfWeek + 1);
-
-        var todayTimetable = await GetTimetableAsync(userId, targetWeekday, null, null, null, ct);
+        List<TimetableItemDto> todayTimetable;
+        if (_useDemoTimetable)
+        {
+            var weekday = _clock.GetLocalNow().DayOfWeek;
+            todayTimetable = await GetDemoTimetableAsync(userId, weekday == DayOfWeek.Sunday ? 8 : (int)weekday + 1, null, ct);
+        }
+        else
+        {
+            var school = await _schedule.StudentSchool(userId, _clock.GetUtcNow(), ct);
+            todayTimetable = school == null ? [] : (await _schedule.ForStudent(userId, school.Id, school.Today, school.Today, false, ct))
+                .Select(AsTimetableItem).ToList();
+        }
         var exams = await GetExamsAsync(userId, ct);
         var announcements = await GetAnnouncementsAsync(userId, ct);
         var attendance = await GetAttendanceAsync(userId, null, null, null, ct);
@@ -1164,7 +1182,20 @@ public class StudentPortalService : IStudentPortalService
         };
     }
 
-    public async Task<List<TimetableItemDto>> GetTimetableAsync(Guid userId, int? weekday = null, string? session = null, int? weekNo = null, string? semester = null, CancellationToken ct = default)
+    public async Task<List<TimetableItemDto>> GetTimetableAsync(Guid userId, int? weekday = null, string? session = null,
+        int? weekNo = null, string? semester = null, CancellationToken ct = default)
+    {
+        if (_useDemoTimetable)
+            return await GetDemoTimetableAsync(userId, weekday, session, ct);
+
+        var items = await PublishedWeek(userId, ct, weekNo, semester);
+        return items.Select(AsTimetableItem)
+            .Where(item => (!weekday.HasValue || item.Weekday == weekday)
+                && (string.IsNullOrWhiteSpace(session) || string.Equals(item.Session, session, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+    }
+
+    private async Task<List<TimetableItemDto>> GetDemoTimetableAsync(Guid userId, int? weekday, string? session, CancellationToken ct)
     {
         const string defaultClassroom = "Phòng 302 - Nhà A";
 
@@ -1438,7 +1469,7 @@ public class StudentPortalService : IStudentPortalService
             query = query.Where(t => string.Equals(t.Session, session, StringComparison.OrdinalIgnoreCase));
         }
 
-        if (weekday.HasValue && weekday >= 2 && weekday <= 7)
+        if (weekday.HasValue)
         {
             query = query.Where(t => t.Weekday == weekday.Value);
         }
@@ -1496,33 +1527,68 @@ public class StudentPortalService : IStudentPortalService
         return list;
     }
 
-    public Task<List<TimetableChangeNotificationDto>> GetTimetableChangesAsync(Guid userId, CancellationToken ct = default)
-    {
-        var changes = new List<TimetableChangeNotificationDto>
-        {
-            new()
+    public async Task<List<TimetableChangeNotificationDto>> GetTimetableChangesAsync(Guid userId, CancellationToken ct = default) =>
+        (await PublishedWeek(userId, ct)).Where(item => item.StaffId != item.OriginalStaffId)
+            .Select(item => new TimetableChangeNotificationDto
             {
-                Id = "change-1",
+                Id = $"{item.Id}:{item.OnDate:yyyy-MM-dd}",
                 Title = "Thay đổi giáo viên",
-                Type = "substitute",
-                BadgeText = "Dạy thay",
-                Description = "Thứ Tư (15/01) – Tiết 2: Môn Hóa học",
-                Detail = "Giáo viên dạy thay: Thầy Phạm Minh Đức",
-                EffectiveDate = "15/01/2025"
-            },
-            new()
-            {
-                Id = "change-2",
-                Title = "Chuyển phòng học",
-                Type = "room_change",
-                BadgeText = "Đã cập nhật",
-                Description = "Thứ Năm (16/01) – Tiết 4: Môn Hóa học",
-                Detail = "Chuyển từ A203 sang B101",
-                EffectiveDate = "16/01/2025"
-            }
-        };
+                Description = item.SubjectName,
+                Detail = $"Giáo viên dạy thay: {item.TeacherName}",
+                EffectiveDate = item.OnDate.ToString("dd/MM/yyyy")
+            }).ToList();
 
-        return Task.FromResult(changes);
+    private async Task<List<ScheduleOccurrence>> PublishedWeek(Guid userId, CancellationToken ct,
+        int? weekNo = null, string? semester = null)
+    {
+        var school = await _schedule.StudentSchool(userId, _clock.GetUtcNow(), ct);
+        if (school == null) return [];
+        var start = school.Today;
+        if (weekNo.HasValue)
+        {
+            if (weekNo.Value is < 1 or > 53) return [];
+            var year = await _dbContext.Set<AcademicYear>().AsNoTracking()
+                .Where(row => row.SchoolId == school.Id && row.StartDate <= school.Today && row.EndDate >= school.Today)
+                .OrderByDescending(row => row.StartDate).ThenBy(row => row.Id).FirstOrDefaultAsync(ct);
+            if (year == null) return [];
+            start = year.StartDate.AddDays((weekNo.Value - 1) * 7);
+        }
+
+        var monday = start.AddDays(-((int)start.DayOfWeek + 6) % 7);
+        var items = await _schedule.ForStudent(userId, school.Id, monday, monday.AddDays(6), false, ct);
+        if (string.IsNullOrWhiteSpace(semester)) return items;
+
+        if (semester is "semester_1" or "semester_2")
+        {
+            var semesterIds = items.Select(item => item.SemesterId).Distinct().ToArray();
+            var ordinal = semester == "semester_1" ? 1 : 2;
+            var matching = await _dbContext.Set<Semester>().AsNoTracking()
+                .Where(row => semesterIds.Contains(row.Id) && row.Ordinal == ordinal)
+                .Select(row => row.Id).ToListAsync(ct);
+            return items.Where(item => matching.Contains(item.SemesterId)).ToList();
+        }
+
+        return items.Where(item => string.Equals(item.SemesterName, semester.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    private static TimetableItemDto AsTimetableItem(ScheduleOccurrence item)
+    {
+        var timezone = TimeZoneInfo.FindSystemTimeZoneById(item.Timezone);
+        return new TimetableItemDto
+        {
+            PeriodNo = item.PeriodNo ?? 0,
+            PeriodName = $"Tiết {item.PeriodNo}",
+            StartTime = TimeZoneInfo.ConvertTime(item.StartsAt, timezone).ToString("HH:mm"),
+            EndTime = TimeZoneInfo.ConvertTime(item.EndsAt, timezone).ToString("HH:mm"),
+            SubjectName = item.SubjectName,
+            SubjectCode = item.SubjectCode,
+            TeacherName = item.TeacherName ?? string.Empty,
+            RoomName = item.RoomCode ?? string.Empty,
+            Weekday = item.OnDate.DayOfWeek == DayOfWeek.Sunday ? 8 : (int)item.OnDate.DayOfWeek + 1,
+            IsSubstitute = item.StaffId != item.OriginalStaffId,
+            SubstituteTeacherName = item.StaffId != item.OriginalStaffId ? item.TeacherName : null,
+            Session = item.Shift ?? string.Empty
+        };
     }
 
     public async Task<AttendanceSummaryDto> GetAttendanceAsync(Guid userId, string? semester = null, string? month = null, string? academicYear = null, CancellationToken ct = default)
@@ -2077,7 +2143,7 @@ public class StudentPortalService : IStudentPortalService
                     (gen_random_uuid(), 'DIA', 'Địa lý', 8, false, 'KHXH'),
                     (gen_random_uuid(), 'TIN', 'Tin học', 9, false, 'Công nghệ'),
                     (gen_random_uuid(), 'GDTC', 'GDTC', 10, true, 'Thể chất')
-                    ON CONFLICT (subject_code) DO NOTHING;";
+                    ON CONFLICT DO NOTHING;";
                 await cmd.ExecuteNonQueryAsync(ct);
             }
 
@@ -2969,20 +3035,39 @@ public class StudentPortalService : IStudentPortalService
         return summary;
     }
 
-    public Task<List<ExamItemDto>> GetExamsAsync(Guid userId, CancellationToken ct = default)
+    public async Task<List<ExamItemDto>> GetExamsAsync(Guid userId, CancellationToken ct = default)
     {
-        var summary = BuildExamScheduleSummary("Học kỳ I", "2025 – 2026", "Kiểm tra cuối kỳ I");
-        return Task.FromResult(summary.Exams);
+        var now = _clock.GetUtcNow();
+        var school = await _schedule.StudentSchool(userId, now, ct);
+        if (school == null) return [];
+        var published = await _schedule.ForStudent(userId, school.Id, school.Today, school.Today.AddDays(61), true, ct);
+        return published.Where(item => item.StartsAt >= now).Select((item, index) => AsExamItem(item, index, now)).ToList();
     }
 
-    public Task<ExamScheduleSummaryDto> GetExamScheduleSummaryAsync(Guid userId, string? semester = null, string? academicYear = null, string? examPeriod = null, CancellationToken ct = default)
+    public async Task<ExamScheduleSummaryDto> GetExamScheduleSummaryAsync(Guid userId, string? semester = null,
+        string? academicYear = null, string? examPeriod = null, CancellationToken ct = default)
     {
-        var sem = string.IsNullOrWhiteSpace(semester) ? "Học kỳ I" : semester.Trim();
-        var year = string.IsNullOrWhiteSpace(academicYear) ? "2025 – 2026" : academicYear.Trim();
-        var period = string.IsNullOrWhiteSpace(examPeriod) ? "Kiểm tra cuối kỳ I" : examPeriod.Trim();
-
-        var summary = BuildExamScheduleSummary(sem, year, period);
-        return Task.FromResult(summary);
+        var now = _clock.GetUtcNow();
+        var school = await _schedule.StudentSchool(userId, now, ct);
+        var schedule = school == null ? [] : await _schedule.ForStudent(userId, school.Id, school.Today.AddDays(-365),
+            school.Today.AddDays(365), true, ct);
+        var exams = schedule.Where(item => (string.IsNullOrWhiteSpace(semester) || item.SemesterName == semester)
+                && (string.IsNullOrWhiteSpace(academicYear) || item.AcademicYearName == academicYear))
+            .Select((item, index) => AsExamItem(item, index, now)).ToList();
+        var upcoming = exams.Where(item => item.Status == "upcoming").ToList();
+        return new ExamScheduleSummaryDto
+        {
+            Semester = semester ?? string.Empty,
+            AcademicYear = academicYear ?? string.Empty,
+            CurrentExamPeriod = string.Empty,
+            TotalExams = exams.Count,
+            CompletedExams = exams.Count(item => item.Status == "completed"),
+            UpcomingExams = upcoming.Count,
+            RemainingExams = exams.Count(item => item.Status != "completed"),
+            Exams = exams,
+            NextExam = upcoming.FirstOrDefault(),
+            UpcomingList = upcoming
+        };
     }
 
     public Task<ExamRegulationsDto> GetExamRegulationsAsync(CancellationToken ct = default)
@@ -3032,403 +3117,33 @@ public class StudentPortalService : IStudentPortalService
         return Task.FromResult(dto);
     }
 
-    private static ExamScheduleSummaryDto BuildExamScheduleSummary(string semester, string academicYear, string examPeriod)
+    private static ExamItemDto AsExamItem(ScheduleOccurrence item, int index, DateTimeOffset now)
     {
-        bool isSem2 = semester.Contains("II");
-        bool isGrade10 = academicYear.Contains("2024") || academicYear.Contains("10");
-        bool isGrade12 = academicYear.Contains("2026") || academicYear.Contains("12");
-
-        var yearStr = isGrade10 ? "2024 – 2025" : isGrade12 ? "2026 – 2027" : "2025 – 2026";
-        var semStr = isSem2 ? "Học kỳ II" : "Học kỳ I";
-        var currentPeriod = string.IsNullOrWhiteSpace(examPeriod) || examPeriod.Contains("Tất cả")
-            ? (isSem2 ? "Kiểm tra cuối kỳ II" : "Kiểm tra cuối kỳ I")
-            : examPeriod;
-
-        var exams = new List<ExamItemDto>();
-
-        if (isGrade10)
+        var minutes = (int)(item.EndsAt - item.StartsAt).TotalMinutes;
+        var finished = item.EndsAt <= now;
+        var underway = !finished && item.StartsAt <= now;
+        return new ExamItemDto
         {
-            // Năm học 2024 – 2025 (Lớp 10) - Đã hoàn thành toàn bộ
-            exams = new List<ExamItemDto>
-            {
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 1, SubjectName = "Ngữ văn", SubjectCode = "VAN10", ExamType = isSem2 ? "Cuối kỳ" : "Giữa kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Năm, 15/05/2025" : "Thứ Năm, 24/10/2024", DurationFormatted = "90 phút", DurationMinutes = 90,
-                    RoomName = "A102", ExamFormat = "Tự luận", Status = "completed", StatusTextVi = "Đã hoàn thành",
-                    Invigilator = "Cô Lê Thị Mai", AllowedMaterials = "Không sử dụng tài liệu", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 2, SubjectName = "Toán", SubjectCode = "TOAN10", ExamType = isSem2 ? "Cuối kỳ" : "Giữa kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Sáu, 16/05/2025" : "Thứ Sáu, 25/10/2024", DurationFormatted = "90 phút", DurationMinutes = 90,
-                    RoomName = "A102", ExamFormat = "Trắc nghiệm 70% & Tự luận 30%", Status = "completed", StatusTextVi = "Đã hoàn thành",
-                    Invigilator = "Thầy Trần Quốc Huy", AllowedMaterials = "Máy tính bỏ túi cho phép", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 3, SubjectName = "Tiếng Anh", SubjectCode = "ANH10", ExamType = isSem2 ? "Cuối kỳ" : "Giữa kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Hai, 19/05/2025" : "Thứ Hai, 28/10/2024", DurationFormatted = "60 phút", DurationMinutes = 60,
-                    RoomName = "A102", ExamFormat = "Trắc nghiệm khách quan", Status = "completed", StatusTextVi = "Đã hoàn thành",
-                    Invigilator = "Cô Phạm Minh Thư", AllowedMaterials = "Không sử dụng tài liệu", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 4, SubjectName = "Hóa học", SubjectCode = "HOA10", ExamType = isSem2 ? "Cuối kỳ" : "Giữa kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Ba, 20/05/2025" : "Thứ Ba, 29/10/2024", DurationFormatted = "60 phút", DurationMinutes = 60,
-                    RoomName = "B102", ExamFormat = "Trắc nghiệm 40 câu", Status = "completed", StatusTextVi = "Đã hoàn thành",
-                    Invigilator = "Thầy Đỗ Quốc Tuấn", AllowedMaterials = "Bảng tuần hoàn, máy tính", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 5, SubjectName = "Lịch sử", SubjectCode = "SU10", ExamType = isSem2 ? "Cuối kỳ" : "Cuối kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Tư, 21/05/2025" : "Thứ Hai, 18/11/2024", DurationFormatted = "45 phút", DurationMinutes = 45,
-                    RoomName = "A102", ExamFormat = "Trắc nghiệm", Status = "completed", StatusTextVi = "Đã hoàn thành",
-                    Invigilator = "Cô Trần Thúy Ngân", AllowedMaterials = "Không sử dụng tài liệu", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 6, SubjectName = "Địa lý", SubjectCode = "DIA10", ExamType = isSem2 ? "Cuối kỳ" : "Cuối kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Năm, 22/05/2025" : "Thứ Ba, 19/11/2024", DurationFormatted = "45 phút", DurationMinutes = 45,
-                    RoomName = "A102", ExamFormat = "Trắc nghiệm & Atlat", Status = "completed", StatusTextVi = "Đã hoàn thành",
-                    Invigilator = "Thầy Bùi Quang Hưng", AllowedMaterials = "Atlat Địa lý Việt Nam", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 7, SubjectName = "Vật lý", SubjectCode = "LY10", ExamType = isSem2 ? "Cuối kỳ" : "Cuối kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Sáu, 23/05/2025" : "Thứ Tư, 20/11/2024", DurationFormatted = "60 phút", DurationMinutes = 60,
-                    RoomName = "B102", ExamFormat = "Trắc nghiệm 40 câu", Status = "completed", StatusTextVi = "Đã hoàn thành",
-                    Invigilator = "Thầy Lê Viết Nam", AllowedMaterials = "Máy tính bỏ túi", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 8, SubjectName = "Sinh học", SubjectCode = "SINH10", ExamType = isSem2 ? "Cuối kỳ" : "Cuối kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Hai, 26/05/2025" : "Thứ Năm, 21/11/2024", DurationFormatted = "60 phút", DurationMinutes = 60,
-                    RoomName = "B102", ExamFormat = "Trắc nghiệm", Status = "completed", StatusTextVi = "Đã hoàn thành",
-                    Invigilator = "Cô Nguyễn Mai Trang", AllowedMaterials = "Bút viết", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 9, SubjectName = "Tin học", SubjectCode = "TIN10", ExamType = isSem2 ? "Cuối kỳ" : "Cuối kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Ba, 27/05/2025" : "Thứ Sáu, 22/11/2024", DurationFormatted = "45 phút", DurationMinutes = 45,
-                    RoomName = "B201", ExamFormat = "Thực hành trên máy tính", Status = "completed", StatusTextVi = "Đã hoàn thành",
-                    Invigilator = "Thầy Phan Hoàng Anh", AllowedMaterials = "Không mang USB", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 10, SubjectName = "GDTC", SubjectCode = "GDTC10", ExamType = "Đánh giá",
-                    ExamDateFormatted = isSem2 ? "Trong tuần 28/05 – 02/06" : "Trong tuần 25/11 – 29/11", DurationFormatted = "Thực hành", DurationMinutes = 45,
-                    RoomName = "Sân trường", ExamFormat = "Thực hành thể lực", Status = "completed", StatusTextVi = "Đã hoàn thành",
-                    Invigilator = "Thầy Đặng Hữu Phong", AllowedMaterials = "Trang phục thể dục", Semester = semStr, AcademicYear = yearStr
-                }
-            };
-        }
-        else if (isGrade12)
-        {
-            // Năm học 2026 – 2027 (Lớp 12) - Kế hoạch năm học mới
-            exams = new List<ExamItemDto>
-            {
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 1, SubjectName = "Toán", SubjectCode = "TOAN12", ExamType = isSem2 ? "Thi thử TN" : "Giữa kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Năm, 18/03/2027" : "Thứ Năm, 22/10/2026", DurationFormatted = "90 phút", DurationMinutes = 90,
-                    RoomName = "A301", ExamFormat = "Trắc nghiệm chuẩn cấu trúc Bộ GD&ĐT", Status = "upcoming", StatusTextVi = "Sắp diễn ra",
-                    Invigilator = "Thầy Trần Quốc Huy", AllowedMaterials = "Máy tính bỏ túi fx-580VNX trở lên", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 2, SubjectName = "Ngữ văn", SubjectCode = "VAN12", ExamType = isSem2 ? "Thi thử TN" : "Giữa kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Sáu, 19/03/2027" : "Thứ Sáu, 23/10/2026", DurationFormatted = "120 phút", DurationMinutes = 120,
-                    RoomName = "A301", ExamFormat = "Tự luận (Nghị luận xã hội & tác phẩm)", Status = "upcoming", StatusTextVi = "Sắp diễn ra",
-                    Invigilator = "Cô Lê Thị Mai", AllowedMaterials = "Không sử dụng tài liệu", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 3, SubjectName = "Tiếng Anh", SubjectCode = "ANH12", ExamType = isSem2 ? "Thi thử TN" : "Giữa kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Hai, 22/03/2027" : "Thứ Hai, 26/10/2026", DurationFormatted = "60 phút", DurationMinutes = 60,
-                    RoomName = "A301", ExamFormat = "Trắc nghiệm 50 câu", Status = "upcoming", StatusTextVi = "Sắp diễn ra",
-                    Invigilator = "Cô Phạm Minh Thư", AllowedMaterials = "Không sử dụng tài liệu", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 4, SubjectName = "Vật lý", SubjectCode = "LY12", ExamType = isSem2 ? "Cuối kỳ" : "Giữa kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Ba, 23/03/2027" : "Thứ Ba, 27/10/2026", DurationFormatted = "50 phút", DurationMinutes = 50,
-                    RoomName = "B302", ExamFormat = "Trắc nghiệm 40 câu", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                    Invigilator = "Thầy Lê Viết Nam", AllowedMaterials = "Máy tính bỏ túi", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 5, SubjectName = "Hóa học", SubjectCode = "HOA12", ExamType = isSem2 ? "Cuối kỳ" : "Giữa kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Tư, 24/03/2027" : "Thứ Tư, 28/10/2026", DurationFormatted = "50 phút", DurationMinutes = 50,
-                    RoomName = "B302", ExamFormat = "Trắc nghiệm 40 câu", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                    Invigilator = "Thầy Đỗ Quốc Tuấn", AllowedMaterials = "Bảng tuần hoàn, máy tính", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 6, SubjectName = "Sinh học", SubjectCode = "SINH12", ExamType = isSem2 ? "Cuối kỳ" : "Cuối kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Năm, 13/05/2027" : "Thứ Hai, 16/11/2026", DurationFormatted = "50 phút", DurationMinutes = 50,
-                    RoomName = "B302", ExamFormat = "Trắc nghiệm 40 câu", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                    Invigilator = "Cô Nguyễn Mai Trang", AllowedMaterials = "Bút viết, máy tính", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 7, SubjectName = "Lịch sử", SubjectCode = "SU12", ExamType = isSem2 ? "Cuối kỳ" : "Cuối kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Sáu, 14/05/2027" : "Thứ Ba, 17/11/2026", DurationFormatted = "50 phút", DurationMinutes = 50,
-                    RoomName = "A301", ExamFormat = "Trắc nghiệm 40 câu", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                    Invigilator = "Cô Trần Thúy Ngân", AllowedMaterials = "Không sử dụng tài liệu", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 8, SubjectName = "Địa lý", SubjectCode = "DIA12", ExamType = isSem2 ? "Cuối kỳ" : "Cuối kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Hai, 17/05/2027" : "Thứ Tư, 18/11/2026", DurationFormatted = "50 phút", DurationMinutes = 50,
-                    RoomName = "A301", ExamFormat = "Trắc nghiệm & Atlat", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                    Invigilator = "Thầy Bùi Quang Hưng", AllowedMaterials = "Atlat Địa lý Việt Nam", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 9, SubjectName = "Tin học", SubjectCode = "TIN12", ExamType = isSem2 ? "Cuối kỳ" : "Cuối kỳ",
-                    ExamDateFormatted = isSem2 ? "Thứ Ba, 18/05/2027" : "Thứ Năm, 19/11/2026", DurationFormatted = "45 phút", DurationMinutes = 45,
-                    RoomName = "B201", ExamFormat = "Thực hành trên máy tính", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                    Invigilator = "Thầy Phan Hoàng Anh", AllowedMaterials = "Không mang USB", Semester = semStr, AcademicYear = yearStr
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(), Stt = 10, SubjectName = "GDTC", SubjectCode = "GDTC12", ExamType = "Đánh giá",
-                    ExamDateFormatted = isSem2 ? "Trong tuần 20/05 – 25/05" : "Trong tuần 23/11 – 27/11", DurationFormatted = "Thực hành", DurationMinutes = 45,
-                    RoomName = "Sân trường", ExamFormat = "Kiểm tra thể lực tốt nghiệp", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                    Invigilator = "Thầy Đặng Hữu Phong", AllowedMaterials = "Trang phục thể thao", Semester = semStr, AcademicYear = yearStr
-                }
-            };
-        }
-        else
-        {
-            // Năm học 2025 – 2026 (Lớp 11) - Năm học hiện tại
-            if (isSem2)
-            {
-                exams = new List<ExamItemDto>
-                {
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 1, SubjectName = "Ngữ văn", SubjectCode = "VAN11", ExamType = "Giữa kỳ",
-                        ExamDateFormatted = "Thứ Năm, 12/03/2026", DurationFormatted = "90 phút", DurationMinutes = 90,
-                        RoomName = "A203", ExamFormat = "Tự luận", Status = "upcoming", StatusTextVi = "Sắp diễn ra",
-                        Invigilator = "Cô Phạm Minh Thư", AllowedMaterials = "Không sử dụng tài liệu", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 2, SubjectName = "Toán", SubjectCode = "TOAN11", ExamType = "Giữa kỳ",
-                        ExamDateFormatted = "Thứ Sáu, 13/03/2026", DurationFormatted = "90 phút", DurationMinutes = 90,
-                        RoomName = "A203", ExamFormat = "Trắc nghiệm 70% & Tự luận 30%", Status = "upcoming", StatusTextVi = "Sắp diễn ra",
-                        Invigilator = "Thầy Nguyễn Văn Thành", AllowedMaterials = "Máy tính bỏ túi cho phép", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 3, SubjectName = "Tiếng Anh", SubjectCode = "ANH11", ExamType = "Giữa kỳ",
-                        ExamDateFormatted = "Thứ Hai, 16/03/2026", DurationFormatted = "60 phút", DurationMinutes = 60,
-                        RoomName = "A203", ExamFormat = "Trắc nghiệm & Nghe hiểu", Status = "upcoming", StatusTextVi = "Sắp diễn ra",
-                        Invigilator = "Cô Hoàng Thu Hà", AllowedMaterials = "Không sử dụng tài liệu", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 4, SubjectName = "Hóa học", SubjectCode = "HOA11", ExamType = "Giữa kỳ",
-                        ExamDateFormatted = "Thứ Ba, 17/03/2026", DurationFormatted = "60 phút", DurationMinutes = 60,
-                        RoomName = "B101", ExamFormat = "Trắc nghiệm 40 câu", Status = "upcoming", StatusTextVi = "Sắp diễn ra",
-                        Invigilator = "Thầy Đỗ Quốc Tuấn", AllowedMaterials = "Bảng tuần hoàn, máy tính", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 5, SubjectName = "Lịch sử", SubjectCode = "SU11", ExamType = "Cuối kỳ",
-                        ExamDateFormatted = "Thứ Hai, 11/05/2026", DurationFormatted = "45 phút", DurationMinutes = 45,
-                        RoomName = "A203", ExamFormat = "Trắc nghiệm 40 câu", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                        Invigilator = "Cô Trần Thúy Ngân", AllowedMaterials = "Không sử dụng tài liệu", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 6, SubjectName = "Địa lý", SubjectCode = "DIA11", ExamType = "Cuối kỳ",
-                        ExamDateFormatted = "Thứ Ba, 12/05/2026", DurationFormatted = "45 phút", DurationMinutes = 45,
-                        RoomName = "A203", ExamFormat = "Trắc nghiệm & Atlat", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                        Invigilator = "Thầy Bùi Quang Hưng", AllowedMaterials = "Atlat Địa lý Việt Nam", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 7, SubjectName = "Vật lý", SubjectCode = "LY11", ExamType = "Cuối kỳ",
-                        ExamDateFormatted = "Thứ Tư, 13/05/2026", DurationFormatted = "60 phút", DurationMinutes = 60,
-                        RoomName = "B101", ExamFormat = "Trắc nghiệm 40 câu", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                        Invigilator = "Thầy Lê Viết Nam", AllowedMaterials = "Máy tính bỏ túi", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 8, SubjectName = "Sinh học", SubjectCode = "SINH11", ExamType = "Cuối kỳ",
-                        ExamDateFormatted = "Thứ Năm, 14/05/2026", DurationFormatted = "60 phút", DurationMinutes = 60,
-                        RoomName = "B101", ExamFormat = "Trắc nghiệm", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                        Invigilator = "Cô Nguyễn Mai Trang", AllowedMaterials = "Bút viết", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 9, SubjectName = "Tin học", SubjectCode = "TIN11", ExamType = "Cuối kỳ",
-                        ExamDateFormatted = "Thứ Sáu, 15/05/2026", DurationFormatted = "45 phút", DurationMinutes = 45,
-                        RoomName = "B201", ExamFormat = "Thực hành trên máy tính", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                        Invigilator = "Thầy Phan Hoàng Anh", AllowedMaterials = "Không mang USB", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 10, SubjectName = "GDTC", SubjectCode = "GDTC11", ExamType = "Đánh giá",
-                        ExamDateFormatted = "Trong tuần 18/05 – 23/05", DurationFormatted = "Thực hành", DurationMinutes = 45,
-                        RoomName = "Sân trường", ExamFormat = "Kiểm tra thể lực", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                        Invigilator = "Thầy Đặng Hữu Phong", AllowedMaterials = "Trang phục thể thao", Semester = semStr, AcademicYear = yearStr
-                    }
-                };
-            }
-            else
-            {
-                // Học kỳ I (Lớp 11) - Khớp 100% ảnh mockup media_1794147648789_49692475.jpg
-                exams = new List<ExamItemDto>
-                {
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 1, SubjectName = "Ngữ văn", SubjectCode = "VAN11", ExamType = "Giữa kỳ",
-                        ExamDateFormatted = "Thứ Năm, 23/10/2025", DurationFormatted = "90 phút", DurationMinutes = 90,
-                        RoomName = "A203", ExamFormat = "Tự luận", Status = "completed", StatusTextVi = "Đã hoàn thành",
-                        Invigilator = "Cô Phạm Minh Thư", AllowedMaterials = "Không sử dụng tài liệu", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 2, SubjectName = "Toán", SubjectCode = "TOAN11", ExamType = "Giữa kỳ",
-                        ExamDateFormatted = "Thứ Sáu, 24/10/2025", DurationFormatted = "90 phút", DurationMinutes = 90,
-                        RoomName = "A203", ExamFormat = "Trắc nghiệm 70% & Tự luận 30%", Status = "completed", StatusTextVi = "Đã hoàn thành",
-                        Invigilator = "Thầy Nguyễn Văn Thành", AllowedMaterials = "Máy tính bỏ túi cho phép", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 3, SubjectName = "Tiếng Anh", SubjectCode = "ANH11", ExamType = "Giữa kỳ",
-                        ExamDateFormatted = "Thứ Hai, 27/10/2025", DurationFormatted = "60 phút", DurationMinutes = 60,
-                        RoomName = "A203", ExamFormat = "Trắc nghiệm & Nghe hiểu", Status = "completed", StatusTextVi = "Đã hoàn thành",
-                        Invigilator = "Cô Hoàng Thu Hà", AllowedMaterials = "Không sử dụng tài liệu", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 4, SubjectName = "Hóa học", SubjectCode = "HOA11", ExamType = "Giữa kỳ",
-                        ExamDateFormatted = "Thứ Ba, 28/10/2025", DurationFormatted = "60 phút", DurationMinutes = 60,
-                        RoomName = "B101", ExamFormat = "Trắc nghiệm 40 câu", Status = "completed", StatusTextVi = "Đã hoàn thành",
-                        Invigilator = "Thầy Đỗ Quốc Tuấn", AllowedMaterials = "Bảng tuần hoàn, máy tính", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 5, SubjectName = "Lịch sử", SubjectCode = "SU11", ExamType = "Cuối kỳ",
-                        ExamDateFormatted = "Thứ Hai, 17/11/2025", DurationFormatted = "45 phút", DurationMinutes = 45,
-                        RoomName = "A203", ExamFormat = "Trắc nghiệm 40 câu", Status = "upcoming", StatusTextVi = "Sắp diễn ra",
-                        Invigilator = "Cô Trần Thúy Ngân", AllowedMaterials = "Không sử dụng tài liệu", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 6, SubjectName = "Địa lý", SubjectCode = "DIA11", ExamType = "Cuối kỳ",
-                        ExamDateFormatted = "Thứ Ba, 18/11/2025", DurationFormatted = "45 phút", DurationMinutes = 45,
-                        RoomName = "A203", ExamFormat = "Trắc nghiệm & Atlat", Status = "upcoming", StatusTextVi = "Sắp diễn ra",
-                        Invigilator = "Thầy Bùi Quang Hưng", AllowedMaterials = "Atlat Địa lý Việt Nam", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 7, SubjectName = "Vật lý", SubjectCode = "LY11", ExamType = "Cuối kỳ",
-                        ExamDateFormatted = "Thứ Tư, 19/11/2025", DurationFormatted = "60 phút", DurationMinutes = 60,
-                        RoomName = "B101", ExamFormat = "Trắc nghiệm 40 câu", Status = "upcoming", StatusTextVi = "Sắp diễn ra",
-                        Invigilator = "Thầy Lê Viết Nam", AllowedMaterials = "Máy tính bỏ túi", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 8, SubjectName = "Sinh học", SubjectCode = "SINH11", ExamType = "Cuối kỳ",
-                        ExamDateFormatted = "Thứ Năm, 20/11/2025", DurationFormatted = "60 phút", DurationMinutes = 60,
-                        RoomName = "B101", ExamFormat = "Trắc nghiệm", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                        Invigilator = "Cô Nguyễn Mai Trang", AllowedMaterials = "Bút viết", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 9, SubjectName = "Tin học", SubjectCode = "TIN11", ExamType = "Cuối kỳ",
-                        ExamDateFormatted = "Thứ Sáu, 21/11/2025", DurationFormatted = "45 phút", DurationMinutes = 45,
-                        RoomName = "B201", ExamFormat = "Thực hành trên máy tính", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                        Invigilator = "Thầy Phan Hoàng Anh", AllowedMaterials = "Không mang USB", Semester = semStr, AcademicYear = yearStr
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(), Stt = 10, SubjectName = "GDTC", SubjectCode = "GDTC11", ExamType = "Đánh giá",
-                        ExamDateFormatted = "Trong tuần 22/11 – 28/11", DurationFormatted = "Thực hành", DurationMinutes = 45,
-                        RoomName = "Sân trường", ExamFormat = "Kiểm tra thể lực", Status = "pending", StatusTextVi = "Chưa diễn ra",
-                        Invigilator = "Thầy Đặng Hữu Phong", AllowedMaterials = "Trang phục thể thao", Semester = semStr, AcademicYear = yearStr
-                    }
-                };
-            }
-        }
-
-        for (int i = 0; i < exams.Count; i++)
-        {
-            var e = exams[i];
-            e.StudentIdNumber = "230145";
-            e.SeatNumber = ((i % 12) + 1) * 2;
-            e.TotalSeats = 24;
-            e.RoomLocation = e.RoomName.StartsWith("A") ? $"Tầng {(e.RoomName.Length > 1 ? e.RoomName[1] : '2')}, Dãy nhà A" :
-                             e.RoomName.StartsWith("B") ? $"Tầng {(e.RoomName.Length > 1 ? e.RoomName[1] : '1')}, Dãy nhà B" : "Khu Giáo dục thể chất";
-            e.Invigilator1 = string.IsNullOrEmpty(e.Invigilator) ? "Thầy Trần Đức Nam" : e.Invigilator;
-            e.Invigilator2 = "Cô Nguyễn Hoàng Yến";
-            e.GateOpenTime = "07:15";
-            e.StartExamTime = "07:30";
-            e.ExamShift = "Ca 1 (Sáng: 07:15 - 09:30)";
-            
-            var allowed = new List<string> { "Bút viết (xanh/đen)", "Bút chì 2B", "Gôm tẩy" };
-            if (e.SubjectName.Contains("Toán") || e.SubjectName.Contains("Lý") || e.SubjectName.Contains("Hóa") || e.SubjectName.Contains("Sinh") || e.SubjectName.Contains("Địa"))
-            {
-                allowed.Add("Máy tính bỏ túi không có chức năng soạn thảo");
-            }
-            if (e.SubjectName.Contains("Địa"))
-            {
-                allowed.Add("Atlat Địa lý Việt Nam (NXB Giáo dục)");
-            }
-            if (e.SubjectName.Contains("GDTC"))
-            {
-                allowed = new List<string> { "Trang phục thể thao theo quy định", "Giày thể thao" };
-            }
-            e.AllowedMaterialsList = allowed;
-            e.ProhibitedMaterialsList = new List<string>
-            {
-                "Điện thoại di động & Smartwatch (phải tắt nguồn để ngoài hành lang)",
-                "Tai nghe, thiết bị thu phát tín hiệu",
-                "Tài liệu giấy chưa được giám thị cho phép",
-                "Bút xóa hóa học, bút dạ quang"
-            };
-            e.ExamNotice = "Học sinh có mặt trước giờ mở phòng 15 phút. Xuất trình thẻ học sinh khi vào phòng thi.";
-        }
-
-        var totalExams = exams.Count;
-        var completedExams = exams.Count(e => e.Status == "completed");
-        var upcomingExams = exams.Count(e => e.Status == "upcoming");
-        var remainingExams = exams.Count(e => e.Status == "pending");
-
-        // Luôn trả về đầy đủ 10 môn thi của học kỳ như trong ảnh mẫu thiết kế
-        var filteredExams = exams;
-
-        var upcomingList = exams.Where(e => e.Status == "upcoming").ToList();
-        if (upcomingList.Count == 0 && remainingExams > 0)
-        {
-            upcomingList = exams.Where(e => e.Status == "pending").Take(3).ToList();
-        }
-
-        var nextExam = upcomingList.FirstOrDefault() 
-            ?? exams.FirstOrDefault(e => e.Status == "upcoming") 
-            ?? exams.FirstOrDefault(e => e.Status == "pending")
-            ?? exams.FirstOrDefault();
-
-        return new ExamScheduleSummaryDto
-        {
-            Semester = semStr,
-            AcademicYear = yearStr,
-            CurrentExamPeriod = currentPeriod,
-            TotalExams = totalExams,
-            CompletedExams = completedExams,
-            UpcomingExams = upcomingExams,
-            RemainingExams = remainingExams,
-            Exams = filteredExams,
-            NextExam = nextExam,
-            UpcomingList = upcomingList.Take(3).ToList()
+            Id = item.Id,
+            Stt = index + 1,
+            SubjectName = item.SubjectName,
+            SubjectCode = item.SubjectCode,
+            ExamTitle = $"Kiểm tra {item.SubjectName}",
+            ExamType = "Kiểm tra",
+            ExamFormat = string.Empty,
+            ExamDateFormatted = item.OnDate.ToString("dd/MM/yyyy"),
+            DurationFormatted = $"{minutes} phút",
+            DurationMinutes = minutes,
+            StartsAt = item.StartsAt.UtcDateTime,
+            EndsAt = item.EndsAt.UtcDateTime,
+            RoomName = item.RoomCode ?? string.Empty,
+            Semester = item.SemesterName,
+            AcademicYear = item.AcademicYearName,
+            Status = finished ? "completed" : underway ? "pending" : "upcoming",
+            StatusTextVi = finished ? "Đã kết thúc" : underway ? "Đang diễn ra" : "Chưa diễn ra"
         };
     }
+
 
     public async Task<List<AnnouncementItemDto>> GetAnnouncementsAsync(Guid userId, CancellationToken ct = default)
     {
@@ -5556,8 +5271,8 @@ public class StudentPortalService : IStudentPortalService
             nextCode = $"HT{nextNum:D4}";
         }
 
-        string department = !string.IsNullOrWhiteSpace(request.Department) 
-            ? request.Department 
+        string department = !string.IsNullOrWhiteSpace(request.Department)
+            ? request.Department
             : (request.RequestType switch
             {
                 "exam" => "Phòng Giáo vụ",

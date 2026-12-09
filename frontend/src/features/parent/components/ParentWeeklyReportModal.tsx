@@ -26,7 +26,33 @@ export const ParentWeeklyReportModal: React.FC<ParentWeeklyReportModalProps> = (
   latestTeacherMessage,
   earlyWarnings
 }) => {
+  const reportBodyRef = React.useRef<HTMLDivElement>(null);
+
   if (!isOpen) return null;
+
+  const handlePrintReport = () => {
+    const content = reportBodyRef.current?.innerHTML;
+    const win = window.open('', '_blank', 'width=840,height=920');
+    if (!win || !content) {
+      window.print();
+      return;
+    }
+    win.document.write(`<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Sổ liên lạc điện tử - ${child?.fullName || 'Học sinh'}</title>
+<style>
+  body { font-family: Arial, sans-serif; padding: 24px; color: #0f172a; line-height: 1.5; }
+  h1, h2, h3 { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { border: 1px solid #e2e8f0; padding: 6px 8px; font-size: 12px; text-align: left; }
+</style>
+</head>
+<body>${content}<script>window.onload=function(){setTimeout(function(){window.print();},250);};</script></body>
+</html>`);
+    win.document.close();
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
@@ -40,7 +66,7 @@ export const ParentWeeklyReportModal: React.FC<ParentWeeklyReportModalProps> = (
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={handlePrintReport}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer shadow-xs"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -57,7 +83,7 @@ export const ParentWeeklyReportModal: React.FC<ParentWeeklyReportModalProps> = (
         </div>
 
         {/* Printable Report Body */}
-        <div className="p-6 sm:p-8 overflow-y-auto space-y-5 bg-white">
+        <div ref={reportBodyRef} className="p-6 sm:p-8 overflow-y-auto space-y-5 bg-white">
           <div className="border-b border-slate-200 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-blue-700">

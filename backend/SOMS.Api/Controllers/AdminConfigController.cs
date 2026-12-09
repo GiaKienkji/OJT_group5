@@ -77,6 +77,15 @@ public class AdminConfigController : ControllerBase
             return BadRequest(new { message = "Mã năm học và tên năm học không được để trống." });
         }
 
+        if (request.EndDate <= request.StartDate ||
+            request.Semesters.Any(semester => semester.TermNumber is < 1 or > 3 ||
+                string.IsNullOrWhiteSpace(semester.Name) || semester.EndDate < semester.StartDate ||
+                semester.StartDate < request.StartDate || semester.EndDate > request.EndDate) ||
+            request.Semesters.Select(semester => semester.TermNumber).Distinct().Count() != request.Semesters.Count)
+        {
+            return BadRequest(new { message = "Ngày năm học hoặc thông tin học kỳ không hợp lệ." });
+        }
+
         var year = await _configService.CreateAcademicYearAsync(request, cancellationToken);
 
         var currentUserId = GetCurrentUserId();

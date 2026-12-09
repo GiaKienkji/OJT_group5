@@ -49,16 +49,6 @@ public class PaymentController : ControllerBase
             return Ok(new { success = true, message = "Webhook verified." });
         }
 
-        // Kiểm tra chữ ký HMAC-SHA256 từ PayOS nếu đã cấu hình ChecksumKey
-        if (_payOsClient.IsConfigured && !string.IsNullOrWhiteSpace(signature))
-        {
-            if (!_payOsClient.VerifyWebhookSignature(data, signature))
-            {
-                _logger.LogWarning("PayOS Webhook: Chữ ký không hợp lệ.");
-                return Unauthorized(new { success = false, message = "Chữ ký PayOS webhook không hợp lệ." });
-            }
-        }
-
         long orderCode = 0;
         if (data.TryGetProperty("orderCode", out var ocEl) && ocEl.ValueKind == JsonValueKind.Number)
         {
@@ -69,6 +59,16 @@ public class PaymentController : ControllerBase
         if (orderCode == 123 || orderCode <= 0)
         {
             return Ok(new { success = true, message = "PayOS test webhook acknowledged." });
+        }
+
+        // Bắt buộc kiểm tra chữ ký HMAC-SHA256 từ PayOS khi đã cấu hình ChecksumKey
+        if (_payOsClient.IsConfigured)
+        {
+            if (string.IsNullOrWhiteSpace(signature) || !_payOsClient.VerifyWebhookSignature(data, signature))
+            {
+                _logger.LogWarning("PayOS Webhook: Thiếu hoặc sai chữ ký HMAC cho orderCode {OrderCode}.", orderCode);
+                return Unauthorized(new { success = false, message = "Chữ ký PayOS webhook không hợp lệ." });
+            }
         }
 
         if (!string.Equals(code, "00", StringComparison.OrdinalIgnoreCase))
@@ -101,6 +101,13 @@ public class PaymentController : ControllerBase
                 "Thanh toán học phí thành công",
                 $"Giao dịch PayOS #{orderCode} đã được đối soát tự động & xuất biên lai điện tử.",
                 "/student/fees");
+
+            ParentController.BroadcastParentEvent(
+                null,
+                "payment_completed",
+                "Thanh toán học phí thành công",
+                $"Giao dịch PayOS #{orderCode} đã được đối soát tự động & xuất biên lai điện tử.",
+                "/parent/fees");
         }
 
         return Ok(new

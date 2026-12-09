@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { 
   LayoutDashboard, 
-  CheckCircle2, 
+  CheckCircle2,
+  CalendarCheck,
+  CalendarClock,
   CheckSquare, 
   FileText, 
   LogOut, 
@@ -20,7 +22,7 @@ interface ManagementSidebarProps {
 }
 
 export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab, onSelectTab }) => {
-  const { logout } = useAuth();
+  const { logout, hasPermission } = useAuth();
   const [pendingApprovals, setPendingApprovals] = useState(0);
   const [activeTasks, setActiveTasks] = useState(0);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -50,6 +52,8 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
       badge: pendingApprovals > 0 ? String(pendingApprovals) : undefined, 
       alert: pendingApprovals > 0 
     },
+    { id: 'timetables', label: 'Duyệt thời khóa biểu', icon: CalendarCheck, permission: 'timetables.approve', badge: undefined },
+    { id: 'adjustments', label: 'Duyệt điều chỉnh lịch', icon: CalendarClock, permission: 'scheduling.approve', badge: undefined },
     { 
       id: 'tasks', 
       label: 'Giao việc & Tiến độ', 
@@ -125,7 +129,7 @@ export const ManagementSidebar: React.FC<ManagementSidebarProps> = ({ currentTab
 
       {/* Navigation List */}
       <div className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto relative z-10 scrollbar-none">
-        {menuItems.map((item) => {
+        {menuItems.filter(item => !item.permission || hasPermission(item.permission)).map((item) => {
           const Icon = item.icon;
           const isActive = currentTab === item.id;
           return (

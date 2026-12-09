@@ -877,8 +877,13 @@ public class ParentPortalService : IParentPortalService
                 cmd.CommandText = @"
                     SELECT attendance_date, period_range, subject_list, status, status_text_vi, note 
                     FROM public.student_attendance_records 
+                    WHERE student_id = @studentId
                     ORDER BY attendance_date DESC 
-                    LIMIT 20;";
+                    LIMIT 30;";
+                var pStudent = cmd.CreateParameter();
+                pStudent.ParameterName = "studentId";
+                pStudent.Value = studentId;
+                cmd.Parameters.Add(pStudent);
                 
                 var records = new List<AttendanceRecordItemDto>();
                 int present = 0, late = 0, excused = 0, unexcused = 0;
@@ -2955,6 +2960,19 @@ public class ParentPortalService : IParentPortalService
         var child = children.FirstOrDefault(c => c.StudentId == targetChildId);
         bool isPrimary = targetChildId != SecondaryChildId;
 
+        var parentProfile = await GetProfileAsync(userId, ct);
+        var calculatedDays = 1;
+        if (DateTime.TryParseExact(request.StartDate, new[] { "dd/MM/yyyy", "yyyy-MM-dd" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var sDate) &&
+            DateTime.TryParseExact(request.EndDate, new[] { "dd/MM/yyyy", "yyyy-MM-dd" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var eDate) &&
+            eDate >= sDate)
+        {
+            calculatedDays = Math.Max(1, (int)(eDate - sDate).TotalDays + 1);
+        }
+
+        var leaveDateRange = !string.IsNullOrWhiteSpace(request.EndDate) && !string.Equals(request.StartDate, request.EndDate, StringComparison.OrdinalIgnoreCase)
+            ? $"{request.StartDate} – {request.EndDate}"
+            : request.StartDate;
+
         var newRequest = new ParentLeaveRequestDto
         {
             Id = Guid.NewGuid(),
@@ -2962,8 +2980,8 @@ public class ParentPortalService : IParentPortalService
             StudentName = child?.FullName ?? (isPrimary ? "Nguyễn Minh Anh" : "Nguyễn Hải Đăng"),
             ClassName = child?.ClassName ?? (isPrimary ? "11A1" : "8A2"),
             StartDate = request.StartDate,
-            EndDate = request.EndDate,
-            TotalDays = 1,
+            EndDate = string.IsNullOrWhiteSpace(request.EndDate) ? request.StartDate : request.EndDate,
+            TotalDays = calculatedDays,
             Reason = request.Reason,
             AttachmentUrl = request.AttachmentUrl,
             Status = "pending",
@@ -2985,7 +3003,7 @@ public class ParentPortalService : IParentPortalService
                 INSERT INTO public.student_leave_requests (
                     id, student_id, student_code, student_name, class_name, reason, reason_category, leave_date, period_range, parent_phone, status, status_text_vi, created_at, note, is_confirmed_by_parent, confirmed_at, attachment_url
                 ) VALUES (
-                    @id, @sId, @sCode, @sName, @cName, @reason, 'medical', @lDate, 'Tiết 1 – 5', '0912 345 678', 'pending', 'Chờ GVCN duyệt', now(), 'Đơn nộp trực tiếp từ Phụ huynh', true, now(), @attUrl
+                    @id, @sId, @sCode, @sName, @cName, @reason, 'medical', @lDate, 'Tiết 1 – 5', @pPhone, 'pending', 'Chờ GVCN duyệt', now(), 'Đơn nộp trực tiếp từ Phụ huynh', true, now(), @attUrl
                 );";
             var pId = cmd.CreateParameter(); pId.ParameterName = "id"; pId.Value = newRequest.Id; cmd.Parameters.Add(pId);
             var psId = cmd.CreateParameter(); psId.ParameterName = "sId"; psId.Value = targetChildId; cmd.Parameters.Add(psId);
@@ -2993,7 +3011,8 @@ public class ParentPortalService : IParentPortalService
             var psName = cmd.CreateParameter(); psName.ParameterName = "sName"; psName.Value = newRequest.StudentName; cmd.Parameters.Add(psName);
             var pcName = cmd.CreateParameter(); pcName.ParameterName = "cName"; pcName.Value = newRequest.ClassName; cmd.Parameters.Add(pcName);
             var preason = cmd.CreateParameter(); preason.ParameterName = "reason"; preason.Value = newRequest.Reason; cmd.Parameters.Add(preason);
-            var plDate = cmd.CreateParameter(); plDate.ParameterName = "lDate"; plDate.Value = newRequest.StartDate; cmd.Parameters.Add(plDate);
+            var plDate = cmd.CreateParameter(); plDate.ParameterName = "lDate"; plDate.Value = leaveDateRange; cmd.Parameters.Add(plDate);
+            var pPhone = cmd.CreateParameter(); pPhone.ParameterName = "pPhone"; pPhone.Value = parentProfile?.Phone ?? "0912 345 678"; cmd.Parameters.Add(pPhone);
             var pAtt = cmd.CreateParameter(); pAtt.ParameterName = "attUrl"; pAtt.Value = (object?)newRequest.AttachmentUrl ?? DBNull.Value; cmd.Parameters.Add(pAtt);
 
             await cmd.ExecuteNonQueryAsync(ct);

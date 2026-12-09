@@ -37,7 +37,7 @@ import {
 const TOKEN_KEY = 'soms_access_token';
 
 const getAuthHeaders = (): HeadersInit => {
-  const token = localStorage.getItem(TOKEN_KEY);
+  const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json'
   };
@@ -1386,6 +1386,19 @@ export const parentApi = {
         responseNote: 'Đơn gửi sau giờ vào lớp và trùng ngày có bài kiểm tra chung. Phụ huynh vui lòng liên hệ trực tiếp với GVCN.'
       }
     ];
+  },
+
+  async uploadLeaveAttachment(file: File): Promise<{ url: string; fileName: string; size: number }> {
+    const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch('/api/parent/leave-requests/upload', {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData
+    });
+    if (!res.ok) throw new Error('Không thể tải tệp minh chứng lên.');
+    return res.json();
   },
 
   async createLeaveRequest(input: CreateLeaveRequestInput): Promise<ParentLeaveRequest> {

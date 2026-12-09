@@ -85,6 +85,14 @@ export const ParentAnnouncementsPage: React.FC = () => {
     try {
       const data = await parentApi.getAnnouncements(selectedChild?.studentId, selectedYear);
       setAnnouncements(data);
+      const urlId = new URLSearchParams(window.location.search).get('id');
+      if (urlId && !selectedItem) {
+        const linked = data.find((a) => a.id === urlId) || null;
+        if (linked) {
+          setSelectedItem(linked);
+          return;
+        }
+      }
       if (selectedItem) {
         const refreshed = data.find((a) => a.id === selectedItem.id) || null;
         setSelectedItem(refreshed);
@@ -220,15 +228,18 @@ export const ParentAnnouncementsPage: React.FC = () => {
       if (filterStatus === 'starred' && !a.isStarred) return false;
 
       const pubLower = a.publishedAt.toLowerCase();
+      const now = new Date();
+      const curMonthStr = `/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+      const curMonthNoPad = `/${now.getMonth() + 1}/${now.getFullYear()}`;
       if (filterTime === 'today') {
-        const todayVi = new Date().toLocaleDateString('vi-VN');
+        const todayVi = now.toLocaleDateString('vi-VN');
         if (!pubLower.includes('hôm nay') && !pubLower.includes(todayVi)) return false;
       } else if (filterTime === 'this_week') {
-        if (!pubLower.includes('hôm nay') && !pubLower.includes('hôm qua') && !pubLower.includes('11/2026')) {
+        if (!pubLower.includes('hôm nay') && !pubLower.includes('hôm qua') && !pubLower.includes(curMonthStr) && !pubLower.includes(curMonthNoPad)) {
           return false;
         }
       } else if (filterTime === 'this_month') {
-        if (!pubLower.includes('hôm nay') && !pubLower.includes('hôm qua') && !pubLower.includes('/11/2026')) {
+        if (!pubLower.includes('hôm nay') && !pubLower.includes('hôm qua') && !pubLower.includes(curMonthStr) && !pubLower.includes(curMonthNoPad)) {
           return false;
         }
       }
@@ -294,13 +305,6 @@ export const ParentAnnouncementsPage: React.FC = () => {
           >
             <Settings className="w-3.5 h-3.5" />
             <span>Cấu hình</span>
-          </button>
-          <button
-            onClick={() => setIsManagerOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer shadow-xs"
-          >
-            <Megaphone className="w-3.5 h-3.5" />
-            <span>Đăng tin (GVCN)</span>
           </button>
         </div>
       </div>
