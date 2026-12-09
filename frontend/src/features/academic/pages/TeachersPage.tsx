@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AssignmentReviewQueue } from './AssignmentReviewQueue';
 import { academicRequest, type School } from '../services/classApi';
 
 type TeacherPage = { items: { id: string; code: string; fullName: string }[]; total: number; pageSize: number };
@@ -43,6 +44,7 @@ export function TeachersPage() {
   }, [schoolId, search, page, retry]);
 
   return <section className="academic-surface space-y-4">
+    <AssignmentReviewQueue refresh={retry} />
     <div className="academic-list-heading"><h2>Danh sách giáo viên</h2>
       {!loading && !error && result && <span className="text-sm text-slate-600">{result.total} giáo viên</span>}
     </div>

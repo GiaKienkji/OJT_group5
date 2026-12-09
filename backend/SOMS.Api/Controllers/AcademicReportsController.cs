@@ -83,12 +83,19 @@ public sealed class AcademicReportsController(SomsDbContext db, TimeProvider clo
 
     [HttpGet("reports/progress")]
     public async Task<IActionResult> Progress(DateOnly from, DateOnly to, Guid? schoolId, Guid? semesterId,
-        Guid? classId, Guid? subjectId, CancellationToken ct)
+        Guid? classId, Guid? subjectId, Guid? academicYearId, CancellationToken ct)
     {
         var (school, error) = await ResolveSchool(schoolId, PermissionCodes.AcademicManage, ct);
         if (error != null) return error;
         if (!ValidRange(from, to)) return InvalidRange();
+        var allowedTerms = academicYearId.HasValue
+            ? await (from term in Db.Set<Semester>()
+                     join year in Db.Set<AcademicYear>() on term.AcademicYearId equals year.Id
+                     where year.SchoolId == school && year.Id == academicYearId
+                     select term.Id).ToArrayAsync(ct)
+            : null;
         var lessons = (await schedule.Lessons(school, from, to, ct)).Where(item => item.EndsAt <= UtcNow
+            && (allowedTerms == null || allowedTerms.Contains(item.SemesterId))
             && (semesterId == null || item.SemesterId == semesterId) && (classId == null || item.ClassId == classId)
             && (subjectId == null || item.SubjectId == subjectId)).ToList();
         var slotIds = lessons.Select(item => item.Id).Distinct().ToArray();
@@ -115,6 +122,7 @@ public sealed class AcademicReportsController(SomsDbContext db, TimeProvider clo
             LEFT JOIN public.students st ON st.id = e.student_id AND st.school_id = c.school_id
             LEFT JOIN public.grades g ON g.assessment_id = a.id AND g.student_id = st.id
             WHERE (CAST({semesterId} AS uuid) IS NULL OR ta.semester_id = {semesterId})
+              AND (CAST({academicYearId} AS uuid) IS NULL OR y.id = {academicYearId})
               AND (CAST({classId} AS uuid) IS NULL OR c.id = {classId})
               AND (CAST({subjectId} AS uuid) IS NULL OR s.id = {subjectId})
               AND (a.assessed_on IS NULL OR a.assessed_on BETWEEN {from} AND {to} AND a.assessed_on <= {today})

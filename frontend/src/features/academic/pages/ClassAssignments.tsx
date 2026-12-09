@@ -135,7 +135,7 @@ export function ClassAssignments({ row, schoolId, section, initialSemesterId = '
     if (!edit || busy) return;
     const { id, ...input } = edit;
     void write(id ? `teaching-assignments/${id}` : 'teaching-assignments', id ? 'PUT' : 'POST',
-      { ...input, classId: row.id, semesterId }, 'Đã lưu phân công.');
+      { ...input, classId: row.id, semesterId }, input.status === 'active' ? 'Đã gửi phân công để duyệt.' : 'Đã lưu phân công nháp.');
   }
 
   return <section aria-label={`Phân công lớp ${row.code}`} className="space-y-5 rounded-xl border p-4">

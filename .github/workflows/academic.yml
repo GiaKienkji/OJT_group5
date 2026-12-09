@@ -36,6 +36,7 @@ jobs:
       PGPASSWORD: academic-ci
       ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=55432;Database=soms_tv4_integration;Username=postgres;Password=academic-ci
       SOMS_ACADEMIC_TEST_DB: Host=127.0.0.1;Port=55432;Database=academic_m0_test;Username=postgres;Password=academic-ci
+      SOMS_TV3_TEST_POSTGRES: Host=127.0.0.1;Port=55432;Database=postgres;Username=postgres;Password=academic-ci
       SOMS_ACADEMIC_DEMO_PASSWORD: Disposable-academic-ci-only!
       SOMS_DEMO_URL: http://127.0.0.1:5173
       ASPNETCORE_ENVIRONMENT: Testing
@@ -70,9 +71,11 @@ jobs:
           POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
         run: |
           # The seed requires PostgreSQL to see its own loopback address.
-          docker exec -i --env PGPASSWORD --env SOMS_ACADEMIC_DEMO_PASSWORD "$POSTGRES_CONTAINER_ID" \
-            psql -X -h 127.0.0.1 -p 5432 -U "$PGUSER" -v ON_ERROR_STOP=1 -d academic_m0_test \
-            < docs/academic/M7-demo-seed.sql
+          for attempt in 1 2; do
+            docker exec -i --env PGPASSWORD --env SOMS_ACADEMIC_DEMO_PASSWORD "$POSTGRES_CONTAINER_ID" \
+              psql -X -h 127.0.0.1 -p 5432 -U "$PGUSER" -v ON_ERROR_STOP=1 -d academic_m0_test \
+              < docs/academic/M7-demo-seed.sql
+          done
           npm install --prefix "$RUNNER_TEMP/tv2-browser" --no-audit --no-fund playwright-core@1.56.1
           export SOMS_PLAYWRIGHT_MODULE="$RUNNER_TEMP/tv2-browser/node_modules/playwright-core"
           export SOMS_CHROME_BIN="$(command -v google-chrome)"
