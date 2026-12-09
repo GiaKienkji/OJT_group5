@@ -244,7 +244,7 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
             new RevisionInput(classRow.Revision))).StatusCode);
 
         var failingAudit = $"audit_fixture_{school:N}";
-        await Execute(database, $"ALTER TABLE public.audit_logs ADD CONSTRAINT {failingAudit} CHECK (school_id <> '{school}')");
+        await Execute(database, $"ALTER TABLE public.audit_logs ADD CONSTRAINT {failingAudit} CHECK (school_id <> '{school}') NOT VALID");
         try
         {
             var failure = await Assert.ThrowsAsync<PostgresException>(() =>
