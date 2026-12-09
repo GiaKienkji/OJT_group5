@@ -113,6 +113,8 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
             } else {
               setHealthProfile((prev) => ({
                 ...prev,
+                bloodType: (data as any).bloodType || prev.bloodType,
+                healthInsuranceCode: (data as any).healthInsuranceNo || prev.healthInsuranceCode,
                 note: data.healthNote || 'Chưa có thông tin đặc biệt về sức khỏe.'
               }));
             }
@@ -409,18 +411,18 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
             {/* Information */}
             <div className="min-w-0">
               <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate">
-                {child?.fullName || 'Nguyễn Minh Anh'}
+                {child?.fullName || 'Chưa có học sinh liên kết'}
               </h2>
 
               {/* Badges */}
               <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                 <span className="px-3 py-0.5 bg-blue-100 text-blue-700 text-xs font-bold rounded-full flex items-center gap-1">
                   <GraduationCap className="w-3.5 h-3.5" />
-                  <span>{child?.className || 'Lớp 11A1'}</span>
+                  <span>{child?.className || 'Chưa xếp lớp'}</span>
                 </span>
                 <span className="px-3 py-0.5 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-full flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
-                  <span>{child?.status || 'Đang học'}</span>
+                  <span>{child?.status || 'Chưa cập nhật'}</span>
                 </span>
               </div>
 
@@ -428,17 +430,17 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
               <div className="flex items-center gap-4 sm:gap-6 mt-3 text-xs text-slate-600 flex-wrap">
                 <div className="flex items-center gap-1.5 font-medium">
                   <IdCard className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span>Mã HS: <strong className="text-slate-800">{child?.studentCode || 'HS110045'}</strong></span>
+                  <span>Mã HS: <strong className="text-slate-800">{child?.studentCode || 'Chưa cập nhật'}</strong></span>
                 </div>
 
                 <div className="flex items-center gap-1.5 font-medium">
                   <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span>Năm học: <strong className="text-slate-800">{child?.academicYear || '2025 – 2026'}</strong></span>
+                  <span>Năm học: <strong className="text-slate-800">{child?.academicYear || 'Chưa cập nhật'}</strong></span>
                 </div>
 
                 <div className="flex items-center gap-1.5 font-medium">
                   <Users className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span>GVCN: <strong className="text-slate-800">{child?.homeroomTeacher || 'Cô Lê Thu Hà'}</strong></span>
+                  <span>GVCN: <strong className="text-slate-800">{child?.homeroomTeacher || 'Chưa phân công'}</strong></span>
                 </div>
               </div>
             </div>
@@ -558,7 +560,7 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
                       <IdCard className="w-3.5 h-3.5 text-slate-400" />
                       Họ và tên
                     </span>
-                    <strong className="text-slate-900">{child?.fullName || 'Nguyễn Minh Anh'}</strong>
+                    <strong className="text-slate-900">{child?.fullName || 'Chưa cập nhật'}</strong>
                   </div>
 
                   <div className="py-2.5 flex items-center justify-between">
@@ -643,7 +645,7 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
                         <School className="w-3.5 h-3.5 text-slate-400" />
                         Trường
                       </span>
-                      <strong className="text-slate-900">{child?.schoolName || 'THPT Chuyên “Học Lại”'}</strong>
+                      <strong className="text-slate-900">{child?.schoolName || 'Chưa cập nhật'}</strong>
                     </div>
 
                     <div className="py-2.5 flex items-center justify-between">
@@ -659,7 +661,7 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
                         <BookOpen className="w-3.5 h-3.5 text-slate-400" />
                         Lớp
                       </span>
-                      <strong className="text-blue-600">{child?.className || '11A1'}</strong>
+                      <strong className="text-blue-600">{child?.className || 'Chưa xếp lớp'}</strong>
                     </div>
 
                     <div className="py-2.5 flex items-center justify-between">
@@ -667,7 +669,7 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
                         <Users className="w-3.5 h-3.5 text-slate-400" />
                         Giáo viên chủ nhiệm
                       </span>
-                      <strong className="text-slate-900">{child?.homeroomTeacher || 'Cô Lê Thu Hà'}</strong>
+                      <strong className="text-slate-900">{child?.homeroomTeacher || 'Chưa phân công'}</strong>
                     </div>
 
                     <div className="py-2.5 flex items-center justify-between">
@@ -744,7 +746,7 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
                   : [
                       {
                         academicYear: child?.academicYear || '2025 – 2026',
-                        className: child?.className || '11A1',
+                        className: child?.className || '—',
                         status: 'Đang học'
                       }
                     ]
@@ -828,19 +830,31 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-              <div className="text-slate-500 font-medium">Ban / Tổ hợp môn</div>
-              <div className="text-slate-900 font-black text-sm mt-1">Khoa học Tự nhiên (A00)</div>
-              <div className="text-slate-500 mt-0.5">Toán, Vật lí, Hóa học, Ngữ văn, Tiếng Anh</div>
+              <div className="text-slate-500 font-medium">Lớp &amp; Niên khóa</div>
+              <div className="text-slate-900 font-black text-sm mt-1">
+                Lớp {selectedChild?.className || profileDetail?.className || '—'}
+              </div>
+              <div className="text-slate-500 mt-0.5">
+                Mã HS: {selectedChild?.studentCode || profileDetail?.studentCode || '—'} • {profileDetail?.academicYear || '2025 – 2026'}
+              </div>
             </div>
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-              <div className="text-slate-500 font-medium">Phòng học cố định</div>
-              <div className="text-slate-900 font-black text-sm mt-1">Phòng A203 (Dãy A - Tầng 2)</div>
-              <div className="text-slate-500 mt-0.5">Sĩ số lớp: 42 học sinh</div>
+              <div className="text-slate-500 font-medium">Giáo viên chủ nhiệm</div>
+              <div className="text-slate-900 font-black text-sm mt-1">
+                {profileDetail?.homeroomTeacher || selectedChild?.homeroomTeacher || 'Chưa cập nhật'}
+              </div>
+              <div className="text-slate-500 mt-0.5">
+                Trạng thái: {profileDetail?.status || 'Đang học'}
+              </div>
             </div>
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-              <div className="text-slate-500 font-medium">Học lực kỳ gần nhất</div>
-              <div className="text-blue-600 font-black text-sm mt-1">Học lực Khá • Hạnh kiểm Tốt</div>
-              <div className="text-slate-500 mt-0.5">GPA: 8.5 • Xếp thứ 12/42</div>
+              <div className="text-slate-500 font-medium">Kết quả học tập gần nhất</div>
+              <div className="text-blue-600 font-black text-sm mt-1">
+                {(selectedChild as any)?.academicRank || 'Đang cập nhật'} • Hạnh kiểm {(selectedChild as any)?.conductRank || 'Tốt'}
+              </div>
+              <div className="text-slate-500 mt-0.5">
+                GPA: {typeof (selectedChild as any)?.gpa === 'number' ? (selectedChild as any).gpa.toFixed(1) : '—'}
+              </div>
             </div>
           </div>
         </div>
@@ -906,11 +920,11 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div className="p-4 bg-blue-50/60 border border-blue-100 rounded-xl">
               <span className="font-bold text-slate-900 text-sm block">Giáo viên chủ nhiệm lớp {child?.className}</span>
-              <div className="text-slate-600 mt-1">{child?.homeroomTeacher || 'Cô Lê Thu Hà'}</div>
+              <div className="text-slate-600 mt-1">{child?.homeroomTeacher || 'Chưa phân công'}</div>
               <div className="text-blue-700 font-bold mt-2">Hotline: 0988 123 456</div>
             </div>
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-              <span className="font-bold text-slate-900 text-sm block">Văn phòng Trường THPT Chuyên “Học Lại”</span>
+              <span className="font-bold text-slate-900 text-sm block">Văn phòng {child?.schoolName || 'Nhà trường'}</span>
               <div className="text-slate-600 mt-1">Số 50, Phố Nam Cao, Giảng Võ, Ba Đình, Hà Nội</div>
               <div className="text-blue-700 font-bold mt-2">Điện thoại: 0255 3 123 456</div>
             </div>
@@ -944,7 +958,7 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
             {[
               { title: 'Bản sao Giấy khai sinh', status: 'Đã xác thực', meta: 'Lưu tại hồ sơ nhập học' },
               { title: 'Thẻ Bảo hiểm Y tế học sinh', status: 'Còn hiệu lực', meta: `Mã thẻ: ${healthProfile.healthInsuranceCode}` },
-              { title: 'Học bạ điện tử THPT', status: 'Đang cập nhật', meta: `Lớp ${child?.className || '11A1'} • Năm học ${child?.academicYear || '2025 – 2026'}` },
+              { title: 'Học bạ điện tử THPT', status: 'Đang cập nhật', meta: `Lớp ${child?.className || '—'} • Năm học ${child?.academicYear || '—'}` },
               { title: 'Giấy khen Học sinh Giỏi cấp trường', status: 'Đã cấp', meta: 'Năm học 2024 – 2025' }
             ].map((doc) => (
               <div key={doc.title} className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex items-start justify-between gap-3">

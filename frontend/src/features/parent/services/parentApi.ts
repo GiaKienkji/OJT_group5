@@ -624,7 +624,7 @@ export const parentApi = {
     studentId: string,
     file: File
   ): Promise<{ attachmentUrl: string; attachmentFileName: string; size: number }> {
-    const token = localStorage.getItem(TOKEN_KEY);
+    const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
     const headers: Record<string, string> = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -735,7 +735,7 @@ export const parentApi = {
     studentId: string,
     file: File
   ): Promise<{ attachmentUrl: string; attachmentFileName: string; size: number }> {
-    const token = localStorage.getItem(TOKEN_KEY);
+    const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
     const headers: Record<string, string> = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -1101,7 +1101,7 @@ export const parentApi = {
   },
 
   async uploadAnnouncementAttachment(file: File): Promise<AnnouncementAttachment> {
-    const token = localStorage.getItem(TOKEN_KEY);
+    const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
     const headers: Record<string, string> = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -1585,7 +1585,7 @@ export const parentApi = {
   async uploadTeacherMessageAttachment(
     file: File
   ): Promise<{ attachmentName: string; attachmentSize: string; attachmentUrl: string }> {
-    const token = localStorage.getItem(TOKEN_KEY);
+    const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
     const headers: Record<string, string> = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -1774,7 +1774,7 @@ export const parentApi = {
   async uploadSupportAttachment(file: File): Promise<{ attachmentName: string; attachmentSize: string; attachmentUrl: string }> {
     const formData = new FormData();
     formData.append('file', file);
-    const token = localStorage.getItem(TOKEN_KEY);
+    const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
     const headers: Record<string, string> = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
 

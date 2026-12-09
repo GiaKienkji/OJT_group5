@@ -192,6 +192,12 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
         endDate: leaveEndDate,
         reason: leaveReason
       });
+      try {
+        const refreshedLeaves = await parentApi.getLeaveRequests(activeChild.studentId);
+        setLeaveRequests(refreshedLeaves);
+      } catch {
+        // ignore refresh error
+      }
       setLeaveSuccessMsg('Đã gửi đơn xin nghỉ học thành công tới Giáo viên chủ nhiệm!');
       setLeaveReason('');
       setTimeout(() => {
@@ -288,7 +294,7 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
             {/* Greeting text */}
             <div className="min-w-0">
               <h1 className="text-xl sm:text-2xl lg:text-[26px] font-black text-[#0F2D5C] tracking-tight flex items-center gap-2">
-                Xin chào, {currentParent?.parentTitle || 'cô Trần Thị Lan'}! 👋
+                Xin chào, {currentParent?.parentTitle || currentParent?.fullName || 'Phụ huynh'}! 👋
               </h1>
               <p className="text-xs sm:text-sm text-slate-600 font-normal mt-1 leading-relaxed">
                 Theo dõi tình hình học tập, chuyên cần và các hoạt động của con em tại trường.
@@ -495,17 +501,17 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
                 {/* Info Block */}
                 <div className="min-w-0">
                   <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate">
-                    {activeChild?.fullName || 'Nguyễn Minh Anh'}
+                    {activeChild?.fullName || 'Chưa có học sinh liên kết'}
                   </h2>
 
                   {/* Badges */}
                   <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                     <span className="px-3 py-0.5 bg-blue-100 text-blue-700 text-xs font-bold rounded-full">
-                      {activeChild?.className || 'Lớp 11A1'}
+                      {activeChild?.className || 'Chưa xếp lớp'}
                     </span>
                     <span className="px-3 py-0.5 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-full flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
-                      {activeChild?.status || 'Đang học'}
+                      {activeChild?.status || 'Chưa cập nhật'}
                     </span>
                   </div>
 
@@ -513,17 +519,17 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
                   <div className="flex items-center gap-4 sm:gap-6 mt-3 text-xs text-slate-600 flex-wrap">
                     <div className="flex items-center gap-1.5 font-medium">
                       <IdCard className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Mã HS: <strong className="text-slate-800">{activeChild?.studentCode || 'HS110045'}</strong></span>
+                      <span>Mã HS: <strong className="text-slate-800">{activeChild?.studentCode || 'Chưa cập nhật'}</strong></span>
                     </div>
 
                     <div className="flex items-center gap-1.5 font-medium">
                       <Users className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>GVCN: <strong className="text-slate-800">{activeChild?.homeroomTeacher || 'Cô Lê Thu Hà'}</strong></span>
+                      <span>GVCN: <strong className="text-slate-800">{activeChild?.homeroomTeacher || 'Chưa phân công'}</strong></span>
                     </div>
 
                     <div className="flex items-center gap-1.5 font-medium">
                       <Clock className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Năm học: <strong className="text-slate-800">{activeChild?.academicYear || '2025 – 2026'}</strong></span>
+                      <span>Năm học: <strong className="text-slate-800">{activeChild?.academicYear || 'Chưa cập nhật'}</strong></span>
                     </div>
                   </div>
                 </div>
@@ -627,7 +633,7 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
               </div>
               <button
                 type="button"
-                onClick={() => onNavigate('/parent/academic')}
+                onClick={() => onNavigate('/parent/academic?tab=exams')}
                 className="text-xs font-bold text-purple-600 hover:text-purple-700 mt-3 inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <span>Xem lịch</span>
@@ -679,7 +685,7 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
               <div className="pt-3 border-t border-slate-100 mt-3">
                 <button
                   type="button"
-                  onClick={() => onNavigate('/parent/academic')}
+                  onClick={() => onNavigate('/parent/academic?tab=timetable')}
                   className="text-xs font-bold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Calendar className="w-3.5 h-3.5" />
@@ -1063,7 +1069,7 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
               </div>
               <div>
                 <h3 className="text-base font-black text-slate-900">Gửi đơn xin phép nghỉ học</h3>
-                <p className="text-xs text-slate-500">Đơn sẽ được chuyển trực tiếp tới GVCN {activeChild?.homeroomTeacher || 'Cô Lê Thu Hà'}</p>
+                <p className="text-xs text-slate-500">Đơn sẽ được chuyển trực tiếp tới GVCN {activeChild?.homeroomTeacher || 'phụ trách lớp'}</p>
               </div>
             </div>
 
@@ -1224,7 +1230,7 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
               </div>
               <div>
                 <h3 className="text-base font-black text-slate-900">Nhắn tin cho Giáo viên chủ nhiệm</h3>
-                <p className="text-xs text-slate-500">Người nhận: <strong>{activeChild?.homeroomTeacher || 'Cô Lê Thu Hà'}</strong> ({activeChild?.className})</p>
+                <p className="text-xs text-slate-500">Người nhận: <strong>{activeChild?.homeroomTeacher || 'Giáo viên chủ nhiệm'}</strong> ({activeChild?.className || 'Chưa xếp lớp'})</p>
               </div>
             </div>
 
@@ -1403,7 +1409,7 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
                 <Users className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-base font-black text-slate-900">Danh bạ liên hệ {dashboardData?.schoolContact?.schoolName || 'Trường THPT Chuyên “Học Lại”'}</h3>
+                <h3 className="text-base font-black text-slate-900">Danh bạ liên hệ {dashboardData?.schoolContact?.schoolName || 'Nhà trường'}</h3>
                 <p className="text-xs text-slate-500">Giờ hành chính: Thứ 2 – Thứ 6 (07:00 – 17:00)</p>
               </div>
             </div>
@@ -1416,7 +1422,7 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
 
               <div className="pt-3">
                 <span className="font-bold text-slate-900 block">Giáo viên chủ nhiệm lớp {activeChild?.className}</span>
-                <div className="text-slate-500 mt-0.5">{activeChild?.homeroomTeacher || 'Cô Lê Thu Hà'} • SĐT: <strong className="text-blue-600">0988 123 456</strong></div>
+                <div className="text-slate-500 mt-0.5">{activeChild?.homeroomTeacher || 'Chưa phân công'}</div>
               </div>
 
               <div className="pt-3">
