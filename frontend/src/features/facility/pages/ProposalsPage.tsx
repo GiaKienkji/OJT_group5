@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
@@ -7,8 +7,17 @@ import {
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Select, Field, Textarea,
-  statusTone, statusLabel, fmtMoney, Loading, ErrorBox, Empty, Toast,
+  statusTone, statusLabel, fmtMoney, Loading, ErrorBox, Empty, Toast, useToast,
 } from '../../shared/ui';
+
+type ProposalFilter = 'all' | 'pending' | 'approved' | 'rejected';
+
+const PROPOSAL_FILTERS: { key: ProposalFilter; label: string }[] = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'pending', label: 'Chờ duyệt' },
+  { key: 'approved', label: 'Đã duyệt' },
+  { key: 'rejected', label: 'Từ chối' },
+];
 
 export const ProposalsPage: React.FC = () => {
   const { hasPermission } = useAuth();
@@ -18,9 +27,11 @@ export const ProposalsPage: React.FC = () => {
 
   const [list, setList] = useState<Proposal[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [statusFilter, setStatusFilter] = useState<ProposalFilter>('all');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const { toast, showToast, clearToast } = useToast();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [propType, setPropType] = useState<'purchase' | 'replacement'>('purchase');
@@ -36,11 +47,6 @@ export const ProposalsPage: React.FC = () => {
   const [decisionType, setDecisionType] = useState<'approved' | 'rejected'>('approved');
   const [decisionNote, setDecisionNote] = useState('');
   const [decisionError, setDecisionError] = useState('');
-
-  const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
 
   const load = async () => {
     if (!canAccess) {
@@ -67,6 +73,22 @@ export const ProposalsPage: React.FC = () => {
     load();
   }, []);
 
+  const counts = useMemo(() => {
+    const out = { all: list.length, pending: 0, approved: 0, rejected: 0 };
+    for (const p of list) {
+      if (p.status === 'submitted' || p.status === 'in_review' || p.status === 'pending') out.pending++;
+      else if (p.status === 'approved') out.approved++;
+      else if (p.status === 'rejected') out.rejected++;
+    }
+    return out;
+  }, [list]);
+
+  const filteredList = useMemo(() => {
+    if (statusFilter === 'all') return list;
+    if (statusFilter === 'pending') return list.filter((p) => p.status === 'submitted' || p.status === 'in_review' || p.status === 'pending');
+    return list.filter((p) => p.status === statusFilter);
+  }, [list, statusFilter]);
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
@@ -81,14 +103,25 @@ export const ProposalsPage: React.FC = () => {
       setCreateError('Đề xuất thay thế bắt buộc phải chọn thiết bị hiện có.');
       return;
     }
+    const qty = Number(quantity);
+    if (!Number.isInteger(qty) || qty <= 0) {
+      setCreateError('Số lượng phải là số nguyên lớn hơn 0.');
+      return;
+    }
+    const costVal = estimatedCost.trim() === '' ? undefined : Number(estimatedCost);
+    if (costVal !== undefined && (isNaN(costVal) || costVal < 0)) {
+      setCreateError('Dự toán kinh phí không được âm.');
+      return;
+    }
     setCreateError('');
+    setSaving(true);
     try {
       await facilityApi.createProposal({
         type: propType,
         title: title.trim(),
         description: desc.trim(),
-        quantity: Math.max(1, parseInt(quantity, 10) || 1),
-        estimatedCost: estimatedCost ? parseFloat(estimatedCost) : undefined,
+        quantity: qty,
+        estimatedCost: costVal,
         assetId: propType === 'replacement' ? assetId : undefined,
       });
       setCreateOpen(false);
@@ -101,6 +134,8 @@ export const ProposalsPage: React.FC = () => {
       showToast('Đã gửi đề xuất lên Ban giám hiệu thành công.');
     } catch (e: unknown) {
       setCreateError(e instanceof Error ? e.message : 'Gửi đề xuất thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -108,6 +143,7 @@ export const ProposalsPage: React.FC = () => {
     e.preventDefault();
     if (!selectedProp) return;
     setDecisionError('');
+    setSaving(true);
     try {
       await facilityApi.decideProposal(selectedProp.id, {
         decision: decisionType,
@@ -120,6 +156,8 @@ export const ProposalsPage: React.FC = () => {
       showToast(`Đã ${decisionType === 'approved' ? 'phê duyệt' : 'từ chối'} đề xuất.`);
     } catch (e: unknown) {
       setDecisionError(e instanceof Error ? e.message : 'Xử lý đề xuất thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -152,27 +190,59 @@ export const ProposalsPage: React.FC = () => {
         }
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <Card>
         {list.length === 0 ? (
           <Empty text="Chưa có đề xuất nào được tạo." hint="Nhấn 'Lập đề xuất mới' để gửi tờ trình mua sắm hoặc thay thế thiết bị tới Ban giám hiệu." />
         ) : (
-          <TableWrap label="Danh sách đề xuất mua sắm và thay thế">
-            <table className="min-w-full">
-              <thead className="bg-slate-50">
-                <tr>
-                  <Th>Mã đề xuất</Th>
-                  <Th>Loại đề xuất</Th>
-                  <Th>Tiêu đề</Th>
-                  <Th>Số lượng</Th>
-                  <Th>Dự toán kinh phí</Th>
-                  <Th>Trạng thái</Th>
-                  <Th>Thao tác</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((p) => {
+          <>
+            <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc theo trạng thái đề xuất">
+                {PROPOSAL_FILTERS.map((opt) => {
+                  const active = statusFilter === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setStatusFilter(opt.key)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B4F8A] ${
+                        active
+                          ? 'bg-[#0B4F8A] text-white border-[#0B4F8A]'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {opt.label} ({counts[opt.key]})
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs font-medium text-slate-600 tabular-nums">
+                Hiển thị {filteredList.length} / {list.length} đề xuất
+              </p>
+            </div>
+            {filteredList.length === 0 ? (
+              <Empty
+                text="Không có đề xuất phù hợp bộ lọc."
+                action={<SecondaryButton size="sm" onClick={() => setStatusFilter('all')}>Xem tất cả</SecondaryButton>}
+              />
+            ) : (
+              <TableWrap label="Danh sách đề xuất mua sắm và thay thế">
+                <table className="min-w-full">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <Th>Mã đề xuất</Th>
+                      <Th>Loại đề xuất</Th>
+                      <Th>Tiêu đề</Th>
+                      <Th>Số lượng</Th>
+                      <Th>Dự toán kinh phí</Th>
+                      <Th>Trạng thái</Th>
+                      <Th>Thao tác</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredList.map((p) => {
                   const decisionNoteEntry = p.history?.find((h) => h.note);
                   return (
                     <tr key={p.id} className="hover:bg-slate-50">
@@ -226,6 +296,8 @@ export const ProposalsPage: React.FC = () => {
               </tbody>
             </table>
           </TableWrap>
+            )}
+          </>
         )}
       </Card>
 
@@ -290,7 +362,7 @@ export const ProposalsPage: React.FC = () => {
             <SecondaryButton type="button" onClick={() => setCreateOpen(false)}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Gửi tờ trình</PrimaryButton>
+            <PrimaryButton type="submit" disabled={saving}>{saving ? 'Đang gửi...' : 'Gửi tờ trình'}</PrimaryButton>
           </div>
         </form>
       </Modal>
@@ -318,7 +390,7 @@ export const ProposalsPage: React.FC = () => {
             <SecondaryButton type="button" onClick={() => setDecisionOpen(false)}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Xác nhận quyết định</PrimaryButton>
+            <PrimaryButton type="submit" disabled={saving}>{saving ? 'Đang lưu...' : 'Xác nhận quyết định'}</PrimaryButton>
           </div>
         </form>
       </Modal>

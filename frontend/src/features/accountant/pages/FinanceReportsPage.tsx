@@ -6,7 +6,7 @@ import {
 } from '../../../services/tv4Api';
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Stat, PrimaryButton, SecondaryButton,
-  Select, Field, Input, fmtMoney, fmtDate, statusTone, statusLabel, Loading, ErrorBox, Empty, Toast,
+  Select, Field, Input, fmtMoney, fmtDate, statusTone, statusLabel, Loading, ErrorBox, Empty, Toast, useToast,
 } from '../../shared/ui';
 
 export const FinanceReportsPage: React.FC = () => {
@@ -16,7 +16,8 @@ export const FinanceReportsPage: React.FC = () => {
   const [lookups, setLookups] = useState<LookupResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const [formError, setFormError] = useState('');
+  const { toast, showToast, clearToast } = useToast();
 
   const [reportType, setReportType] = useState<'collection' | 'debt'>('collection');
   const [format, setFormat] = useState<'xlsx' | 'pdf'>('xlsx');
@@ -30,12 +31,11 @@ export const FinanceReportsPage: React.FC = () => {
   const [fetchingData, setFetchingData] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
-
   const load = async () => {
+    if (!canManage) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -64,8 +64,18 @@ export const FinanceReportsPage: React.FC = () => {
     return filters;
   };
 
+  const validateDateRange = (): boolean => {
+    if (reportType === 'collection' && fromDate && toDate && fromDate > toDate) {
+      setFormError('Ngày bắt đầu không được lớn hơn ngày kết thúc.');
+      return false;
+    }
+    setFormError('');
+    return true;
+  };
+
   const handleQuery = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (!validateDateRange()) return;
     setFetchingData(true);
     try {
       const res = await financeApi.getReports(buildFilters());
@@ -78,6 +88,7 @@ export const FinanceReportsPage: React.FC = () => {
   };
 
   const handleExport = async () => {
+    if (!validateDateRange()) return;
     setExporting(true);
     try {
       const blob = await financeApi.exportReport({
@@ -140,11 +151,12 @@ export const FinanceReportsPage: React.FC = () => {
         subtitle="Báo cáo thu theo lớp, theo kỳ, tổng hợp công nợ và xuất file Excel/PDF (ACC-22 đến ACC-25)"
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <Card>
         <div className="p-6">
-          <form onSubmit={handleQuery} className="space-y-4">
+          <form noValidate onSubmit={handleQuery} className="space-y-4">
+            {formError && <ErrorBox message={formError} />}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Field label="Loại báo cáo" required>
                 <Select
@@ -250,10 +262,15 @@ export const FinanceReportsPage: React.FC = () => {
 
       {reportSummary && (
         <Card className="mt-6">
-          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-bold text-slate-900">
               Kết quả xem trước ({rows.length} bản ghi)
             </h3>
+            {rows.length > 100 && (
+              <span className="text-xs font-medium text-slate-600">
+                Hiển thị 100 bản ghi đầu tiên. Xuất Excel/PDF để xem toàn bộ.
+              </span>
+            )}
           </div>
           {rows.length === 0 ? (
             <Empty text="Không có bản ghi phù hợp điều kiện lọc." hint="Hãy mở rộng khoảng thời gian hoặc đặt lại bộ lọc Năm học / Lớp." />

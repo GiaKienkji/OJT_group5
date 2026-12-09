@@ -5,18 +5,19 @@ import {
 } from '../../../services/tv4Api';
 import {
   PageHeader, Card, PrimaryButton, Select, Field, Input,
-  Loading, ErrorBox, Toast,
+  Loading, ErrorBox, Toast, useToast,
 } from '../../shared/ui';
 
 export const FacilityReportsPage: React.FC = () => {
   const { hasPermission } = useAuth();
-  const canManage = hasPermission('assets.manage') || hasPermission('rooms.manage');
+  const canManage = hasPermission('assets.manage');
 
   const [rooms, setRooms] = useState<Room[]>([]);
   const [categories, setCategories] = useState<AssetCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const [formError, setFormError] = useState('');
+  const { toast, showToast, clearToast } = useToast();
 
   const [reportType, setReportType] = useState<'inventory' | 'maintenance'>('inventory');
   const [format, setFormat] = useState<'xlsx' | 'pdf'>('xlsx');
@@ -26,17 +27,16 @@ export const FacilityReportsPage: React.FC = () => {
   const [toDate, setToDate] = useState('');
   const [exporting, setExporting] = useState(false);
 
-  const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
-
   const load = async () => {
+    if (!canManage) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
       const [rms, cats] = await Promise.all([
-        facilityApi.getRooms(),
+        facilityApi.getRooms().catch(() => [] as Room[]),
         facilityApi.getAssetCategories(),
       ]);
       setRooms(rms);
@@ -54,6 +54,11 @@ export const FacilityReportsPage: React.FC = () => {
 
   const handleExport = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (reportType === 'maintenance' && fromDate && toDate && fromDate > toDate) {
+      setFormError('Ngày bắt đầu không được lớn hơn ngày kết thúc.');
+      return;
+    }
+    setFormError('');
     setExporting(true);
     try {
       const blob = await facilityApi.exportReport({
@@ -99,11 +104,12 @@ export const FacilityReportsPage: React.FC = () => {
         subtitle="Tổng hợp dữ liệu kiểm kê tài sản, lịch sử bảo trì và xuất tệp Excel/PDF (FAC-27)"
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <Card>
         <div className="p-6">
-          <form onSubmit={handleExport} className="max-w-2xl space-y-4">
+          <form noValidate onSubmit={handleExport} className="max-w-2xl space-y-4">
+            {formError && <ErrorBox message={formError} />}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Loại báo cáo" required>
                 <Select

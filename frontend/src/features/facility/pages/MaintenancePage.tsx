@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
@@ -7,8 +7,35 @@ import {
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Select, Field, Textarea,
-  statusTone, statusLabel, fmtDate, Loading, ErrorBox, Empty, Toast,
+  statusTone, statusLabel, fmtDate, Loading, ErrorBox, Empty, Toast, useToast,
 } from '../../shared/ui';
+
+type MaintFilter = 'all' | 'due' | 'planned' | 'in_progress' | 'done';
+
+const MAINT_FILTERS: { key: MaintFilter; label: string }[] = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'due', label: 'Đến hạn / Quá hạn' },
+  { key: 'planned', label: 'Đã lên lịch' },
+  { key: 'in_progress', label: 'Đang thực hiện' },
+  { key: 'done', label: 'Hoàn thành' },
+];
+
+const getLocalDateKey = (): string => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const getDueState = (m: Maintenance, todayKey: string): 'overdue' | 'due_today' | null => {
+  if (m.status === 'done' || m.status === 'cancelled' || !m.scheduledFor) return null;
+  const dateKey = String(m.scheduledFor).slice(0, 10);
+  if (!dateKey) return null;
+  if (dateKey < todayKey) return 'overdue';
+  if (dateKey === todayKey) return 'due_today';
+  return null;
+};
 
 export const MaintenancePage: React.FC = () => {
   const { hasPermission } = useAuth();
@@ -17,9 +44,11 @@ export const MaintenancePage: React.FC = () => {
   const [list, setList] = useState<Maintenance[]>([]);
   const [handlers, setHandlers] = useState<Handler[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [statusFilter, setStatusFilter] = useState<MaintFilter>('all');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const { toast, showToast, clearToast } = useToast();
 
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [assetId, setAssetId] = useState('');
@@ -40,11 +69,6 @@ export const MaintenancePage: React.FC = () => {
   const [scheduleError, setScheduleError] = useState('');
   const [assignError, setAssignError] = useState('');
   const [resultError, setResultError] = useState('');
-
-  const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
 
   const load = async () => {
     setLoading(true);
@@ -69,6 +93,25 @@ export const MaintenancePage: React.FC = () => {
     load();
   }, []);
 
+  const todayKey = getLocalDateKey();
+
+  const counts = useMemo(() => {
+    const out = { all: list.length, due: 0, planned: 0, in_progress: 0, done: 0 };
+    for (const m of list) {
+      if (getDueState(m, todayKey)) out.due++;
+      if (m.status === 'planned') out.planned++;
+      else if (m.status === 'in_progress') out.in_progress++;
+      else if (m.status === 'done') out.done++;
+    }
+    return out;
+  }, [list, todayKey]);
+
+  const filteredList = useMemo(() => {
+    if (statusFilter === 'all') return list;
+    if (statusFilter === 'due') return list.filter((m) => getDueState(m, todayKey) !== null);
+    return list.filter((m) => m.status === statusFilter);
+  }, [list, statusFilter, todayKey]);
+
   const handleSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!assetId) {
@@ -84,6 +127,7 @@ export const MaintenancePage: React.FC = () => {
       return;
     }
     setScheduleError('');
+    setSaving(true);
     try {
       await facilityApi.createMaintenance({
         assetId,
@@ -100,6 +144,8 @@ export const MaintenancePage: React.FC = () => {
       showToast('Đã tạo lịch bảo trì định kỳ thành công.');
     } catch (e: unknown) {
       setScheduleError(e instanceof Error ? e.message : 'Lập lịch bảo trì thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -110,6 +156,7 @@ export const MaintenancePage: React.FC = () => {
       return;
     }
     setAssignError('');
+    setSaving(true);
     try {
       await facilityApi.assignMaintenanceHandler(selectedMaint.id, {
         staffId: selectedStaffId,
@@ -123,6 +170,8 @@ export const MaintenancePage: React.FC = () => {
       showToast('Đã phân công nhân sự bảo trì.');
     } catch (e: unknown) {
       setAssignError(e instanceof Error ? e.message : 'Phân công nhân sự thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -132,11 +181,17 @@ export const MaintenancePage: React.FC = () => {
       setResultError('Vui lòng nhập kết quả bảo trì.');
       return;
     }
+    const parsedCost = Number(cost || 0);
+    if (isNaN(parsedCost) || parsedCost < 0) {
+      setResultError('Chi phí bảo trì không được âm.');
+      return;
+    }
     setResultError('');
+    setSaving(true);
     try {
       await facilityApi.setMaintenanceResult(selectedMaint.id, {
         result: resultText.trim(),
-        cost: Number(cost) || 0,
+        cost: parsedCost,
         condition: resCondition.trim(),
         status: resStatus,
       });
@@ -148,6 +203,8 @@ export const MaintenancePage: React.FC = () => {
       showToast('Đã ghi nhận kết quả bảo trì thành công.');
     } catch (e: unknown) {
       setResultError(e instanceof Error ? e.message : 'Ghi nhận kết quả bảo trì thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -169,11 +226,53 @@ export const MaintenancePage: React.FC = () => {
         }
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
+
+      {counts.due > 0 && statusFilter !== 'due' && (
+        <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm text-amber-900">
+          <span>
+            Có <strong className="font-bold tabular-nums">{counts.due}</strong> lịch bảo trì đến hạn hoặc quá hạn cần xử lý.
+          </span>
+          <SecondaryButton size="sm" onClick={() => setStatusFilter('due')}>
+            Xem lịch đến hạn
+          </SecondaryButton>
+        </div>
+      )}
 
       <Card>
+        <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc lịch bảo trì">
+            {MAINT_FILTERS.map((opt) => {
+              const active = statusFilter === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setStatusFilter(opt.key)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B4F8A] ${
+                    active
+                      ? 'bg-[#0B4F8A] text-white border-[#0B4F8A]'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {opt.label} ({counts[opt.key]})
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs font-medium text-slate-600 tabular-nums">
+            Hiển thị {filteredList.length} / {list.length} lịch
+          </p>
+        </div>
         {list.length === 0 ? (
           <Empty text="Chưa có lịch bảo trì định kỳ nào." hint="Nhấn 'Lập lịch bảo trì' để lên kế hoạch kiểm tra thiết bị một lần hoặc theo chu kỳ." />
+        ) : filteredList.length === 0 ? (
+          <Empty
+            text="Không có lịch bảo trì phù hợp bộ lọc."
+            hint="Hãy chọn trạng thái khác hoặc xem tất cả lịch bảo trì."
+            action={<SecondaryButton size="sm" onClick={() => setStatusFilter('all')}>Xem tất cả</SecondaryButton>}
+          />
         ) : (
           <TableWrap label="Danh sách lịch bảo trì định kỳ">
             <table className="min-w-full">
@@ -189,14 +288,26 @@ export const MaintenancePage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {list.map((m) => {
+                {filteredList.map((m) => {
                   const isOpen = m.status !== 'done' && m.status !== 'cancelled';
+                  const dueState = getDueState(m, todayKey);
+                  const rowTone = dueState === 'overdue'
+                    ? 'bg-red-50/40 hover:bg-red-50/70'
+                    : dueState === 'due_today'
+                      ? 'bg-amber-50/40 hover:bg-amber-50/70'
+                      : 'hover:bg-slate-50';
                   return (
-                    <tr key={m.id} className="hover:bg-slate-50">
+                    <tr key={m.id} className={rowTone}>
                       <Td className="font-semibold text-slate-900">{m.title}</Td>
                       <Td className="text-xs text-slate-600">{m.assetCode ? `${m.assetCode} - ${m.assetName}` : (m.assetId ? m.assetId.slice(0, 8) + '...' : '-')}</Td>
                       <Td className="text-xs text-slate-600">{m.handlerName || 'Chưa phân công'}</Td>
-                      <Td className="tabular-nums">{m.scheduledFor ? fmtDate(m.scheduledFor) : '-'}</Td>
+                      <Td className="tabular-nums">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>{m.scheduledFor ? fmtDate(m.scheduledFor) : '-'}</span>
+                          {dueState === 'overdue' && <Badge tone="red">Quá hạn</Badge>}
+                          {dueState === 'due_today' && <Badge tone="amber">Đến hạn</Badge>}
+                        </div>
+                      </Td>
                       <Td className="text-xs text-slate-600">
                         {m.repeatIntervalMonths ? `${m.repeatIntervalMonths} tháng/lần` : 'Một lần'}
                       </Td>
@@ -284,7 +395,9 @@ export const MaintenancePage: React.FC = () => {
             <SecondaryButton type="button" onClick={() => setScheduleOpen(false)}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Lưu lịch bảo trì</PrimaryButton>
+            <PrimaryButton type="submit" disabled={saving}>
+              {saving ? 'Đang lưu...' : 'Lưu lịch bảo trì'}
+            </PrimaryButton>
           </div>
         </form>
       </Modal>
@@ -313,7 +426,9 @@ export const MaintenancePage: React.FC = () => {
             <SecondaryButton type="button" onClick={() => setAssignOpen(false)}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Phân công</PrimaryButton>
+            <PrimaryButton type="submit" disabled={saving}>
+              {saving ? 'Đang phân công...' : 'Phân công'}
+            </PrimaryButton>
           </div>
         </form>
       </Modal>
@@ -355,7 +470,9 @@ export const MaintenancePage: React.FC = () => {
             <SecondaryButton type="button" onClick={() => setResultOpen(false)}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Lưu kết quả</PrimaryButton>
+            <PrimaryButton type="submit" disabled={saving}>
+              {saving ? 'Đang lưu...' : 'Lưu kết quả'}
+            </PrimaryButton>
           </div>
         </form>
       </Modal>

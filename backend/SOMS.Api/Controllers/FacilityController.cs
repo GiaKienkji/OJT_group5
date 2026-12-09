@@ -19,9 +19,9 @@ public sealed class FacilityController : Tv4Controller
     public Task<IActionResult> UpdateProfile(ProfileUpdate input, CancellationToken ct) => Execute(() => _service.Profile(input, ct));
     [HttpGet("handlers"), RequirePermission(PermissionCodes.RepairsManage)]
     public Task<IActionResult> Handlers(CancellationToken ct) => Execute(() => _service.Handlers(ct));
-    [HttpGet("dashboard"), RequirePermission(PermissionCodes.RoomsManage)]
+    [HttpGet("dashboard"), RequirePermission(PermissionCodes.RoomsManage, PermissionCodes.OperationsView, PermissionCodes.AnalyticsView, PermissionCodes.FacilitiesApprovePurchase)]
     public Task<IActionResult> Dashboard(CancellationToken ct) => Execute(() => _service.Dashboard(ct));
-    [HttpGet("rooms"), RequirePermission(PermissionCodes.RoomsManage)]
+    [HttpGet("rooms"), RequirePermission(PermissionCodes.RoomsManage, PermissionCodes.ClassesManage, PermissionCodes.TimetablesDraft, PermissionCodes.ExamsManage, PermissionCodes.AcademicManage, PermissionCodes.SchedulingManage, PermissionCodes.OperationsView)]
     public Task<IActionResult> Rooms(CancellationToken ct) => Execute(() => _service.Rooms(null, null, ct));
     [HttpPost("rooms"), RequirePermission(PermissionCodes.RoomsManage)]
     public Task<IActionResult> CreateRoom(RoomInput input, CancellationToken ct) => Execute(() => _service.Rooms(null, input, ct), true);
@@ -51,7 +51,7 @@ public sealed class FacilityController : Tv4Controller
     public Task<IActionResult> CountInventory(InventoryInput input, CancellationToken ct) => Execute(() => _service.Inventory(null, input, new AssetQuery(), ct), true);
     [HttpGet("inventory/{id:guid}"), RequirePermission(PermissionCodes.AssetsManage)]
     public Task<IActionResult> ReadInventory(Guid id, CancellationToken ct) => Execute(() => _service.Inventory(id, null, new AssetQuery(), ct));
-    [HttpGet("borrow-requests"), RequirePermission(PermissionCodes.AssetsManage)]
+    [HttpGet("borrow-requests"), RequirePermission(PermissionCodes.AssetsManage, PermissionCodes.WorkflowSubmit)]
     public Task<IActionResult> Loans(CancellationToken ct) => Execute(() => _service.Loans(null, ct));
     [HttpPost("borrow-requests"), RequirePermission(PermissionCodes.WorkflowSubmit)]
     public Task<IActionResult> RequestLoan(BorrowInput input, CancellationToken ct) => Execute(() => _service.Loans(input, ct), true);
@@ -59,7 +59,7 @@ public sealed class FacilityController : Tv4Controller
     public Task<IActionResult> Handover(Guid id, HandoverInput input, CancellationToken ct) => Execute(() => _service.Handover(id, input, ct));
     [HttpPost("borrow-requests/{id:guid}/return"), RequirePermission(PermissionCodes.AssetsManage)]
     public Task<IActionResult> Return(Guid id, AssetConditionInput input, CancellationToken ct) => Execute(() => _service.Return(id, input, ct));
-    [HttpGet("incidents"), RequirePermission(PermissionCodes.RepairsManage)]
+    [HttpGet("incidents"), RequirePermission(PermissionCodes.RepairsManage, PermissionCodes.WorkflowSubmit)]
     public Task<IActionResult> Incidents(CancellationToken ct) => Execute(() => _service.Incidents(null, ct));
     [HttpPost("incidents"), RequirePermission(PermissionCodes.WorkflowSubmit)]
     public Task<IActionResult> ReportIncident(IncidentInput input, CancellationToken ct) => Execute(() => _service.Incidents(input, ct), true);
@@ -93,7 +93,7 @@ public sealed class FacilityController : Tv4Controller
     public Task<IActionResult> Decide(Guid id, DecisionInput input, CancellationToken ct) => Execute(() => _service.DecideProposal(id, input, ct));
     [HttpGet("repair-history"), RequirePermission(PermissionCodes.RepairsManage)]
     public Task<IActionResult> RepairHistory([FromQuery] Guid? assetId, CancellationToken ct) => Execute(() => _service.Repairs(null, assetId, ct));
-    [HttpGet("stats"), RequirePermission(PermissionCodes.RoomsManage)]
+    [HttpGet("stats"), RequirePermission(PermissionCodes.RoomsManage, PermissionCodes.OperationsView, PermissionCodes.AnalyticsView, PermissionCodes.FacilitiesApprovePurchase)]
     public Task<IActionResult> Stats(CancellationToken ct) => Execute(() => _service.Stats(ct));
     [HttpPost("reports/export"), RequirePermission(PermissionCodes.AssetsManage)]
     public Task<IActionResult> Export(FacilityExportInput input, CancellationToken ct) => Download(() => _service.Export(input, ct));

@@ -1,17 +1,19 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
   financeApi,
   Payment,
   BankTransaction,
+  BankImportResult,
   LookupResult,
   FeeAssignment,
+  Receipt,
 } from '../../../services/tv4Api';
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Select, Field, Textarea,
-  statusTone, statusLabel, fmtMoney, fmtDate, fmtDateTime, Loading, ErrorBox, Empty, Toast,
+  statusTone, statusLabel, fmtMoney, fmtDate, fmtDateTime, Loading, ErrorBox, Empty, Toast, useToast,
 } from '../../shared/ui';
 
 type SubTab = 'payments' | 'reconcile' | 'history';
@@ -72,15 +74,15 @@ export const PaymentsPage: React.FC = () => {
   const [reconcileTx, setReconcileTx] = useState<BankTransaction | null>(null);
   const [reconcilePaymentId, setReconcilePaymentId] = useState('');
   const [reconcileError, setReconcileError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [lastImportResult, setLastImportResult] = useState<BankImportResult | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<{ receipt: Receipt; payment: Payment } | null>(null);
+  const [receiptLoadingId, setReceiptLoadingId] = useState<string | null>(null);
+  const [receiptDownloading, setReceiptDownloading] = useState(false);
   const skipFirstFilterLoad = useRef({ payments: true, bank: true, history: true });
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
-
-  const showToast = (msg: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message: msg, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
+  const { toast, showToast, clearToast } = useToast();
 
   const loadLookups = async () => {
     try {
@@ -158,6 +160,11 @@ export const PaymentsPage: React.FC = () => {
     financeApi.getDebts({ studentId }).then(setStudentCharges).catch(() => setStudentCharges([]));
   }, [open, studentId]);
 
+  const candidateBankPayments = useMemo(
+    () => list.filter((p) => p.method === 'bank_transfer' && (p.status === 'pending' || p.status === 'verified')),
+    [list],
+  );
+
   if (!canRecord && !canReconcile) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-600">
@@ -176,8 +183,12 @@ export const PaymentsPage: React.FC = () => {
     if (!amt || amt <= 0) { setPaymentFormError('Số tiền phải lớn hơn 0.'); return; }
     const allocs = allocations.filter((a) => a.chargeId && Number(a.amount) > 0);
     const sum = allocs.reduce((s, a) => s + Number(a.amount), 0);
-    if (sum !== amt) { setPaymentFormError('Tổng phân bổ vào các khoản thu phải bằng số tiền thanh toán.'); return; }
+    if (allocs.length === 0 || Math.abs(sum - amt) > 0.01) {
+      setPaymentFormError('Tổng phân bổ vào các khoản thu phải bằng số tiền thanh toán.');
+      return;
+    }
     setPaymentFormError('');
+    setSaving(true);
     try {
       await financeApi.createPayment({
         studentId,
@@ -194,6 +205,8 @@ export const PaymentsPage: React.FC = () => {
       showToast('Đã ghi nhận thanh toán.');
     } catch (err: unknown) {
       setPaymentFormError(err instanceof Error ? err.message : 'Ghi nhận thanh toán thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -216,6 +229,7 @@ export const PaymentsPage: React.FC = () => {
   const handleVerify = async () => {
     if (!verifyPayment) return;
     setVerifyError('');
+    setSaving(true);
     try {
       await financeApi.verifyPayment(verifyPayment.id, {
         decision: verifyDecision,
@@ -228,12 +242,26 @@ export const PaymentsPage: React.FC = () => {
       showToast(verifyDecision === 'verified' ? 'Đã xác nhận thanh toán.' : 'Đã từ chối thanh toán.');
     } catch (err: unknown) {
       setVerifyError(err instanceof Error ? err.message : 'Xác nhận thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleDownloadReceipt = async (p: Payment) => {
+  const handlePreviewReceipt = async (p: Payment) => {
+    setReceiptLoadingId(p.id);
     try {
       const receipt = await financeApi.createReceipt(p.id);
+      setReceiptPreview({ receipt, payment: p });
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Không tải được biên nhận.', 'error');
+    } finally {
+      setReceiptLoadingId(null);
+    }
+  };
+
+  const handleDownloadReceiptPdf = async (receipt: Receipt) => {
+    setReceiptDownloading(true);
+    try {
       const blob = await financeApi.downloadReceipt(receipt.id);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -243,9 +271,11 @@ export const PaymentsPage: React.FC = () => {
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
-      showToast(`Đã xuất biên nhận ${receipt.receiptCode}.`);
+      showToast(`Đã tải biên nhận ${receipt.receiptCode}.`);
     } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'Tạo/tải biên nhận thất bại.', 'error');
+      showToast(err instanceof Error ? err.message : 'Tải biên nhận PDF thất bại.', 'error');
+    } finally {
+      setReceiptDownloading(false);
     }
   };
 
@@ -255,6 +285,7 @@ export const PaymentsPage: React.FC = () => {
     const validRows = importRows.filter((r) => r.transactionId.trim() && r.reference.trim() && Number(r.amount) > 0);
     if (validRows.length === 0) { setImportFormError('Cần ít nhất một dòng giao dịch hợp lệ.'); return; }
     setImportFormError('');
+    setSaving(true);
     try {
       const res = await financeApi.importBankTransactions({
         source: importSource.trim(),
@@ -268,10 +299,14 @@ export const PaymentsPage: React.FC = () => {
       });
       setImportOpen(false);
       setImportRows([emptyImportRow()]);
+      setLastImportResult(res);
+      setSubTab('reconcile');
       await loadAll();
-      showToast(`Đã nhập ${res.importedCount} giao dịch (trùng lặp: ${res.duplicateCount}).`);
+      showToast(`Đã nhập ${res.importedCount} giao dịch (trùng lặp bỏ qua: ${res.duplicateCount}).`);
     } catch (err: unknown) {
       setImportFormError(err instanceof Error ? err.message : 'Nhập sao kê thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -282,6 +317,7 @@ export const PaymentsPage: React.FC = () => {
       return;
     }
     setReconcileError('');
+    setSaving(true);
     try {
       const res = await financeApi.reconcile([{ bankTransactionId: reconcileTx.id, paymentId: reconcilePaymentId }]);
       setReconcileOpen(false);
@@ -292,6 +328,8 @@ export const PaymentsPage: React.FC = () => {
       showToast(`Đã đối soát thành công ${res.matchedCount} giao dịch.`);
     } catch (err: unknown) {
       setReconcileError(err instanceof Error ? err.message : 'Đối soát thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -317,10 +355,6 @@ export const PaymentsPage: React.FC = () => {
     { value: 'bank_transfer', label: 'Chuyển khoản' },
     { value: 'gateway', label: 'Cổng thanh toán' },
   ];
-
-  const candidateBankPayments = list.filter(
-    (p) => p.method === 'bank_transfer' && (p.status === 'pending' || p.status === 'verified'),
-  );
 
   const subTabs: { key: SubTab; label: string }[] = [
     { key: 'payments', label: `Giao dịch thanh toán (${list.length})` },
@@ -363,7 +397,7 @@ export const PaymentsPage: React.FC = () => {
         }
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <div role="tablist" aria-label="Chế độ xem thanh toán" className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 mb-6">
         {subTabs.map((t, idx) => {
@@ -446,8 +480,12 @@ export const PaymentsPage: React.FC = () => {
                             </>
                           )}
                           {p.status === 'verified' && canRecord && (
-                            <SecondaryButton size="sm" onClick={() => handleDownloadReceipt(p)}>
-                              Biên nhận PDF
+                            <SecondaryButton
+                              size="sm"
+                              disabled={receiptLoadingId === p.id}
+                              onClick={() => handlePreviewReceipt(p)}
+                            >
+                              {receiptLoadingId === p.id ? 'Đang tải...' : 'Biên nhận'}
                             </SecondaryButton>
                           )}
                         </div>
@@ -474,6 +512,17 @@ export const PaymentsPage: React.FC = () => {
               <SecondaryButton onClick={loadBank}>Làm mới</SecondaryButton>
             </div>
           </div>
+          {lastImportResult && (
+            <div role="status" className="mx-5 mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+              <span>
+                Kết quả nhập sao kê gần nhất: <strong className="text-emerald-700">{lastImportResult.importedCount} giao dịch mới</strong>,{' '}
+                <strong className={lastImportResult.duplicateCount > 0 ? 'text-amber-800' : 'text-slate-700'}>
+                  {lastImportResult.duplicateCount} giao dịch trùng lặp bị bỏ qua
+                </strong>.
+              </span>
+              <SecondaryButton size="sm" onClick={() => setLastImportResult(null)}>Ẩn</SecondaryButton>
+            </div>
+          )}
           {bankList.length === 0 ? (
             <Empty text="Chưa có giao dịch ngân hàng nào. Nhấn 'Nhập sao kê ngân hàng' để tải dữ liệu." />
           ) : (
@@ -565,8 +614,12 @@ export const PaymentsPage: React.FC = () => {
                       <Td><Badge tone={statusTone(p.status)}>{statusLabel(p.status)}</Badge></Td>
                       <Td>
                         {p.status === 'verified' && (
-                          <SecondaryButton size="sm" onClick={() => handleDownloadReceipt(p)}>
-                            Biên nhận PDF
+                          <SecondaryButton
+                            size="sm"
+                            disabled={receiptLoadingId === p.id}
+                            onClick={() => handlePreviewReceipt(p)}
+                          >
+                            {receiptLoadingId === p.id ? 'Đang tải...' : 'Biên nhận'}
                           </SecondaryButton>
                         )}
                       </Td>
@@ -659,10 +712,13 @@ export const PaymentsPage: React.FC = () => {
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               Thêm phân bổ
             </SecondaryButton>
+            {studentId && studentCharges.length === 0 && (
+              <p className="text-xs text-amber-800">Học sinh này hiện chưa có khoản công nợ chưa thanh toán.</p>
+            )}
           </fieldset>
           <div className="flex justify-end gap-2">
             <SecondaryButton type="button" onClick={() => setOpen(false)}>Hủy</SecondaryButton>
-            <PrimaryButton type="submit" disabled={!canRecord}>Lưu</PrimaryButton>
+            <PrimaryButton type="submit" disabled={!canRecord || saving}>{saving ? 'Đang lưu...' : 'Lưu'}</PrimaryButton>
           </div>
         </form>
       </Modal>
@@ -687,7 +743,7 @@ export const PaymentsPage: React.FC = () => {
           </Field>
           <div className="flex justify-end gap-2">
             <SecondaryButton type="button" onClick={() => setVerifyOpen(false)}>Hủy</SecondaryButton>
-            <PrimaryButton type="submit">Xác nhận</PrimaryButton>
+            <PrimaryButton type="submit" disabled={saving}>{saving ? 'Đang lưu...' : 'Xác nhận'}</PrimaryButton>
           </div>
         </form>
       </Modal>
@@ -770,7 +826,7 @@ export const PaymentsPage: React.FC = () => {
           </div>
           <div className="flex justify-end gap-2">
             <SecondaryButton type="button" onClick={() => setImportOpen(false)}>Hủy</SecondaryButton>
-            <PrimaryButton type="submit">Nhập sao kê</PrimaryButton>
+            <PrimaryButton type="submit" disabled={saving}>{saving ? 'Đang nhập...' : 'Nhập sao kê'}</PrimaryButton>
           </div>
         </form>
       </Modal>
@@ -798,9 +854,62 @@ export const PaymentsPage: React.FC = () => {
           </Field>
           <div className="flex justify-end gap-2">
             <SecondaryButton type="button" onClick={() => { setReconcileOpen(false); setReconcileError(''); }}>Hủy</SecondaryButton>
-            <PrimaryButton type="submit" disabled={!reconcilePaymentId}>Khớp đối soát</PrimaryButton>
+            <PrimaryButton type="submit" disabled={!reconcilePaymentId || saving}>{saving ? 'Đang đối soát...' : 'Khớp đối soát'}</PrimaryButton>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        title={`Biên nhận thanh toán: ${receiptPreview?.receipt.receiptCode ?? ''}`}
+        onClose={() => setReceiptPreview(null)}
+        open={Boolean(receiptPreview)}
+      >
+        {receiptPreview && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-sm">
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-600">Mã biên nhận:</span>
+                <span className="font-mono font-bold text-slate-900">{receiptPreview.receipt.receiptCode}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-600">Học sinh:</span>
+                <span className="font-semibold text-slate-900">
+                  {receiptPreview.receipt.snapshot?.StudentCode || receiptPreview.payment.studentCode} -{' '}
+                  {receiptPreview.receipt.snapshot?.StudentName || receiptPreview.payment.studentName}
+                  {receiptPreview.payment.className ? ` (${receiptPreview.payment.className})` : ''}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-600">Hình thức:</span>
+                <span className="text-slate-900">{statusLabel(receiptPreview.receipt.snapshot?.Method || receiptPreview.payment.method)}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-600">Ngày thanh toán:</span>
+                <span className="tabular-nums text-slate-900">
+                  {fmtDateTime(receiptPreview.receipt.snapshot?.PaidAt || receiptPreview.payment.paidAt)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-600">Ngày phát hành:</span>
+                <span className="tabular-nums text-slate-900">{fmtDateTime(receiptPreview.receipt.issuedAt)}</span>
+              </div>
+              <div className="flex justify-between gap-2 pt-2 border-t border-slate-200">
+                <span className="font-semibold text-slate-700">Tổng số tiền đã thu:</span>
+                <span className="font-extrabold text-emerald-700 tabular-nums">{fmtMoney(receiptPreview.receipt.amount)}</span>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <SecondaryButton type="button" onClick={() => setReceiptPreview(null)}>Đóng</SecondaryButton>
+              <PrimaryButton
+                type="button"
+                disabled={receiptDownloading}
+                onClick={() => handleDownloadReceiptPdf(receiptPreview.receipt)}
+              >
+                {receiptDownloading ? 'Đang tải PDF...' : 'Tải biên nhận PDF'}
+              </PrimaryButton>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

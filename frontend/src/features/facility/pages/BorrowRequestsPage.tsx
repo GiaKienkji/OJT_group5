@@ -1,12 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { facilityApi, BorrowRequest, Asset } from '../../../services/tv4Api';
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Select, Field, Textarea,
-  statusTone, statusLabel, fmtDateTime, Loading, ErrorBox, Empty, Toast,
+  statusTone, statusLabel, fmtDateTime, Loading, ErrorBox, Empty, Toast, useToast,
 } from '../../shared/ui';
+
+type BorrowFilter = 'all' | 'requested' | 'checked_out' | 'returned';
+
+const BORROW_FILTERS: { key: BorrowFilter; label: string }[] = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'requested', label: 'Chờ bàn giao' },
+  { key: 'checked_out', label: 'Đang mượn' },
+  { key: 'returned', label: 'Đã trả' },
+];
 
 export const BorrowRequestsPage: React.FC = () => {
   const { hasPermission } = useAuth();
@@ -15,9 +24,11 @@ export const BorrowRequestsPage: React.FC = () => {
 
   const [list, setList] = useState<BorrowRequest[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [statusFilter, setStatusFilter] = useState<BorrowFilter>('all');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const { toast, showToast, clearToast } = useToast();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [assetId, setAssetId] = useState('');
@@ -35,11 +46,6 @@ export const BorrowRequestsPage: React.FC = () => {
   const [returnStatus, setReturnStatus] = useState('working');
   const [returnNote, setReturnNote] = useState('');
   const [returnError, setReturnError] = useState('');
-
-  const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
 
   const load = async () => {
     if (!canManage && !canSubmit) {
@@ -66,6 +72,22 @@ export const BorrowRequestsPage: React.FC = () => {
     load();
   }, []);
 
+  const counts = useMemo(() => {
+    const out = { all: list.length, requested: 0, checked_out: 0, returned: 0 };
+    for (const r of list) {
+      if (r.status === 'requested' || r.status === 'approved') out.requested++;
+      else if (r.status === 'checked_out') out.checked_out++;
+      else if (r.status === 'returned') out.returned++;
+    }
+    return out;
+  }, [list]);
+
+  const filteredList = useMemo(() => {
+    if (statusFilter === 'all') return list;
+    if (statusFilter === 'requested') return list.filter((r) => r.status === 'requested' || r.status === 'approved');
+    return list.filter((r) => r.status === statusFilter);
+  }, [list, statusFilter]);
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!assetId) {
@@ -81,6 +103,7 @@ export const BorrowRequestsPage: React.FC = () => {
       return;
     }
     setCreateError('');
+    setSaving(true);
     try {
       await facilityApi.createBorrowRequest({
         assetId,
@@ -95,6 +118,8 @@ export const BorrowRequestsPage: React.FC = () => {
       showToast('Đã tạo yêu cầu mượn thiết bị thành công.');
     } catch (e: unknown) {
       setCreateError(e instanceof Error ? e.message : 'Tạo yêu cầu mượn thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -102,6 +127,7 @@ export const BorrowRequestsPage: React.FC = () => {
     e.preventDefault();
     if (!selectedReq) return;
     setHandoverError('');
+    setSaving(true);
     try {
       await facilityApi.handoverBorrow(selectedReq.id, { note: handoverNote.trim() || undefined });
       setHandoverOpen(false);
@@ -111,16 +137,23 @@ export const BorrowRequestsPage: React.FC = () => {
       showToast('Đã xác nhận bàn giao thiết bị.');
     } catch (e: unknown) {
       setHandoverError(e instanceof Error ? e.message : 'Bàn giao thiết bị thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleReturn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedReq) return;
+    if (!returnCondition.trim()) {
+      setReturnError('Vui lòng nhập tình trạng khi nhận lại.');
+      return;
+    }
     setReturnError('');
+    setSaving(true);
     try {
       await facilityApi.returnBorrow(selectedReq.id, {
-        condition: returnCondition.trim() || 'Tốt',
+        condition: returnCondition.trim(),
         status: returnStatus,
         note: returnNote.trim() || undefined,
       });
@@ -133,6 +166,8 @@ export const BorrowRequestsPage: React.FC = () => {
       showToast('Đã xác nhận thu hồi / trả thiết bị.');
     } catch (e: unknown) {
       setReturnError(e instanceof Error ? e.message : 'Xác nhận trả thiết bị thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -162,7 +197,7 @@ export const BorrowRequestsPage: React.FC = () => {
         }
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <Card>
         {!canManage ? (
@@ -173,20 +208,52 @@ export const BorrowRequestsPage: React.FC = () => {
         ) : list.length === 0 ? (
           <Empty text="Chưa có yêu cầu mượn thiết bị nào." hint="Nhấn 'Mượn thiết bị' để gửi yêu cầu mượn thiết bị đang hoạt động." />
         ) : (
-          <TableWrap label="Danh sách yêu cầu mượn trả thiết bị">
-            <table className="min-w-full">
-              <thead className="bg-slate-50">
-                <tr>
-                  <Th>Thiết bị</Th>
-                  <Th>Người yêu cầu</Th>
-                  <Th>Mục đích</Th>
-                  <Th>Hạn trả dự kiến</Th>
-                  <Th>Trạng thái</Th>
-                  <Th>Thao tác</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((req) => (
+          <>
+            <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc theo trạng thái mượn trả">
+                {BORROW_FILTERS.map((opt) => {
+                  const active = statusFilter === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setStatusFilter(opt.key)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B4F8A] ${
+                        active
+                          ? 'bg-[#0B4F8A] text-white border-[#0B4F8A]'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {opt.label} ({counts[opt.key]})
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs font-medium text-slate-600 tabular-nums">
+                Hiển thị {filteredList.length} / {list.length} yêu cầu
+              </p>
+            </div>
+            {filteredList.length === 0 ? (
+              <Empty
+                text="Không có yêu cầu mượn trả phù hợp bộ lọc."
+                action={<SecondaryButton size="sm" onClick={() => setStatusFilter('all')}>Xem tất cả</SecondaryButton>}
+              />
+            ) : (
+              <TableWrap label="Danh sách yêu cầu mượn trả thiết bị">
+                <table className="min-w-full">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <Th>Thiết bị</Th>
+                      <Th>Người yêu cầu</Th>
+                      <Th>Mục đích</Th>
+                      <Th>Hạn trả dự kiến</Th>
+                      <Th>Trạng thái</Th>
+                      <Th>Thao tác</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredList.map((req) => (
                   <tr key={req.id} className="hover:bg-slate-50">
                     <Td className="font-semibold text-slate-900">
                       {req.assetCode ? `${req.assetCode} - ${req.assetName}` : `${req.assetId.slice(0, 8)}...`}
@@ -234,6 +301,8 @@ export const BorrowRequestsPage: React.FC = () => {
               </tbody>
             </table>
           </TableWrap>
+            )}
+          </>
         )}
       </Card>
 
@@ -269,13 +338,13 @@ export const BorrowRequestsPage: React.FC = () => {
             <SecondaryButton type="button" onClick={() => setCreateOpen(false)}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Gửi yêu cầu</PrimaryButton>
+            <PrimaryButton type="submit" disabled={saving}>{saving ? 'Đang gửi...' : 'Gửi yêu cầu'}</PrimaryButton>
           </div>
         </form>
       </Modal>
 
       <Modal title="Xác nhận bàn giao thiết bị" onClose={() => setHandoverOpen(false)} open={handoverOpen}>
-        <form onSubmit={handleHandover} className="space-y-4">
+        <form noValidate onSubmit={handleHandover} className="space-y-4">
           {handoverError && <ErrorBox message={handoverError} />}
           <p className="text-sm text-slate-600">
             Bạn đang xác nhận bàn giao thiết bị{' '}
@@ -292,13 +361,13 @@ export const BorrowRequestsPage: React.FC = () => {
             <SecondaryButton type="button" onClick={() => setHandoverOpen(false)}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Xác nhận bàn giao</PrimaryButton>
+            <PrimaryButton type="submit" disabled={saving}>{saving ? 'Đang xử lý...' : 'Xác nhận bàn giao'}</PrimaryButton>
           </div>
         </form>
       </Modal>
 
       <Modal title="Xác nhận trả thiết bị" onClose={() => setReturnOpen(false)} open={returnOpen}>
-        <form onSubmit={handleReturn} className="space-y-4">
+        <form noValidate onSubmit={handleReturn} className="space-y-4">
           {returnError && <ErrorBox message={returnError} />}
           <p className="text-sm text-slate-600">
             Kiểm tra và xác nhận thu hồi thiết bị{' '}
@@ -330,7 +399,7 @@ export const BorrowRequestsPage: React.FC = () => {
             <SecondaryButton type="button" onClick={() => setReturnOpen(false)}>
               Hủy
             </SecondaryButton>
-            <PrimaryButton type="submit">Xác nhận thu hồi</PrimaryButton>
+            <PrimaryButton type="submit" disabled={saving}>{saving ? 'Đang xử lý...' : 'Xác nhận thu hồi'}</PrimaryButton>
           </div>
         </form>
       </Modal>

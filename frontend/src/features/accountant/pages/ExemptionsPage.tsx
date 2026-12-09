@@ -5,7 +5,7 @@ import { financeApi, Exemption, FeeAssignment } from '../../../services/tv4Api';
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Field, Input, Select, Textarea,
-  statusTone, statusLabel, fmtMoney, fmtDate, Loading, ErrorBox, Empty, Toast,
+  statusTone, statusLabel, fmtMoney, fmtDate, Loading, ErrorBox, Empty, Toast, useToast,
 } from '../../shared/ui';
 
 export const ExemptionsPage: React.FC = () => {
@@ -32,13 +32,9 @@ export const ExemptionsPage: React.FC = () => {
   const [createAmount, setCreateAmount] = useState('');
   const [createReason, setCreateReason] = useState('');
   const [createError, setCreateError] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
-
-  const showToast = (msg: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message: msg, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
+  const { toast, showToast, clearToast } = useToast();
 
   const chargeMap = useMemo(() => {
     const map = new Map<string, FeeAssignment>();
@@ -100,6 +96,7 @@ export const ExemptionsPage: React.FC = () => {
     e.preventDefault();
     if (!decideExemption) return;
     setDecideError('');
+    setSaving(true);
     try {
       await financeApi.decideExemption(decideExemption.id, {
         decision,
@@ -112,6 +109,8 @@ export const ExemptionsPage: React.FC = () => {
       showToast(decision === 'approved' ? 'Đã duyệt miễn giảm.' : 'Đã từ chối miễn giảm.');
     } catch (err: unknown) {
       setDecideError(err instanceof Error ? err.message : 'Duyệt thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -120,8 +119,14 @@ export const ExemptionsPage: React.FC = () => {
     if (!createChargeId) { setCreateError('Vui lòng chọn khoản thu cần miễn giảm.'); return; }
     const amount = Number(createAmount);
     if (!amount || amount <= 0) { setCreateError('Số tiền miễn giảm phải lớn hơn 0.'); return; }
+    const targetCharge = chargeMap.get(createChargeId);
+    if (targetCharge && amount > targetCharge.balance) {
+      setCreateError(`Số tiền miễn giảm không được vượt quá số còn nợ (${fmtMoney(targetCharge.balance)}).`);
+      return;
+    }
     if (!createReason.trim()) { setCreateError('Vui lòng nhập lý do miễn giảm.'); return; }
     setCreateError('');
+    setSaving(true);
     try {
       await financeApi.createExemption(createChargeId, { amount, reason: createReason.trim() });
       setCreateOpen(false);
@@ -132,6 +137,8 @@ export const ExemptionsPage: React.FC = () => {
       showToast('Đã tạo yêu cầu miễn giảm.');
     } catch (err: unknown) {
       setCreateError(err instanceof Error ? err.message : 'Tạo yêu cầu thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -153,7 +160,7 @@ export const ExemptionsPage: React.FC = () => {
         }
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <Card>
         <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -251,7 +258,7 @@ export const ExemptionsPage: React.FC = () => {
           </Field>
           <div className="flex justify-end gap-2">
             <SecondaryButton type="button" onClick={() => setDecideOpen(false)}>Hủy</SecondaryButton>
-            <PrimaryButton type="submit" disabled={!canApprove}>{decision === 'approved' ? 'Duyệt' : 'Từ chối'}</PrimaryButton>
+            <PrimaryButton type="submit" disabled={!canApprove || saving}>{saving ? 'Đang lưu...' : (decision === 'approved' ? 'Duyệt' : 'Từ chối')}</PrimaryButton>
           </div>
         </form>
       </Modal>
@@ -277,7 +284,7 @@ export const ExemptionsPage: React.FC = () => {
           </Field>
           <div className="flex justify-end gap-2">
             <SecondaryButton type="button" onClick={() => setCreateOpen(false)}>Hủy</SecondaryButton>
-            <PrimaryButton type="submit">Gửi đề xuất</PrimaryButton>
+            <PrimaryButton type="submit" disabled={saving}>{saving ? 'Đang gửi...' : 'Gửi đề xuất'}</PrimaryButton>
           </div>
         </form>
       </Modal>

@@ -92,11 +92,30 @@ public sealed class Tv4Session
     public async Task<int> Execute(string sql, params (string, object?)[] values)
     { await using var command = Command(sql, values); return await command.ExecuteNonQueryAsync(_ct); }
     public Task RequirePermission(string permission) => RequireAnyPermission(new[] { permission });
+    public Task<bool> HasAnyPermission(params string[] permissions)
+    {
+        if (permissions is null || permissions.Length == 0) return Task.FromResult(false);
+        return Exists(
+            "SELECT 1 FROM public.school_memberships m JOIN public.role_permissions p ON p.role_code=m.role_code WHERE m.school_id=@school AND m.user_id=@actor AND m.status='active' AND (m.valid_from IS NULL OR m.valid_from<=CURRENT_DATE) AND (m.valid_to IS NULL OR m.valid_to>=CURRENT_DATE) AND p.permission_code=ANY(@permissions)",
+            ("permissions", permissions));
+    }
     public async Task RequireAnyPermission(IReadOnlyCollection<string> permissions)
     {
         if (permissions.Count == 0) return;
-        if (!await Exists("SELECT 1 FROM public.school_memberships m JOIN public.role_permissions p ON p.role_code=m.role_code WHERE m.school_id=@school AND m.user_id=@actor AND m.status='active' AND (m.valid_from IS NULL OR m.valid_from<=CURRENT_DATE) AND (m.valid_to IS NULL OR m.valid_to>=CURRENT_DATE) AND p.permission_code=ANY(@permissions)", ("permissions", permissions.ToArray())))
+        if (!await HasAnyPermission(permissions as string[] ?? permissions.ToArray()))
             throw new Tv4ForbiddenException("This action requires an approval permission in this school.");
+    }
+    public async Task NotifyUser(Guid userId, string title, string message, string kind, object payload)
+    {
+        if (userId == Guid.Empty) return;
+        await Execute(
+            "INSERT INTO public.notifications(id,user_id,title,message,kind,payload) SELECT @id,@user,@title,@message,@kind,@payload::jsonb WHERE EXISTS (SELECT 1 FROM public.profiles WHERE id=@user AND status='active')",
+            ("id", Guid.NewGuid()),
+            ("user", userId),
+            ("title", title),
+            ("message", message),
+            ("kind", kind),
+            ("payload", JsonSerializer.Serialize(payload ?? new { })));
     }
     public Task Audit(string table, Guid id, string action, object? before, object? after) => Execute("INSERT INTO public.audit_logs(school_id,actor_id,table_name,row_id,operation,before_data,after_data) VALUES(@school,@actor,@table,@id,@action,@before::jsonb,@after::jsonb)",
         ("table", table), ("id", id.ToString()), ("action", action), ("before", before is null ? null : JsonSerializer.Serialize(before)), ("after", after is null ? null : JsonSerializer.Serialize(after)));

@@ -5,7 +5,7 @@ import { financeApi, FeeCategory } from '../../../services/tv4Api';
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Select, Field,
-  statusTone, Loading, ErrorBox, Empty, Toast,
+  statusTone, Loading, ErrorBox, Empty, Toast, useToast,
 } from '../../shared/ui';
 
 export const FeeCategoriesPage: React.FC = () => {
@@ -20,16 +20,15 @@ export const FeeCategoriesPage: React.FC = () => {
   const [active, setActive] = useState(true);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const { toast, showToast, clearToast } = useToast();
 
   const canManage = hasPermission('fee_categories.manage');
 
-  const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
-
   const load = async () => {
+    if (!canManage) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -42,6 +41,14 @@ export const FeeCategoriesPage: React.FC = () => {
   };
 
   useEffect(() => { load(); }, []);
+
+  if (!canManage) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-600">
+        Bạn không có quyền quản lý danh mục khoản thu.
+      </div>
+    );
+  }
 
   if (loading) return <Loading text="Đang tải danh mục học phí..." />;
   if (error) return <ErrorBox message={error} onRetry={load} />;
@@ -107,7 +114,7 @@ export const FeeCategoriesPage: React.FC = () => {
         ) : null}
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <Card>
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
