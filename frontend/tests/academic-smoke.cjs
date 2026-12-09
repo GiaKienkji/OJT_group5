@@ -48,12 +48,126 @@ async function login(browser, email) {
   return page;
 }
 
+
+async function checkAcademicAccess(browser, academic) {
+  const schoolId = '60760000-0000-0000-0000-000000000001';
+  const otherSchool = '60760000-0000-0000-0000-000000000002';
+  const year = '60760000-0000-0000-0000-000000000020';
+  const term = '60760000-0000-0000-0000-000000000022';
+  const sampleClass = '60760000-0000-0000-0000-000000000061';
+  const sampleStudent = '60760000-0000-0000-0000-000000000062';
+  const sampleSubject = '60760000-0000-0000-0000-000000000063';
+  const grade = '60760000-0000-0000-0000-000000000030';
+  const nav = academic.getByRole('navigation', { name: 'Điều hướng Giáo vụ' });
+  const teacher = await login(browser, 'giaovien@tv2-demo.invalid');
+  const claims = async page => ({ Authorization: 'Bearer ' + await page.evaluate(() => localStorage.getItem('soms_access_token')) });
+  const authorized = await claims(academic);
+  const forbidden = await claims(teacher);
+
+  async function request(path, expected, headers = authorized, method = 'GET', data) {
+    const endpoint = new URL('/api/academic/' + path, base);
+    if (!endpoint.searchParams.has('schoolId')) endpoint.searchParams.set('schoolId', schoolId);
+    const response = await academic.request.fetch(endpoint.href, { method, headers, data });
+    assert.equal(response.status(), expected, `${method} ${endpoint.pathname}`);
+    return response;
+  }
+
+  const scoped = `dashboard?academicYearId=${year}&semesterId=${term}&classId=${sampleClass}`;
+  const dashboard = await (await request(scoped, 200)).json();
+  assert.equal(dashboard.classes, 1);
+  assert.equal(dashboard.students, 0);
+  await request('dashboard?classId=invalid', 400);
+  await request(`${scoped}&schoolId=${otherSchool}`, 403);
+
+  const reads = [
+    ['dash', scoped, 'Tổng quan Giáo vụ'],
+    ['students', `students/${sampleStudent}`, 'Học sinh'],
+    ['classes', `classes/${sampleClass}`, 'Lớp học'],
+    ['subjects', `subjects/${sampleSubject}`, 'Môn học'],
+    ['exams', `exams/options?semesterId=${term}`, 'Lịch kiểm tra'],
+  ];
+  for (const [route, endpoint, title] of reads) {
+    await request(endpoint, 200);
+    await request(endpoint, 403, forbidden);
+    await request(endpoint, 401, {});
+    await teacher.goto(new URL('/academic/' + (route === 'dash' ? 'dashboard' : route), base).href);
+    await select(teacher, 'Phân công').waitFor();
+    assert.equal(await teacher.getByRole('navigation', { name: 'Điều hướng Giáo vụ' }).count(), 0, title);
+  }
+
+  const exam = { semesterId: term, classId: sampleClass, subjectId: sampleSubject,
+    startsAt: tomorrow + 'T10:00:00+07:00', endsAt: tomorrow + 'T09:00:00+07:00' };
+  const writes = [
+    ['students', 'POST', { studentCode: '', fullName: 'Hồ sơ thử' }, { studentCode: 'ACCESS-DENIED', fullName: 'Hồ sơ thử' }],
+    ['grade-levels', 'POST', { gradeNumber: 99 }, { gradeNumber: 6 }],
+    ['classes', 'POST', { code: 'ACCESS-DENIED', name: 'Lớp thử', gradeLevelId: grade, academicYearId: year, capacity: 0 },
+      { code: 'ACCESS-DENIED', name: 'Lớp thử', gradeLevelId: grade, academicYearId: year, capacity: 10 }],
+    ['subjects', 'POST', { code: '', name: 'Môn thử' }, { code: 'ACCESS-DENIED', name: 'Môn thử' }],
+    [`classes/${sampleClass}/subjects`, 'PUT', { semesterId: term, subjects: [{ subjectId: sampleSubject, weeklyPeriods: 0 }] },
+      { semesterId: term, subjects: [{ subjectId: sampleSubject, weeklyPeriods: 1 }] }],
+    ['exams', 'POST', exam, { ...exam, endsAt: tomorrow + 'T11:00:00+07:00' }],
+  ];
+  for (const [path, method, invalid, forbiddenInput] of writes) {
+    await request(path, 400, authorized, method, invalid);
+    await request(path, 403, forbidden, method, forbiddenInput);
+  }
+
+  await select(academic, 'Học kỳ').selectOption(term);
+  const classSelection = select(academic, /^Lớp/);
+  const selectedClassResponse = academic.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/academic/dashboard' && url.searchParams.get('classId') === sampleClass
+      && url.searchParams.get('semesterId') === term;
+  });
+  await classSelection.selectOption(sampleClass);
+  assert.equal((await (await selectedClassResponse).json()).classes, 1);
+  await academic.getByText('Lớp đang hoạt động', { exact: true }).waitFor();
+
+  await button(nav, 'Học sinh').click();
+  await button(academic, 'Thêm học sinh').click();
+  assert.equal(await academic.getByLabel('Mã học sinh', { exact: true }).evaluate(input => input.validity.valueMissing), true);
+
+  await button(nav, 'Lớp học').click();
+  await button(academic, 'Tạo lớp').click();
+  const capacity = academic.getByLabel('Sức chứa', { exact: true });
+  await capacity.fill('0');
+  assert.equal(await capacity.evaluate(input => input.validity.rangeUnderflow), true);
+  await button(academic, 'Hủy').click();
+  await button(row(academic, 'TV2-SEED'), 'Phân công').click();
+  const assignment = academic.getByRole('region', { name: 'Phân công lớp TV2-SEED' });
+  await select(assignment, 'Học kỳ').selectOption(term);
+  const periods = assignment.getByLabel(/TV2-MON-MAU/);
+  await periods.fill('0');
+  assert.equal(await periods.evaluate(input => !input.validity.valid), true);
+
+  await button(nav, 'Môn học').click();
+  await button(academic, 'Thêm môn học').click();
+  assert.equal(await academic.getByLabel('Mã môn', { exact: true }).evaluate(input => input.validity.valueMissing), true);
+
+  await button(nav, 'Lịch kiểm tra').click();
+  const exams = academic.getByRole('region', { name: 'Lịch kiểm tra' });
+  await select(exams, 'Học kỳ kiểm tra').selectOption(term);
+  await button(exams, 'Thêm ca kiểm tra').click();
+  await select(exams, 'Lớp kiểm tra').selectOption(sampleClass);
+  await select(exams, 'Môn kiểm tra').selectOption(sampleSubject);
+  await exams.getByLabel('Bắt đầu theo giờ thiết bị').fill(tomorrow + 'T10:00');
+  await exams.getByLabel('Kết thúc theo giờ thiết bị').fill(tomorrow + 'T09:00');
+  await button(exams, 'Lưu lịch kiểm tra').click();
+  await exams.getByRole('alert').getByText(/kết thúc sau giờ bắt đầu/).waitFor();
+  await teacher.close();
+
+  await button(nav, 'Tổng quan').click();
+  console.log('5 nhóm Giáo vụ: đọc hợp lệ, dữ liệu sai và kiểm tra quyền UI/API đều đạt.');
+}
+
 async function run() {
   const browser = await chromium.launch({ executablePath, headless: true });
   let page;
   try {
     page = await login(browser, 'giaovu@tv2-demo.invalid');
     const academic = page;
+    await checkAcademicAccess(browser, academic);
+    if (process.env.SOMS_ACADEMIC_ACCESS_ONLY === '1') return;
     await button(academic, 'Lớp học').click();
     for (const name of [firstClass, secondClass]) {
       await button(academic, 'Tạo lớp').click();

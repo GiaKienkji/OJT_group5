@@ -22,6 +22,12 @@
 | #31 | API kiểm tra ca trùng, phạm vi CSV; Chrome lưu giám thị và công bố ca kiểm tra, cổng học sinh đọc được. | [#3](https://github.com/GiaKienkji/OJT_group5/pull/3), [#5](https://github.com/GiaKienkji/OJT_group5/pull/5) |
 | #21 | API Giáo viên chốt điểm danh và nhập điểm. API Giáo vụ đối chiếu trên cùng fixture, có bộ lọc lớp/kỳ và ca ngoài phạm vi. Dashboard đọc cùng phép tính với báo cáo. | [#84](https://github.com/GiaKienkji/OJT_group5/pull/84) |
 
+## Kiểm tra dữ liệu đầu vào và phân quyền
+
+Kịch bản trình duyệt kiểm tra năm nhóm #21, #22, #23, #25 và #31 trên fixture PostgreSQL có hai trường và tài khoản Giáo vụ, Giáo viên. Các lượt đọc hợp lệ trả 200. Yêu cầu sai đầu vào trả 400. Giáo viên bị chuyển về cổng của mình khi mở trực tiếp các trang Giáo vụ và API trả 403; API thiếu phiên đăng nhập trả 401. Ca lỗi bao gồm mã hồ sơ hoặc mã môn rỗng, khối ngoài phạm vi, sức chứa và số tiết bằng 0, giờ thi kết thúc trước giờ bắt đầu. Dashboard giữ đúng lớp và học kỳ được chọn.
+
+`SOMS_ACADEMIC_ACCESS_ONLY=1` chạy riêng phần này khi fixture và hai dịch vụ đã sẵn sàng. Kịch bản CI mặc định chạy tiếp luồng tạo, cập nhật, duyệt và công bố.
+
 ## Hợp đồng API
 
 - Ghi phân công với trạng thái `active` trả `202` cùng ID đề xuất. Bản nháp dùng trạng thái `draft`. Điểm vào và quyết định nằm dưới `/api/academic/teaching-assignments/review-queue`.
