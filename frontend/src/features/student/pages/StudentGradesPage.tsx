@@ -28,6 +28,7 @@ import {
   History
 } from 'lucide-react';
 import { studentApi } from '../services/studentApi';
+import { useStudentProfile } from '../hooks/useStudentProfile';
 import { CompetencyRadarChart } from '../components/CompetencyRadarChart';
 import { GradeDisputeModal } from '../components/GradeDisputeModal';
 import { GradeDisputesListModal } from '../components/GradeDisputesListModal';
@@ -478,10 +479,39 @@ export const StudentGradesPage: React.FC = () => {
     };
   }, [selectedSemester, selectedAcademicYear]);
 
+  const { profile: studentProfile } = useStudentProfile();
+  const displayStudentName = studentProfile?.fullName || 'Học sinh';
+  const displayStudentCode = studentProfile?.studentCode || '—';
+  const displayClassName = summary?.className || studentProfile?.className || '—';
+  const displayHomeroomTeacher = summary?.homeroomTeacher || studentProfile?.homeroomTeacher || 'Giáo viên chủ nhiệm';
+  const homeroomInitials = displayHomeroomTeacher
+    .split(' ')
+    .filter(Boolean)
+    .slice(-2)
+    .map(w => w[0]?.toUpperCase() || '')
+    .join('') || 'GV';
+
   const subjects: SubjectGrade[] = summary?.subjects || [];
   const chartSubjects = subjects.filter(s => s.scoreNumeric !== null && s.scoreNumeric !== undefined);
   const yearSummary: YearAcademicSummary | undefined = summary?.yearSummary;
   const progressionHistory: ProgressionRecord[] = summary?.progressionHistory || [];
+
+  const progressionYearsCount = progressionHistory.length || 1;
+  const progressionAvgGpa = progressionHistory.length > 0
+    ? (
+        progressionHistory.reduce((acc, r) => acc + (r.yearGpa ?? r.semester2Gpa ?? r.semester1Gpa ?? 0), 0) /
+        progressionHistory.length
+      )
+    : (summary?.overallGpa ?? 0);
+  const progressionAwardsCount = progressionHistory.filter(
+    r => r.awardTitle && r.awardTitle.trim() !== '' && r.awardTitle !== '—'
+  ).length;
+  const progressionCompletedCount = progressionHistory.filter(
+    r => r.status === 'completed'
+  ).length;
+  const progressionCompletionRate = progressionHistory.length > 0
+    ? Math.round((progressionCompletedCount / progressionHistory.length) * 100)
+    : 100;
 
   return (
     <div className="space-y-6">
@@ -499,7 +529,7 @@ export const StudentGradesPage: React.FC = () => {
                 Kết quả học tập
               </h1>
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
-                {summary?.gradeLevel || 'Lớp 11'} – Lớp {summary?.className || '11A1'}
+                {summary?.gradeLevel || 'Chưa cập nhật'} – Lớp {summary?.className || 'Chưa xếp lớp'}
               </span>
               <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
                 GVCN: {summary?.homeroomTeacher || 'Cô Phạm Minh Thư'}
@@ -718,7 +748,7 @@ export const StudentGradesPage: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                    {summary?.gradeLevel || 'Lớp 11'} ({summary?.className || '11A1'})
+                    {summary?.gradeLevel || 'Chưa cập nhật'} ({summary?.className || 'Chưa xếp lớp'})
                   </span>
                   <span className="text-xs font-medium text-slate-500">
                     Năm học: <span className="font-semibold text-slate-700">{summary?.academicYear || selectedAcademicYear}</span>
@@ -1161,7 +1191,7 @@ export const StudentGradesPage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <Table className="w-5 h-5 text-blue-600" />
                   <h3 className="font-bold text-slate-900 text-base">
-                    Bảng tổng kết môn học cả năm – {yearSummary?.gradeLevel || summary?.gradeLevel || 'Lớp 11'} ({yearSummary?.className || summary?.className || '11A1'}) • {summary?.academicYear || selectedAcademicYear}
+                    Bảng tổng kết môn học cả năm – {yearSummary?.gradeLevel || summary?.gradeLevel || 'Chưa cập nhật'} ({yearSummary?.className || summary?.className || 'Chưa xếp lớp'}) • {summary?.academicYear || selectedAcademicYear}
                   </h3>
                 </div>
                 <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
@@ -1380,11 +1410,11 @@ export const StudentGradesPage: React.FC = () => {
 
                 <div className="flex items-center gap-3 pt-1">
                   <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm shrink-0">
-                    PT
+                    {homeroomInitials}
                   </div>
                   <div>
-                    <div className="text-xs font-bold text-slate-900">Cô Phạm Minh Thư</div>
-                    <div className="text-[11px] text-slate-500">Giáo viên chủ nhiệm Lớp 11A1</div>
+                    <div className="text-xs font-bold text-slate-900">{displayHomeroomTeacher}</div>
+                    <div className="text-[11px] text-slate-500">Giáo viên chủ nhiệm Lớp {displayClassName}</div>
                   </div>
                 </div>
 
@@ -1417,7 +1447,7 @@ export const StudentGradesPage: React.FC = () => {
                   Quá trình theo học
                 </div>
                 <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mt-0.5">
-                  3 năm
+                  {progressionYearsCount} năm
                 </div>
               </div>
             </div>
@@ -1432,7 +1462,7 @@ export const StudentGradesPage: React.FC = () => {
                   ĐTB tích lũy hiện tại
                 </div>
                 <div className="text-2xl sm:text-3xl font-black text-emerald-700 tracking-tight mt-0.5">
-                  8,6
+                  {progressionAvgGpa.toFixed(1).replace('.', ',')}
                 </div>
               </div>
             </div>
@@ -1447,7 +1477,7 @@ export const StudentGradesPage: React.FC = () => {
                   Danh hiệu & Khen thưởng
                 </div>
                 <div className="text-2xl sm:text-3xl font-black text-amber-700 tracking-tight mt-0.5">
-                  3 danh hiệu
+                  {progressionAwardsCount} danh hiệu
                 </div>
               </div>
             </div>
@@ -1462,7 +1492,7 @@ export const StudentGradesPage: React.FC = () => {
                   Tỷ lệ hoàn thành chương trình
                 </div>
                 <div className="text-2xl sm:text-3xl font-black text-purple-700 tracking-tight mt-0.5">
-                  100%
+                  {progressionCompletionRate}%
                 </div>
               </div>
             </div>
@@ -1504,13 +1534,35 @@ export const StudentGradesPage: React.FC = () => {
                 })}
 
                 {(() => {
-                  const dataPoints = [
-                    { x: 70, y: 130 - ((8.1 - 7) / 3) * 100, label: '8,1', term: 'HK I (Lớp 10)', status: 'Giỏi' },
-                    { x: 190, y: 130 - ((8.3 - 7) / 3) * 100, label: '8,3', term: 'HK II (Lớp 10)', status: 'Giỏi' },
-                    { x: 310, y: 130 - ((8.6 - 7) / 3) * 100, label: '8,6', term: 'HK I (Lớp 11)', status: 'Giỏi' },
-                    { x: 430, y: 130 - ((8.8 - 7) / 3) * 100, label: '8,8', term: 'HK II (Lớp 11)', status: 'Giỏi' },
-                    { x: 540, y: 130 - ((9.0 - 7) / 3) * 100, label: '9,0', term: 'Mục tiêu (Lớp 12)', status: 'Xuất sắc' }
+                  const rawPoints: { gpa: number; term: string; status: string }[] = [];
+                  progressionHistory.forEach((rec) => {
+                    if (typeof rec.semester1Gpa === 'number') {
+                      rawPoints.push({ gpa: rec.semester1Gpa, term: `HK I (${rec.grade || rec.className})`, status: rec.academicRank || '' });
+                    }
+                    if (typeof rec.semester2Gpa === 'number') {
+                      rawPoints.push({ gpa: rec.semester2Gpa, term: `HK II (${rec.grade || rec.className})`, status: rec.academicRank || '' });
+                    } else if (typeof rec.yearGpa === 'number' && typeof rec.semester1Gpa !== 'number') {
+                      rawPoints.push({ gpa: rec.yearGpa, term: `${rec.grade || rec.className}`, status: rec.academicRank || '' });
+                    }
+                  });
+
+                  const fallbackPoints = rawPoints.length > 0 ? rawPoints : [
+                    { gpa: summary?.overallGpa ?? 8.5, term: `${selectedSemester} (${displayClassName})`, status: summary?.academicRank || 'Giỏi' }
                   ];
+
+                  const count = fallbackPoints.length;
+                  const dataPoints = fallbackPoints.map((pt, idx) => {
+                    const x = count === 1 ? 310 : Math.round(70 + (idx * 470) / (count - 1));
+                    const clampedGpa = Math.max(7, Math.min(10, pt.gpa));
+                    const y = 130 - ((clampedGpa - 7) / 3) * 100;
+                    return {
+                      x,
+                      y,
+                      label: pt.gpa.toFixed(1).replace('.', ','),
+                      term: pt.term,
+                      status: pt.status
+                    };
+                  });
 
                   const lineD = dataPoints.reduce((acc, pt, idx) => (idx === 0 ? `M ${pt.x} ${pt.y}` : `${acc} L ${pt.x} ${pt.y}`), '');
                   const fillD = `${lineD} L ${dataPoints[dataPoints.length - 1].x} 130 L ${dataPoints[0].x} 130 Z`;
@@ -1680,7 +1732,7 @@ export const StudentGradesPage: React.FC = () => {
       <div className="hidden print:block p-8 bg-white text-slate-900 font-serif">
         <div className="text-center space-y-1 border-b-2 border-slate-900 pb-4">
           <div className="text-xs uppercase font-bold tracking-widest text-slate-700">SỞ GIÁO DỤC VÀ ĐÀO TẠO HÀ NỘI</div>
-          <div className="text-sm uppercase font-black tracking-wider">TRƯỜNG THPT CHUYÊN “HỌC LẠI”</div>
+          <div className="text-sm uppercase font-black tracking-wider">{(summary as { schoolName?: string } | null)?.schoolName || 'TRƯỜNG HỌC'}</div>
           <div className="pt-2 text-xs font-bold uppercase">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
           <div className="text-xs italic underline">Độc lập – Tự do – Hạnh phúc</div>
           <div className="pt-4 text-xl font-black uppercase tracking-tight">
@@ -1693,10 +1745,10 @@ export const StudentGradesPage: React.FC = () => {
 
         {/* Student Meta */}
         <div className="grid grid-cols-2 gap-3 py-4 text-xs border-b border-slate-300">
-          <div>Họ và tên học sinh: <strong className="uppercase">Nguyễn Minh Anh</strong></div>
-          <div>Mã số học sinh: <strong>HS230145</strong></div>
-          <div>Lớp: <strong>{summary?.className || '11A1'}</strong> ({summary?.gradeLevel || 'Lớp 11'})</div>
-          <div>Giáo viên chủ nhiệm: <strong>{summary?.homeroomTeacher || 'Cô Phạm Minh Thư'}</strong></div>
+          <div>Họ và tên học sinh: <strong className="uppercase">{displayStudentName}</strong></div>
+          <div>Mã số học sinh: <strong>{displayStudentCode}</strong></div>
+          <div>Lớp: <strong>{displayClassName}</strong> ({summary?.gradeLevel || 'THPT'})</div>
+          <div>Giáo viên chủ nhiệm: <strong>{displayHomeroomTeacher}</strong></div>
           <div>Điểm trung bình (GPA): <strong className="text-base font-black">{summary?.overallGpa?.toFixed(1) || '8.6'}</strong></div>
           <div>Xếp loại học lực: <strong>{summary?.academicRank || 'Giỏi'}</strong> | Hạnh kiểm: <strong>{summary?.conductRank || 'Tốt'}</strong></div>
           <div>Xếp hạng lớp: <strong>{summary?.classRank || '3 / 42'}</strong> | Khối: <strong>{summary?.gradeRank || '18 / 320'}</strong></div>
@@ -1749,10 +1801,12 @@ export const StudentGradesPage: React.FC = () => {
             <div className="h-16 flex items-end justify-center font-bold">{summary?.homeroomTeacher || 'Cô Phạm Minh Thư'}</div>
           </div>
           <div>
-            <div className="text-[10px] italic text-slate-500">Hà Nội, ngày 15 tháng 11 năm 2026</div>
+            <div className="text-[10px] italic text-slate-500">
+              {`Ngày ${new Date().getDate()} tháng ${new Date().getMonth() + 1} năm ${new Date().getFullYear()}`}
+            </div>
             <div className="font-bold uppercase">HIỆU TRƯỞNG / BAN GIÁM HIỆU</div>
             <div className="italic text-slate-500 text-[10px]">(Ký tên và đóng dấu)</div>
-            <div className="h-16 flex items-end justify-center font-bold">ThS. Lê Hoàng Long</div>
+            <div className="h-16 flex items-end justify-center font-bold">BAN GIÁM HIỆU</div>
           </div>
         </div>
       </div>
