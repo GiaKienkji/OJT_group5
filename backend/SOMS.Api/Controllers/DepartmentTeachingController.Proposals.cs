@@ -43,7 +43,7 @@ public sealed partial class DepartmentTeachingController
                 INSERT INTO public.workflow_requests
                     (id, school_id, requester_id, request_type, subject, description, staff_id, status, submitted_at)
                 SELECT {id}, {department.SchoolId}, {ActorId}, 'other',
-                       concat('Đề xuất phân công giảng dạy: ', c.name, ' · ', s.name),
+                       concat('Đề xuất phân công giảng dạy: ', c.name, ' · ', s.subject_name),
                        {description}, candidate.id, 'submitted', now()
                 FROM public.teaching_assignments ta
                 JOIN public.classes c ON c.id = ta.class_id AND c.school_id = {department.SchoolId}

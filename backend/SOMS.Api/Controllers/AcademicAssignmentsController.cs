@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -106,6 +107,12 @@ public sealed class AcademicAssignmentsController(SomsDbContext db, TimeProvider
                 || input.Subjects.Any(row => active.GetValueOrDefault(row.SubjectId) > row.WeeklyPeriods))
                 return Problem(statusCode: 409, title: "Chương trình phải giữ đủ số tiết đã phân công.");
 
+            var before = current.Values.OrderBy(row => row.SubjectId)
+                .Select(row => new ClassSubjectInput(row.SubjectId, row.WeeklyPeriods)).ToArray();
+            var after = input.Subjects.OrderBy(row => row.SubjectId).ToArray();
+            if (before.SequenceEqual(after))
+                return Ok(await CurriculumRows(school, classId, input.SemesterId).ToListAsync(ct));
+
             Db.RemoveRange(current.Values.Where(row => !ids.Contains(row.SubjectId)));
             foreach (var item in input.Subjects)
             {
@@ -118,6 +125,13 @@ public sealed class AcademicAssignmentsController(SomsDbContext db, TimeProvider
                     });
             }
             await Db.SaveChangesAsync(ct);
+            var beforeJson = JsonSerializer.Serialize(new { input.SemesterId, Subjects = before });
+            var afterJson = JsonSerializer.Serialize(new { input.SemesterId, Subjects = after });
+            await Db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO public.audit_logs (school_id, actor_id, table_name, row_id, operation, before_data, after_data)
+                VALUES ({school}, {ActorId}, 'academic_class_subjects', {classId.ToString()}, 'UPDATE',
+                        CAST({beforeJson} AS jsonb), CAST({afterJson} AS jsonb))
+                """, ct);
             return Ok(await CurriculumRows(school, classId, input.SemesterId).ToListAsync(ct));
         }, ct);
     }
