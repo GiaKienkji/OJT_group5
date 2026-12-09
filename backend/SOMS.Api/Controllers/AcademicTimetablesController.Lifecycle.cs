@@ -19,15 +19,17 @@ public sealed partial class AcademicTimetablesController
         ChangeVersion(id, input.Revision, "approve", null, schoolId, ct);
 
     [HttpPost("timetables/{id:guid}/reject")]
-    public Task<IActionResult> Reject(Guid id, RevisionInput input, Guid? schoolId, CancellationToken ct) =>
-        ChangeVersion(id, input.Revision, "reject", null, schoolId, ct);
+    public Task<IActionResult> Reject(Guid id, TimetableRejectInput input, Guid? schoolId, CancellationToken ct) =>
+        string.IsNullOrWhiteSpace(input.Reason)
+            ? Task.FromResult<IActionResult>(Problem(statusCode: 400, title: "Nhập lý do từ chối."))
+            : ChangeVersion(id, input.Revision, "reject", null, schoolId, ct, input.Reason.Trim());
 
     [HttpPost("timetables/{id:guid}/publish")]
     public Task<IActionResult> Publish(Guid id, TimetablePublishInput input, Guid? schoolId, CancellationToken ct) =>
         ChangeVersion(id, input.Revision, "publish", input.EffectiveFrom, schoolId, ct);
 
     private async Task<IActionResult> ChangeVersion(Guid id, uint? revision, string action, DateOnly? effectiveFrom,
-        Guid? schoolId, CancellationToken ct)
+        Guid? schoolId, CancellationToken ct, string? rejectionReason = null)
     {
         var permission = action switch
         {
@@ -52,6 +54,8 @@ public sealed partial class AcademicTimetablesController
             var actor = ActorId!.Value;
             if (action is "approve" or "reject" && (version.CreatedBy == actor || version.SubmittedBy == actor))
                 return Forbid();
+            if (action == "reject" && version.ApprovedRevision.HasValue)
+                return Problem(statusCode: 409, title: "Phiên bản đã có quyết định duyệt.");
             if (action == "publish" && version.ApprovedRevision != version.ContentRevision)
                 return Problem(statusCode: 409, title: "Nội dung phiên bản này chưa được duyệt.");
             if (action is "submit" or "approve" or "publish")
@@ -118,7 +122,7 @@ public sealed partial class AcademicTimetablesController
 
             var changed = (await FindVersion(school, id, ct))!;
             var before = JsonSerializer.Serialize(new { version.Status, version.ContentRevision, version.ApprovedBy, version.EffectiveFrom });
-            var after = JsonSerializer.Serialize(new { action, changed.Status, changed.ContentRevision, changed.ApprovedBy, changed.EffectiveFrom });
+            var after = JsonSerializer.Serialize(new { action, changed.Status, changed.ContentRevision, changed.ApprovedBy, changed.EffectiveFrom, rejectionReason });
             await Db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO public.audit_logs (school_id, actor_id, table_name, row_id, operation, before_data, after_data)
                 VALUES ({school}, {actor}, 'timetable_versions', {id.ToString()}, 'UPDATE',

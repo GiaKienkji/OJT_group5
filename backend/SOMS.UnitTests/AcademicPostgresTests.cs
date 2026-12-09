@@ -378,7 +378,20 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         Assert.Equal("pending_approval", submitted.Version.Status);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await api.PostAsJsonAsync($"{path}/approve", new RevisionInput(submitted.Version.Revision))).StatusCode);
-        var approvedResponse = await reviewApi.PostAsJsonAsync($"{path}/approve", new RevisionInput(submitted.Version.Revision));
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await reviewApi.PostAsJsonAsync($"{path}/reject", new TimetableRejectInput(submitted.Version.Revision, " "))).StatusCode);
+        var rejection = new TimetableRejectInput(submitted.Version.Revision, "Kiểm tra lại phương án.");
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.PostAsJsonAsync($"{path}/reject", rejection)).StatusCode);
+        var rejectedResponse = await reviewApi.PostAsJsonAsync($"{path}/reject", rejection);
+        Assert.Equal(HttpStatusCode.OK, rejectedResponse.StatusCode);
+        var rejected = (await api.GetFromJsonAsync<TimetableDetail>(path))!;
+        Assert.Equal("draft", rejected.Version.Status);
+        Assert.Equal(rejection.Reason, rejected.RejectionReason);
+        Assert.Equal(HttpStatusCode.Conflict, (await reviewApi.PostAsJsonAsync($"{path}/reject", rejection)).StatusCode);
+        var resubmittedResponse = await api.PostAsJsonAsync($"{path}/submit", new RevisionInput(rejected.Version.Revision));
+        Assert.Equal(HttpStatusCode.OK, resubmittedResponse.StatusCode);
+        var resubmitted = (await resubmittedResponse.Content.ReadFromJsonAsync<TimetableDetail>())!;
+        var approvedResponse = await reviewApi.PostAsJsonAsync($"{path}/approve", new RevisionInput(resubmitted.Version.Revision));
         Assert.Equal(HttpStatusCode.OK, approvedResponse.StatusCode);
         var approved = (await approvedResponse.Content.ReadFromJsonAsync<TimetableDetail>())!;
         Assert.Equal(approved.Version.ContentRevision, approved.Version.ApprovedRevision);

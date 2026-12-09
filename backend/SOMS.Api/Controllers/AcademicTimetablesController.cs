@@ -334,8 +334,20 @@ public sealed partial class AcademicTimetablesController(SomsDbContext db, TimeP
         return new TimetableOptions(assignments, rooms, periods);
     }
 
-    private async Task<TimetableDetail> GetDetail(Guid school, TimetableRow version, CancellationToken ct) =>
-        new(version, await Slots(school, version.Id).ToListAsync(ct));
+    private async Task<TimetableDetail> GetDetail(Guid school, TimetableRow version, CancellationToken ct)
+    {
+        var items = await Slots(school, version.Id).ToListAsync(ct);
+        if (version.Status != "draft") return new(version, items);
+
+        var reasons = await Db.Database.SqlQuery<string?>($"""
+            SELECT after_data->>'rejectionReason' AS "Value"
+            FROM public.audit_logs
+            WHERE school_id = {school} AND table_name = 'timetable_versions' AND row_id = {version.Id.ToString()}
+              AND after_data->>'action' = 'reject' AND after_data->>'rejectionReason' IS NOT NULL
+            ORDER BY occurred_at DESC, id DESC LIMIT 1
+            """).ToListAsync(ct);
+        return new(version, items, reasons.SingleOrDefault());
+    }
 
     private static TimetableSlotRow? MakeSlot(TimetableOptions options, TimetableSlotInput input, Guid id)
     {
