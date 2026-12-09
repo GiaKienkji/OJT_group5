@@ -262,15 +262,32 @@ public class StudentController : ControllerBase
         return Ok(resolved);
     }
 
+    private static bool IsValidSemesterFilter(string? semester)
+    {
+        if (string.IsNullOrWhiteSpace(semester)) return true;
+        var normalized = semester.Trim().ToLowerInvariant();
+        return normalized is "học kỳ i" or "học kỳ ii" or "học kỳ 1" or "học kỳ 2"
+            or "hk1" or "hk2" or "hk i" or "hk ii" or "1" or "2" or "cả năm" or "all";
+    }
+
     /// <summary>
     /// Bảng điểm tổng kết và chi tiết từng môn học theo học kỳ.
     /// </summary>
     [HttpGet("grades")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(StudentAcademicSummaryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetGrades([FromQuery] string? semester, [FromQuery] string? academicYear, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
-        var grades = await _studentPortalService.GetGradesAsync(userId, semester, academicYear, cancellationToken);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (!IsValidSemesterFilter(semester))
+        {
+            return BadRequest(new { message = "Bộ lọc học kỳ không hợp lệ (chấp nhận Học kỳ I, Học kỳ II, Cả năm)." });
+        }
+
+        var grades = await _studentPortalService.GetGradesAsync(userId, semester?.Trim(), academicYear?.Trim(), cancellationToken);
         return Ok(grades);
     }
 
@@ -278,6 +295,7 @@ public class StudentController : ControllerBase
     /// Công cụ tính toán điểm trung bình môn theo chuẩn Thông tư 22/2021/TT-BGDĐT.
     /// </summary>
     [HttpPost("grades/calculate-subject")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(CalculateSubjectGradeResultDto), StatusCodes.Status200OK)]
     public IActionResult CalculateSubjectAverage([FromBody] CalculateSubjectGradeInput input)
     {
@@ -297,10 +315,11 @@ public class StudentController : ControllerBase
     /// Danh sách các đơn phúc khảo điểm thi / bài kiểm tra do học sinh gửi.
     /// </summary>
     [HttpGet("grades/disputes")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<StudentGradeDisputeDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetGradeDisputes(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var disputes = await _studentPortalService.GetGradeDisputesAsync(userId, cancellationToken);
         return Ok(disputes);
     }
@@ -309,11 +328,12 @@ public class StudentController : ControllerBase
     /// Gửi đơn phúc khảo / khiếu nại điểm thi cho một môn học cụ thể.
     /// </summary>
     [HttpPost("grades/disputes")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(StudentGradeDisputeDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateGradeDispute([FromBody] CreateGradeDisputeInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         if (string.IsNullOrWhiteSpace(input.SubjectCode) || string.IsNullOrWhiteSpace(input.Reason))
         {
             return BadRequest(new { message = "Vui lòng chọn môn học và nhập rõ lý do xin phúc khảo điểm." });
@@ -327,11 +347,12 @@ public class StudentController : ControllerBase
     /// Hủy đơn phúc khảo điểm (khi đơn vẫn đang ở trạng thái chờ xét duyệt).
     /// </summary>
     [HttpDelete("grades/disputes/{id}")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> CancelGradeDispute(Guid id, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var success = await _studentPortalService.CancelGradeDisputeAsync(userId, id, cancellationToken);
         if (!success)
         {
@@ -345,10 +366,11 @@ public class StudentController : ControllerBase
     /// Giả lập điểm số học tập (What-If Analysis) để dự báo điểm trung bình và xếp loại học lực.
     /// </summary>
     [HttpPost("grades/simulate")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(SimulateGradesResultDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> SimulateGrades([FromBody] SimulateGradesInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var result = await _studentPortalService.SimulateGradesAsync(userId, input, cancellationToken);
         return Ok(result);
     }
@@ -357,11 +379,17 @@ public class StudentController : ControllerBase
     /// Cảnh báo học tập thông minh (môn học tiệm cận rớt hạng, cơ hội bứt phá học lực, môn cần cải thiện).
     /// </summary>
     [HttpGet("grades/alerts")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<AcademicAlertDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAcademicAlerts([FromQuery] string? semester, [FromQuery] string? academicYear, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
-        var alerts = await _studentPortalService.GetAcademicAlertsAsync(userId, semester, academicYear, cancellationToken);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (!IsValidSemesterFilter(semester))
+        {
+            return BadRequest(new { message = "Bộ lọc học kỳ không hợp lệ (chấp nhận Học kỳ I, Học kỳ II, Cả năm)." });
+        }
+
+        var alerts = await _studentPortalService.GetAcademicAlertsAsync(userId, semester?.Trim(), academicYear?.Trim(), cancellationToken);
         return Ok(alerts);
     }
 
@@ -369,10 +397,11 @@ public class StudentController : ControllerBase
     /// Lịch sử cập nhật / công bố điểm số của giáo viên bộ môn.
     /// </summary>
     [HttpGet("grades/history")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<GradeUpdateLogDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetGradeUpdateHistory(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var history = await _studentPortalService.GetGradeUpdateHistoryAsync(userId, cancellationToken);
         return Ok(history);
     }

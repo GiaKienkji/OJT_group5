@@ -640,159 +640,150 @@ public class ParentPortalService : IParentPortalService
         return items.OrderBy(i => i.Weekday).ThenBy(i => i.PeriodNo).ToList();
     }
 
-    public Task<ChildGradesSummaryDto> GetChildGradesAsync(Guid userId, Guid studentId, string? semester = null, string? academicYear = null, CancellationToken ct = default)
+    private static short? ParseSemesterOrdinal(string? semester)
     {
-        bool isPrimary = studentId != SecondaryChildId;
+        if (string.IsNullOrWhiteSpace(semester)) return null;
+        return semester.Trim().ToLowerInvariant() switch
+        {
+            "học kỳ i" or "học kỳ 1" or "hk1" or "hk i" or "1" => 1,
+            "học kỳ ii" or "học kỳ 2" or "hk2" or "hk ii" or "2" => 2,
+            _ => null
+        };
+    }
 
-        if (isPrimary)
+    public async Task<ChildGradesSummaryDto> GetChildGradesAsync(Guid userId, Guid studentId, string? semester = null, string? academicYear = null, CancellationToken ct = default)
+    {
+        var summary = new ChildGradesSummaryDto
         {
-            var summary = new ChildGradesSummaryDto
-            {
-                AcademicYear = string.IsNullOrWhiteSpace(academicYear) ? "2025 – 2026" : academicYear,
-                Semester = string.IsNullOrWhiteSpace(semester) ? "Học kỳ I" : semester,
-                OverallGpa = 8.6,
-                AcademicRank = "Tốt",
-                ConductRank = "Tốt",
-                HonorTitle = "Học sinh giỏi",
-                ClassPosition = 4,
-                TotalStudents = 42,
-                Subjects = new List<ChildSubjectGradeDto>
-                {
-                    new()
-                    {
-                        SubjectName = "Ngữ văn",
-                        SubjectCode = "VAN",
-                        TeacherName = "Cô Lê Thu Hà",
-                        RegularScore = 8.5,
-                        MidtermScore = 9.0,
-                        FinalScore = 8.8,
-                        AverageScore = 8.8,
-                        Evaluation = "Tốt",
-                        TeacherComment = "Nắm vững kiến thức tác phẩm, diễn đạt lưu loát và có tư duy phản biện sắc sảo."
-                    },
-                    new()
-                    {
-                        SubjectName = "Toán",
-                        SubjectCode = "TOAN",
-                        TeacherName = "Thầy Nguyễn Văn Minh",
-                        RegularScore = 8.0,
-                        MidtermScore = 8.5,
-                        FinalScore = 8.6,
-                        AverageScore = 8.4,
-                        Evaluation = "Tốt",
-                        TeacherComment = "Tư duy logic tốt, giải quyết tốt các bài toán hàm số và hình học không gian."
-                    },
-                    new()
-                    {
-                        SubjectName = "Tiếng Anh",
-                        SubjectCode = "ANH",
-                        TeacherName = "Cô Phạm Thị Mai",
-                        RegularScore = 9.0,
-                        MidtermScore = 9.2,
-                        FinalScore = 9.5,
-                        AverageScore = 9.3,
-                        Evaluation = "Tốt",
-                        TeacherComment = "Kỹ năng nghe - đọc xuất sắc, vốn từ vựng phong phú và tự tin trong thuyết trình."
-                    },
-                    new()
-                    {
-                        SubjectName = "Vật lí",
-                        SubjectCode = "LY",
-                        TeacherName = "Thầy Trần Quốc Bảo",
-                        RegularScore = 8.0,
-                        MidtermScore = 8.0,
-                        FinalScore = 8.5,
-                        AverageScore = 8.3,
-                        Evaluation = "Khá",
-                        TeacherComment = "Hiểu rõ các định luật nhiệt học và từ học, cần lưu ý các câu hỏi bẫy trong trắc nghiệm."
-                    },
-                    new()
-                    {
-                        SubjectName = "Hóa học",
-                        SubjectCode = "HOA",
-                        TeacherName = "Cô Đỗ Mai Lan",
-                        RegularScore = 7.8,
-                        MidtermScore = 8.0,
-                        FinalScore = 8.2,
-                        AverageScore = 8.0,
-                        Evaluation = "Khá",
-                        TeacherComment = "Nắm vững kiến thức hóa học vô cơ và các chuỗi phản ứng."
-                    },
-                    new()
-                    {
-                        SubjectName = "Sinh học",
-                        SubjectCode = "SINH",
-                        TeacherName = "Thầy Hoàng Trọng Nghĩa",
-                        RegularScore = 8.5,
-                        MidtermScore = 8.7,
-                        FinalScore = 8.8,
-                        AverageScore = 8.7,
-                        Evaluation = "Tốt",
-                        TeacherComment = "Chăm chỉ, hăng hái phát biểu xây dựng bài trong các tiết học."
-                    }
-                }
-            };
-            return Task.FromResult(summary);
-        }
-        else
+            AcademicYear = string.IsNullOrWhiteSpace(academicYear) ? string.Empty : academicYear.Trim(),
+            Semester = string.IsNullOrWhiteSpace(semester) ? "Cả năm" : semester.Trim(),
+            OverallGpa = 0,
+            AcademicRank = "Chưa có dữ liệu",
+            ConductRank = "Chưa có dữ liệu",
+            Subjects = new List<ChildSubjectGradeDto>()
+        };
+
+        if (userId == Guid.Empty || studentId == Guid.Empty) return summary;
+
+        var conn = _dbContext.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+        var semOrdinal = ParseSemesterOrdinal(semester);
+        var normalizedYear = NormalizeAcademicYear(academicYear);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            SELECT sb.subject_code,
+                   sb.subject_name,
+                   COALESCE(st.full_name, '') AS teacher_name,
+                   a.kind,
+                   g.score,
+                   COALESCE(a.weight, 1) AS weight,
+                   COALESCE(g.feedback, '') AS feedback,
+                   se.name AS semester_name,
+                   ay.name AS academic_year_name
+            FROM public.guardians gu
+            JOIN public.student_guardians sg ON sg.guardian_id = gu.id
+                AND sg.student_id = @studentId
+                AND sg.verified_at IS NOT NULL
+                AND sg.can_view_academics = true
+            JOIN public.students s ON s.id = sg.student_id AND s.school_id = gu.school_id
+            JOIN public.grades g ON g.student_id = s.id
+            JOIN public.assessments a ON a.id = g.assessment_id
+                AND a.status IN ('published', 'locked')
+            JOIN public.teaching_assignments ta ON ta.id = a.teaching_assignment_id
+            JOIN public.subjects sb ON sb.id = ta.subject_id
+            LEFT JOIN public.staff st ON st.id = ta.staff_id
+            JOIN public.semesters se ON se.id = ta.semester_id
+            JOIN public.academic_years ay ON ay.id = se.academic_year_id
+            WHERE gu.user_id = @userId
+              AND (@semOrdinal IS NULL OR se.ordinal = @semOrdinal)
+            ORDER BY sb.subject_name, a.assessed_on;";
+
+        var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
+        var pStudent = cmd.CreateParameter(); pStudent.ParameterName = "studentId"; pStudent.Value = studentId; cmd.Parameters.Add(pStudent);
+        var pSem = cmd.CreateParameter(); pSem.ParameterName = "semOrdinal"; pSem.Value = semOrdinal.HasValue ? semOrdinal.Value : DBNull.Value; cmd.Parameters.Add(pSem);
+
+        var bySubject = new Dictionary<string, (string Code, string Name, string Teacher, List<(string Kind, double Score, double Weight, string Feedback)> Rows)>(StringComparer.OrdinalIgnoreCase);
+
+        await using (var rdr = await cmd.ExecuteReaderAsync(ct))
         {
-            var summary = new ChildGradesSummaryDto
+            while (await rdr.ReadAsync(ct))
             {
-                AcademicYear = "2025 – 2026",
-                Semester = "Học kỳ I",
-                OverallGpa = 8.4,
-                AcademicRank = "Tốt",
-                ConductRank = "Tốt",
-                ClassPosition = 8,
-                TotalStudents = 40,
-                Subjects = new List<ChildSubjectGradeDto>
+                var rowYear = !rdr.IsDBNull(8) ? rdr.GetString(8) : string.Empty;
+                if (!string.IsNullOrWhiteSpace(normalizedYear) &&
+                    !string.Equals(NormalizeAcademicYear(rowYear), normalizedYear, StringComparison.OrdinalIgnoreCase))
                 {
-                    new()
-                    {
-                        SubjectName = "Toán học",
-                        SubjectCode = "TOAN",
-                        TeacherName = "Thầy Hoàng Văn Phúc",
-                        OralScores = new List<double> { 8.5, 9.0 },
-                        Quiz15MinScores = new List<double> { 8.0 },
-                        Test45MinScores = new List<double> { 8.5 },
-                        MidtermScore = 8.2,
-                        FinalScore = 8.8,
-                        AverageScore = 8.5,
-                        Evaluation = "Đạt",
-                        TeacherComment = "Có tư duy toán hình tốt, cần cẩn thận hơn trong tính toán số học."
-                    },
-                    new()
-                    {
-                        SubjectName = "Ngữ văn",
-                        SubjectCode = "VAN",
-                        TeacherName = "Cô Nguyễn Thị Loan",
-                        OralScores = new List<double> { 8.0 },
-                        Quiz15MinScores = new List<double> { 8.0 },
-                        Test45MinScores = new List<double> { 8.0 },
-                        MidtermScore = 8.0,
-                        FinalScore = 8.2,
-                        AverageScore = 8.1,
-                        Evaluation = "Đạt",
-                        TeacherComment = "Chăm chú lắng nghe, chữ viết sạch đẹp."
-                    },
-                    new()
-                    {
-                        SubjectName = "Tiếng Anh",
-                        SubjectCode = "ANH",
-                        TeacherName = "Cô Đào Thu Hà",
-                        OralScores = new List<double> { 9.0 },
-                        Quiz15MinScores = new List<double> { 8.5, 9.0 },
-                        Test45MinScores = new List<double> { 8.8 },
-                        MidtermScore = 8.5,
-                        FinalScore = 9.0,
-                        AverageScore = 8.8,
-                        Evaluation = "Đạt",
-                        TeacherComment = "Phát âm chuẩn, vốn từ vựng phong phú."
-                    }
+                    continue;
                 }
-            };
-            return Task.FromResult(summary);
+
+                if (string.IsNullOrWhiteSpace(summary.AcademicYear) && !string.IsNullOrWhiteSpace(rowYear))
+                {
+                    summary.AcademicYear = rowYear;
+                }
+                if (string.IsNullOrWhiteSpace(semester) && !rdr.IsDBNull(7))
+                {
+                    summary.Semester = rdr.GetString(7);
+                }
+
+                if (rdr.IsDBNull(4)) continue;
+
+                var code = !rdr.IsDBNull(0) ? rdr.GetString(0) : string.Empty;
+                var name = !rdr.IsDBNull(1) ? rdr.GetString(1) : string.Empty;
+                var teacher = !rdr.IsDBNull(2) ? rdr.GetString(2) : string.Empty;
+                var kind = !rdr.IsDBNull(3) ? rdr.GetString(3) : "regular";
+                var score = Convert.ToDouble(rdr.GetValue(4));
+                var weight = !rdr.IsDBNull(5) ? Convert.ToDouble(rdr.GetValue(5)) : 1.0;
+                var feedback = !rdr.IsDBNull(6) ? rdr.GetString(6) : string.Empty;
+
+                var key = string.IsNullOrWhiteSpace(code) ? name : code;
+                if (!bySubject.TryGetValue(key, out var entry))
+                {
+                    entry = (code, name, teacher, new List<(string, double, double, string)>());
+                    bySubject[key] = entry;
+                }
+                entry.Rows.Add((kind, score, weight > 0 ? weight : 1.0, feedback));
+            }
         }
+
+        foreach (var entry in bySubject.Values.OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var regularScores = entry.Rows.Where(r => r.Kind is "regular" or "other").Select(r => r.Score).ToList();
+            var midtermScores = entry.Rows.Where(r => r.Kind == "midterm").Select(r => r.Score).ToList();
+            var finalScores = entry.Rows.Where(r => r.Kind == "final").Select(r => r.Score).ToList();
+
+            var totalWeight = entry.Rows.Sum(r => r.Weight);
+            var avg = totalWeight > 0
+                ? Math.Round(entry.Rows.Sum(r => r.Score * r.Weight) / totalWeight, 1)
+                : 0;
+
+            var eval = avg >= 8.0 ? "Tốt" : avg >= 6.5 ? "Khá" : avg >= 5.0 ? "Đạt" : "Chưa đạt";
+            var latestFeedback = entry.Rows.LastOrDefault(r => !string.IsNullOrWhiteSpace(r.Feedback)).Feedback;
+
+            summary.Subjects.Add(new ChildSubjectGradeDto
+            {
+                SubjectCode = entry.Code,
+                SubjectName = entry.Name,
+                TeacherName = entry.Teacher,
+                RegularScore = regularScores.Count > 0 ? Math.Round(regularScores.Average(), 1) : null,
+                MidtermScore = midtermScores.Count > 0 ? Math.Round(midtermScores.Average(), 1) : null,
+                FinalScore = finalScores.Count > 0 ? Math.Round(finalScores.Average(), 1) : null,
+                AverageScore = avg,
+                Evaluation = eval,
+                TeacherComment = latestFeedback ?? string.Empty
+            });
+        }
+
+        if (summary.Subjects.Count > 0)
+        {
+            summary.OverallGpa = Math.Round(summary.Subjects.Average(s => s.AverageScore), 1);
+            summary.AcademicRank = summary.OverallGpa >= 8.0 ? "Tốt"
+                : summary.OverallGpa >= 6.5 ? "Khá"
+                : summary.OverallGpa >= 5.0 ? "Đạt"
+                : "Chưa đạt";
+        }
+
+        return summary;
     }
 
     public async Task<ChildAttendanceSummaryDto> GetChildAttendanceAsync(Guid userId, Guid studentId, string? semester = null, CancellationToken ct = default)

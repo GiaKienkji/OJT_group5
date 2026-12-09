@@ -184,6 +184,14 @@ public class ParentController : ControllerBase
         return Ok(timetable);
     }
 
+    private static bool IsValidSemesterFilter(string? semester)
+    {
+        if (string.IsNullOrWhiteSpace(semester)) return true;
+        var normalized = semester.Trim().ToLowerInvariant();
+        return normalized is "học kỳ i" or "học kỳ ii" or "học kỳ 1" or "học kỳ 2"
+            or "hk1" or "hk2" or "hk i" or "hk ii" or "1" or "2" or "cả năm" or "all";
+    }
+
     /// <summary>
     /// GET /api/parent/children/{studentId}/grades
     /// Kết quả học tập và bảng điểm thành phần của con em.
@@ -191,13 +199,20 @@ public class ParentController : ControllerBase
     [HttpGet("children/{studentId:guid}/grades")]
     [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(ChildGradesSummaryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetChildGrades(Guid studentId, [FromQuery] string? semester, [FromQuery] string? academicYear, CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (!IsValidSemesterFilter(semester))
+        {
+            return BadRequest(new { message = "Bộ lọc học kỳ không hợp lệ (chấp nhận Học kỳ I, Học kỳ II, Cả năm)." });
+        }
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem bảng điểm của học sinh này." });
 
-        var grades = await _parentPortalService.GetChildGradesAsync(userId, studentId, semester, academicYear, cancellationToken);
+        var grades = await _parentPortalService.GetChildGradesAsync(userId, studentId, semester?.Trim(), academicYear?.Trim(), cancellationToken);
         return Ok(grades);
     }
 
