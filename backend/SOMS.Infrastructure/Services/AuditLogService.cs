@@ -37,17 +37,38 @@ public class AuditLogService : IAuditLogService
 
         return new PagedResult<AuditLogItemDto>
         {
-            Items = list.Select(l => new AuditLogItemDto
+            Items = list.Select(l =>
             {
-                Id = l.Id,
-                Action = l.Action,
-                EntityName = l.EntityName,
-                EntityId = l.EntityId,
-                Details = l.Details,
-                IpAddress = l.IpAddress,
-                UserFullName = l.User?.FullName,
-                SchoolName = l.School?.Name,
-                CreatedAt = l.CreatedAt
+                string? parsedDetails = l.Details;
+                string? parsedIp = null;
+                if (!string.IsNullOrWhiteSpace(l.Details) && l.Details.TrimStart().StartsWith("{"))
+                {
+                    try
+                    {
+                        using var doc = System.Text.Json.JsonDocument.Parse(l.Details);
+                        if (doc.RootElement.TryGetProperty("details", out var dProp))
+                            parsedDetails = dProp.GetString();
+                        if (doc.RootElement.TryGetProperty("ipAddress", out var ipProp))
+                            parsedIp = ipProp.GetString();
+                    }
+                    catch { }
+                }
+
+                var guidBytes = new byte[16];
+                BitConverter.GetBytes(l.Id).CopyTo(guidBytes, 0);
+
+                return new AuditLogItemDto
+                {
+                    Id = new Guid(guidBytes),
+                    Action = l.Action,
+                    EntityName = l.EntityName,
+                    EntityId = l.EntityId,
+                    Details = parsedDetails,
+                    IpAddress = parsedIp,
+                    UserFullName = l.User?.FullName,
+                    SchoolName = l.School?.Name,
+                    CreatedAt = l.CreatedAt
+                };
             }).ToList(),
             TotalCount = totalCount,
             Page = page,
@@ -57,17 +78,21 @@ public class AuditLogService : IAuditLogService
 
     public async Task LogAsync(string action, string? entityName = null, string? entityId = null, string? details = null, Guid? userId = null, Guid? schoolId = null, string? ipAddress = null, string? userAgent = null, CancellationToken cancellationToken = default)
     {
+        var jsonPayload = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            details,
+            ipAddress,
+            userAgent
+        });
+
         var log = new AuditLog
         {
-            Id = Guid.NewGuid(),
             Action = action,
-            EntityName = entityName,
+            EntityName = string.IsNullOrWhiteSpace(entityName) ? "System" : entityName,
             EntityId = entityId,
-            Details = details,
+            Details = jsonPayload,
             UserId = userId,
             SchoolId = schoolId,
-            IpAddress = ipAddress,
-            UserAgent = userAgent,
             CreatedAt = DateTimeOffset.UtcNow
         };
 

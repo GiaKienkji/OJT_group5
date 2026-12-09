@@ -1059,6 +1059,13 @@ class SchoolDataStore {
     setStored('users', users);
     this.updateRoleUserCounts();
     this.addAuditLog('USER_UPDATED', `Cập nhật thông tin tài khoản: ${users[index].fullName}`);
+    if (this.isGuid(id)) {
+      this.persistToApi(`/api/admin/users/${id}`, 'PUT', {
+        fullName: users[index].fullName,
+        phone: users[index].phone || null,
+        status: users[index].status
+      });
+    }
     this.notify();
     return users[index];
   }
@@ -1096,6 +1103,9 @@ class SchoolDataStore {
       target.status = status;
       setStored('users', users);
       this.addAuditLog(status === 'locked' ? 'USER_LOCKED' : 'USER_UNLOCKED', `${status === 'locked' ? 'Khóa' : 'Mở khóa'} tài khoản: ${target.fullName}`);
+      if (this.isGuid(id)) {
+        this.persistToApi(`/api/admin/users/${id}/status`, 'PATCH', { status });
+      }
       this.notify();
     }
   }
@@ -1140,6 +1150,7 @@ class SchoolDataStore {
       target.permissionCodes = perms;
       setStored('roles', roles);
       this.addAuditLog('UPDATE_PERMISSIONS', `Cập nhật phân quyền cho vai trò: ${target.nameVi} (${perms.length} quyền)`);
+      this.persistToApi('/api/admin/roles/permissions', 'PUT', { roleCode, permissionCodes: perms });
       this.notify();
     }
   }
@@ -1210,6 +1221,9 @@ class SchoolDataStore {
         decision === 'approved' ? 'APPROVE_REQUEST' : 'REJECT_REQUEST', 
         `Xử lý hồ sơ [${target.requestCode}]: ${decision === 'approved' ? 'Phê duyệt' : 'Từ chối'}. Người duyệt: ${actorName} (${actorRole}). Ghi chú: ${note || 'Không'}`
       );
+      if (this.isGuid(id)) {
+        this.persistToApi(`/api/approvals/${id}/decision`, 'POST', { decision, note });
+      }
       this.notify();
     }
   }
@@ -1642,6 +1656,15 @@ class SchoolDataStore {
     const updated = { ...current, ...config };
     setStored('schoolConfig', updated);
     this.addAuditLog('SCHOOL_CONFIG_UPDATE', `Cập nhật thông tin trường: ${updated.name}`);
+    if (this.isGuid(updated.id)) {
+      this.persistToApi(`/api/admin/config/schools/${updated.id}`, 'PUT', {
+        name: updated.name,
+        level: updated.level,
+        email: updated.email,
+        phone: updated.phone,
+        address: updated.address
+      });
+    }
     this.notify();
     return updated;
   }
@@ -1716,6 +1739,9 @@ class SchoolDataStore {
     setStored('user_sessions', sessions);
     if (target) {
       this.addAuditLog('SESSION_REVOKED', `Buộc đăng xuất phiên truy cập của ${target.userFullName} (IP: ${target.ipAddress})`);
+    }
+    if (this.isGuid(sessionId)) {
+      this.persistToApi(`/api/admin/audit/sessions/${sessionId}/revoke`, 'POST');
     }
     this.notify();
   }
@@ -1820,6 +1846,156 @@ class SchoolDataStore {
       return true;
     }
     return false;
+  }
+
+  // --- Real Supabase Backend Synchronization ---
+  private isRealJwt(): boolean {
+    const token = localStorage.getItem('soms_access_token');
+    return !!token && !token.startsWith('mock_jwt_token_for_demo_');
+  }
+
+  private getAuthHeaders(): HeadersInit {
+    const token = localStorage.getItem('soms_access_token');
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    };
+  }
+
+  private isGuid(val?: string): boolean {
+    return !!val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+  }
+
+  public async syncFromBackend(schoolId?: string, roles: string[] = []): Promise<void> {
+    if (!this.isRealJwt()) return;
+
+    const headers = this.getAuthHeaders();
+    const sid = this.isGuid(schoolId) ? schoolId! : '11111111-1111-1111-1111-111111111111';
+    const roleSet = new Set(roles.map(r => r.toLowerCase()));
+
+    try {
+      if (roleSet.has('system_admin')) {
+        const [usersRes, rolesRes, schoolsRes, yearsRes, logsRes, sessionsRes] = await Promise.allSettled([
+          fetch('/api/admin/users?page=1&pageSize=100', { headers }),
+          fetch('/api/admin/roles', { headers }),
+          fetch('/api/admin/config/schools', { headers }),
+          fetch(`/api/admin/config/academic-years/${sid}`, { headers }),
+          fetch('/api/admin/audit/logs?page=1&pageSize=50', { headers }),
+          fetch(`/api/admin/audit/sessions?schoolId=${sid}`, { headers })
+        ]);
+
+        if (usersRes.status === 'fulfilled' && usersRes.value.ok) {
+          const data = await usersRes.value.json();
+          if (Array.isArray(data?.items) && data.items.length > 0) {
+            setStored('users', data.items);
+          }
+        }
+        if (rolesRes.status === 'fulfilled' && rolesRes.value.ok) {
+          const data = await rolesRes.value.json();
+          if (Array.isArray(data) && data.length > 0) {
+            setStored('roles', data);
+          }
+        }
+        if (schoolsRes.status === 'fulfilled' && schoolsRes.value.ok) {
+          const data = await schoolsRes.value.json();
+          const match = Array.isArray(data) ? (data.find((s: any) => s.id === sid) || data[0]) : null;
+          if (match) {
+            const current = this.getSchoolConfig();
+            setStored('schoolConfig', {
+              ...current,
+              id: match.id,
+              code: match.code || current.code,
+              name: match.name || current.name,
+              level: match.level === 'high' ? 'THPT' : (match.level || current.level),
+              email: match.email || current.email,
+              phone: match.phone || current.phone,
+              address: match.address || current.address,
+              status: match.status || current.status
+            });
+          }
+        }
+        if (yearsRes.status === 'fulfilled' && yearsRes.value.ok) {
+          const data = await yearsRes.value.json();
+          if (Array.isArray(data) && data.length > 0) {
+            setStored('academicYears', data);
+          }
+        }
+        if (logsRes.status === 'fulfilled' && logsRes.value.ok) {
+          const data = await logsRes.value.json();
+          if (Array.isArray(data?.items) && data.items.length > 0) {
+            setStored('auditLogs', data.items);
+          }
+        }
+        if (sessionsRes.status === 'fulfilled' && sessionsRes.value.ok) {
+          const data = await sessionsRes.value.json();
+          if (Array.isArray(data) && data.length > 0) {
+            setStored('user_sessions', data);
+          }
+        }
+      }
+
+      if (roleSet.has('school_management')) {
+        const [approvalsRes, tasksRes] = await Promise.allSettled([
+          fetch(`/api/approvals?schoolId=${sid}`, { headers }),
+          fetch(`/api/management/tasks?schoolId=${sid}`, { headers })
+        ]);
+
+        if (approvalsRes.status === 'fulfilled' && approvalsRes.value.ok) {
+          const data = await approvalsRes.value.json();
+          if (Array.isArray(data) && data.length > 0) {
+            setStored('approvals', data);
+          }
+        }
+        if (tasksRes.status === 'fulfilled' && tasksRes.value.ok) {
+          const data = await tasksRes.value.json();
+          if (Array.isArray(data) && data.length > 0) {
+            setStored('tasks', data);
+          }
+        }
+      }
+
+      this.notify();
+    } catch {
+      // Keep local cache cleanly if backend is unreachable
+    }
+  }
+
+  public persistToApi(url: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown): void {
+    if (!this.isRealJwt()) return;
+    fetch(url, {
+      method,
+      headers: this.getAuthHeaders(),
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+    }).catch(() => {});
+  }
+
+  public async updateMyProfile(updates: { fullName?: string; phone?: string; avatarPath?: string }): Promise<boolean> {
+    if (!this.isRealJwt()) return true;
+    try {
+      const res = await fetch('/api/auth/profile', {
+        method: 'PUT',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify(updates)
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  public async changeMyPassword(currentPassword: string, newPassword: string): Promise<{ ok: boolean; message?: string }> {
+    if (!this.isRealJwt()) return { ok: true };
+    try {
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({ currentPassword, newPassword })
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, message: data.message };
+    } catch {
+      return { ok: false, message: 'Không thể kết nối máy chủ để đổi mật khẩu.' };
+    }
   }
 }
 

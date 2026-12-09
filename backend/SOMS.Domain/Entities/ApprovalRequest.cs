@@ -27,12 +27,12 @@ public class ApprovalHistory
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid RequestId { get; set; }
-    public string Action { get; set; } = string.Empty; // "created", "approved", "rejected", "forwarded", "cancelled"
-    public Guid PerformedBy { get; set; }
+    public string Action { get; set; } = string.Empty; // maps to event_type
+    public Guid? PerformedBy { get; set; } // maps to actor_id
     public string? Note { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public ApprovalRequest Request { get; set; } = null!;
-    public Profile Actor { get; set; } = null!;
+    public Profile? Actor { get; set; }
 }
 

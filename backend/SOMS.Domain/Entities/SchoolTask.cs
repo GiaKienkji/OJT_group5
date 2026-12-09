@@ -6,17 +6,19 @@ public class SchoolTask
     public Guid SchoolId { get; set; }
     public string Title { get; set; } = string.Empty;
     public string? Description { get; set; }
-    public string Category { get; set; } = "general"; // "academic", "facility", "administrative", "event", "general"
+    public string Category { get; set; } = "general"; // unmapped helper
     public Guid CreatedBy { get; set; }
+    public Guid? AssignedTo { get; set; } // maps to assigned_to
     public string Priority { get; set; } = "medium"; // "low", "medium", "high", "urgent"
     public string Status { get; set; } = "not_started"; // "not_started", "in_progress", "completed", "cancelled", "overdue"
-    public DateTimeOffset? DueDate { get; set; }
+    public DateTimeOffset? DueDate { get; set; } // maps to due_at
     public DateTimeOffset? CompletedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public School School { get; set; } = null!;
     public Profile Creator { get; set; } = null!;
+    public Profile? Assignee { get; set; }
     public ICollection<TaskAssignment> Assignments { get; set; } = new List<TaskAssignment>();
 }
 
