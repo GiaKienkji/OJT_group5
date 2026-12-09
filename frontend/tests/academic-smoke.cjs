@@ -204,7 +204,7 @@ async function run() {
     const substitute = academic.getByRole('region', { name: 'Yêu cầu lịch' });
     await substitute.getByLabel('Ngày điều chỉnh').fill(tomorrow);
     const teacherPage = await login(browser, 'giaovien@tv2-demo.invalid');
-    await select(teacherPage, 'Trường').selectOption({ label: 'Trường Giáo vụ Demo' });
+    await select(teacherPage, 'Trường').selectOption('60760000-0000-0000-0000-000000000001');
     const leaveForm = teacherPage.locator('form').filter({ hasText: 'Gửi đơn' });
     const leaveTitle = `Đơn nghỉ ${code}`;
     await leaveForm.getByLabel('Tiêu đề', { exact: true }).fill(leaveTitle);
@@ -244,8 +244,12 @@ async function run() {
     await select(exams, 'Phòng kiểm tra').selectOption({ label: 'P101' });
     await exams.getByLabel('Bắt đầu theo giờ thiết bị').fill(tomorrow + 'T09:00');
     await exams.getByLabel('Kết thúc theo giờ thiết bị').fill(tomorrow + 'T10:00');
-    await exams.getByLabel('GVDEMO1 · Giáo viên Demo', { exact: true }).check();
+    await exams.getByLabel('GVDEMO2 · Giáo viên Dạy thay', { exact: true }).check();
+    const examSaved = academic.waitForResponse(response => new URL(response.url()).pathname === '/api/academic/exams'
+      && response.request().method() === 'POST');
     await button(exams, 'Lưu lịch kiểm tra').click();
+    const examResult = await examSaved;
+    assert.equal(examResult.status(), 201, await examResult.text());
     await button(exams, 'Công bố').click();
     await exams.getByText('Đã công bố ca kiểm tra.').waitFor();
 
