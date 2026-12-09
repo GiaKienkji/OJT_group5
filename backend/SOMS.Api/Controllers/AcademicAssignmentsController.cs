@@ -10,7 +10,7 @@ using SOMS.Infrastructure.Data;
 namespace SOMS.Api.Controllers;
 
 [Route("api/academic")]
-public sealed class AcademicAssignmentsController(SomsDbContext db, TimeProvider clock) : AcademicControllerBase(db, clock)
+public sealed partial class AcademicAssignmentsController(SomsDbContext db, TimeProvider clock) : AcademicControllerBase(db, clock)
 {
     private const string Teaching = PermissionCodes.TeachingAssignmentsManage;
     private const string Homeroom = PermissionCodes.HomeroomAssign;
@@ -182,65 +182,72 @@ public sealed class AcademicAssignmentsController(SomsDbContext db, TimeProvider
         if (input.Status is not ("draft" or "active"))
             return Problem(statusCode: 400, title: "Chọn trạng thái nháp hoặc hoạt động.");
 
-        return await InTransaction(async () =>
+        return await InTransaction(() => StoreAssignment(id, input, school, queueActivation: true, ct), ct);
+    }
+
+    private async Task<IActionResult> StoreAssignment(Guid? id, TeachingAssignmentInput input, Guid school,
+        bool queueActivation, CancellationToken ct)
+    {
+        await LockSchoolSchedule(school, ct);
+        if (await LockClasses(school, [input.ClassId], ct) == 0) return NotFound();
+        var row = id.HasValue
+            ? await ScopedAssignments(school).SingleOrDefaultAsync(item => item.Id == id, ct)
+            : new TeachingAssignment { Id = Guid.NewGuid(), ClassId = input.ClassId };
+        if (row == null) return NotFound();
+        if (id.HasValue && (row.ClassId != input.ClassId || row.SemesterId != input.SemesterId))
+            return Problem(statusCode: 400, title: "Lớp và học kỳ của phân công đã tạo không thể thay đổi.");
+        if (id.HasValue && (row.Revision != input.Revision || await HasSlots(row.Id, ct)))
+            return Problem(statusCode: 409, title: "Phân công đã thay đổi hoặc đang được dùng trong thời khóa biểu.");
+
+        var semester = await SchoolSemester(school, input.SemesterId, ct);
+        var schoolClass = await Db.Set<SchoolClass>().SingleAsync(item => item.Id == input.ClassId, ct);
+        if (semester == null || semester.AcademicYearId != schoolClass.AcademicYearId)
+            return Problem(statusCode: 400, title: "Chọn học kỳ thuộc năm học của lớp.");
+        if (schoolClass.Status != "active" || semester.Status == "closed")
+            return Problem(statusCode: 409, title: "Lớp hoặc học kỳ đã đóng.");
+
+        var curriculum = await Db.Set<ClassSubject>().SingleOrDefaultAsync(item => item.ClassId == input.ClassId
+            && item.SemesterId == input.SemesterId && item.SubjectId == input.SubjectId, ct);
+        var subject = await Db.Database.SqlQuery<Guid>($"""
+            SELECT id FROM public.subjects
+            WHERE id = {input.SubjectId} AND school_id = {school} AND is_active FOR SHARE
+            """).ToListAsync(ct);
+        if (curriculum == null || subject.Count == 0)
+            return Problem(statusCode: 400, title: "Chọn môn đang hoạt động trong chương trình lớp.");
+        if (!await EligibleTeachers(school, semester.StartDate, semester.EndDate).AnyAsync(item => item.Id == input.StaffId, ct))
+            return Problem(statusCode: 400, title: "Giáo viên phải thuộc trường và còn hiệu lực trong học kỳ.");
+
+        if (input.Status == "active")
         {
-            await LockSchoolSchedule(school, ct);
-            if (await LockClasses(school, [input.ClassId], ct) == 0) return NotFound();
-            var row = id.HasValue
-                ? await ScopedAssignments(school).SingleOrDefaultAsync(item => item.Id == id, ct)
-                : new TeachingAssignment { Id = Guid.NewGuid(), ClassId = input.ClassId };
-            if (row == null) return NotFound();
-            if (id.HasValue && (row.ClassId != input.ClassId || row.SemesterId != input.SemesterId))
-                return Problem(statusCode: 400, title: "Lớp và học kỳ của phân công đã tạo không thể thay đổi.");
-            if (id.HasValue && (row.Revision != input.Revision || await HasSlots(row.Id, ct)))
-                return Problem(statusCode: 409, title: "Phân công đã thay đổi hoặc đang được dùng trong thời khóa biểu.");
+            var allocated = await Db.Set<TeachingAssignment>().Where(item => item.Id != row.Id && item.ClassId == input.ClassId
+                && item.SemesterId == input.SemesterId && item.SubjectId == input.SubjectId && item.Status == "active")
+                .SumAsync(item => (int)item.WeeklyPeriods, ct);
+            if (allocated + input.WeeklyPeriods > curriculum.WeeklyPeriods)
+                return Problem(statusCode: 409, title: "Số tiết phân công vượt số tiết trong chương trình lớp.");
+            if (queueActivation)
+                return await SubmitAssignment(id, input, school, ct);
+        }
+        else if (row.Status == "active")
+            return Problem(statusCode: 409, title: "Hãy trình duyệt khi thay đổi phân công đang hoạt động.");
 
-            var semester = await SchoolSemester(school, input.SemesterId, ct);
-            var schoolClass = await Db.Set<SchoolClass>().SingleAsync(item => item.Id == input.ClassId, ct);
-            if (semester == null || semester.AcademicYearId != schoolClass.AcademicYearId)
-                return Problem(statusCode: 400, title: "Chọn học kỳ thuộc năm học của lớp.");
-            if (schoolClass.Status != "active" || semester.Status == "closed")
-                return Problem(statusCode: 409, title: "Lớp hoặc học kỳ đã đóng.");
+        row.SemesterId = input.SemesterId;
+        row.SubjectId = input.SubjectId;
+        row.StaffId = input.StaffId;
+        row.WeeklyPeriods = input.WeeklyPeriods;
+        row.Status = input.Status;
+        if (!id.HasValue) Db.Add(row);
+        try
+        {
+            await Db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return Problem(statusCode: 409, title: "Giáo viên đã có phân công cho lớp, môn và học kỳ này.");
+        }
 
-            var curriculum = await Db.Set<ClassSubject>().SingleOrDefaultAsync(item => item.ClassId == input.ClassId
-                && item.SemesterId == input.SemesterId && item.SubjectId == input.SubjectId, ct);
-            var subject = await Db.Database.SqlQuery<Guid>($"""
-                SELECT id FROM public.subjects
-                WHERE id = {input.SubjectId} AND school_id = {school} AND is_active FOR SHARE
-                """).ToListAsync(ct);
-            if (curriculum == null || subject.Count == 0)
-                return Problem(statusCode: 400, title: "Chọn môn đang hoạt động trong chương trình lớp.");
-            if (!await EligibleTeachers(school, semester.StartDate, semester.EndDate).AnyAsync(item => item.Id == input.StaffId, ct))
-                return Problem(statusCode: 400, title: "Giáo viên phải thuộc trường và còn hiệu lực trong học kỳ.");
-
-            if (input.Status == "active")
-            {
-                var allocated = await Db.Set<TeachingAssignment>().Where(item => item.Id != row.Id && item.ClassId == input.ClassId
-                    && item.SemesterId == input.SemesterId && item.SubjectId == input.SubjectId && item.Status == "active")
-                    .SumAsync(item => (int)item.WeeklyPeriods, ct);
-                if (allocated + input.WeeklyPeriods > curriculum.WeeklyPeriods)
-                    return Problem(statusCode: 409, title: "Số tiết phân công vượt số tiết trong chương trình lớp.");
-            }
-
-            row.SemesterId = input.SemesterId;
-            row.SubjectId = input.SubjectId;
-            row.StaffId = input.StaffId;
-            row.WeeklyPeriods = input.WeeklyPeriods;
-            row.Status = input.Status;
-            if (!id.HasValue) Db.Add(row);
-            try
-            {
-                await Db.SaveChangesAsync(ct);
-            }
-            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-            {
-                return Problem(statusCode: 409, title: "Giáo viên đã có phân công cho lớp, môn và học kỳ này.");
-            }
-
-            var result = await AssignmentRows(school, Db.Set<TeachingAssignment>().Where(item => item.Id == row.Id)).SingleAsync(ct);
-            return id.HasValue ? Ok(result) : CreatedAtAction(nameof(Assignments),
-                new { classId = input.ClassId, semesterId = input.SemesterId, schoolId = school }, result);
-        }, ct);
+        var result = await AssignmentRows(school, Db.Set<TeachingAssignment>().Where(item => item.Id == row.Id)).SingleAsync(ct);
+        return id.HasValue ? Ok(result) : CreatedAtAction(nameof(Assignments),
+            new { classId = input.ClassId, semesterId = input.SemesterId, schoolId = school }, result);
     }
 
     [HttpGet("classes/{classId:guid}/homeroom-assignments")]
