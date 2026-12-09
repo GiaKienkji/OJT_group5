@@ -72,7 +72,6 @@ CREATE TABLE public.subjects (
     UNIQUE (school_id, code)
 );
 ALTER TABLE public.subjects ENABLE ROW LEVEL SECURITY;
-\ir ../../supabase/migrations/20261208081529_unify_subject_catalog.sql
 
 -- M3 relies on existing production tables. This adds only their fixture shapes.
 ALTER TABLE public.classes ADD COLUMN IF NOT EXISTS homeroom_staff_id uuid;
