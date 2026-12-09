@@ -118,6 +118,41 @@ public class DatabaseHealthService : IDatabaseHealthService
         }
     }
 
+    public async Task<List<object>> GetTableColumnsAsync(string[] tables, CancellationToken cancellationToken = default)
+    {
+        var result = new List<object>();
+        if (tables.Length == 0) return result;
+
+        var connection = _dbContext.Database.GetDbConnection();
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = @"
+            SELECT table_name, column_name, data_type, is_nullable
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = ANY(@tables)
+            ORDER BY table_name, ordinal_position;";
+        var p = new NpgsqlParameter("tables", tables);
+        cmd.Parameters.Add(p);
+
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            result.Add(new
+            {
+                table = reader.GetString(0),
+                column = reader.GetString(1),
+                dataType = reader.GetString(2),
+                nullable = reader.GetString(3)
+            });
+        }
+        return result;
+    }
+
     private static string ClassifyPostgresError(string? sqlState) => sqlState switch
     {
         "28P01" => "Invalid password",

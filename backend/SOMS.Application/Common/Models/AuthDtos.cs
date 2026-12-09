@@ -52,3 +52,10 @@ public class DashboardOptionDto
     public string RoleName { get; set; } = string.Empty;
     public string Route { get; set; } = string.Empty;
 }
+
+public class UpdateProfileRequest
+{
+    public string? FullName { get; set; }
+    public string? Phone { get; set; }
+    public string? AvatarPath { get; set; }
+}

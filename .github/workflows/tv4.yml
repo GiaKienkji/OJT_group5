@@ -1,0 +1,68 @@
+name: TV4 Finance and Facility verification
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - '.github/workflows/tv4.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  tv4:
+    runs-on: ubuntu-latest
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 55432
+      PGUSER: postgres
+      PGPASSWORD: tv4-ci
+      ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=55432;Database=soms_tv4_integration;Username=postgres;Password=tv4-ci
+      SOMS_TV4_TEST_CONNECTION: Host=127.0.0.1;Port=55432;Database=soms_tv4_integration;Username=postgres;Password=tv4-ci
+      SOMS_DOTNET: dotnet
+      ASPNETCORE_ENVIRONMENT: Testing
+      DOTNET_ENVIRONMENT: Testing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Start loopback PostgreSQL 17
+        run: |
+          docker run -d --name tv4-postgres --network host \
+            -e POSTGRES_PASSWORD=tv4-ci \
+            -e TZ=Asia/Ho_Chi_Minh \
+            postgres:17 -c listen_addresses=127.0.0.1 -c port=55432
+          for i in $(seq 1 30); do
+            if pg_isready -h 127.0.0.1 -p 55432 -U postgres; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs tv4-postgres
+          exit 1
+      - name: Prepare PostgreSQL fixture and verify migrations
+        run: |
+          createdb soms_tv4_integration
+          createdb tv4_migration_check
+          psql -X -v ON_ERROR_STOP=1 -d tv4_migration_check \
+            -f backend/SOMS.UnitTests/Fixtures/tv4_shared_schema.sql \
+            -f backend/SOMS.Infrastructure/Data/Migrations/20261118_tv4_operations.sql \
+            -f backend/SOMS.Infrastructure/Data/Migrations/20261128_tv4_fk_indexes.sql
+      - name: Backend build and TV4 tests
+        run: |
+          dotnet build backend/SOMS.sln --nologo
+          dotnet test backend/SOMS.sln --no-build --nologo --filter "FullyQualifiedName~Tv4|FullyQualifiedName~FinanceServiceTests|FullyQualifiedName~FacilityServiceTests"
+      - name: Frontend build
+        working-directory: frontend
+        run: npm ci && npm run build
+      - name: Stop loopback PostgreSQL 17
+        if: always()
+        run: docker rm -f tv4-postgres || true

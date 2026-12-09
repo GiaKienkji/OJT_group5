@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
@@ -11,7 +11,7 @@ import {
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Select, Field, Textarea,
-  statusTone, statusLabel, auditOperationLabel, fmtDateTime, Loading, ErrorBox, Empty, Toast,
+  statusTone, statusLabel, auditOperationLabel, fmtDateTime, Loading, ErrorBox, Empty, Toast, useToast,
 } from '../../shared/ui';
 
 type AssetTab = 'assets' | 'categories';
@@ -25,8 +25,9 @@ export const AssetsPage: React.FC = () => {
   const [categories, setCategories] = useState<AssetCategory[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const { toast, showToast, clearToast } = useToast();
 
   const [filterRoomId, setFilterRoomId] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
@@ -67,11 +68,6 @@ export const AssetsPage: React.FC = () => {
   const [assetFormError, setAssetFormError] = useState('');
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
-
   const buildAssetQuery = () => {
     const params: { roomId?: string; category?: string; status?: string } = {};
     if (filterRoomId) params.roomId = filterRoomId;
@@ -105,6 +101,9 @@ export const AssetsPage: React.FC = () => {
 
   useEffect(() => { load(); }, [filterRoomId, filterCategory, filterStatus]);
 
+  const activeCategories = useMemo(() => categories.filter((c) => c.isActive), [categories]);
+  const availableRooms = useMemo(() => rooms.filter((r) => r.status === 'available'), [rooms]);
+
   if (!canManage) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center text-slate-600">
@@ -116,9 +115,8 @@ export const AssetsPage: React.FC = () => {
   if (loading) return <Loading text="Đang tải tài sản..." />;
   if (error) return <ErrorBox message={error} onRetry={load} />;
 
-  const activeCategories = categories.filter((c) => c.isActive);
-  const availableRooms = rooms.filter((r) => r.status === 'available');
   const statuses = ['working', 'damaged', 'maintenance', 'retired', 'lost'] as const;
+  const hasAssetFilters = Boolean(filterRoomId || filterCategory || filterStatus);
 
   const handleSaveAsset = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,6 +125,7 @@ export const AssetsPage: React.FC = () => {
       return;
     }
     setAssetFormError('');
+    setSaving(true);
     try {
       const payload = {
         code: code.trim(),
@@ -149,6 +148,8 @@ export const AssetsPage: React.FC = () => {
       showToast(editing ? 'Đã cập nhật hồ sơ thiết bị.' : 'Đã thêm thiết bị mới.');
     } catch (err: unknown) {
       setAssetFormError(err instanceof Error ? err.message : 'Lưu tài sản thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -298,7 +299,7 @@ export const AssetsPage: React.FC = () => {
         }
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <div role="tablist" aria-label="Quản lý tài sản" className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 mb-6">
         <button
@@ -362,7 +363,22 @@ export const AssetsPage: React.FC = () => {
             </Field>
           </div>
           {list.length === 0 ? (
-            <Empty text="Chưa có tài sản nào." hint="Nhấn 'Thêm tài sản' để ghi nhận thiết bị mới vào sổ quản lý." />
+            hasAssetFilters ? (
+              <Empty
+                text="Không có tài sản phù hợp bộ lọc hiện tại."
+                hint="Thử đặt lại bộ lọc để xem toàn bộ tài sản."
+                action={(
+                  <SecondaryButton
+                    size="sm"
+                    onClick={() => { setFilterRoomId(''); setFilterCategory(''); setFilterStatus(''); }}
+                  >
+                    Xóa bộ lọc
+                  </SecondaryButton>
+                )}
+              />
+            ) : (
+              <Empty text="Chưa có tài sản nào." hint="Nhấn 'Thêm tài sản' để ghi nhận thiết bị mới vào sổ quản lý." />
+            )
           ) : (
             <TableWrap label="Danh sách hồ sơ thiết bị">
               <table className="min-w-full">
@@ -512,7 +528,7 @@ export const AssetsPage: React.FC = () => {
           <Field label="Ghi chú"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
           <div className="flex justify-end gap-2 pt-2">
             <SecondaryButton type="button" onClick={() => setOpen(false)}>Hủy</SecondaryButton>
-            <PrimaryButton type="submit">{editing ? 'Cập nhật' : 'Thêm'}</PrimaryButton>
+            <PrimaryButton type="submit" disabled={saving}>{saving ? 'Đang lưu...' : (editing ? 'Cập nhật' : 'Thêm')}</PrimaryButton>
           </div>
         </form>
       </Modal>

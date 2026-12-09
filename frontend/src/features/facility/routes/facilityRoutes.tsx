@@ -33,7 +33,7 @@ const TABS: TabItem[] = [
   { key: 'repairs', label: 'Sự cố & Sửa chữa', perms: ['repairs.manage', 'workflow.submit'], icon: <Wrench className="w-4 h-4" aria-hidden="true" />, page: <IncidentsAndRepairsPage /> },
   { key: 'maintenance', label: 'Bảo trì định kỳ', perms: ['repairs.manage'], icon: <CalendarClock className="w-4 h-4" aria-hidden="true" />, page: <MaintenancePage /> },
   { key: 'proposals', label: 'Đề xuất mua sắm', perms: ['assets.manage', 'facilities.approve_purchase', 'workflow.approve'], icon: <ShoppingBag className="w-4 h-4" aria-hidden="true" />, page: <ProposalsPage /> },
-  { key: 'reports', label: 'Báo cáo & Xuất file', perms: ['assets.manage', 'rooms.manage'], icon: <BarChart3 className="w-4 h-4" aria-hidden="true" />, page: <FacilityReportsPage /> },
+  { key: 'reports', label: 'Báo cáo & Xuất file', perms: ['assets.manage'], icon: <BarChart3 className="w-4 h-4" aria-hidden="true" />, page: <FacilityReportsPage /> },
 ];
 
 export const FacilityRoutes: React.FC = () => {

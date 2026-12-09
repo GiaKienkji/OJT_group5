@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SOMS.Application.Common.Models;
+using SOMS.Application.Common.Security;
 using SOMS.Application.Modules.Finance.DTOs;
 using SOMS.Application.Modules.Finance.Interfaces;
 using static SOMS.Infrastructure.Services.Tv4Session;
@@ -58,14 +59,21 @@ public sealed class FinanceService : IFinanceService
             if (input is not null)
             {
                 if (campaign.Text("status") == "closed") throw new InvalidOperationException("Closed campaigns cannot change rules.");
+                var yearId = campaign.Get<Guid>("academic_year_id");
+                var feeIds = input.Select(r => r.FeeCategoryId).Distinct().ToArray();
+                var gradeIds = input.Where(r => r.GradeLevelId.HasValue).Select(r => r.GradeLevelId!.Value).Distinct().ToArray();
+                var classIds = input.Where(r => r.ClassId.HasValue).Select(r => r.ClassId!.Value).Distinct().ToArray();
+                var validFees = feeIds.Length == 0 ? new HashSet<Guid>() : (await s.Query("SELECT id FROM public.fee_types WHERE id=ANY(@ids) AND school_id=@school AND is_active", ("ids", feeIds))).Select(r => r.Get<Guid>("id")).ToHashSet();
+                var validGrades = gradeIds.Length == 0 ? new HashSet<Guid>() : (await s.Query("SELECT id FROM public.grade_levels WHERE id=ANY(@ids) AND school_id=@school", ("ids", gradeIds))).Select(r => r.Get<Guid>("id")).ToHashSet();
+                var validClasses = classIds.Length == 0 ? new Dictionary<Guid, Guid>() : (await s.Query("SELECT id,grade_level_id FROM public.classes WHERE id=ANY(@ids) AND school_id=@school AND academic_year_id=@year", ("ids", classIds), ("year", yearId))).ToDictionary(r => r.Get<Guid>("id"), r => r.Get<Guid>("grade_level_id"));
                 var keys = new HashSet<string>();
                 foreach (var rule in input)
                 {
                     Money(rule.Amount, true);
-                    await s.One("SELECT id FROM public.fee_types WHERE id=@id AND school_id=@school AND is_active", ("id", rule.FeeCategoryId));
+                    if (!validFees.Contains(rule.FeeCategoryId)) throw new KeyNotFoundException("Resource was not found in this school.");
                     if (!rule.ClassId.HasValue && !rule.GradeLevelId.HasValue) throw new ArgumentException("A grade or class is required.");
-                    if (rule.GradeLevelId.HasValue) await s.One("SELECT id FROM public.grade_levels WHERE id=@id AND school_id=@school", ("id", rule.GradeLevelId));
-                    if (rule.ClassId.HasValue) await s.One("SELECT id FROM public.classes WHERE id=@id AND school_id=@school AND academic_year_id=@year AND (@grade::uuid IS NULL OR grade_level_id=@grade)", ("id", rule.ClassId), ("year", campaign.Get<Guid>("academic_year_id")), ("grade", rule.GradeLevelId));
+                    if (rule.GradeLevelId.HasValue && !validGrades.Contains(rule.GradeLevelId.Value)) throw new KeyNotFoundException("Resource was not found in this school.");
+                    if (rule.ClassId.HasValue && (!validClasses.TryGetValue(rule.ClassId.Value, out var classGrade) || (rule.GradeLevelId.HasValue && classGrade != rule.GradeLevelId.Value))) throw new KeyNotFoundException("Resource was not found in this school.");
                     if (!keys.Add($"{rule.FeeCategoryId}:{rule.ClassId?.ToString() ?? "g" + rule.GradeLevelId}")) throw new ArgumentException("Duplicate fee rule.");
                 }
                 await s.Execute("DELETE FROM tv4.fee_rules WHERE campaign_id=@id AND school_id=@school", ("id", campaignId));
@@ -80,8 +88,10 @@ public sealed class FinanceService : IFinanceService
         ArgumentNullException.ThrowIfNull(input.StudentIds);
         var campaign = await Campaign(s, campaignId, true);
         if (campaign.Text("status") == "closed") throw new InvalidOperationException("Closed campaigns cannot assign fees.");
-        foreach (var id in input.StudentIds.Distinct()) await s.One("SELECT id FROM public.students WHERE id=@id AND school_id=@school AND status='enrolled'", ("id", id));
-        var selected = await s.Query("SELECT DISTINCT ON(st.id,r.fee_type_id) st.id AS student_id,c.id AS class_id,r.fee_type_id,r.amount,COALESCE(r.due_on,f.due_on) AS due_on FROM public.students st JOIN public.class_enrollments e ON e.student_id=st.id AND e.status='active' JOIN public.classes c ON c.id=e.class_id AND c.school_id=@school JOIN public.fee_campaigns f ON f.id=@campaign AND f.academic_year_id=c.academic_year_id JOIN tv4.fee_rules r ON r.campaign_id=f.id AND r.school_id=@school AND (r.class_id=c.id OR (r.class_id IS NULL AND r.grade_level_id=c.grade_level_id)) JOIN public.fee_types ft ON ft.id=r.fee_type_id AND ft.school_id=@school AND ft.is_active WHERE st.school_id=@school AND st.status='enrolled' AND (cardinality(@students::uuid[])=0 OR st.id=ANY(@students)) ORDER BY st.id,r.fee_type_id,(r.class_id IS NOT NULL) DESC,e.enrolled_on DESC", ("campaign", campaignId), ("students", input.StudentIds.Distinct().ToArray()));
+        var studentIds = input.StudentIds.Distinct().ToArray();
+        if (studentIds.Length > 0 && (await s.Query("SELECT id FROM public.students WHERE id=ANY(@ids) AND school_id=@school AND status='enrolled'", ("ids", studentIds))).Count != studentIds.Length)
+            throw new KeyNotFoundException("Resource was not found in this school.");
+        var selected = await s.Query("SELECT DISTINCT ON(st.id,r.fee_type_id) st.id AS student_id,c.id AS class_id,r.fee_type_id,r.amount,COALESCE(r.due_on,f.due_on) AS due_on FROM public.students st JOIN public.class_enrollments e ON e.student_id=st.id AND e.status='active' JOIN public.classes c ON c.id=e.class_id AND c.school_id=@school JOIN public.fee_campaigns f ON f.id=@campaign AND f.academic_year_id=c.academic_year_id JOIN tv4.fee_rules r ON r.campaign_id=f.id AND r.school_id=@school AND (r.class_id=c.id OR (r.class_id IS NULL AND r.grade_level_id=c.grade_level_id)) JOIN public.fee_types ft ON ft.id=r.fee_type_id AND ft.school_id=@school AND ft.is_active WHERE st.school_id=@school AND st.status='enrolled' AND (cardinality(@students::uuid[])=0 OR st.id=ANY(@students)) ORDER BY st.id,r.fee_type_id,(r.class_id IS NOT NULL) DESC,e.enrolled_on DESC", ("campaign", campaignId), ("students", studentIds));
         if (selected.Count == 0) throw new InvalidOperationException("No enrolled students match configured fee rules.");
         var created = 0;
         foreach (var row in selected)
@@ -98,7 +108,18 @@ public sealed class FinanceService : IFinanceService
         await s.Execute("UPDATE public.fee_campaigns SET status='issued' WHERE id=@id AND school_id=@school", ("id", campaignId));
         return new { CreatedCount = created, DuplicateCount = selected.Count - created };
     }, ct);
-    private const string ChargeSql = """
+    private const string StudentFinanceOwnerFilter =
+        "((st.user_id=@actor) OR EXISTS (SELECT 1 FROM public.student_guardians sg JOIN public.guardians g ON g.id=sg.guardian_id AND g.school_id=@school WHERE sg.student_id=st.id AND g.user_id=@actor AND sg.can_view_finance AND sg.verified_at IS NOT NULL))";
+
+    private static Task<bool> IsFinanceStaff(Tv4Session s) => s.HasAnyPermission(
+        PermissionCodes.FinanceManage,
+        PermissionCodes.FeeCampaignsManage,
+        PermissionCodes.DebtsTrack,
+        PermissionCodes.PaymentsRecord,
+        PermissionCodes.PaymentsReconcile,
+        PermissionCodes.WorkflowApprove);
+
+    private const string ChargeSql = $"""
         SELECT q.* FROM (
           SELECT ch.id,ch.student_id,st.student_code,st.full_name AS student_name,c.id AS class_id,c.name AS class_name,c.grade_level_id,
             ch.fee_type_id AS fee_category_id,ft.name AS fee_name,f.id AS campaign_id,f.name AS campaign_name,f.academic_year_id,d.semester_id,
@@ -113,21 +134,23 @@ public sealed class FinanceService : IFinanceService
           LEFT JOIN tv4.charge_details cd ON cd.charge_id=ch.id AND cd.school_id=@school
           LEFT JOIN LATERAL(SELECT cl.* FROM public.class_enrollments e JOIN public.classes cl ON cl.id=e.class_id AND cl.school_id=@school AND cl.academic_year_id=f.academic_year_id WHERE e.student_id=st.id ORDER BY (cl.id=cd.class_id) DESC,(e.status='active') DESC,e.enrolled_on DESC LIMIT 1)c ON true
           LEFT JOIN LATERAL(SELECT sum(pa.amount) AS paid FROM public.payment_allocations pa JOIN public.payments p ON p.id=pa.payment_id AND p.school_id=@school AND p.status IN ('verified','refunded') WHERE pa.charge_id=ch.id)a ON true
+          WHERE (@staff OR {StudentFinanceOwnerFilter})
         )q WHERE (@campaign::uuid IS NULL OR campaign_id=@campaign) AND (@student::uuid IS NULL OR student_id=@student)
           AND (@class::uuid IS NULL OR class_id=@class) AND (@grade::uuid IS NULL OR grade_level_id=@grade)
           AND (@year::uuid IS NULL OR academic_year_id=@year) AND (@semester::uuid IS NULL OR semester_id=@semester)
           AND (@status::text IS NULL OR status=@status) AND (@overdue::boolean IS NULL OR overdue=@overdue)
           AND (@charge::uuid IS NULL OR id=@charge)
         """;
-    private static async Task<List<Tv4Row>> ChargeRows(Tv4Session s, ChargeQuery q, Guid? chargeId = null)
+    private static async Task<List<Tv4Row>> ChargeRows(Tv4Session s, ChargeQuery q, Guid? chargeId = null, bool? isStaffOverride = null)
     {
         if (q.Status is not null) Choice(q.Status, "unpaid", "partially_paid", "paid");
-        return await s.Query(ChargeSql + " ORDER BY student_code,fee_name", ("campaign", q.CampaignId), ("student", q.StudentId), ("class", q.ClassId), ("grade", q.GradeLevelId), ("year", q.AcademicYearId), ("semester", q.SemesterId), ("status", q.Status), ("overdue", q.Overdue), ("charge", chargeId));
+        var isStaff = isStaffOverride ?? await IsFinanceStaff(s);
+        return await s.Query(ChargeSql + " ORDER BY student_code,fee_name", ("staff", isStaff), ("campaign", q.CampaignId), ("student", q.StudentId), ("class", q.ClassId), ("grade", q.GradeLevelId), ("year", q.AcademicYearId), ("semester", q.SemesterId), ("status", q.Status), ("overdue", q.Overdue), ("charge", chargeId));
     }
     private static async Task<Tv4Row> Charge(Tv4Session s, Guid id)
     {
         await s.One("SELECT c.id FROM public.student_charges c JOIN public.fee_campaigns f ON f.id=c.campaign_id JOIN public.students st ON st.id=c.student_id WHERE c.id=@id AND f.school_id=@school AND st.school_id=@school FOR UPDATE OF c", ("id", id));
-        return (await ChargeRows(s, new ChargeQuery(), id)).Single();
+        return (await ChargeRows(s, new ChargeQuery(), id, true)).Single();
     }
     public Task<object> Charges(ChargeQuery query, bool debtsOnly, CancellationToken ct) => _store.Run<object>(false, async s => (await ChargeRows(s, query)).Where(r => !debtsOnly || r.Get<decimal>("balance") > 0).ToList(), ct);
     private const string ExemptionSql = """
@@ -162,12 +185,19 @@ public sealed class FinanceService : IFinanceService
     }, ct);
     public Task<object> DecideExemption(Guid id, DecisionInput input, CancellationToken ct) => _store.Run<object>(true, async s =>
     {
-        var e = await s.One("SELECT * FROM tv4.exemptions WHERE id=@id AND school_id=@school FOR UPDATE", ("id", id));
+        var e = await s.One("SELECT e.*,w.requester_id FROM tv4.exemptions e JOIN public.workflow_requests w ON w.id=e.workflow_id AND w.school_id=@school WHERE e.id=@id AND e.school_id=@school FOR UPDATE OF e", ("id", id));
         var charge = await Charge(s, e.Get<Guid>("charge_id"));
         if (input.Decision == "approved" && e.Get<decimal>("amount") > charge.Get<decimal>("balance")) throw new InvalidOperationException("Discount exceeds unpaid balance.");
         await s.DecideWorkflow(e.Get<Guid>("workflow_id"), input, "workflow.approve");
         if (input.Decision == "approved") await s.Execute("UPDATE public.student_charges SET discount=discount+@amount WHERE id=@id", ("amount", e.Get<decimal>("amount")), ("id", e.Get<Guid>("charge_id")));
         await s.Audit("student_charges", e.Get<Guid>("charge_id"), "exemption_" + input.Decision, charge, e);
+        var statusText = input.Decision == "approved" ? "được phê duyệt" : "bị từ chối";
+        await s.NotifyUser(
+            e.Get<Guid>("requester_id"),
+            $"Yêu cầu miễn giảm đã {statusText}",
+            $"Yêu cầu miễn giảm cho {charge.Text("student_name")} ({charge.Text("fee_name")}) đã {statusText}.",
+            "finance",
+            new { schoolId = s.SchoolId, exemptionId = id, chargeId = e.Get<Guid>("charge_id"), workflowId = e.Get<Guid>("workflow_id"), decision = input.Decision });
         return await Charge(s, e.Get<Guid>("charge_id"));
     }, ct);
     public Task<object> Notices(Guid campaignId, NoticeInput? input, CancellationToken ct) => _store.Run<object>(input is not null, async s =>
@@ -219,7 +249,8 @@ public sealed class FinanceService : IFinanceService
     public Task<object> Payments(Guid? studentId, string? status, CancellationToken ct) => _store.Run<object>(false, async s =>
     {
         if (status is not null) Choice(status, "pending", "verified", "rejected", "refunded");
-        return await s.Query("SELECT p.*,st.full_name AS student_name,st.student_code,c.name AS class_name,c.id AS class_id,rec.full_name AS recorded_by_name,ver.full_name AS verified_by_name,COALESCE((SELECT jsonb_agg(jsonb_build_object('chargeId',a.charge_id,'amount',a.amount)) FROM public.payment_allocations a WHERE a.payment_id=p.id),'[]'::jsonb) AS allocations,COALESCE((SELECT jsonb_agg(jsonb_build_object('id',a.id,'type',a.adjustment_type,'amount',a.amount,'approvedBy',a.approved_by)) FROM public.payment_adjustments a WHERE a.payment_id=p.id),'[]'::jsonb) AS adjustments,COALESCE((SELECT jsonb_agg(jsonb_build_object('actorId',h.actor_id,'action',h.operation,'at',h.occurred_at) ORDER BY h.occurred_at,h.id) FROM public.audit_logs h WHERE h.school_id=@school AND h.table_name='payments' AND h.row_id=p.id::text),'[]'::jsonb) AS history FROM public.payments p JOIN public.students st ON st.id=p.student_id AND st.school_id=@school LEFT JOIN public.profiles rec ON rec.id=p.recorded_by LEFT JOIN public.profiles ver ON ver.id=p.verified_by LEFT JOIN LATERAL (SELECT cl.* FROM public.class_enrollments e JOIN public.classes cl ON cl.id=e.class_id AND cl.school_id=@school WHERE e.student_id=st.id ORDER BY (e.status='active') DESC,e.enrolled_on DESC LIMIT 1)c ON true WHERE p.school_id=@school AND (@student::uuid IS NULL OR p.student_id=@student) AND (@status::text IS NULL OR p.status=@status) ORDER BY p.paid_at DESC", ("student", studentId), ("status", status));
+        var isFinanceStaff = await IsFinanceStaff(s);
+        return await s.Query($"SELECT p.*,st.full_name AS student_name,st.student_code,c.name AS class_name,c.id AS class_id,rec.full_name AS recorded_by_name,ver.full_name AS verified_by_name,COALESCE((SELECT jsonb_agg(jsonb_build_object('chargeId',a.charge_id,'amount',a.amount)) FROM public.payment_allocations a WHERE a.payment_id=p.id),'[]'::jsonb) AS allocations,COALESCE((SELECT jsonb_agg(jsonb_build_object('id',a.id,'type',a.adjustment_type,'amount',a.amount,'approvedBy',a.approved_by)) FROM public.payment_adjustments a WHERE a.payment_id=p.id),'[]'::jsonb) AS adjustments,COALESCE((SELECT jsonb_agg(jsonb_build_object('actorId',h.actor_id,'action',h.operation,'at',h.occurred_at) ORDER BY h.occurred_at,h.id) FROM public.audit_logs h WHERE h.school_id=@school AND h.table_name='payments' AND h.row_id=p.id::text),'[]'::jsonb) AS history FROM public.payments p JOIN public.students st ON st.id=p.student_id AND st.school_id=@school LEFT JOIN public.profiles rec ON rec.id=p.recorded_by LEFT JOIN public.profiles ver ON ver.id=p.verified_by LEFT JOIN LATERAL (SELECT cl.* FROM public.class_enrollments e JOIN public.classes cl ON cl.id=e.class_id AND cl.school_id=@school WHERE e.student_id=st.id ORDER BY (e.status='active') DESC,e.enrolled_on DESC LIMIT 1)c ON true WHERE p.school_id=@school AND (@student::uuid IS NULL OR p.student_id=@student) AND (@status::text IS NULL OR p.status=@status) AND (@staff OR {StudentFinanceOwnerFilter}) ORDER BY p.paid_at DESC", ("student", studentId), ("status", status), ("staff", isFinanceStaff));
     }, ct);
     public Task<object> RecordPayment(RecordPaymentInput input, CancellationToken ct) => _store.Run<object>(true, async s =>
     {
@@ -254,7 +285,21 @@ public sealed class FinanceService : IFinanceService
             }
         }
         await s.Execute("UPDATE public.payments SET status=@status,verified_by=@actor,verified_at=now() WHERE id=@id AND school_id=@school", ("status", input.Decision), ("id", id));
-        await s.Audit("payments", id, input.Decision, p, input); return await Payment(s, id);
+        await s.Audit("payments", id, input.Decision, p, input);
+        var guardians = await s.Query(
+            "SELECT DISTINCT g.user_id FROM public.student_guardians sg JOIN public.guardians g ON g.id=sg.guardian_id AND g.school_id=@school WHERE sg.student_id=@student AND sg.can_view_finance AND sg.verified_at IS NOT NULL AND g.user_id IS NOT NULL",
+            ("student", p.Get<Guid>("student_id")));
+        var statusText = input.Decision == "verified" ? "đã được xác nhận" : "đã bị từ chối";
+        foreach (var guardian in guardians)
+        {
+            await s.NotifyUser(
+                guardian.Get<Guid>("user_id"),
+                $"Thanh toán {statusText}",
+                $"Khoản thanh toán {p.Get<decimal>("amount"):N0} VND {statusText}.",
+                "finance",
+                new { schoolId = s.SchoolId, paymentId = id, studentId = p.Get<Guid>("student_id"), status = input.Decision });
+        }
+        return await Payment(s, id);
     }
     public Task<object> Verify(Guid id, DecisionInput input, CancellationToken ct) => _store.Run<object>(true, s => VerifyAsObject(s, id, input), ct);
     private static async Task<object> VerifyAsObject(Tv4Session s, Guid id, DecisionInput input) => await VerifyPayment(s, id, input);
@@ -305,7 +350,20 @@ public sealed class FinanceService : IFinanceService
         return await s.Query("SELECT a.*,w.status,w.requester_id,w.decided_at,COALESCE((SELECT jsonb_agg(jsonb_build_object('actorId',e.actor_id,'action',e.event_type,'status',e.new_status,'note',e.note,'at',e.created_at) ORDER BY e.created_at) FROM public.workflow_events e WHERE e.request_id=w.id),'[]'::jsonb) AS history FROM tv4.adjustments a JOIN public.workflow_requests w ON w.id=a.workflow_id AND w.school_id=@school WHERE a.school_id=@school ORDER BY w.created_at DESC");
     }, ct);
     public Task<object> DecideAdjustment(Guid id, DecisionInput input, CancellationToken ct) => _store.Run<object>(true, async s =>
-    { var a = await s.One("SELECT * FROM tv4.adjustments WHERE id=@id AND school_id=@school FOR UPDATE", ("id", id)); await Payment(s, a.Get<Guid>("payment_id")); await s.DecideWorkflow(a.Get<Guid>("workflow_id"), input, "workflow.approve"); await s.Audit("tv4.adjustments", id, "decision", null, input); return new { id, Status = input.Decision }; }, ct);
+    {
+        var a = await s.One("SELECT a.*,w.requester_id FROM tv4.adjustments a JOIN public.workflow_requests w ON w.id=a.workflow_id AND w.school_id=@school WHERE a.id=@id AND a.school_id=@school FOR UPDATE OF a", ("id", id));
+        await Payment(s, a.Get<Guid>("payment_id"));
+        await s.DecideWorkflow(a.Get<Guid>("workflow_id"), input, "workflow.approve");
+        await s.Audit("tv4.adjustments", id, "decision", null, input);
+        var statusText = input.Decision == "approved" ? "được phê duyệt" : "bị từ chối";
+        await s.NotifyUser(
+            a.Get<Guid>("requester_id"),
+            $"Yêu cầu điều chỉnh thanh toán đã {statusText}",
+            $"Yêu cầu điều chỉnh {a.Get<decimal>("amount"):N0} VND đã {statusText}.",
+            "finance",
+            new { schoolId = s.SchoolId, adjustmentId = id, paymentId = a.Get<Guid>("payment_id"), workflowId = a.Get<Guid>("workflow_id"), decision = input.Decision });
+        return new { id, Status = input.Decision };
+    }, ct);
     public Task<object> ExecuteAdjustment(Guid id, CancellationToken ct) => _store.Run<object>(true, async s =>
     {
         var a = await s.One("SELECT a.*,w.status,w.requester_id FROM tv4.adjustments a JOIN public.workflow_requests w ON w.id=a.workflow_id AND w.school_id=@school WHERE a.id=@id AND a.school_id=@school FOR UPDATE OF a,w", ("id", id));
@@ -326,7 +384,14 @@ public sealed class FinanceService : IFinanceService
         if (approver.Get<Guid>("acted_by") == a.Get<Guid>("requester_id")) throw new Tv4ForbiddenException("Requester approval is invalid.");
         await s.Execute("INSERT INTO public.payment_adjustments(id,payment_id,adjustment_type,amount,reason,approved_by) VALUES(@canonical,@payment,@type,@amount,@reason,@approved); UPDATE tv4.adjustments SET executed_at=now(),executed_by=@actor,canonical_adjustment_id=@canonical WHERE id=@id AND school_id=@school; UPDATE public.workflow_requests SET status='completed',updated_at=now() WHERE id=@workflow AND school_id=@school; INSERT INTO public.workflow_events(id,request_id,actor_id,event_type,old_status,new_status) VALUES(@event,@workflow,@actor,'executed','approved','completed')", ("canonical", canonical), ("payment", p.Get<Guid>("id")), ("type", a.Text("type")), ("amount", amount), ("reason", a.Text("reason")), ("approved", approver.Get<Guid>("acted_by")), ("id", id), ("workflow", a.Get<Guid>("workflow_id")), ("event", Guid.NewGuid()));
         if (allocations.Sum(r => r.Get<decimal>("amount")) == amount) await s.Execute("UPDATE public.payments SET status='refunded' WHERE id=@id AND school_id=@school", ("id", p.Get<Guid>("id")));
-        await s.Audit("payments", p.Get<Guid>("id"), "adjustment_executed", p, new { id, amount }); return new { id, Status = "completed" };
+        await s.Audit("payments", p.Get<Guid>("id"), "adjustment_executed", p, new { id, amount });
+        await s.NotifyUser(
+            a.Get<Guid>("requester_id"),
+            "Yêu cầu điều chỉnh thanh toán đã được thực thi",
+            $"Điều chỉnh {amount:N0} VND cho giao dịch thanh toán đã hoàn tất thực thi.",
+            "finance",
+            new { schoolId = s.SchoolId, adjustmentId = id, paymentId = p.Get<Guid>("id"), workflowId = a.Get<Guid>("workflow_id"), status = "completed" });
+        return new { id, Status = "completed" };
     }, ct);
     public Task<object> Receipt(Guid id, bool create, CancellationToken ct) => _store.Run<object>(create, async s =>
     {
@@ -340,7 +405,14 @@ public sealed class FinanceService : IFinanceService
             await s.Execute("INSERT INTO tv4.receipts(id,school_id,payment_id,receipt_code,student_id,amount,issued_by,snapshot) VALUES(@id,@school,@payment,@code,@student,@amount,@actor,@snapshot::jsonb)", ("id", receipt), ("payment", id), ("code", "SOMS-" + receipt.ToString("N").ToUpperInvariant()), ("student", p.Get<Guid>("student_id")), ("amount", p.Get<decimal>("amount")), ("snapshot", JsonSerializer.Serialize(new { StudentName = student.Text("full_name"), StudentCode = student.Text("student_code"), Amount = p.Get<decimal>("amount"), Method = p.Text("method"), PaidAt = p["paid_at"] })));
             await s.Audit("tv4.receipts", receipt, "issued", null, new { PaymentId = id }); return await s.One("SELECT * FROM tv4.receipts WHERE id=@id AND school_id=@school", ("id", receipt));
         }
-        return await s.One("SELECT * FROM tv4.receipts WHERE id=@id AND school_id=@school", ("id", id));
+        var row = await s.One("SELECT * FROM tv4.receipts WHERE id=@id AND school_id=@school", ("id", id));
+        if (!await IsFinanceStaff(s) && !await s.Exists(
+            $"SELECT 1 FROM public.students st WHERE st.id=@student AND st.school_id=@school AND {StudentFinanceOwnerFilter}",
+            ("student", row.Get<Guid>("student_id"))))
+        {
+            throw new Tv4ForbiddenException("You do not have permission to view this receipt.");
+        }
+        return row;
     }, ct);
     public async Task<Tv4File> ReceiptFile(Guid id, CancellationToken ct)
     {
@@ -354,7 +426,11 @@ public sealed class FinanceService : IFinanceService
         if (query.FromDate > query.ToDate) throw new ArgumentException("Invalid date range.");
         if (query.ReportType == "debt" && (query.FromDate.HasValue || query.ToDate.HasValue))
             throw new ArgumentException("Debt reports show current balances; historical date filters are not valid. Use collection reports for a payment period.");
-        var rows = await ChargeRows(s, query);
+        var allowAll = await IsFinanceStaff(s) || await s.HasAnyPermission(
+            PermissionCodes.FinanceSummaryView,
+            PermissionCodes.OperationsView,
+            PermissionCodes.AnalyticsView);
+        var rows = await ChargeRows(s, query, isStaffOverride: allowAll);
         if (query.ReportType == "debt") rows = rows.Where(r => r.Get<decimal>("balance") > 0).ToList();
         if (query.FromDate.HasValue || query.ToDate.HasValue)
         {

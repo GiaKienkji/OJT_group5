@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using SOMS.Api.Controllers;
 using SOMS.Application.Common.Models;
+using SOMS.Application.Common.Security;
 using SOMS.Application.Modules.Finance.DTOs;
 using SOMS.Infrastructure.Services;
 using Xunit;
@@ -222,5 +223,190 @@ public sealed class FinanceServiceTests
             await File.WriteAllBytesAsync(Path.Combine(artifacts, "finance-period.pdf"), pdf.Content);
         }
         await Assert.ThrowsAsync<ArgumentException>(() => service.Reports(query with { ReportType = "debt" }, Ct));
+    }
+
+    private async Task<Guid> CreateMember(string role, string fullName, params string[] permissions)
+    {
+        var userId = Guid.NewGuid();
+        await _db.Sql(
+            "INSERT INTO auth.users(id,email,encrypted_password) VALUES(@id,@email,@hash); INSERT INTO public.profiles(id,full_name) VALUES(@id,@name); INSERT INTO public.roles(code,name_vi) VALUES(@role,@role) ON CONFLICT DO NOTHING; INSERT INTO public.school_memberships(school_id,user_id,role_code) VALUES(@school,@id,@role)",
+            ("id", userId),
+            ("email", Tv4PostgresFixture.Email(userId)),
+            ("hash", BCrypt.Net.BCrypt.HashPassword(_db.TestPassword, 4)),
+            ("name", fullName),
+            ("role", role),
+            ("school", _db.School));
+        foreach (var permission in permissions)
+        {
+            await _db.Sql(
+                "INSERT INTO public.permissions(code,description) VALUES(@code,@code) ON CONFLICT DO NOTHING; INSERT INTO public.role_permissions(role_code,permission_code) VALUES(@role,@code) ON CONFLICT DO NOTHING",
+                ("code", permission),
+                ("role", role));
+        }
+        return userId;
+    }
+
+    private async Task<(Guid YearId, Guid ClassId)> CreateIsolatedYearAndClass()
+    {
+        var yearId = Guid.NewGuid();
+        var classId = Guid.NewGuid();
+        var suffix = yearId.ToString("N")[..8];
+        await _db.Sql(
+            "INSERT INTO public.academic_years(id,school_id,name,start_date,end_date) VALUES(@y,@school,@yname,'2027-09-01','2028-06-01'); INSERT INTO public.classes(id,school_id,academic_year_id,grade_level_id,code,name) VALUES(@c,@school,@y,@grade,@code,@cname)",
+            ("y", yearId),
+            ("school", _db.School),
+            ("yname", "Y-" + suffix),
+            ("c", classId),
+            ("grade", _db.Grade),
+            ("code", "C-" + suffix),
+            ("cname", "Lớp cô lập " + suffix));
+        return (yearId, classId);
+    }
+
+    [PostgresFact]
+    public async Task ParentAndStudent_ScopeChargesDebtsPaymentsAndReceipts_AndDenyUnownedOrUnverified()
+    {
+        var (testYear, testClass) = await CreateIsolatedYearAndClass();
+        var student1User = await CreateMember("student", "Học sinh 1", PermissionCodes.StudentProfileView);
+        var student2User = await CreateMember("student", "Học sinh 2", PermissionCodes.StudentProfileView);
+        var verifiedParent = await CreateMember("parent", "Phụ huynh 1", PermissionCodes.ParentChildrenView);
+        var unverifiedParent = await CreateMember("parent", "Phụ huynh chưa xác minh", PermissionCodes.ParentChildrenView);
+        var financeDisabledParent = await CreateMember("parent", "Phụ huynh tắt tài chính", PermissionCodes.ParentChildrenView);
+        var otherParent = await CreateMember("parent", "Phụ huynh khác", PermissionCodes.ParentChildrenView);
+
+        var student1 = Guid.NewGuid();
+        var student2 = Guid.NewGuid();
+        await _db.Sql(
+            "INSERT INTO public.students(id,school_id,user_id,student_code,full_name) VALUES(@s1,@school,@u1,@c1,'HS Một'),(@s2,@school,@u2,@c2,'HS Hai'); INSERT INTO public.class_enrollments(class_id,student_id) VALUES(@cls,@s1),(@cls,@s2)",
+            ("s1", student1), ("u1", student1User), ("c1", "S1-" + student1.ToString("N")[..6]),
+            ("s2", student2), ("u2", student2User), ("c2", "S2-" + student2.ToString("N")[..6]),
+            ("school", _db.School), ("cls", testClass));
+
+        foreach (var link in new[]
+        {
+            (student1, verifiedParent, true, (DateTimeOffset?)DateTimeOffset.UtcNow),
+            (student1, unverifiedParent, true, (DateTimeOffset?)null),
+            (student1, financeDisabledParent, false, (DateTimeOffset?)DateTimeOffset.UtcNow),
+            (student2, otherParent, true, (DateTimeOffset?)DateTimeOffset.UtcNow)
+        })
+        {
+            var gId = Guid.NewGuid();
+            await _db.Sql(
+                "INSERT INTO public.guardians(id,school_id,user_id,full_name) VALUES(@g,@school,@u,'PH'); INSERT INTO public.student_guardians(student_id,guardian_id,relationship,can_view_finance,verified_at) VALUES(@st,@g,'guardian',@fin,@ver)",
+                ("g", gId), ("school", _db.School), ("u", link.Item2), ("st", link.Item1), ("fin", link.Item3), ("ver", link.Item4));
+        }
+
+        var finance = _db.Finance();
+        var category = Row(await finance.Categories(null, new("F" + Guid.NewGuid().ToString("N"), "Phí phân quyền", true), Ct));
+        var campaign = Row(await finance.Campaigns(null, new("Chiến dịch phân quyền", testYear, null, null, "draft"), Ct));
+        var campaignId = campaign.Get<Guid>("id");
+        await finance.Rules(campaignId, new() { new(category.Get<Guid>("id"), _db.Grade, null, 200, null) }, Ct);
+        await finance.Apply(campaignId, new(new() { student1, student2 }), Ct);
+
+        var charges = Rows(await finance.Charges(new(CampaignId: campaignId), false, Ct));
+        var c1 = charges.Single(r => r.Get<Guid>("student_id") == student1).Get<Guid>("id");
+        var c2 = charges.Single(r => r.Get<Guid>("student_id") == student2).Get<Guid>("id");
+
+        var p1 = Row(await finance.RecordPayment(new(student1, 50, "cash", null, new() { new(c1, 50) }), Ct));
+        var p2 = Row(await finance.RecordPayment(new(student2, 75, "cash", null, new() { new(c2, 75) }), Ct));
+        await finance.Verify(p1.Get<Guid>("id"), new("verified", null), Ct);
+        await finance.Verify(p2.Get<Guid>("id"), new("verified", null), Ct);
+        var r1 = Row(await finance.Receipt(p1.Get<Guid>("id"), true, Ct)).Get<Guid>("id");
+        var r2 = Row(await finance.Receipt(p2.Get<Guid>("id"), true, Ct)).Get<Guid>("id");
+
+        foreach (var viewer in new[] { student1User, verifiedParent })
+        {
+            var scoped = _db.Finance(viewer);
+            var ownCharges = Rows(await scoped.Charges(new(CampaignId: campaignId), false, Ct));
+            Assert.All(ownCharges, row => Assert.Equal(student1, row.Get<Guid>("student_id")));
+            Assert.Single(ownCharges);
+
+            var ownDebts = Rows(await scoped.Charges(new(CampaignId: campaignId), true, Ct));
+            Assert.Single(ownDebts);
+            Assert.Equal(150m, ownDebts[0].Get<decimal>("balance"));
+
+            Assert.Empty(Rows(await scoped.Charges(new(CampaignId: campaignId, StudentId: student2), false, Ct)));
+            var ownPayments = Rows(await scoped.Payments(null, null, Ct));
+            Assert.Single(ownPayments);
+            Assert.Equal(p1.Get<Guid>("id"), ownPayments[0].Get<Guid>("id"));
+            Assert.Empty(Rows(await scoped.Payments(student2, null, Ct)));
+
+            Assert.Equal(r1, Row(await scoped.Receipt(r1, false, Ct)).Get<Guid>("id"));
+            Assert.Equal("application/pdf", (await scoped.ReceiptFile(r1, Ct)).ContentType);
+            await Assert.ThrowsAsync<Tv4ForbiddenException>(() => scoped.Receipt(r2, false, Ct));
+            await Assert.ThrowsAsync<Tv4ForbiddenException>(() => scoped.ReceiptFile(r2, Ct));
+        }
+
+        foreach (var blocked in new[] { unverifiedParent, financeDisabledParent })
+        {
+            var scoped = _db.Finance(blocked);
+            Assert.Empty(Rows(await scoped.Charges(new(CampaignId: campaignId), false, Ct)));
+            Assert.Empty(Rows(await scoped.Payments(null, null, Ct)));
+            await Assert.ThrowsAsync<Tv4ForbiddenException>(() => scoped.Receipt(r1, false, Ct));
+            await Assert.ThrowsAsync<Tv4ForbiddenException>(() => scoped.ReceiptFile(r1, Ct));
+        }
+    }
+
+    [PostgresFact]
+    public async Task Notifications_EmittedOnPaymentVerifyExemptionAndAdjustment_AndSessionGuardsRespectStatusAndDates()
+    {
+        var (testYear, testClass) = await CreateIsolatedYearAndClass();
+        var unverifiedParent = await CreateMember("parent", "PH chưa xác minh", PermissionCodes.ParentChildrenView);
+        var verifiedParent = await CreateMember("parent", "PH đã xác minh", PermissionCodes.ParentChildrenView);
+        var inactiveUser = await CreateMember("parent", "PH bị khóa", PermissionCodes.ParentChildrenView);
+        await _db.Sql("UPDATE public.profiles SET status='suspended' WHERE id=@id", ("id", inactiveUser));
+
+        var student = Guid.NewGuid();
+        await _db.Sql(
+            "INSERT INTO public.students(id,school_id,student_code,full_name) VALUES(@st,@school,@code,'HS Thông báo'); INSERT INTO public.class_enrollments(class_id,student_id) VALUES(@cls,@st)",
+            ("st", student), ("school", _db.School), ("code", "N-" + student.ToString("N")[..6]), ("cls", testClass));
+
+        foreach (var link in new[] { (verifiedParent, true, (DateTimeOffset?)DateTimeOffset.UtcNow), (unverifiedParent, true, (DateTimeOffset?)null) })
+        {
+            var gId = Guid.NewGuid();
+            await _db.Sql(
+                "INSERT INTO public.guardians(id,school_id,user_id,full_name) VALUES(@g,@school,@u,'PH'); INSERT INTO public.student_guardians(student_id,guardian_id,relationship,can_view_finance,verified_at) VALUES(@st,@g,'guardian',@fin,@ver)",
+                ("g", gId), ("school", _db.School), ("u", link.Item1), ("st", student), ("fin", link.Item2), ("ver", link.Item3));
+        }
+
+        var finance = _db.Finance();
+        var category = Row(await finance.Categories(null, new("F" + Guid.NewGuid().ToString("N"), "Phí thông báo", true), Ct));
+        var campaign = Row(await finance.Campaigns(null, new("Đợt thông báo", testYear, null, null, "draft"), Ct));
+        await finance.Rules(campaign.Get<Guid>("id"), new() { new(category.Get<Guid>("id"), _db.Grade, null, 300, null) }, Ct);
+        await finance.Apply(campaign.Get<Guid>("id"), new(new() { student }), Ct);
+        var chargeId = Rows(await finance.Charges(new(CampaignId: campaign.Get<Guid>("id"), StudentId: student), false, Ct)).Single().Get<Guid>("id");
+
+        var payment1 = Row(await finance.RecordPayment(new(student, 100, "cash", null, new() { new(chargeId, 100) }), Ct));
+        await finance.Verify(payment1.Get<Guid>("id"), new("verified", null), Ct);
+        await finance.Verify(payment1.Get<Guid>("id"), new("verified", null), Ct);
+        var payment2 = Row(await finance.RecordPayment(new(student, 50, "cash", null, new() { new(chargeId, 50) }), Ct));
+        await finance.Verify(payment2.Get<Guid>("id"), new("rejected", "Sai biên lai"), Ct);
+
+        var verifiedGuardianNotes = await _db.Rows("SELECT kind,payload FROM public.notifications WHERE user_id=@u AND kind='finance' ORDER BY created_at", ("u", verifiedParent));
+        Assert.Equal(2, verifiedGuardianNotes.Count);
+        Assert.Empty(await _db.Rows("SELECT id FROM public.notifications WHERE user_id=@u", ("u", unverifiedParent)));
+
+        var beforeActorNotes = (await _db.Rows("SELECT id FROM public.notifications WHERE user_id=@u AND kind='finance'", ("u", _db.Actor))).Count;
+        var exemption = Assert.Single(Rows(await finance.Exemptions(chargeId, new(25, "Hỗ trợ"), Ct)));
+        await _db.Finance(_db.Approver).DecideExemption(exemption.Get<Guid>("id"), new("approved", "Duyệt"), Ct);
+
+        var adjustment = Rows(await finance.Adjustments(new(payment1.Get<Guid>("id"), "refund", 20, "Hoàn một phần"), Ct))
+            .Single(r => r.Get<Guid>("payment_id") == payment1.Get<Guid>("id"));
+        await _db.Finance(_db.Approver).DecideAdjustment(adjustment.Get<Guid>("id"), new("approved", "Duyệt"), Ct);
+        await finance.ExecuteAdjustment(adjustment.Get<Guid>("id"), Ct);
+        await finance.ExecuteAdjustment(adjustment.Get<Guid>("id"), Ct);
+
+        var afterActorNotes = (await _db.Rows("SELECT id FROM public.notifications WHERE user_id=@u AND kind='finance'", ("u", _db.Actor))).Count;
+        Assert.Equal(3, afterActorNotes - beforeActorNotes);
+
+        await _db.Store().Run(true, async s =>
+        {
+            await s.NotifyUser(Guid.Empty, "T", "M", "finance", new { });
+            await s.NotifyUser(inactiveUser, "T", "M", "finance", new { });
+            Assert.True(await s.HasAnyPermission(PermissionCodes.FinanceManage));
+            Assert.False(await s.HasAnyPermission(PermissionCodes.RoomsManage));
+            return true;
+        }, Ct);
+        Assert.Empty(await _db.Rows("SELECT id FROM public.notifications WHERE user_id=@u", ("u", inactiveUser)));
     }
 }

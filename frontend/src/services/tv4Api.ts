@@ -274,6 +274,13 @@ export interface Receipt {
   studentId: string;
   amount: number;
   issuedAt: string;
+  snapshot?: {
+    StudentName?: string;
+    StudentCode?: string;
+    Amount?: number;
+    Method?: string;
+    PaidAt?: string | null;
+  } | null;
 }
 
 export type ReportRow = Record<string, unknown>;
@@ -381,6 +388,12 @@ export interface Incident {
   description: string;
   status: 'open' | 'assigned' | 'in_progress' | 'resolved' | 'closed';
   reportedAt: string;
+  repairId?: string | null;
+  repairTitle?: string | null;
+  repairStatus?: string | null;
+  repairResult?: string | null;
+  repairCompletedAt?: string | null;
+  handlerName?: string | null;
 }
 export interface IncidentCreate { assetId: string; description: string; severity: 'low' | 'medium' | 'high' | 'critical'; }
 

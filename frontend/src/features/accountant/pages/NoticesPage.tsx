@@ -5,7 +5,7 @@ import { financeApi, FeeCampaign, Notice } from '../../../services/tv4Api';
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Field, Textarea, Select,
-  fmtDateTime, Loading, ErrorBox, Empty, Toast,
+  fmtDateTime, Loading, ErrorBox, Empty, Toast, useToast,
 } from '../../shared/ui';
 
 export const NoticesPage: React.FC = () => {
@@ -15,36 +15,38 @@ export const NoticesPage: React.FC = () => {
   const [campaignId, setCampaignId] = useState('');
   const [list, setList] = useState<Notice[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [sendingId, setSendingId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [formError, setFormError] = useState('');
 
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
-
-  const showToast = (msg: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message: msg, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
+  const { toast, showToast, clearToast } = useToast();
 
   const loadReqId = React.useRef(0);
 
+  const loadCampaigns = async () => {
+    if (!canManage) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const cs = await financeApi.getFeeCampaigns();
+      setCampaigns(cs);
+      if (cs.length > 0) setCampaignId((prev) => prev || cs[0].id);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Không tải chiến dịch');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const cs = await financeApi.getFeeCampaigns();
-        if (!active) return;
-        setCampaigns(cs);
-        if (cs.length > 0) setCampaignId((prev) => prev || cs[0].id);
-      } catch (e: unknown) {
-        if (active) setError(e instanceof Error ? e.message : 'Không tải chiến dịch');
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => { active = false; };
+    loadCampaigns();
   }, []);
 
   const loadNotices = async (id: string) => {
@@ -69,13 +71,14 @@ export const NoticesPage: React.FC = () => {
   }
 
   if (loading) return <Loading text="Đang tải thông báo..." />;
-  if (error) return <ErrorBox message={error} />;
+  if (error) return <ErrorBox message={error} onRetry={loadCampaigns} />;
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!campaignId) { setFormError('Vui lòng chọn chiến dịch trước khi soạn thông báo.'); return; }
     if (!title.trim() || !message.trim()) { setFormError('Tiêu đề và nội dung thông báo là bắt buộc.'); return; }
     setFormError('');
+    setSaving(true);
     try {
       await financeApi.createNotice(campaignId, { title: title.trim(), message: message.trim() });
       setOpen(false); setTitle(''); setMessage('');
@@ -83,16 +86,21 @@ export const NoticesPage: React.FC = () => {
       showToast('Đã tạo thông báo.');
     } catch (e: unknown) {
       setFormError(e instanceof Error ? e.message : 'Tạo thông báo thất bại.');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleSend = async (n: Notice) => {
+    setSendingId(n.id);
     try {
       const res = await financeApi.sendNotice(n.id);
       await loadNotices(campaignId);
       showToast(`Đã gửi tới ${res.recipientCount} phụ huynh.`);
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : 'Gửi thông báo thất bại.', 'error');
+    } finally {
+      setSendingId(null);
     }
   };
 
@@ -111,7 +119,7 @@ export const NoticesPage: React.FC = () => {
         }
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <Card>
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -138,7 +146,9 @@ export const NoticesPage: React.FC = () => {
                     <Td><Badge tone={n.sentAt ? 'green' : 'amber'}>{n.sentAt ? 'Đã gửi' : 'Nháp'}</Badge></Td>
                     <Td>
                       {!n.sentAt && canManage && (
-                        <SecondaryButton size="sm" onClick={() => handleSend(n)}>Gửi thông báo</SecondaryButton>
+                        <SecondaryButton size="sm" disabled={sendingId === n.id} onClick={() => handleSend(n)}>
+                          {sendingId === n.id ? 'Đang gửi...' : 'Gửi thông báo'}
+                        </SecondaryButton>
                       )}
                     </Td>
                   </tr>
@@ -160,7 +170,7 @@ export const NoticesPage: React.FC = () => {
           </Field>
           <div className="flex justify-end gap-2">
             <SecondaryButton type="button" onClick={() => setOpen(false)}>Hủy</SecondaryButton>
-            <PrimaryButton type="submit">Tạo thông báo</PrimaryButton>
+            <PrimaryButton type="submit" disabled={saving}>{saving ? 'Đang tạo...' : 'Tạo thông báo'}</PrimaryButton>
           </div>
         </form>
       </Modal>

@@ -667,44 +667,31 @@ public class StudentPortalService : IStudentPortalService
 
     private async Task<Guid> ResolveStudentIdAsync(Guid userId, CancellationToken ct)
     {
+        if (userId == Guid.Empty)
+        {
+            return Guid.Empty;
+        }
+
         try
         {
             var conn = _dbContext.Database.GetDbConnection();
             if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
             await using var cmd = conn.CreateCommand();
-            if (userId != Guid.Empty)
+            cmd.CommandText = "SELECT id FROM public.students WHERE user_id = @uId LIMIT 1;";
+            var p = cmd.CreateParameter(); p.ParameterName = "uId"; p.Value = userId; cmd.Parameters.Add(p);
+            var res = await cmd.ExecuteScalarAsync(ct);
+            if (res != null && res != DBNull.Value && Guid.TryParse(res.ToString(), out var sId))
             {
-                cmd.CommandText = "SELECT id FROM public.students WHERE user_id = @uId LIMIT 1;";
-                var p = cmd.CreateParameter(); p.ParameterName = "uId"; p.Value = userId; cmd.Parameters.Add(p);
-                var res = await cmd.ExecuteScalarAsync(ct);
-                if (res != null && res != DBNull.Value && Guid.TryParse(res.ToString(), out var sId))
-                {
-                    return sId;
-                }
-            }
-
-            cmd.Parameters.Clear();
-            cmd.CommandText = "SELECT id FROM public.students WHERE student_code = 'HS230145' LIMIT 1;";
-            var resDefault = await cmd.ExecuteScalarAsync(ct);
-            if (resDefault != null && resDefault != DBNull.Value && Guid.TryParse(resDefault.ToString(), out var defId))
-            {
-                return defId;
-            }
-
-            cmd.CommandText = "SELECT id FROM public.students LIMIT 1;";
-            var anyRes = await cmd.ExecuteScalarAsync(ct);
-            if (anyRes != null && anyRes != DBNull.Value && Guid.TryParse(anyRes.ToString(), out var anyId))
-            {
-                return anyId;
+                return sId;
             }
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Could not resolve student ID from database.");
+            _logger.LogWarning(ex, "Could not resolve student ID from database for user {UserId}.", userId);
         }
 
-        return userId != Guid.Empty ? userId : Guid.Parse("10000000-0000-0000-0000-000000000001");
+        return userId;
     }
 
     private async Task EnsureAttendanceTablesExistAsync(CancellationToken ct = default)
@@ -859,224 +846,87 @@ public class StudentPortalService : IStudentPortalService
 
     public async Task<StudentProfileDto?> GetProfileAsync(Guid userId, CancellationToken ct = default)
     {
-        await EnsureStudentDataAsync(userId, ct);
+        if (userId == Guid.Empty) return null;
 
         var conn = _dbContext.Database.GetDbConnection();
         if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
-        var profile = new StudentProfileDto
-        {
-            UserId = userId,
-            SchoolName = "Trường THPT Chuyên “Học Lại”",
-            AcademicYear = "2025 – 2026",
-            GradeLevel = "11",
-            ClassName = "11A1",
-            HomeroomTeacher = "Cô Phạm Minh Thư",
-            Gender = "Nữ",
-            Status = "Đang học",
-            DateOfBirth = new DateTime(2008, 8, 15),
-            BirthPlace = "Hà Nội",
-            NationalId = "001308012345",
-            PermanentAddress = "Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội",
-            ContactAddress = "Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội",
-            StudentEmail = "minhanh.hs230145@nguyentrai.edu.vn",
-            Phone = "0987 654 321",
-            Ethnicity = "Kinh",
-            Religion = "Không",
-            Nationality = "Việt Nam",
-            UnionMember = "Đoàn viên TNCS Hồ Chí Minh (Ngày vào Đoàn: 26/03/2024)",
-            BloodType = "O+",
-            HealthInsuranceNo = "HS4010234567890",
-            HealthStatus = "Tốt, thị lực 10/10, không có bệnh lý nền",
-            AdmissionDate = new DateTime(2023, 9, 5),
-            ClassRoom = "Phòng A203 - Tầng 2 Dãy A",
-            Combination = "Khoa học Tự nhiên (Toán, Vật lý, Hóa học, Sinh học)",
-            StudentRole = "Lớp phó Học tập",
-            StudentCode = "HS230145",
-            AvatarUrl = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=face",
-            Guardians = new List<StudentGuardianDto>
-            {
-                new()
-                {
-                    Relationship = "Cha",
-                    FullName = "Nguyễn Văn Hùng",
-                    Phone = "0912 345 678",
-                    Email = "hungnv@gmail.com",
-                    Address = "Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội",
-                    Occupation = "Kỹ sư công nghệ thông tin",
-                    IsPrimaryContact = true
-                },
-                new()
-                {
-                    Relationship = "Mẹ",
-                    FullName = "Trần Thị Lan",
-                    Phone = "0904 567 890",
-                    Email = "lantran@gmail.com",
-                    Address = "Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội",
-                    Occupation = "Dược sĩ",
-                    IsPrimaryContact = false
-                }
-            },
-            AcademicHistory = new List<AcademicHistoryItemDto>
-            {
-                new()
-                {
-                    AcademicYear = "2023 – 2024",
-                    ClassName = "9A",
-                    SchoolName = "Trường THCS Nguyễn Trãi",
-                    Status = "Hoàn thành",
-                    Gpa = 8.9,
-                    AcademicRank = "Xuất sắc",
-                    ConductRank = "Tốt",
-                    Notes = "Tốt nghiệp THCS loại Giỏi, tuyển thẳng THPT"
-                },
-                new()
-                {
-                    AcademicYear = "2024 – 2025",
-                    ClassName = "10A1",
-                    SchoolName = "Trường THPT Chuyên “Học Lại”",
-                    Status = "Hoàn thành",
-                    Gpa = 8.7,
-                    AcademicRank = "Giỏi",
-                    ConductRank = "Tốt",
-                    Notes = "Lên lớp 11A1, Học sinh giỏi cấp trường"
-                },
-                new()
-                {
-                    AcademicYear = "2025 – 2026",
-                    ClassName = "11A1",
-                    SchoolName = "Trường THPT Chuyên “Học Lại”",
-                    Status = "Đang học",
-                    Gpa = 8.6,
-                    AcademicRank = "Tốt",
-                    ConductRank = "Tốt",
-                    Notes = "Học kỳ I hoàn thành xuất sắc"
-                }
-            },
-            UpdateRequests = _mockUpdateRequests,
-            Awards = new List<StudentAwardDto>
-            {
-                new()
-                {
-                    Title = "Danh hiệu Học sinh Giỏi cấp Trường năm học 2024 – 2025",
-                    AcademicYear = "2024 – 2025",
-                    Issuer = "Hiệu trưởng Trường THPT Chuyên “Học Lại”",
-                    Type = "award",
-                    DateAchieved = "25/05/2025"
-                },
-                new()
-                {
-                    Title = "Giải Nhì kỳ thi Học sinh Giỏi môn Toán cấp Cụm năm 2024",
-                    AcademicYear = "2024 – 2025",
-                    Issuer = "Cụm trường THPT Thanh Xuân - Cầu Giấy",
-                    Type = "award",
-                    DateAchieved = "15/12/2024"
-                },
-                new()
-                {
-                    Title = "Giấy khen Đoàn viên Thanh niên tiêu biểu phong trào Hoa phượng đỏ",
-                    AcademicYear = "2024 – 2025",
-                    Issuer = "Đoàn TNCS Hồ Chí Minh Trường THPT Chuyên “Học Lại”",
-                    Type = "commendation",
-                    DateAchieved = "26/03/2025"
-                }
-            },
-            Documents = new List<StudentDocumentDto>
-            {
-                new()
-                {
-                    DocumentName = "Giấy khai sinh (Bản sao số hóa có xác thực điện tử)",
-                    DocumentType = "Hồ sơ nhân thân",
-                    VerifiedDate = "05/09/2023",
-                    Status = "verified",
-                    FileSize = "1.8 MB",
-                    FileUrl = "#"
-                },
-                new()
-                {
-                    DocumentName = "Học bạ Trung học Cơ sở (Bản số hóa toàn khóa 4 năm)",
-                    DocumentType = "Hồ sơ học vụ",
-                    VerifiedDate = "05/09/2023",
-                    Status = "verified",
-                    FileSize = "4.2 MB",
-                    FileUrl = "#"
-                },
-                new()
-                {
-                    DocumentName = "Giấy chứng nhận tốt nghiệp THCS chính thức",
-                    DocumentType = "Văn bằng",
-                    VerifiedDate = "05/09/2023",
-                    Status = "verified",
-                    FileSize = "1.2 MB",
-                    FileUrl = "#"
-                },
-                new()
-                {
-                    DocumentName = "Phiếu khám sức khỏe học sinh định kỳ năm học 2025 – 2026",
-                    DocumentType = "Y tế trường học",
-                    VerifiedDate = "15/09/2025",
-                    Status = "verified",
-                    FileSize = "950 KB",
-                    FileUrl = "#"
-                }
-            },
-            AccountSecurity = new StudentAccountSecurityDto
-            {
-                Username = "hs230145",
-                LoginEmail = "minhanh.hs230145@nguyentrai.edu.vn",
-                GoogleLinked = true,
-                GoogleEmail = "minhanh.hs230145@nguyentrai.edu.vn",
-                IsVerified = true,
-                LastLogin = "14/01/2025 – 07:42 (trên trình duyệt Chrome, Windows)",
-                CurrentDevice = "Chrome 122 • Windows 11 (IP: 14.161.42.10)"
-            }
-        };
-
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
             SELECT p.full_name, p.phone, p.avatar_path, u.email,
-                   s.id as student_id, s.student_code, s.date_of_birth, s.status,
-                   c.name as class_name, sch.name as school_name,
+                   s.id as student_id, s.student_code, s.full_name as student_full_name,
+                   s.date_of_birth, s.admitted_on, s.status,
+                   c.name as class_name, gl.grade_number,
+                   sch.name as school_name,
                    st.full_name as homeroom_teacher,
                    ay.name as academic_year_name
             FROM public.profiles p
             LEFT JOIN auth.users u ON u.id = p.id
-            LEFT JOIN public.school_memberships sm ON sm.user_id = p.id AND sm.role_code = 'student'
-            LEFT JOIN public.schools sch ON sch.id = sm.school_id
             LEFT JOIN public.students s ON s.user_id = p.id
+            LEFT JOIN public.school_memberships sm ON sm.user_id = p.id AND sm.role_code = 'student'
+            LEFT JOIN public.schools sch ON sch.id = COALESCE(s.school_id, sm.school_id)
             LEFT JOIN public.class_enrollments ce ON ce.student_id = s.id AND ce.status = 'active'
             LEFT JOIN public.classes c ON c.id = ce.class_id
+            LEFT JOIN public.grade_levels gl ON gl.id = c.grade_level_id
             LEFT JOIN public.academic_years ay ON ay.id = c.academic_year_id
             LEFT JOIN public.staff st ON st.id = c.homeroom_staff_id
             WHERE p.id = @userId
             LIMIT 1;";
-        
+
         var pUser = cmd.CreateParameter();
         pUser.ParameterName = "userId";
         pUser.Value = userId;
         cmd.Parameters.Add(pUser);
 
-        await using var rdr = await cmd.ExecuteReaderAsync(ct);
-        if (await rdr.ReadAsync(ct))
+        StudentProfileDto? profile = null;
+
+        await using (var rdr = await cmd.ExecuteReaderAsync(ct))
         {
-            if (!rdr.IsDBNull(0) && !string.IsNullOrWhiteSpace(rdr.GetString(0))) profile.FullName = rdr.GetString(0);
-            else profile.FullName = "Nguyễn Minh Anh";
+            if (await rdr.ReadAsync(ct))
+            {
+                var profileFullName = !rdr.IsDBNull(0) ? rdr.GetString(0) : string.Empty;
+                var studentFullName = !rdr.IsDBNull(6) ? rdr.GetString(6) : string.Empty;
+                var rawStatus = !rdr.IsDBNull(9) ? rdr.GetString(9) : string.Empty;
+                var normalizedStatus = rawStatus is "active" or "enrolled"
+                    ? "Đang theo học"
+                    : rawStatus;
 
-            if (!rdr.IsDBNull(1) && !string.IsNullOrWhiteSpace(rdr.GetString(1))) profile.Phone = rdr.GetString(1);
-            if (!rdr.IsDBNull(2) && !string.IsNullOrWhiteSpace(rdr.GetString(2))) profile.AvatarUrl = rdr.GetString(2);
-            if (!rdr.IsDBNull(3) && !string.IsNullOrWhiteSpace(rdr.GetString(3))) profile.Email = rdr.GetString(3);
+                var email = !rdr.IsDBNull(3) ? rdr.GetString(3) : null;
+                var studentCode = !rdr.IsDBNull(5) ? rdr.GetString(5) : string.Empty;
 
-            if (!rdr.IsDBNull(4)) profile.Id = rdr.GetGuid(4);
-            if (!rdr.IsDBNull(5) && !string.IsNullOrWhiteSpace(rdr.GetString(5))) profile.StudentCode = rdr.GetString(5);
-            if (!rdr.IsDBNull(6)) profile.DateOfBirth = rdr.GetDateTime(6);
-            if (!rdr.IsDBNull(7)) profile.Status = rdr.GetString(7) == "active" ? "Đang theo học" : rdr.GetString(7);
-            if (!rdr.IsDBNull(8) && !string.IsNullOrWhiteSpace(rdr.GetString(8))) profile.ClassName = rdr.GetString(8);
-            if (!rdr.IsDBNull(9) && !string.IsNullOrWhiteSpace(rdr.GetString(9))) profile.SchoolName = rdr.GetString(9);
-            if (!rdr.IsDBNull(10) && !string.IsNullOrWhiteSpace(rdr.GetString(10))) profile.HomeroomTeacher = rdr.GetString(10);
-            if (!rdr.IsDBNull(11) && !string.IsNullOrWhiteSpace(rdr.GetString(11))) profile.AcademicYear = rdr.GetString(11);
+                profile = new StudentProfileDto
+                {
+                    Id = !rdr.IsDBNull(4) ? rdr.GetGuid(4) : Guid.Empty,
+                    UserId = userId,
+                    FullName = !string.IsNullOrWhiteSpace(studentFullName) ? studentFullName : profileFullName,
+                    Phone = !rdr.IsDBNull(1) ? rdr.GetString(1) : null,
+                    AvatarUrl = !rdr.IsDBNull(2) ? rdr.GetString(2) : null,
+                    Email = email,
+                    StudentEmail = email ?? string.Empty,
+                    StudentCode = studentCode,
+                    DateOfBirth = !rdr.IsDBNull(7) ? rdr.GetDateTime(7) : null,
+                    AdmissionDate = !rdr.IsDBNull(8) ? rdr.GetDateTime(8) : null,
+                    Status = normalizedStatus,
+                    ClassName = !rdr.IsDBNull(10) ? rdr.GetString(10) : string.Empty,
+                    GradeLevel = !rdr.IsDBNull(11) ? $"Khối {rdr.GetValue(11)}" : string.Empty,
+                    SchoolName = !rdr.IsDBNull(12) ? rdr.GetString(12) : string.Empty,
+                    HomeroomTeacher = !rdr.IsDBNull(13) ? rdr.GetString(13) : string.Empty,
+                    AcademicYear = !rdr.IsDBNull(14) ? rdr.GetString(14) : string.Empty,
+                    AccountSecurity = new StudentAccountSecurityDto
+                    {
+                        Username = studentCode,
+                        LoginEmail = email ?? string.Empty,
+                        GoogleEmail = email ?? string.Empty,
+                        IsVerified = !string.IsNullOrWhiteSpace(email)
+                    }
+                };
+            }
         }
 
-        await rdr.CloseAsync();
+        if (profile == null)
+        {
+            return null;
+        }
 
         try
         {
@@ -1105,19 +955,7 @@ public class StudentPortalService : IStudentPortalService
 
     public async Task<StudentDashboardDto> GetDashboardAsync(Guid userId, CancellationToken ct = default)
     {
-        await EnsureStudentDataAsync(userId, ct);
-
-        var profile = await GetProfileAsync(userId, ct);
-        if (profile == null || string.IsNullOrWhiteSpace(profile.FullName))
-        {
-            profile ??= new StudentProfileDto();
-            profile.FullName = "Nguyễn Minh Anh";
-            profile.StudentCode = "HS230145";
-            profile.ClassName = "11A1";
-            profile.AcademicYear = "2025 – 2026";
-            profile.SchoolName = "Trường THPT Chuyên “Học Lại”";
-            profile.HomeroomTeacher = "Cô Phạm Minh Thư";
-        }
+        var profile = await GetProfileAsync(userId, ct) ?? new StudentProfileDto { UserId = userId };
 
         List<TimetableItemDto> todayTimetable;
         if (_useDemoTimetable)
@@ -1167,18 +1005,49 @@ public class StudentPortalService : IStudentPortalService
 
     public async Task<StudentClassDto?> GetClassInfoAsync(Guid userId, CancellationToken ct = default)
     {
-        var profile = await GetProfileAsync(userId, ct);
+        if (userId == Guid.Empty) return null;
+
+        var conn = _dbContext.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            SELECT c.id as class_id, c.name as class_name,
+                   gl.grade_number, ay.name as academic_year_name,
+                   st.full_name as homeroom_teacher_name,
+                   (SELECT COUNT(*) FROM public.class_enrollments ce2
+                    WHERE ce2.class_id = c.id AND ce2.status = 'active') as total_students
+            FROM public.students s
+            LEFT JOIN public.class_enrollments ce ON ce.student_id = s.id AND ce.status = 'active'
+            LEFT JOIN public.classes c ON c.id = ce.class_id
+            LEFT JOIN public.grade_levels gl ON gl.id = c.grade_level_id
+            LEFT JOIN public.academic_years ay ON ay.id = c.academic_year_id
+            LEFT JOIN public.staff st ON st.id = c.homeroom_staff_id
+            WHERE s.user_id = @userId
+            LIMIT 1;";
+
+        var pUser = cmd.CreateParameter();
+        pUser.ParameterName = "userId";
+        pUser.Value = userId;
+        cmd.Parameters.Add(pUser);
+
+        await using var rdr = await cmd.ExecuteReaderAsync(ct);
+        if (!await rdr.ReadAsync(ct))
+        {
+            return null;
+        }
+
         return new StudentClassDto
         {
-            ClassId = Guid.NewGuid(),
-            ClassName = profile?.ClassName ?? "11A1",
-            GradeLevel = profile?.GradeLevel ?? "Khối 11",
-            AcademicYear = profile?.AcademicYear ?? "2025 – 2026",
-            HomeroomTeacherName = profile?.HomeroomTeacher ?? "Cô Lê Thị Mai",
-            HomeroomTeacherPhone = "0987654321",
-            HomeroomTeacherEmail = "gvcn.11a1@nguyentrai.edu.vn",
-            TotalStudents = 42,
-            RoomName = "Phòng A203 - Tầng 2 Dãy A"
+            ClassId = !rdr.IsDBNull(0) ? rdr.GetGuid(0) : Guid.Empty,
+            ClassName = !rdr.IsDBNull(1) ? rdr.GetString(1) : string.Empty,
+            GradeLevel = !rdr.IsDBNull(2) ? $"Khối {rdr.GetValue(2)}" : string.Empty,
+            AcademicYear = !rdr.IsDBNull(3) ? rdr.GetString(3) : string.Empty,
+            HomeroomTeacherName = !rdr.IsDBNull(4) ? rdr.GetString(4) : string.Empty,
+            HomeroomTeacherPhone = null,
+            HomeroomTeacherEmail = null,
+            TotalStudents = !rdr.IsDBNull(5) ? Convert.ToInt32(rdr.GetValue(5)) : 0,
+            RoomName = string.Empty
         };
     }
 

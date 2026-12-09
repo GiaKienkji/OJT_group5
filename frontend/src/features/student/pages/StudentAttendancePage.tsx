@@ -28,9 +28,11 @@ import {
   CalendarX,
   History,
   Bell,
-  Download
+  Download,
+  Paperclip
 } from 'lucide-react';
 import { studentApi } from '../services/studentApi';
+import { useStudentProfile } from '../hooks/useStudentProfile';
 import { studentToast } from '../components/StudentFeedbackHost';
 import {
   AttendanceSummary,
@@ -72,6 +74,13 @@ export const StudentAttendancePage: React.FC = () => {
   const [leaveSuccessMsg, setLeaveSuccessMsg] = useState<string | null>(null);
 
   // Leave Form state
+  const { profile: studentProfile } = useStudentProfile();
+  const displayStudentName = studentProfile?.fullName || 'Học sinh';
+  const displayStudentCode = studentProfile?.studentCode || 'HS';
+  const displayClassName = studentProfile?.className || '';
+  const displayHomeroomTeacher = studentProfile?.homeroomTeacher || (displayClassName ? `GVCN Lớp ${displayClassName}` : 'Giáo viên chủ nhiệm');
+  const displayGuardianName = studentProfile?.guardians?.[0]?.fullName || 'Phụ huynh học sinh';
+
   const [leaveDate, setLeaveDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [leaveSessionType, setLeaveSessionType] = useState<'full_day' | 'morning' | 'afternoon' | 'custom'>('full_day');
   const [leavePeriodRange, setLeavePeriodRange] = useState('Tiết 1 – Tiết 5');
@@ -79,6 +88,7 @@ export const StudentAttendancePage: React.FC = () => {
   const [leaveReason, setLeaveReason] = useState('');
   const [leaveParentPhone, setLeaveParentPhone] = useState('0912 345 678');
   const [leaveNote, setLeaveNote] = useState('');
+  const [leaveAttachment, setLeaveAttachment] = useState<File | null>(null);
 
   // Attendance Dispute / Khiếu nại state
   const [isDisputeModalOpen, setIsDisputeModalOpen] = useState(false);
@@ -197,7 +207,7 @@ export const StudentAttendancePage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', `Bao_cao_chuyen_can_HS230145_${selectedMonth.replace('/', '_')}.csv`);
+    link.setAttribute('download', `Bao_cao_chuyen_can_${displayStudentCode}_${selectedMonth.replace('/', '_')}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -218,15 +228,22 @@ export const StudentAttendancePage: React.FC = () => {
       else if (leaveSessionType === 'afternoon') periodRangeText = 'Buổi chiều (Tiết 6 – 10)';
       else if (leaveSessionType === 'custom') periodRangeText = leavePeriodRange.trim() || 'Theo tiết cụ thể';
 
+      let attachmentNote = leaveNote.trim();
+      if (leaveAttachment) {
+        const uploaded = await studentApi.uploadFile(leaveAttachment, 'general');
+        const attachText = `Đính kèm: ${uploaded.fileName || leaveAttachment.name}${uploaded.url ? ` (${uploaded.url})` : ''}`;
+        attachmentNote = attachmentNote ? `${attachmentNote} • ${attachText}` : attachText;
+      }
+
       const input: CreateStudentLeaveRequestInput = {
         reason: leaveReason.trim(),
         reasonCategory: leaveCategory,
         date: leaveDate,
         periodRange: periodRangeText,
         subjectName: 'Nghỉ học',
-        teacherName: 'GVCN Lớp 11A1',
+        teacherName: displayHomeroomTeacher,
         parentPhone: leaveParentPhone.trim(),
-        note: leaveNote.trim() || undefined
+        note: attachmentNote || undefined
       };
 
       const newReq = await studentApi.createLeaveRequest(input);
@@ -237,6 +254,7 @@ export const StudentAttendancePage: React.FC = () => {
         setLeaveSuccessMsg(null);
         setLeaveReason('');
         setLeaveNote('');
+        setLeaveAttachment(null);
       }, 1500);
     } catch (err: any) {
       studentToast(err.message || 'Có lỗi xảy ra khi gửi đơn xin nghỉ phép.', 'error');
@@ -1641,13 +1659,13 @@ export const StudentAttendancePage: React.FC = () => {
         {/* Student Info Box */}
         <div className="grid grid-cols-2 gap-4 p-4 border border-slate-300 rounded-lg text-xs mb-6">
           <div className="space-y-1">
-            <p><span className="font-bold text-slate-700">Họ và tên học sinh:</span> <span className="font-black text-slate-900 uppercase">Nguyễn Minh Anh</span></p>
-            <p><span className="font-bold text-slate-700">Mã học sinh:</span> <span className="font-mono font-bold">HS230145</span></p>
-            <p><span className="font-bold text-slate-700">Lớp:</span> 11A1 (Năm học 2025 – 2026)</p>
+            <p><span className="font-bold text-slate-700">Họ và tên học sinh:</span> <span className="font-black text-slate-900 uppercase">{displayStudentName}</span></p>
+            <p><span className="font-bold text-slate-700">Mã học sinh:</span> <span className="font-mono font-bold">{displayStudentCode}</span></p>
+            <p><span className="font-bold text-slate-700">Lớp:</span> {displayClassName || '—'} (Năm học {selectedAcademicYear})</p>
           </div>
           <div className="space-y-1">
             <p><span className="font-bold text-slate-700">Kỳ học:</span> {filterType === 'month' ? `Tháng ${selectedMonth}` : filterType === 'semester' ? (selectedSemester === 'hk2' ? 'Học kỳ II' : 'Học kỳ I') : selectedAcademicYear}</p>
-            <p><span className="font-bold text-slate-700">Giáo viên chủ nhiệm:</span> GVCN Lớp 11A1</p>
+            <p><span className="font-bold text-slate-700">Giáo viên chủ nhiệm:</span> {displayHomeroomTeacher}</p>
             <p><span className="font-bold text-slate-700">Đánh giá an toàn:</span> <span className="font-bold text-emerald-800">{safetyStatus.label}</span></p>
           </div>
         </div>
@@ -1720,19 +1738,19 @@ export const StudentAttendancePage: React.FC = () => {
             <p className="font-bold uppercase text-slate-800">HỌC SINH</p>
             <p className="italic text-slate-500 text-[11px]">(Ký và ghi rõ họ tên)</p>
             <div className="h-20" />
-            <p className="font-bold text-slate-900">Nguyễn Minh Anh</p>
+            <p className="font-bold text-slate-900">{displayStudentName}</p>
           </div>
           <div>
             <p className="font-bold uppercase text-slate-800">PHỤ HUYNH HỌC SINH</p>
             <p className="italic text-slate-500 text-[11px]">(Ký và ghi rõ họ tên)</p>
             <div className="h-20" />
-            <p className="font-bold text-slate-900">Nguyễn Văn Bình</p>
+            <p className="font-bold text-slate-900">{displayGuardianName}</p>
           </div>
           <div>
             <p className="font-bold uppercase text-slate-800">GIÁO VIÊN CHỦ NHIỆM</p>
             <p className="italic text-slate-500 text-[11px]">(Ký và xác nhận)</p>
             <div className="h-20" />
-            <p className="font-bold text-slate-900">GVCN Lớp 11A1</p>
+            <p className="font-bold text-slate-900">{displayHomeroomTeacher}</p>
           </div>
         </div>
       </div>
@@ -1753,7 +1771,7 @@ export const StudentAttendancePage: React.FC = () => {
                     Tạo đơn xin nghỉ phép
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Gửi yêu cầu xin nghỉ buổi học hoặc tiết học đến GVCN Lớp 11A1
+                    Gửi yêu cầu xin nghỉ buổi học hoặc tiết học đến GVCN lớp chủ nhiệm
                   </p>
                 </div>
               </div>
@@ -1900,6 +1918,39 @@ export const StudentAttendancePage: React.FC = () => {
                 />
               </div>
 
+              {/* Attachment Upload */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Giấy khám bệnh / Minh chứng đính kèm (tùy chọn)
+                </label>
+                <label className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 hover:bg-blue-50/40 hover:border-blue-300 transition-colors cursor-pointer text-xs text-slate-600">
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <Paperclip className="w-4 h-4 text-blue-600 shrink-0" />
+                    <span className="truncate font-medium">
+                      {leaveAttachment ? leaveAttachment.name : 'Chọn tệp ảnh hoặc PDF (tối đa 5MB)...'}
+                    </span>
+                  </span>
+                  {leaveAttachment && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setLeaveAttachment(null);
+                      }}
+                      className="text-rose-500 hover:text-rose-700 font-bold shrink-0"
+                    >
+                      Xóa
+                    </button>
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*,.pdf,.doc,.docx"
+                    onChange={(e) => setLeaveAttachment(e.target.files?.[0] || null)}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
               {/* Buttons */}
               <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
                 <button
@@ -1939,7 +1990,7 @@ export const StudentAttendancePage: React.FC = () => {
                     Lịch sử đơn xin nghỉ phép
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Theo dõi trạng thái xét duyệt từ Giáo viên chủ nhiệm Lớp 11A1
+                    Theo dõi trạng thái xét duyệt từ Giáo viên chủ nhiệm lớp
                   </p>
                 </div>
               </div>
@@ -2062,7 +2113,7 @@ export const StudentAttendancePage: React.FC = () => {
                     Khiếu nại / Báo sai điểm danh
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Gửi yêu cầu đính chính đến Giáo viên bộ môn &amp; GVCN Lớp 11A1
+                    Gửi yêu cầu đính chính đến Giáo viên bộ môn &amp; GVCN lớp
                   </p>
                 </div>
               </div>
@@ -2202,7 +2253,7 @@ export const StudentAttendancePage: React.FC = () => {
                     Lịch sử khiếu nại điểm danh
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Theo dõi kết quả xác minh và phản hồi từ Ban Giám Thị &amp; GVCN Lớp 11A1
+                    Theo dõi kết quả xác minh và phản hồi từ Ban Giám Thị &amp; GVCN lớp
                   </p>
                 </div>
               </div>
@@ -2346,7 +2397,7 @@ export const StudentAttendancePage: React.FC = () => {
                     Thông báo Chuyên cần &amp; Cảnh báo
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Cập nhật thời gian thực từ Cổng học sinh &amp; GVCN Lớp 11A1
+                    Cập nhật thời gian thực từ Cổng học sinh &amp; {displayHomeroomTeacher}
                   </p>
                 </div>
               </div>

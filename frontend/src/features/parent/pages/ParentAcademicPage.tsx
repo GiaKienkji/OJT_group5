@@ -37,10 +37,31 @@ interface ParentAcademicPageProps {
 export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNavigate }) => {
   const { selectedChild, childrenList, setSelectedChild } = useSelectedChild();
 
-  // Navigation tab
-  const [activeTab, setActiveTab] = useState<'grades' | 'timetable' | 'exams' | 'evaluations' | 'homework'>('grades');
+  // Navigation tab (supports deep-linking via ?tab=timetable | exams | evaluations | homework)
+  const [activeTab, setActiveTab] = useState<'grades' | 'timetable' | 'exams' | 'evaluations' | 'homework'>(() => {
+    const param = new URLSearchParams(window.location.search).get('tab');
+    if (param === 'timetable' || param === 'exams' || param === 'evaluations' || param === 'homework') {
+      return param;
+    }
+    return 'grades';
+  });
   const [homeworkFilter, setHomeworkFilter] = useState<'all' | 'pending' | 'submitted'>('all');
-  const [remindedHwIds, setRemindedHwIds] = useState<Record<string, boolean>>({});
+  const [remindedHwIds, setRemindedHwIds] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem('soms_parent_reminded_hw');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('soms_parent_reminded_hw', JSON.stringify(remindedHwIds));
+    } catch {
+      // ignore
+    }
+  }, [remindedHwIds]);
 
   // Filters state
   const [selectedYear, setSelectedYear] = useState('2025 – 2026');
@@ -667,21 +688,21 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
                         fill="none"
                         d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                       />
-                      {/* Green segment (66.7%) */}
+                      {/* Green segment (Tốt) */}
                       <path
                         className="text-emerald-500"
-                        strokeDasharray="66.7, 100"
+                        strokeDasharray={`${totPct}, 100`}
                         strokeWidth="4"
                         strokeLinecap="round"
                         stroke="currentColor"
                         fill="none"
                         d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                       />
-                      {/* Blue segment (33.3%) */}
+                      {/* Blue segment (Khá) */}
                       <path
                         className="text-blue-500"
-                        strokeDasharray="33.3, 100"
-                        strokeDashoffset="-66.7"
+                        strokeDasharray={`${khaPct}, 100`}
+                        strokeDashoffset={`-${totPct}`}
                         strokeWidth="4"
                         strokeLinecap="round"
                         stroke="currentColor"
@@ -695,7 +716,7 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
                     </div>
                   </div>
 
-                  {/* Legend matching image */}
+                  {/* Legend */}
                   <div className="space-y-1.5 text-xs">
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 shrink-0" />
@@ -705,13 +726,13 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
                       <span className="w-2.5 h-2.5 rounded-sm bg-blue-500 shrink-0" />
                       <span className="text-slate-700 font-semibold">Khá: {khaPct}% ({khaSubjects} môn)</span>
                     </div>
-                    <div className="flex items-center gap-2 text-slate-400">
+                    <div className="flex items-center gap-2 text-slate-500">
                       <span className="w-2.5 h-2.5 rounded-sm bg-slate-300 shrink-0" />
-                      <span>Đạt: 0% ({datSubjects} môn)</span>
+                      <span>Đạt: {totCount > 0 ? Math.round((datSubjects / totCount) * 100) : 0}% ({datSubjects} môn)</span>
                     </div>
-                    <div className="flex items-center gap-2 text-slate-400">
+                    <div className="flex items-center gap-2 text-slate-500">
                       <span className="w-2.5 h-2.5 rounded-sm bg-slate-200 shrink-0" />
-                      <span>Chưa đạt: 0% ({chuaDatSubjects} môn)</span>
+                      <span>Chưa đạt: {totCount > 0 ? Math.round((chuaDatSubjects / totCount) * 100) : 0}% ({chuaDatSubjects} môn)</span>
                     </div>
                   </div>
                 </div>
@@ -830,12 +851,14 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
 
               {/* Exam items matching screenshot */}
               <div className="space-y-3">
-                {exams.map((ex, idx) => {
+                {exams.map((ex) => {
                   const dateParts = ex.examDate.split('/');
-                  const dayStr = dateParts[0] || '12';
-                  const monthStr = dateParts[1] || '11';
-                  const weekdayLabels = ['Thứ Tư', 'Thứ Sáu', 'Thứ Hai', 'Thứ Ba'];
-                  const weekdayText = weekdayLabels[idx % weekdayLabels.length];
+                  const dayStr = dateParts[0] || '--';
+                  const monthStr = dateParts[1] || '--';
+                  const yearNum = Number(dateParts[2]) || new Date().getFullYear();
+                  const parsedDate = new Date(yearNum, (Number(monthStr) || 1) - 1, Number(dayStr) || 1);
+                  const viDays = ['CN', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+                  const weekdayText = Number.isNaN(parsedDate.getTime()) ? 'Lịch thi' : viDays[parsedDate.getDay()];
 
                   return (
                     <div key={ex.id} className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 hover:bg-blue-50/50 transition-colors border border-slate-100">
@@ -987,8 +1010,12 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
                     <td className="py-2.5 px-3 text-slate-600">{ex.durationMinutes} phút</td>
                     <td className="py-2.5 px-3 text-slate-600 font-semibold">{ex.roomName}</td>
                     <td className="py-2.5 px-3">
-                      <span className="px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full font-bold text-[10px]">
-                        Sắp diễn ra
+                      <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                        ex.status === 'completed'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-blue-100 text-blue-700'
+                      }`}>
+                        {ex.status === 'completed' ? 'Đã hoàn thành' : 'Sắp diễn ra'}
                       </span>
                     </td>
                   </tr>
@@ -1062,30 +1089,51 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
 
       {/* 8. TAB 5: BÀI TẬP VỀ NHÀ & TIẾN ĐỘ ÔN THI */}
       {activeTab === 'homework' && (() => {
-        const homeworkList = [
+        const syncedAssignments = (() => {
+          try {
+            const raw = localStorage.getItem('soms_student_assignments_state');
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed) || parsed.length === 0) return null;
+            return parsed.map((a: any) => ({
+              id: a.id,
+              subject: a.subjectName || 'Môn học',
+              teacher: a.teacherName || 'Giáo viên bộ môn',
+              title: a.title,
+              dueDate: a.deadline ? new Date(a.deadline).toLocaleDateString('vi-VN') : '—',
+              status: (a.isSubmitted ? 'submitted' : 'pending') as 'pending' | 'submitted',
+              grade: a.grade,
+              teacherFeedback: a.teacherFeedback
+            }));
+          } catch {
+            return null;
+          }
+        })();
+
+        const homeworkList = syncedAssignments || [
           {
             id: 'hw-1',
             subject: subjectsList[0]?.subjectName || 'Toán học',
-            teacher: subjectsList[0]?.teacherName || 'Thầy Nguyễn Văn Hùng',
-            title: 'Bài tập Chương 3: Hình học không gian & Mặt phẳng',
-            dueDate: '20/11/2026',
+            teacher: subjectsList[0]?.teacherName || 'Thầy Trần Quốc Huy',
+            title: 'Bài tập Chương 3: Đạo hàm và Ứng dụng tiếp tuyến',
+            dueDate: '12/12/2026',
             status: 'pending' as const
           },
           {
             id: 'hw-2',
             subject: subjectsList[1]?.subjectName || 'Ngữ văn',
-            teacher: subjectsList[1]?.teacherName || 'Cô Trần Thị Mai',
-            title: 'Viết bài nghị luận xã hội (600 chữ)',
-            dueDate: '21/11/2026',
-            status: 'pending' as const
+            teacher: subjectsList[1]?.teacherName || 'Cô Lê Thị Mai',
+            title: 'Phân tích vẻ đẹp nhân vật Chí Phèo',
+            dueDate: '05/12/2026',
+            status: 'submitted' as const
           },
           {
             id: 'hw-3',
             subject: subjectsList[2]?.subjectName || 'Tiếng Anh',
-            teacher: subjectsList[2]?.teacherName || 'Cô Phạm Thu Trang',
-            title: 'Unit 4: Reading & Vocabulary Practice',
-            dueDate: '17/11/2026',
-            status: 'submitted' as const
+            teacher: subjectsList[2]?.teacherName || 'Cô Phạm Minh Thư',
+            title: 'Unit 5 Writing: Essay on Global Warming Solutions',
+            dueDate: '10/12/2026',
+            status: 'pending' as const
           }
         ];
 

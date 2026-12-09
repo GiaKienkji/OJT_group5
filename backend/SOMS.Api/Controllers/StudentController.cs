@@ -76,11 +76,14 @@ public class StudentController : ControllerBase
     /// Tra cứu thông tin hồ sơ của học sinh đang đăng nhập.
     /// </summary>
     [HttpGet("me")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(StudentProfileDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetProfile(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
 
         var profile = await _studentPortalService.GetProfileAsync(userId, cancellationToken);
         if (profile == null) return NotFound(new { message = "Không tìm thấy hồ sơ học sinh." });
@@ -92,11 +95,21 @@ public class StudentController : ControllerBase
     /// Xác thực mật khẩu trước khi cho phép xem thông tin nhạy cảm (CCCD, BHYT, SĐT) trong hồ sơ học sinh.
     /// </summary>
     [HttpPost("profile/verify-password")]
+    [Authorize(Roles = "student,system_admin")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> VerifyProfilePassword(
-        [FromBody] VerifyProfilePasswordInput input,
+        [FromBody] VerifyProfilePasswordInput? input,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (input == null || string.IsNullOrWhiteSpace(input.Password))
+        {
+            return BadRequest(new { verified = false, message = "Vui lòng nhập mật khẩu để xác thực." });
+        }
+
         var ok = await _studentPortalService.VerifyProfilePasswordAsync(userId, input.Password, cancellationToken);
         if (!ok)
         {
@@ -110,7 +123,10 @@ public class StudentController : ControllerBase
     /// Dữ liệu tổng hợp trang Dashboard cho học sinh: Thời khóa biểu hôm nay, tỷ lệ chuyên cần, kỳ thi sắp tới, thông báo mới.
     /// </summary>
     [HttpGet("dashboard")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(StudentDashboardDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetDashboard(CancellationToken cancellationToken)
     {
         if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
@@ -123,12 +139,18 @@ public class StudentController : ControllerBase
     /// Tra cứu thông tin lớp học và giáo viên chủ nhiệm.
     /// </summary>
     [HttpGet("class")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(StudentClassDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetClassInfo(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
 
         var classInfo = await _studentPortalService.GetClassInfoAsync(userId, cancellationToken);
+        if (classInfo == null) return NotFound(new { message = "Không tìm thấy thông tin lớp học của học sinh." });
+
         return Ok(classInfo);
     }
 
@@ -136,7 +158,11 @@ public class StudentController : ControllerBase
     /// Tra cứu thời khóa biểu của học sinh (theo ngày hoặc cả tuần, có thể lọc buổi sáng/buổi chiều).
     /// </summary>
     [HttpGet("timetable")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<TimetableItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetTimetable(
         [FromQuery] int? weekday,
         [FromQuery] string? session,
@@ -145,8 +171,22 @@ public class StudentController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (weekday.HasValue && (weekday.Value < 2 || weekday.Value > 8))
+        {
+            return BadRequest(new { message = "Thứ trong tuần không hợp lệ (chỉ chấp nhận từ 2 đến 8)." });
+        }
+        if (!string.IsNullOrWhiteSpace(session) &&
+            !string.Equals(session.Trim(), "morning", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(session.Trim(), "afternoon", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { message = "Buổi học không hợp lệ (chỉ chấp nhận 'morning' hoặc 'afternoon')." });
+        }
+        if (weekNo.HasValue && (weekNo.Value < 1 || weekNo.Value > 52))
+        {
+            return BadRequest(new { message = "Số tuần học không hợp lệ (chỉ chấp nhận từ 1 đến 52)." });
+        }
 
-        var timetable = await _studentPortalService.GetTimetableAsync(userId, weekday, session, weekNo, semester, cancellationToken);
+        var timetable = await _studentPortalService.GetTimetableAsync(userId, weekday, session?.Trim(), weekNo, semester, cancellationToken);
         return Ok(timetable);
     }
 
@@ -154,7 +194,10 @@ public class StudentController : ControllerBase
     /// Danh sách thông báo thay đổi lịch học, dạy thay và chuyển phòng học.
     /// </summary>
     [HttpGet("timetable/changes")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<TimetableChangeNotificationDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetTimetableChanges(CancellationToken cancellationToken)
     {
         if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
@@ -163,16 +206,43 @@ public class StudentController : ControllerBase
         return Ok(changes);
     }
 
+    private static bool IsValidMonthFilter(string? month)
+    {
+        if (string.IsNullOrWhiteSpace(month)) return true;
+        var trimmed = month.Trim();
+        if (trimmed.Equals("all", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("tất cả", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        if (int.TryParse(trimmed, out var m)) return m >= 1 && m <= 12;
+        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^\d{4}-(0[1-9]|1[0-2])$")) return true;
+        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^Tháng\s*(0?[1-9]|1[0-2])(\/\d{4})?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+        return false;
+    }
+
     /// <summary>
     /// Báo cáo thống kê chuyên cần và lịch sử điểm danh.
     /// </summary>
     [HttpGet("attendance")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(AttendanceSummaryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetAttendance([FromQuery] string? semester, [FromQuery] string? month, [FromQuery] string? academicYear, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (!IsValidSemesterFilter(semester))
+        {
+            return BadRequest(new { message = "Bộ lọc học kỳ không hợp lệ (chấp nhận Học kỳ I, Học kỳ II, Cả năm)." });
+        }
+        if (!IsValidMonthFilter(month))
+        {
+            return BadRequest(new { message = "Bộ lọc tháng không hợp lệ (chấp nhận 1–12 hoặc YYYY-MM)." });
+        }
 
-        var attendance = await _studentPortalService.GetAttendanceAsync(userId, semester, month, academicYear, cancellationToken);
+        var attendance = await _studentPortalService.GetAttendanceAsync(userId, semester?.Trim(), month?.Trim(), academicYear?.Trim(), cancellationToken);
         return Ok(attendance);
     }
 
@@ -180,10 +250,13 @@ public class StudentController : ControllerBase
     /// Danh sách khiếu nại báo sai điểm danh của học sinh gửi tới GVCN & Giám thị.
     /// </summary>
     [HttpGet("attendance/disputes")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<StudentAttendanceDisputeDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetAttendanceDisputes(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var disputes = await _studentPortalService.GetAttendanceDisputesAsync(userId, cancellationToken);
         return Ok(disputes);
     }
@@ -192,11 +265,14 @@ public class StudentController : ControllerBase
     /// Gửi khiếu nại / báo sai trạng thái điểm danh cho một buổi học hoặc tiết học.
     /// </summary>
     [HttpPost("attendance/disputes")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(StudentAttendanceDisputeDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> CreateAttendanceDispute([FromBody] CreateAttendanceDisputeInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         if (string.IsNullOrWhiteSpace(input.AttendanceDate) || string.IsNullOrWhiteSpace(input.Reason))
         {
             return BadRequest(new { message = "Vui lòng chọn ngày điểm danh và nhập rõ lý do khiếu nại." });
@@ -214,20 +290,37 @@ public class StudentController : ControllerBase
     [ProducesResponseType(typeof(StudentAttendanceDisputeDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> ResolveAttendanceDispute([FromRoute] string id, [FromBody] ResolveAttendanceDisputeInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var resolved = await _studentPortalService.ResolveAttendanceDisputeAsync(userId, id, input.Approve, input.ResolutionNote, cancellationToken);
         return Ok(resolved);
+    }
+
+    private static bool IsValidSemesterFilter(string? semester)
+    {
+        if (string.IsNullOrWhiteSpace(semester)) return true;
+        var normalized = semester.Trim().ToLowerInvariant();
+        return normalized is "học kỳ i" or "học kỳ ii" or "học kỳ 1" or "học kỳ 2"
+            or "hk1" or "hk2" or "hk i" or "hk ii" or "1" or "2" or "cả năm" or "all";
     }
 
     /// <summary>
     /// Bảng điểm tổng kết và chi tiết từng môn học theo học kỳ.
     /// </summary>
     [HttpGet("grades")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(StudentAcademicSummaryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetGrades([FromQuery] string? semester, [FromQuery] string? academicYear, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
-        var grades = await _studentPortalService.GetGradesAsync(userId, semester, academicYear, cancellationToken);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (!IsValidSemesterFilter(semester))
+        {
+            return BadRequest(new { message = "Bộ lọc học kỳ không hợp lệ (chấp nhận Học kỳ I, Học kỳ II, Cả năm)." });
+        }
+
+        var grades = await _studentPortalService.GetGradesAsync(userId, semester?.Trim(), academicYear?.Trim(), cancellationToken);
         return Ok(grades);
     }
 
@@ -235,6 +328,7 @@ public class StudentController : ControllerBase
     /// Công cụ tính toán điểm trung bình môn theo chuẩn Thông tư 22/2021/TT-BGDĐT.
     /// </summary>
     [HttpPost("grades/calculate-subject")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(CalculateSubjectGradeResultDto), StatusCodes.Status200OK)]
     public IActionResult CalculateSubjectAverage([FromBody] CalculateSubjectGradeInput input)
     {
@@ -254,10 +348,11 @@ public class StudentController : ControllerBase
     /// Danh sách các đơn phúc khảo điểm thi / bài kiểm tra do học sinh gửi.
     /// </summary>
     [HttpGet("grades/disputes")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<StudentGradeDisputeDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetGradeDisputes(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var disputes = await _studentPortalService.GetGradeDisputesAsync(userId, cancellationToken);
         return Ok(disputes);
     }
@@ -266,11 +361,12 @@ public class StudentController : ControllerBase
     /// Gửi đơn phúc khảo / khiếu nại điểm thi cho một môn học cụ thể.
     /// </summary>
     [HttpPost("grades/disputes")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(StudentGradeDisputeDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateGradeDispute([FromBody] CreateGradeDisputeInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         if (string.IsNullOrWhiteSpace(input.SubjectCode) || string.IsNullOrWhiteSpace(input.Reason))
         {
             return BadRequest(new { message = "Vui lòng chọn môn học và nhập rõ lý do xin phúc khảo điểm." });
@@ -284,11 +380,12 @@ public class StudentController : ControllerBase
     /// Hủy đơn phúc khảo điểm (khi đơn vẫn đang ở trạng thái chờ xét duyệt).
     /// </summary>
     [HttpDelete("grades/disputes/{id}")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> CancelGradeDispute(Guid id, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var success = await _studentPortalService.CancelGradeDisputeAsync(userId, id, cancellationToken);
         if (!success)
         {
@@ -302,10 +399,11 @@ public class StudentController : ControllerBase
     /// Giả lập điểm số học tập (What-If Analysis) để dự báo điểm trung bình và xếp loại học lực.
     /// </summary>
     [HttpPost("grades/simulate")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(SimulateGradesResultDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> SimulateGrades([FromBody] SimulateGradesInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var result = await _studentPortalService.SimulateGradesAsync(userId, input, cancellationToken);
         return Ok(result);
     }
@@ -314,11 +412,17 @@ public class StudentController : ControllerBase
     /// Cảnh báo học tập thông minh (môn học tiệm cận rớt hạng, cơ hội bứt phá học lực, môn cần cải thiện).
     /// </summary>
     [HttpGet("grades/alerts")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<AcademicAlertDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAcademicAlerts([FromQuery] string? semester, [FromQuery] string? academicYear, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
-        var alerts = await _studentPortalService.GetAcademicAlertsAsync(userId, semester, academicYear, cancellationToken);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (!IsValidSemesterFilter(semester))
+        {
+            return BadRequest(new { message = "Bộ lọc học kỳ không hợp lệ (chấp nhận Học kỳ I, Học kỳ II, Cả năm)." });
+        }
+
+        var alerts = await _studentPortalService.GetAcademicAlertsAsync(userId, semester?.Trim(), academicYear?.Trim(), cancellationToken);
         return Ok(alerts);
     }
 
@@ -326,10 +430,11 @@ public class StudentController : ControllerBase
     /// Lịch sử cập nhật / công bố điểm số của giáo viên bộ môn.
     /// </summary>
     [HttpGet("grades/history")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<GradeUpdateLogDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetGradeUpdateHistory(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var history = await _studentPortalService.GetGradeUpdateHistoryAsync(userId, cancellationToken);
         return Ok(history);
     }
@@ -338,7 +443,10 @@ public class StudentController : ControllerBase
     /// Lịch kiểm tra định kỳ và thi học kỳ.
     /// </summary>
     [HttpGet("exams")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<ExamItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetExams(CancellationToken cancellationToken)
     {
         if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
@@ -350,7 +458,10 @@ public class StudentController : ControllerBase
     /// Báo cáo tổng hợp lịch thi, thống kê và chi tiết bài kiểm tra theo học kỳ và năm học.
     /// </summary>
     [HttpGet("exams/summary")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(ExamScheduleSummaryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetExamScheduleSummary(
         [FromQuery] string? semester,
         [FromQuery] string? academicYear,
@@ -1125,23 +1236,81 @@ public class StudentController : ControllerBase
     /// Gửi một yêu cầu cập nhật hoặc đính chính thông tin hồ sơ học sinh.
     /// </summary>
     [HttpPost("profile-update-requests")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(ProfileUpdateRequestDto), StatusCodes.Status200OK)]
-    public async Task<IActionResult> SubmitProfileUpdateRequest([FromBody] CreateProfileUpdateRequestInput input, CancellationToken cancellationToken)
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> SubmitProfileUpdateRequest([FromBody] CreateProfileUpdateRequestInput? input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (input == null || string.IsNullOrWhiteSpace(input.RequestContent))
+        {
+            return BadRequest(new { message = "Nội dung yêu cầu cập nhật hồ sơ không được để trống." });
+        }
+
         var result = await _studentPortalService.SubmitProfileUpdateRequestAsync(userId, input, cancellationToken);
         return Ok(result);
     }
 
     /// <summary>
-    /// Cập nhật thông tin liên hệ của học sinh (số điện thoại, địa chỉ...).
+    /// Cập nhật thông tin liên hệ được phép của học sinh (số điện thoại, địa chỉ liên hệ).
     /// </summary>
     [HttpPut("profile")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<IActionResult> UpdateContactInfo([FromBody] UpdateStudentContactDto input, CancellationToken cancellationToken)
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> UpdateContactInfo([FromBody] UpdateStudentContactDto? input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
-        await _studentPortalService.UpdateContactAsync(userId, input, cancellationToken);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (input == null)
+        {
+            return BadRequest(new { message = "Dữ liệu cập nhật không hợp lệ." });
+        }
+
+        if (!string.IsNullOrWhiteSpace(input.StudentEmail))
+        {
+            return BadRequest(new { message = "Email học sinh do nhà trường cấp và không được phép tự chỉnh sửa." });
+        }
+
+        var hasPhone = input.Phone != null;
+        var hasAddress = input.ContactAddress != null;
+        if (!hasPhone && !hasAddress)
+        {
+            return BadRequest(new { message = "Vui lòng cung cấp số điện thoại hoặc địa chỉ liên hệ cần cập nhật." });
+        }
+
+        if (hasPhone)
+        {
+            var trimmedPhone = input.Phone!.Trim();
+            if (!string.IsNullOrEmpty(trimmedPhone))
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(trimmedPhone, @"^[\d\s\+\-\(\)]{9,20}$"))
+                {
+                    return BadRequest(new { message = "Số điện thoại không đúng định dạng (cần từ 9 đến 15 chữ số)." });
+                }
+
+                var digitsCount = trimmedPhone.Count(char.IsDigit);
+                if (digitsCount < 9 || digitsCount > 15)
+                {
+                    return BadRequest(new { message = "Số điện thoại không đúng định dạng (cần từ 9 đến 15 chữ số)." });
+                }
+            }
+        }
+
+        if (hasAddress && input.ContactAddress!.Trim().Length > 300)
+        {
+            return BadRequest(new { message = "Địa chỉ liên hệ không được vượt quá 300 ký tự." });
+        }
+
+        await _studentPortalService.UpdateContactAsync(userId, new UpdateStudentContactDto
+        {
+            Phone = input.Phone?.Trim(),
+            ContactAddress = input.ContactAddress?.Trim()
+        }, cancellationToken);
+
         return Ok(new { message = "Cập nhật thông tin liên hệ thành công." });
     }
 
@@ -1149,11 +1318,15 @@ public class StudentController : ControllerBase
     /// Tải lên ảnh đại diện mới cho hồ sơ học sinh.
     /// </summary>
     [HttpPost("profile/avatar")]
+    [Authorize(Roles = "student,system_admin")]
     [RequestSizeLimit(3 * 1024 * 1024)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> UploadAvatar(IFormFile file, CancellationToken cancellationToken)
     {
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         if (file == null || file.Length == 0)
             return BadRequest(new { message = "Vui lòng chọn tệp ảnh hợp lệ." });
 
@@ -1162,7 +1335,6 @@ public class StudentController : ControllerBase
         if (!allowedExts.Contains(ext))
             return BadRequest(new { message = "Chỉ hỗ trợ định dạng ảnh JPG, PNG hoặc WEBP." });
 
-        TryGetUserId(out var userId);
         var avatarsDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "avatars");
         Directory.CreateDirectory(avatarsDir);
 
@@ -1241,11 +1413,14 @@ public class StudentController : ControllerBase
     /// Thay đổi mật khẩu tài khoản học sinh.
     /// </summary>
     [HttpPost("change-password")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         try
         {
             await _studentPortalService.ChangePasswordAsync(userId, input, cancellationToken);

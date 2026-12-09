@@ -144,7 +144,7 @@ public class ApprovalEngineService : IApprovalEngineService
         return new ApprovalRequestItemDto
         {
             Id = r.Id,
-            RequestCode = r.RequestCode,
+            RequestCode = string.IsNullOrWhiteSpace(r.RequestCode) ? $"WF-{r.Id.ToString()[..8].ToUpperInvariant()}" : r.RequestCode,
             RequestType = r.RequestType,
             RequestTypeNameVi = typeNameVi,
             RequesterId = r.RequesterId,

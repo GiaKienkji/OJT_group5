@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useId, useRef } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 
 export const fmtMoney = (n: number | string | null | undefined): string => {
@@ -60,9 +60,10 @@ export const statusLabel = (status: string): string => {
     approved: 'Đã duyệt', active: 'Đang áp dụng', draft: 'Nháp',
     available: 'Hoạt động', maintenance: 'Đang bảo trì', closed: 'Đóng',
     working: 'Hoạt động', damaged: 'Hỏng', retired: 'Thanh lý', lost: 'Mất',
-    open: 'Mở', assigned: 'Đã phân công', in_progress: 'Đang xử lý', resolved: 'Đã xử lý',
+    open: 'Mở', assigned: 'Đã phân công', in_progress: 'Đang thực hiện', resolved: 'Đã xử lý',
     completed: 'Hoàn tất', handed_over: 'Đã bàn giao', returned: 'Đã trả',
-    planned: 'Theo kế hoạch', executed: 'Đã thực hiện', refund: 'Hoàn tiền',
+    planned: 'Đã lên lịch', executed: 'Đã thực hiện', refund: 'Hoàn tiền',
+    cancelled: 'Đã hủy', canceled: 'Đã hủy',
     correction: 'Điều chỉnh', low: 'Thấp', medium: 'Trung bình', high: 'Cao', critical: 'Nghiêm trọng',
     submitted: 'Chờ duyệt', in_review: 'Đang xét duyệt', unmatched: 'Chưa khớp', reconciled: 'Đã đối soát',
     cash: 'Tiền mặt', bank_transfer: 'Chuyển khoản', gateway: 'Cổng thanh toán',
@@ -139,7 +140,7 @@ export const PrimaryButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElemen
     {...props}
     type={type}
     className={cls(
-      size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 text-sm',
+      size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 min-h-[38px] text-sm',
       'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0B4F8A] text-white font-semibold',
       'hover:bg-[#0a4481] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
       FOCUS_RING,
@@ -153,7 +154,7 @@ export const SecondaryButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElem
     {...props}
     type={type}
     className={cls(
-      size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 text-sm',
+      size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 min-h-[38px] text-sm',
       'inline-flex items-center justify-center gap-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold',
       'hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
       FOCUS_RING,
@@ -167,7 +168,7 @@ export const DangerButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement
     {...props}
     type={type}
     className={cls(
-      size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 text-sm',
+      size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 min-h-[38px] text-sm',
       'inline-flex items-center justify-center gap-1.5 rounded-xl bg-red-600 text-white font-semibold',
       'hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
       'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700',
@@ -373,12 +374,45 @@ export const ErrorBox: React.FC<{ message: string; onRetry?: () => void }> = ({ 
   </div>
 );
 
-export const Empty: React.FC<{ text?: string; hint?: string }> = ({ text = 'Chưa có dữ liệu', hint }) => (
+export const Empty: React.FC<{ text?: string; hint?: string; action?: React.ReactNode }> = ({
+  text = 'Chưa có dữ liệu',
+  hint,
+  action,
+}) => (
   <div className="py-10 px-4 text-center">
     <p className="text-sm font-medium text-slate-600">{text}</p>
     {hint && <p className="mt-1 text-xs text-slate-600">{hint}</p>}
+    {action && <div className="mt-4 flex justify-center">{action}</div>}
   </div>
 );
+
+export function useToast(durationMs = 4000) {
+  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  const clearToast = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setToast(null);
+  }, []);
+
+  const showToast = useCallback((message: string, tone: 'success' | 'error' = 'success') => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    setToast({ message, tone });
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      setToast(null);
+    }, durationMs);
+  }, [durationMs]);
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+  }, []);
+
+  return { toast, showToast, clearToast };
+}
 
 export const Toast: React.FC<{ message: string; onClose: () => void; tone?: 'success' | 'error' }> = ({ message, onClose, tone = 'success' }) => (
   <div

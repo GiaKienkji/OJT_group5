@@ -4,7 +4,7 @@ import { financeApi, FeeAssignment, FeeAssignmentFilters, FeeCampaign, LookupRes
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Select, Field, Textarea,
-  statusTone, statusLabel, fmtMoney, fmtDate, Loading, ErrorBox, Empty, Toast,
+  statusTone, statusLabel, fmtMoney, fmtDate, Loading, ErrorBox, Empty, Toast, useToast,
 } from '../../shared/ui';
 
 export const ChargesPage: React.FC = () => {
@@ -25,6 +25,7 @@ export const ChargesPage: React.FC = () => {
   const [exemptAmount, setExemptAmount] = useState('');
   const [exemptReason, setExemptReason] = useState('');
   const [exemptError, setExemptError] = useState('');
+  const [savingExemption, setSavingExemption] = useState(false);
 
   const [remindOpen, setRemindOpen] = useState(false);
   const [remindCharge, setRemindCharge] = useState<FeeAssignment | null>(null);
@@ -32,23 +33,18 @@ export const ChargesPage: React.FC = () => {
   const [remindError, setRemindError] = useState('');
   const [sendingReminder, setSendingReminder] = useState(false);
 
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const { toast, showToast, clearToast } = useToast();
 
-  const showToast = (msg: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message: msg, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
-
-  const buildQueryParams = (): FeeAssignmentFilters => {
+  const buildQueryParams = (targetFilters: FeeAssignmentFilters = filters): FeeAssignmentFilters => {
     const out: FeeAssignmentFilters = {};
-    if (filters.campaignId) out.campaignId = filters.campaignId;
-    if (filters.classId) out.classId = filters.classId;
-    if (filters.status) out.status = filters.status;
-    if (filters.overdue !== undefined) out.overdue = filters.overdue;
+    if (targetFilters.campaignId) out.campaignId = targetFilters.campaignId;
+    if (targetFilters.classId) out.classId = targetFilters.classId;
+    if (targetFilters.status) out.status = targetFilters.status;
+    if (targetFilters.overdue !== undefined) out.overdue = targetFilters.overdue;
     return out;
   };
 
-  const load = async () => {
+  const load = async (targetFilters: FeeAssignmentFilters = filters) => {
     if (!canViewCharges) {
       setLoading(false);
       return;
@@ -56,7 +52,7 @@ export const ChargesPage: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const params = buildQueryParams();
+      const params = buildQueryParams(targetFilters);
       const [data, campaignList, lk] = await Promise.all([
         debtsOnly && canTrackDebts
           ? financeApi.getDebts(params)
@@ -85,15 +81,22 @@ export const ChargesPage: React.FC = () => {
   }
 
   if (loading) return <Loading text="Đang tải khoản thu..." />;
-  if (error) return <ErrorBox message={error} onRetry={load} />;
+  if (error) return <ErrorBox message={error} onRetry={() => load()} />;
+
+  const hasFilters = Boolean(filters.campaignId || filters.classId || filters.status || filters.overdue !== undefined);
 
   const handleExemption = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!exemptCharge) return;
     const amount = Number(exemptAmount);
     if (!amount || amount <= 0) { setExemptError('Số tiền miễn giảm phải lớn hơn 0.'); return; }
+    if (amount > exemptCharge.balance) {
+      setExemptError(`Số tiền miễn giảm không được vượt quá số còn nợ (${fmtMoney(exemptCharge.balance)}).`);
+      return;
+    }
     if (!exemptReason.trim()) { setExemptError('Lý do miễn giảm là bắt buộc.'); return; }
     setExemptError('');
+    setSavingExemption(true);
     try {
       await financeApi.createExemption(exemptCharge.id, { amount, reason: exemptReason.trim() });
       setExemptOpen(false); setExemptCharge(null); setExemptAmount(''); setExemptReason('');
@@ -101,6 +104,8 @@ export const ChargesPage: React.FC = () => {
       showToast('Đã gửi yêu cầu miễn giảm.');
     } catch (e: unknown) {
       setExemptError(e instanceof Error ? e.message : 'Gửi yêu cầu thất bại.');
+    } finally {
+      setSavingExemption(false);
     }
   };
 
@@ -141,7 +146,7 @@ export const ChargesPage: React.FC = () => {
         }
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <Card>
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -184,14 +189,20 @@ export const ChargesPage: React.FC = () => {
               <option value="false">Không</option>
             </Select>
           </Field>
-          <div className="flex items-end">
-            <SecondaryButton onClick={load}>Lọc</SecondaryButton>
+          <div className="flex items-end gap-2">
+            <SecondaryButton onClick={() => load()}>Lọc</SecondaryButton>
+            {hasFilters && (
+              <SecondaryButton onClick={() => { setFilters({}); load({}); }}>Đặt lại</SecondaryButton>
+            )}
           </div>
         </div>
         {list.length === 0 ? (
           <Empty
             text={debtsOnly ? 'Không có công nợ phù hợp.' : 'Chưa có khoản thu phù hợp bộ lọc.'}
             hint="Hãy thử thay đổi bộ lọc hoặc áp dụng gói phí trong mục Chiến dịch học phí."
+            action={hasFilters ? (
+              <SecondaryButton size="sm" onClick={() => { setFilters({}); load({}); }}>Đặt lại bộ lọc</SecondaryButton>
+            ) : undefined}
           />
         ) : (
           <TableWrap label="Danh sách khoản thu và công nợ học sinh">
@@ -214,8 +225,10 @@ export const ChargesPage: React.FC = () => {
                     <Td className={`font-semibold tabular-nums ${c.balance > 0 ? 'text-red-700' : 'text-emerald-700'}`}>{fmtMoney(c.balance)}</Td>
                     <Td className="tabular-nums">{fmtDate(c.dueDate)}</Td>
                     <Td>
-                      <Badge tone={statusTone(c.status)}>{statusLabel(c.status)}</Badge>
-                      {c.overdue && <span className="text-xs text-red-700 font-semibold ml-1">QH</span>}
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Badge tone={statusTone(c.status)}>{statusLabel(c.status)}</Badge>
+                        {c.overdue && <Badge tone="red">Quá hạn</Badge>}
+                      </div>
                     </Td>
                     <Td>
                       {c.balance > 0 && canTrackDebts && (
@@ -266,7 +279,7 @@ export const ChargesPage: React.FC = () => {
           </Field>
           <div className="flex justify-end gap-2">
             <SecondaryButton type="button" onClick={() => setExemptOpen(false)}>Hủy</SecondaryButton>
-            <PrimaryButton type="submit">Gửi yêu cầu</PrimaryButton>
+            <PrimaryButton type="submit" disabled={savingExemption}>{savingExemption ? 'Đang gửi...' : 'Gửi yêu cầu'}</PrimaryButton>
           </div>
         </form>
       </Modal>

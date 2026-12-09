@@ -12,7 +12,7 @@ import {
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Input, Select, Field,
-  statusTone, statusLabel, fmtDate, Loading, ErrorBox, Empty, Toast,
+  statusTone, statusLabel, fmtDate, Loading, ErrorBox, Empty, Toast, useToast,
 } from '../../shared/ui';
 
 const STATUS_ISSUED = 'issued';
@@ -61,12 +61,7 @@ export const FeeCampaignsPage: React.FC = () => {
   const [applyError, setApplyError] = useState('');
   const [applyResult, setApplyResult] = useState<{ createdCount: number; duplicateCount: number } | null>(null);
 
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
-
-  const showToast = (msg: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ message: msg, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
+  const { toast, showToast, clearToast } = useToast();
 
   const load = async () => {
     if (!canManage) {
@@ -337,7 +332,7 @@ export const FeeCampaignsPage: React.FC = () => {
         }
       />
 
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} tone={toast.tone} />}
+      {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <Card className="lg:col-span-2">
@@ -456,7 +451,7 @@ export const FeeCampaignsPage: React.FC = () => {
       <Modal title={`Quy định phí: ${selectedCampaign?.name ?? ''}`} onClose={() => setRuleOpen(false)} open={ruleOpen}>
         <div className="space-y-4">
           {ruleError && <ErrorBox message={ruleError} />}
-          <p className="text-sm text-slate-500">Mức phí áp dụng cho mỗi loại phí theo khối hoặc lớp cụ thể.</p>
+          <p className="text-sm text-slate-600">Mức phí áp dụng cho mỗi loại phí theo khối hoặc lớp cụ thể.</p>
           <div className="space-y-3">
             {ruleRows.map((r, i) => (
               <div key={i} className="rounded-xl border border-slate-200 p-3 space-y-2">

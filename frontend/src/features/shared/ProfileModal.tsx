@@ -71,10 +71,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ open, onClose, scope
       {loading ? (
         <Loading text="Đang tải thông tin tài khoản..." />
       ) : (
-        <form onSubmit={handleSave} className="space-y-4">
+        <form noValidate onSubmit={handleSave} className="space-y-4">
           {error && <ErrorBox message={error} />}
           {savedNotice && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+            <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
               {savedNotice}
             </div>
           )}

@@ -1,4 +1,5 @@
 using SOMS.Application.Common.Models;
+using SOMS.Application.Common.Security;
 using SOMS.Application.Modules.Facility.DTOs;
 using SOMS.Application.Modules.Facility.Interfaces;
 using static SOMS.Infrastructure.Services.Tv4Session;
@@ -77,10 +78,17 @@ public sealed class FacilityService : IFacilityService
         if (input is not null)
         {
             Required(input.Title, "Title"); if (input.Observations is null || input.Observations.Count == 0 || input.Observations.Any(o => o is null) || input.Observations.Select(o => o.AssetId).Distinct().Count() != input.Observations.Count) throw new ArgumentException("Unique counted observations are required.");
+            var assetIds = input.Observations.Select(o => o.AssetId).ToArray();
+            var roomIds = input.Observations.Where(o => o.ObservedRoomId.HasValue).Select(o => o.ObservedRoomId!.Value).Distinct().ToArray();
+            if (roomIds.Length > 0 && (await s.Query("SELECT id FROM public.rooms WHERE id=ANY(@ids) AND school_id=@school", ("ids", roomIds))).Count != roomIds.Length)
+                throw new KeyNotFoundException("Resource was not found in this school.");
+            var assetsById = (await s.Query("SELECT a.*,d.condition FROM public.assets a LEFT JOIN tv4.asset_details d ON d.asset_id=a.id AND d.school_id=@school WHERE a.id=ANY(@ids) AND a.school_id=@school ORDER BY a.id FOR UPDATE OF a", ("ids", assetIds)))
+                .ToDictionary(r => r.Get<Guid>("id"));
+            if (assetsById.Count != assetIds.Length) throw new KeyNotFoundException("Resource was not found in this school.");
             var key = Guid.NewGuid(); await s.Execute("INSERT INTO tv4.inventories(id,school_id,title,counted_by) VALUES(@id,@school,@title,@actor)", ("id", key), ("title", input.Title.Trim()));
             foreach (var observation in input.Observations)
             {
-                var asset = await Asset(s, observation.AssetId, true); AssetStatus(observation.Status); Required(observation.Condition, "Condition"); if (observation.ObservedRoomId.HasValue) await Room(s, observation.ObservedRoomId.Value);
+                var asset = assetsById[observation.AssetId]; AssetStatus(observation.Status); Required(observation.Condition, "Condition");
                 await s.Execute("INSERT INTO tv4.inventory_observations(inventory_id,asset_id,expected_room_id,expected_status,expected_condition,observed_room_id,condition,status,present) VALUES(@inventory,@asset,@expected,@expectedStatus,@expectedCondition,@observed,@condition,@status,@present)", ("inventory", key), ("asset", observation.AssetId), ("expected", asset.Optional<Guid>("room_id")), ("expectedStatus", asset.Text("status")), ("expectedCondition", asset.Text("condition")), ("observed", observation.ObservedRoomId), ("condition", observation.Condition.Trim()), ("status", observation.Status), ("present", observation.Present));
             }
             await s.Audit("tv4.inventories", key, "counted", null, input); id = key;
@@ -99,7 +107,10 @@ public sealed class FacilityService : IFacilityService
             if (await s.Exists("SELECT 1 FROM public.asset_loans WHERE asset_id=@id AND status IN ('requested','approved','checked_out')", ("id", input.AssetId))) throw new InvalidOperationException("An open loan already exists.");
             var id = Guid.NewGuid(); await s.Execute("INSERT INTO public.asset_loans(id,asset_id,borrower_user_id,due_at,status,notes) VALUES(@id,@asset,@actor,@due,'requested',@purpose); INSERT INTO tv4.loan_details(loan_id,school_id,purpose) VALUES(@id,@school,@purpose)", ("id", id), ("asset", input.AssetId), ("due", input.DueAt?.ToUniversalTime()), ("purpose", input.Purpose.Trim())); await s.Audit("asset_loans", id, "requested", null, input);
         }
-        return await s.Query("SELECT l.*,a.code AS asset_code,a.name AS asset_name,p.full_name AS requester_name,d.purpose,d.handover_by,d.returned_by FROM public.asset_loans l JOIN public.assets a ON a.id=l.asset_id AND a.school_id=@school JOIN public.profiles p ON p.id=l.borrower_user_id LEFT JOIN tv4.loan_details d ON d.loan_id=l.id AND d.school_id=@school ORDER BY l.requested_at DESC");
+        var ownOnly = !await s.HasAnyPermission(PermissionCodes.AssetsManage);
+        return await s.Query(
+            "SELECT l.*,a.code AS asset_code,a.name AS asset_name,p.full_name AS requester_name,d.purpose,d.handover_by,d.returned_by FROM public.asset_loans l JOIN public.assets a ON a.id=l.asset_id AND a.school_id=@school JOIN public.profiles p ON p.id=l.borrower_user_id LEFT JOIN tv4.loan_details d ON d.loan_id=l.id AND d.school_id=@school WHERE (NOT @ownOnly OR l.borrower_user_id=@actor) ORDER BY l.requested_at DESC",
+            ("ownOnly", ownOnly));
     }, ct);
     public Task<object> Handover(Guid id, HandoverInput input, CancellationToken ct) => _store.Run<object>(true, async s =>
     {
@@ -108,12 +119,29 @@ public sealed class FacilityService : IFacilityService
         if (!await s.Exists("SELECT 1 FROM public.school_memberships m JOIN public.profiles p ON p.id=m.user_id AND p.status='active' WHERE m.user_id=@borrower AND m.school_id=@school AND m.status='active' AND (m.valid_from IS NULL OR m.valid_from<=CURRENT_DATE) AND (m.valid_to IS NULL OR m.valid_to>=CURRENT_DATE)", ("borrower", loan.Get<Guid>("borrower_user_id")))) throw new InvalidOperationException("Borrower has no active membership in this school.");
         if (await s.Exists("SELECT 1 FROM public.asset_loans WHERE asset_id=@asset AND id<>@id AND status='checked_out' AND returned_at IS NULL", ("asset", asset.Get<Guid>("id")), ("id", id))) throw new InvalidOperationException("Asset is already checked out.");
         if (await s.Exists("SELECT 1 FROM public.maintenance_jobs WHERE asset_id=@id AND status IN ('planned','in_progress')", ("id", asset.Get<Guid>("id")))) throw new InvalidOperationException("Asset has unfinished repair or maintenance work.");
-        await s.Execute("UPDATE public.asset_loans SET status='checked_out',checked_out_at=now(),approved_by=COALESCE(approved_by,@actor),notes=COALESCE(@note,notes) WHERE id=@id; INSERT INTO tv4.loan_details(loan_id,school_id,purpose,handover_by) VALUES(@id,@school,@purpose,@actor) ON CONFLICT(loan_id) DO UPDATE SET handover_by=@actor", ("id", id), ("note", Optional(input.Note)), ("purpose", loan.Text("purpose") ?? loan.Text("notes") ?? "Shared loan")); await s.Audit("asset_loans", id, "handed_over", loan, input); return await Loan(s, id);
+        await s.Execute("UPDATE public.asset_loans SET status='checked_out',checked_out_at=now(),approved_by=COALESCE(approved_by,@actor),notes=COALESCE(@note,notes) WHERE id=@id; INSERT INTO tv4.loan_details(loan_id,school_id,purpose,handover_by) VALUES(@id,@school,@purpose,@actor) ON CONFLICT(loan_id) DO UPDATE SET handover_by=@actor", ("id", id), ("note", Optional(input.Note)), ("purpose", loan.Text("purpose") ?? loan.Text("notes") ?? "Shared loan"));
+        await s.Audit("asset_loans", id, "handed_over", loan, input);
+        await s.NotifyUser(
+            loan.Get<Guid>("borrower_user_id"),
+            "Thiết bị đã được bàn giao",
+            $"Yêu cầu mượn thiết bị {asset.Text("name")} ({asset.Text("code")}) đã được bàn giao.",
+            "facility",
+            new { schoolId = s.SchoolId, loanId = id, assetId = asset.Get<Guid>("id"), status = "checked_out" });
+        return await Loan(s, id);
     }, ct);
     public Task<object> Return(Guid id, AssetConditionInput input, CancellationToken ct) => _store.Run<object>(true, async s =>
     {
         var loan = await Loan(s, id); if (loan.Text("status") == "returned") return loan; if (loan.Text("status") != "checked_out") throw new InvalidOperationException("Only a checked-out loan can be returned.");
-        await SetCondition(s, loan.Get<Guid>("asset_id"), input, "returned_condition"); await s.Execute("UPDATE public.asset_loans SET status='returned',returned_at=now() WHERE id=@id; UPDATE tv4.loan_details SET returned_by=@actor WHERE loan_id=@id AND school_id=@school", ("id", id)); await s.Audit("asset_loans", id, "returned", loan, input); return await Loan(s, id);
+        var asset = await SetCondition(s, loan.Get<Guid>("asset_id"), input, "returned_condition");
+        await s.Execute("UPDATE public.asset_loans SET status='returned',returned_at=now() WHERE id=@id; UPDATE tv4.loan_details SET returned_by=@actor WHERE loan_id=@id AND school_id=@school", ("id", id));
+        await s.Audit("asset_loans", id, "returned", loan, input);
+        await s.NotifyUser(
+            loan.Get<Guid>("borrower_user_id"),
+            "Thiết bị đã được xác nhận trả",
+            $"Phiếu mượn thiết bị {asset.Text("name")} ({asset.Text("code")}) đã hoàn tất trả.",
+            "facility",
+            new { schoolId = s.SchoolId, loanId = id, assetId = loan.Get<Guid>("asset_id"), status = "returned" });
+        return await Loan(s, id);
     }, ct);
     public Task<object> Incidents(IncidentInput? input, CancellationToken ct) => _store.Run<object>(input is not null, async s =>
     {
@@ -121,7 +149,26 @@ public sealed class FacilityService : IFacilityService
         {
             await Asset(s, input.AssetId, true); Choice(input.Severity, "low", "medium", "high", "critical"); Required(input.Description, "Description"); var id = Guid.NewGuid(); await s.Execute("INSERT INTO public.asset_incidents(id,asset_id,reported_by,priority,description,status) VALUES(@id,@asset,@actor,@priority,@description,'open')", ("id", id), ("asset", input.AssetId), ("priority", input.Severity), ("description", input.Description.Trim())); await s.Audit("asset_incidents", id, "reported", null, input);
         }
-        return await s.Query("SELECT i.*,a.code AS asset_code,a.name AS asset_name,p.full_name AS reporter_name FROM public.asset_incidents i JOIN public.assets a ON a.id=i.asset_id AND a.school_id=@school JOIN public.profiles p ON p.id=i.reported_by ORDER BY i.reported_at DESC");
+        var ownOnly = !await s.HasAnyPermission(PermissionCodes.RepairsManage);
+        return await s.Query("""
+            SELECT i.*,a.code AS asset_code,a.name AS asset_name,p.full_name AS reporter_name,
+                   rj.repair_id,rj.repair_title,rj.repair_status,rj.repair_result,rj.repair_completed_at,rj.handler_name
+            FROM public.asset_incidents i
+            JOIN public.assets a ON a.id=i.asset_id AND a.school_id=@school
+            JOIN public.profiles p ON p.id=i.reported_by
+            LEFT JOIN LATERAL (
+              SELECT j.id AS repair_id,jd.title AS repair_title,j.status AS repair_status,
+                     j.result_notes AS repair_result,j.completed_at AS repair_completed_at,st.full_name AS handler_name
+              FROM public.maintenance_jobs j
+              LEFT JOIN tv4.job_details jd ON jd.job_id=j.id AND jd.school_id=@school
+              LEFT JOIN public.staff st ON st.id=j.assigned_staff_id AND st.school_id=@school
+              WHERE j.incident_id=i.id
+              ORDER BY (j.status NOT IN ('done','cancelled')) DESC,j.completed_at DESC NULLS LAST,j.started_at DESC NULLS LAST,j.scheduled_for DESC NULLS LAST,j.id DESC
+              LIMIT 1
+            ) rj ON true
+            WHERE (NOT @ownOnly OR i.reported_by=@actor)
+            ORDER BY i.reported_at DESC
+            """, ("ownOnly", ownOnly));
     }, ct);
     private static Task<Tv4Row> Incident(Tv4Session s, Guid id) => s.One("SELECT i.* FROM public.asset_incidents i JOIN public.assets a ON a.id=i.asset_id AND a.school_id=@school WHERE i.id=@id FOR UPDATE OF i", ("id", id));
     public Task<object> Severity(Guid id, SeverityInput input, CancellationToken ct) => _store.Run<object>(true, async s =>
@@ -150,13 +197,37 @@ public sealed class FacilityService : IFacilityService
     private static async Task EnsureJobDetails(Tv4Session s, Tv4Row job) => await s.Execute("INSERT INTO tv4.job_details(job_id,school_id,title) VALUES(@id,@school,@title) ON CONFLICT(job_id) DO NOTHING", ("id", job.Get<Guid>("id")), ("title", job.Text("title") ?? "Sửa chữa / bảo trì"));
     public Task<object> Handler(Guid id, HandlerInput input, CancellationToken ct) => _store.Run<object>(true, async s =>
     {
-        var job = await Job(s, id); if (job.Text("status") is "done" or "cancelled") throw new InvalidOperationException("Job is closed."); await s.One("SELECT id FROM public.staff WHERE id=@id AND school_id=@school AND employment_status='active'", ("id", input.StaffId)); await EnsureJobDetails(s, job);
-        await s.Execute("UPDATE public.maintenance_jobs SET assigned_staff_id=@staff WHERE id=@id", ("staff", input.StaffId), ("id", id)); if (job.Optional<Guid>("incident_id").HasValue) await s.Execute("UPDATE public.asset_incidents SET assignee_id=@staff,status='assigned' WHERE id=@incident", ("staff", input.StaffId), ("incident", job.Optional<Guid>("incident_id"))); await s.Audit("maintenance_jobs", id, "handler_assigned", job, input); return await Job(s, id);
+        var job = await Job(s, id); if (job.Text("status") is "done" or "cancelled") throw new InvalidOperationException("Job is closed.");
+        var staff = await s.One("SELECT id,full_name FROM public.staff WHERE id=@id AND school_id=@school AND employment_status='active'", ("id", input.StaffId));
+        await EnsureJobDetails(s, job);
+        await s.Execute("UPDATE public.maintenance_jobs SET assigned_staff_id=@staff WHERE id=@id", ("staff", input.StaffId), ("id", id));
+        if (job.Optional<Guid>("incident_id") is Guid incidentId)
+        {
+            var incident = await s.One("UPDATE public.asset_incidents SET assignee_id=@staff,status='assigned' WHERE id=@incident RETURNING reported_by", ("staff", input.StaffId), ("incident", incidentId));
+            await s.NotifyUser(
+                incident.Get<Guid>("reported_by"),
+                "Sự cố thiết bị đã được phân công",
+                $"Sự cố thiết bị đã được phân công cho {staff.Text("full_name")} xử lý.",
+                "facility",
+                new { schoolId = s.SchoolId, incidentId, jobId = id, staffId = input.StaffId, status = "assigned" });
+        }
+        await s.Audit("maintenance_jobs", id, "handler_assigned", job, input); return await Job(s, id);
     }, ct);
     public Task<object> Progress(Guid id, ProgressInput input, CancellationToken ct) => _store.Run<object>(true, async s =>
     {
         Required(input.ProgressNote, "ProgressNote"); var job = await Job(s, id); if (job.Text("status") is "done" or "cancelled") throw new InvalidOperationException("Job is closed."); if (!job.Optional<Guid>("assigned_staff_id").HasValue) throw new InvalidOperationException("Assign a handler before progress.");
-        await s.Execute("UPDATE public.maintenance_jobs SET status='in_progress',started_at=COALESCE(started_at,now()) WHERE id=@id", ("id", id)); if (job.Optional<Guid>("incident_id").HasValue) await s.Execute("UPDATE public.asset_incidents SET status='in_progress' WHERE id=@id", ("id", job.Optional<Guid>("incident_id"))); await s.Audit("maintenance_jobs", id, "progress", job, input); return await Job(s, id);
+        await s.Execute("UPDATE public.maintenance_jobs SET status='in_progress',started_at=COALESCE(started_at,now()) WHERE id=@id", ("id", id));
+        if (job.Optional<Guid>("incident_id") is Guid incidentId)
+        {
+            var incident = await s.One("UPDATE public.asset_incidents SET status='in_progress' WHERE id=@id RETURNING reported_by", ("id", incidentId));
+            await s.NotifyUser(
+                incident.Get<Guid>("reported_by"),
+                "Sự cố thiết bị đang được xử lý",
+                $"Tiến độ sửa chữa: {input.ProgressNote.Trim()}",
+                "facility",
+                new { schoolId = s.SchoolId, incidentId, jobId = id, status = "in_progress" });
+        }
+        await s.Audit("maintenance_jobs", id, "progress", job, input); return await Job(s, id);
     }, ct);
     private static async Task<Tv4Row> RecordResult(Tv4Session s, Guid id, WorkResultInput input)
     {
@@ -171,7 +242,16 @@ public sealed class FacilityService : IFacilityService
         if (job.Text("status") == "cancelled" || job["result_recorded_at"] is null) throw new InvalidOperationException("Record a result before completion.");
         await SetCondition(s, job.Get<Guid>("asset_id"), new AssetConditionInput(job.Get<string>("result_condition"), job.Get<string>("result_status"), job.Text("result_notes")), "work_completed");
         await s.Execute("UPDATE public.maintenance_jobs SET status='done',completed_at=now() WHERE id=@id; UPDATE tv4.job_details SET completed_by=@actor WHERE job_id=@id AND school_id=@school", ("id", id));
-        if (job.Optional<Guid>("incident_id").HasValue) await s.Execute("UPDATE public.asset_incidents SET status='closed',resolved_at=now() WHERE id=@id", ("id", job.Optional<Guid>("incident_id")));
+        if (job.Optional<Guid>("incident_id") is Guid incidentId)
+        {
+            var incident = await s.One("UPDATE public.asset_incidents SET status='closed',resolved_at=now() WHERE id=@id RETURNING reported_by", ("id", incidentId));
+            await s.NotifyUser(
+                incident.Get<Guid>("reported_by"),
+                "Sự cố thiết bị đã hoàn tất xử lý",
+                $"Phiếu sửa chữa đã hoàn thành với kết quả: {job.Text("result_notes") ?? job.Get<string>("result_condition")}.",
+                "facility",
+                new { schoolId = s.SchoolId, incidentId, jobId = id, status = "closed" });
+        }
         if (job.Optional<int>("repeat_interval_months") is int months)
         {
             var next = (job.Optional<DateOnly>("scheduled_for") ?? DateOnly.FromDateTime(DateTime.UtcNow)).AddMonths(months); var nextId = Guid.NewGuid();
@@ -211,7 +291,20 @@ public sealed class FacilityService : IFacilityService
         return rows;
     }, ct);
     public Task<object> DecideProposal(Guid id, DecisionInput input, CancellationToken ct) => _store.Run<object>(true, async s =>
-    { var proposal = await s.One("SELECT * FROM tv4.proposals WHERE id=@id AND school_id=@school FOR UPDATE", ("id", id)); if (proposal.Optional<Guid>("asset_id").HasValue) await Asset(s, proposal.Get<Guid>("asset_id")); await s.DecideWorkflow(proposal.Get<Guid>("workflow_id"), input, "facilities.approve_purchase"); await s.Audit("tv4.proposals", id, "decision", null, input); return new { id, Status = input.Decision }; }, ct);
+    {
+        var proposal = await s.One("SELECT p.*,w.requester_id FROM tv4.proposals p JOIN public.workflow_requests w ON w.id=p.workflow_id AND w.school_id=@school WHERE p.id=@id AND p.school_id=@school FOR UPDATE OF p", ("id", id));
+        if (proposal.Optional<Guid>("asset_id").HasValue) await Asset(s, proposal.Get<Guid>("asset_id"));
+        await s.DecideWorkflow(proposal.Get<Guid>("workflow_id"), input, "facilities.approve_purchase");
+        await s.Audit("tv4.proposals", id, "decision", null, input);
+        var statusText = input.Decision == "approved" ? "được phê duyệt" : "bị từ chối";
+        await s.NotifyUser(
+            proposal.Get<Guid>("requester_id"),
+            $"Đề xuất cơ sở vật chất đã {statusText}",
+            $"Đề xuất \"{proposal.Text("title")}\" đã {statusText}.",
+            "facility",
+            new { schoolId = s.SchoolId, proposalId = id, workflowId = proposal.Get<Guid>("workflow_id"), decision = input.Decision });
+        return new { id, Status = input.Decision };
+    }, ct);
     public Task<object> Stats(CancellationToken ct) => _store.Run<object>(false, async s => new
     {
         Summary = await s.One("SELECT (SELECT count(*) FROM public.rooms WHERE school_id=@school) AS room_count,(SELECT count(*) FROM public.assets WHERE school_id=@school) AS asset_count,(SELECT count(*) FROM public.assets WHERE school_id=@school AND status='damaged') AS assets_needing_repair,(SELECT count(*) FROM public.maintenance_jobs j JOIN public.assets a ON a.id=j.asset_id WHERE a.school_id=@school AND j.status NOT IN ('done','cancelled') AND j.incident_id IS NOT NULL) AS open_repair_requests,(SELECT count(*) FROM public.maintenance_jobs j JOIN public.assets a ON a.id=j.asset_id WHERE a.school_id=@school AND j.status NOT IN ('done','cancelled') AND j.scheduled_for<=CURRENT_DATE) AS maintenance_due_count,(SELECT count(*) FROM tv4.proposals p JOIN public.workflow_requests w ON w.id=p.workflow_id WHERE p.school_id=@school AND w.status IN ('submitted','in_review')) AS pending_proposals"),
