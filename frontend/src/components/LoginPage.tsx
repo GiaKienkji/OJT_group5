@@ -24,6 +24,8 @@ declare global {
 }
 
 const GOOGLE_CLIENT_ID = '386497321392-cr00dan10l9teavnakijadd2j9dr2b1g.apps.googleusercontent.com';
+const ACADEMIC_DEMO_EMAIL = 'giaovu@tv2-workflow.invalid';
+const academicDemoPassword = import.meta.env.DEV ? import.meta.env.VITE_ACADEMIC_DEMO_PASSWORD || '' : '';
 
 export const LoginPage: React.FC = () => {
   const { login, loginWithGoogle } = useAuth();
@@ -34,6 +36,8 @@ export const LoginPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const googleBtnRef = useRef<HTMLDivElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+  const needsAcademicDemoPassword = emailOrCode.trim().toLowerCase() === ACADEMIC_DEMO_EMAIL && !academicDemoPassword;
 
   // Initialize Google Identity Services
   useEffect(() => {
@@ -133,6 +137,7 @@ export const LoginPage: React.FC = () => {
     setEmailOrCode(email);
     setPassword(quickFillPassword);
     setErrorMessage(null);
+    if (!quickFillPassword) passwordInputRef.current?.focus();
   };
 
   return (
@@ -300,10 +305,12 @@ export const LoginPage: React.FC = () => {
                     <Lock className="w-5 h-5" />
                   </div>
                   <input
+                    ref={passwordInputRef}
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Nhập mật khẩu"
+                    aria-describedby={needsAcademicDemoPassword ? 'academic-demo-password-hint' : undefined}
                     required
                     className="w-full pl-11 pr-11 py-3 bg-white border border-slate-300 rounded-xl text-slate-800 placeholder-slate-400 text-sm focus:outline-none focus:border-[#0B4F8A] focus:ring-3 focus:ring-blue-100 transition-all shadow-sm"
                   />
@@ -412,8 +419,8 @@ export const LoginPage: React.FC = () => {
                   { label: 'BGH', email: 'bgh@soms.edu.vn', role: 'Ban Giám hiệu' },
                   { label: 'Giáo vụ 1', email: 'giaovu@soms.edu.vn', role: 'Giáo vụ THPT Nguyễn Trãi' },
                   {
-                    label: 'Giáo vụ 2', email: 'giaovu@tv2-workflow.invalid', role: 'Giáo vụ THCS Lê Quý Đôn',
-                    password: import.meta.env.DEV ? import.meta.env.VITE_ACADEMIC_DEMO_PASSWORD || '' : '',
+                    label: 'Giáo vụ 2', email: ACADEMIC_DEMO_EMAIL, role: 'Giáo vụ THCS Lê Quý Đôn',
+                    password: academicDemoPassword,
                   },
                   { label: 'Tổ trưởng', email: 'totruong@soms.edu.vn', role: 'Tổ trưởng chuyên môn' },
                   { label: 'Giáo viên', email: 'giaovien@soms.edu.vn', role: 'Giáo viên bộ môn' },
@@ -441,6 +448,11 @@ export const LoginPage: React.FC = () => {
                   );
                 })}
               </div>
+              {needsAcademicDemoPassword && (
+                <p id="academic-demo-password-hint" role="status" className="mt-2 text-xs text-slate-600">
+                  Nhập mật khẩu đã được cấp cho tài khoản Giáo vụ 2.
+                </p>
+              )}
             </div>
 
             {/* Security Badge Footer Notice */}

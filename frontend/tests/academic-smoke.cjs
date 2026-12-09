@@ -74,7 +74,14 @@ async function run() {
     await row(academic, student).waitFor();
     await academic.reload();
     await button(row(academic, student), 'Chi tiết').click();
-    const profile = academic.getByRole('region', { name: 'Chi tiết hồ sơ' });
+    const detail = academic.getByRole('region', { name: 'Chi tiết hồ sơ' });
+    await detail.getByText(studentName, { exact: false }).waitFor();
+    assert.equal(await button(detail, 'Cập nhật trạng thái').count(), 0);
+    assert.equal(await button(detail, 'Tìm tài khoản').count(), 0);
+    await button(detail, 'Quay lại danh sách').click();
+    await button(row(academic, student), 'Sửa').click();
+    const profile = academic.getByRole('region', { name: 'Sửa hồ sơ' });
+    await button(profile, 'Cập nhật trạng thái').waitFor();
     await profile.getByLabel('Tìm tài khoản theo họ tên').fill('Học sinh Demo');
     await button(profile, 'Tìm tài khoản').click();
     await profile.locator('select:has(option[value="' + linkedAccountId + '"])').selectOption(linkedAccountId);
