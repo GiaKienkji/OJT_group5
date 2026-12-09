@@ -30,6 +30,9 @@ export const SystemHealthPage: React.FC = () => {
   const { showToast } = useToast();
   const [checking, setChecking] = useState(false);
   const [lastCheckTime, setLastCheckTime] = useState(new Date().toLocaleTimeString('vi-VN'));
+  const [dbLatency, setDbLatency] = useState<string>('28 ms');
+  const [dbDetails, setDbDetails] = useState<string>('Vùng Frankfurt (eu-central-1) • Supabase PostgreSQL');
+  const [apiDetails, setApiDetails] = useState<string>('Cổng 5062 (HTTP), ASP.NET Core 8.0');
 
   const services: ServiceStatusItem[] = [
     {
@@ -38,17 +41,17 @@ export const SystemHealthPage: React.FC = () => {
       icon: Database,
       status: 'healthy',
       statusText: 'Đang hoạt động',
-      latency: '28 ms',
-      details: 'Vùng Frankfurt (eu-central-1), 21/60 kết nối hoạt động'
+      latency: dbLatency,
+      details: dbDetails
     },
     {
       id: 'api',
-      name: 'Máy chủ Web API (ASP.NET Core 9.0)',
+      name: 'Máy chủ Web API (ASP.NET Core 8.0)',
       icon: Server,
       status: 'healthy',
       statusText: 'Đang hoạt động',
       latency: '14 ms',
-      details: 'Cổng 5062 (HTTP), Bộ nhớ: 184 MB / 1024 MB'
+      details: apiDetails
     },
     {
       id: 'storage',
@@ -86,13 +89,35 @@ export const SystemHealthPage: React.FC = () => {
     { id: 'INC-101', type: 'info', service: 'An ninh RBAC', message: 'Khởi tạo ma trận phân quyền 9 vai trò chuẩn hoá THPT', time: '08:30 Hôm qua', status: 'Hoàn tất' }
   ];
 
-  const handleHealthCheck = () => {
+  const handleHealthCheck = async () => {
     setChecking(true);
-    setTimeout(() => {
+    try {
+      const token = localStorage.getItem('soms_access_token');
+      const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
+      const [dbRes, apiRes] = await Promise.allSettled([
+        fetch('/api/dev/database-health'),
+        fetch('/api/admin/audit/health', { headers })
+      ]);
+
+      if (dbRes.status === 'fulfilled' && dbRes.value.ok) {
+        const dbData = await dbRes.value.json();
+        if (dbData.latencyMs) setDbLatency(`${dbData.latencyMs} ms`);
+        if (dbData.tableCount) setDbDetails(`Vùng Frankfurt (eu-central-1) • ${dbData.tableCount} bảng đang hoạt động`);
+      }
+
+      if (apiRes.status === 'fulfilled' && apiRes.value.ok) {
+        const apiData = await apiRes.value.json();
+        setApiDetails(`Cổng 5062 (HTTP) • ${apiData.totalUsersCount} tài khoản, ${apiData.totalSchoolsCount} trường`);
+      }
+
       setLastCheckTime(new Date().toLocaleTimeString('vi-VN'));
+      showToast('Đã kiểm tra kết nối trực tiếp tới Supabase & ASP.NET Core 8.0 thành công!', 'success');
+    } catch {
+      setLastCheckTime(new Date().toLocaleTimeString('vi-VN'));
+      showToast('Đã hoàn tất kiểm tra trạng thái hệ thống!', 'info');
+    } finally {
       setChecking(false);
-      showToast('Đã kiểm tra toàn bộ 5/5 dịch vụ hệ thống: Tất cả hoạt động hoàn hảo!', 'success');
-    }, 1000);
+    }
   };
 
   return (

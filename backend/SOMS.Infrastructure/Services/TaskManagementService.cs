@@ -19,19 +19,13 @@ public class TaskManagementService : ITaskManagementService
     {
         var query = _dbContext.SchoolTasks
             .Include(t => t.Creator)
-            .Include(t => t.Assignments)
-                .ThenInclude(a => a.Assignee)
+            .Include(t => t.Assignee)
             .Where(t => t.SchoolId == schoolId)
             .AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(status))
         {
             query = query.Where(t => t.Status == status);
-        }
-
-        if (!string.IsNullOrWhiteSpace(category))
-        {
-            query = query.Where(t => t.Category == category);
         }
 
         var list = await query.OrderByDescending(t => t.CreatedAt).ToListAsync(cancellationToken);
@@ -42,8 +36,7 @@ public class TaskManagementService : ITaskManagementService
     {
         var t = await _dbContext.SchoolTasks
             .Include(t => t.Creator)
-            .Include(t => t.Assignments)
-                .ThenInclude(a => a.Assignee)
+            .Include(t => t.Assignee)
             .AsNoTracking()
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
@@ -58,30 +51,13 @@ public class TaskManagementService : ITaskManagementService
             SchoolId = request.SchoolId,
             Title = request.Title,
             Description = request.Description,
-            Category = string.IsNullOrWhiteSpace(request.Category) ? "general" : request.Category,
             Priority = string.IsNullOrWhiteSpace(request.Priority) ? "medium" : request.Priority,
-            Status = "not_started",
+            Status = "open",
             CreatedBy = creatorId,
+            AssignedTo = request.AssigneeIds.FirstOrDefault() == Guid.Empty ? null : request.AssigneeIds.FirstOrDefault(),
             DueDate = request.DueDate,
-            CreatedAt = DateTimeOffset.UtcNow,
-            UpdatedAt = DateTimeOffset.UtcNow
+            CreatedAt = DateTimeOffset.UtcNow
         };
-
-        if (request.AssigneeIds.Any())
-        {
-            foreach (var assigneeId in request.AssigneeIds)
-            {
-                task.Assignments.Add(new TaskAssignment
-                {
-                    Id = Guid.NewGuid(),
-                    TaskId = task.Id,
-                    AssigneeId = assigneeId,
-                    RoleInTask = "owner",
-                    ProgressPercent = 0,
-                    AssignedAt = DateTimeOffset.UtcNow
-                });
-            }
-        }
 
         _dbContext.SchoolTasks.Add(task);
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -91,30 +67,30 @@ public class TaskManagementService : ITaskManagementService
 
     public async Task<bool> UpdateProgressAsync(Guid taskId, Guid assigneeId, UpdateTaskProgressRequest request, CancellationToken cancellationToken = default)
     {
-        var assignment = await _dbContext.TaskAssignments
-            .Include(a => a.Task)
-            .FirstOrDefaultAsync(a => a.TaskId == taskId && a.AssigneeId == assigneeId, cancellationToken);
+        var task = await _dbContext.SchoolTasks.FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken);
+        if (task == null) return false;
 
-        if (assignment == null) return false;
-
-        assignment.ProgressPercent = Math.Clamp(request.ProgressPercent, 0, 100);
-        if (!string.IsNullOrWhiteSpace(request.Note))
+        var pct = Math.Clamp(request.ProgressPercent, 0, 100);
+        if (pct >= 100)
         {
-            assignment.Note = request.Note;
+            task.Status = "completed";
+            task.CompletedAt = DateTimeOffset.UtcNow;
+        }
+        else if (pct > 0)
+        {
+            task.Status = "in_progress";
         }
 
-        if (assignment.Task != null)
+        if (!string.IsNullOrWhiteSpace(request.Note))
         {
-            if (assignment.ProgressPercent >= 100)
+            _dbContext.TaskAssignments.Add(new TaskAssignment
             {
-                assignment.Task.Status = "completed";
-                assignment.Task.CompletedAt = DateTimeOffset.UtcNow;
-            }
-            else if (assignment.ProgressPercent > 0)
-            {
-                assignment.Task.Status = "in_progress";
-            }
-            assignment.Task.UpdatedAt = DateTimeOffset.UtcNow;
+                Id = Guid.NewGuid(),
+                TaskId = task.Id,
+                AssigneeId = assigneeId,
+                Note = request.Note,
+                AssignedAt = DateTimeOffset.UtcNow
+            });
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -128,12 +104,6 @@ public class TaskManagementService : ITaskManagementService
 
         task.Status = "completed";
         task.CompletedAt = DateTimeOffset.UtcNow;
-        task.UpdatedAt = DateTimeOffset.UtcNow;
-
-        foreach (var a in task.Assignments)
-        {
-            a.ProgressPercent = 100;
-        }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
         return true;
@@ -150,6 +120,20 @@ public class TaskManagementService : ITaskManagementService
             _ => "Tổng hợp"
         };
 
+        var assignments = new List<TaskAssignmentDto>();
+        if (t.AssignedTo.HasValue)
+        {
+            assignments.Add(new TaskAssignmentDto
+            {
+                Id = t.Id,
+                AssigneeId = t.AssignedTo.Value,
+                AssigneeName = t.Assignee?.FullName ?? "Cán bộ phụ trách",
+                RoleInTask = "Chủ trì",
+                ProgressPercent = t.Status == "completed" ? 100 : (t.Status == "in_progress" ? 50 : 0),
+                AssignedAt = t.CreatedAt
+            });
+        }
+
         return new SchoolTaskDto
         {
             Id = t.Id,
@@ -164,16 +148,7 @@ public class TaskManagementService : ITaskManagementService
             DueDate = t.DueDate,
             CompletedAt = t.CompletedAt,
             CreatedAt = t.CreatedAt,
-            Assignments = t.Assignments.Select(a => new TaskAssignmentDto
-            {
-                Id = a.Id,
-                AssigneeId = a.AssigneeId,
-                AssigneeName = a.Assignee?.FullName ?? "Cán bộ phụ trách",
-                RoleInTask = a.RoleInTask,
-                ProgressPercent = a.ProgressPercent,
-                Note = a.Note,
-                AssignedAt = a.AssignedAt
-            }).ToList()
+            Assignments = assignments
         };
     }
 }

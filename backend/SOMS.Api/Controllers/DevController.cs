@@ -45,4 +45,17 @@ public class DevController : ControllerBase
 
         return StatusCode(StatusCodes.Status503ServiceUnavailable, result);
     }
+
+    [HttpGet("table-columns")]
+    public async Task<IActionResult> GetTableColumns([FromQuery] string tables = "tasks,task_comments,workflow_requests", CancellationToken cancellationToken = default)
+    {
+        if (!_environment.IsDevelopment())
+        {
+            return NotFound("Diagnostic endpoints are strictly restricted to the Development environment.");
+        }
+
+        var list = tables.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var cols = await _databaseHealthService.GetTableColumnsAsync(list, cancellationToken);
+        return Ok(cols);
+    }
 }

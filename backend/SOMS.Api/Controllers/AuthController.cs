@@ -131,6 +131,33 @@ public class AuthController : ControllerBase
     }
 
     /// <summary>
+    /// Update current authenticated user's own profile (fullName, phone, avatarPath).
+    /// </summary>
+    [Authorize]
+    [HttpPut("profile")]
+    [ProducesResponseType(typeof(CurrentUserDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileRequest request, CancellationToken cancellationToken)
+    {
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                          ?? User.FindFirst("sub")?.Value;
+
+        if (!Guid.TryParse(userIdClaim, out var userId))
+        {
+            return Unauthorized(new { message = "Token không hợp lệ." });
+        }
+
+        var updated = await _authService.UpdateProfileAsync(userId, request, cancellationToken);
+        if (updated == null)
+        {
+            return NotFound(new { message = "Không tìm thấy hồ sơ người dùng." });
+        }
+
+        return Ok(updated);
+    }
+
+    /// <summary>
     /// Change password for the current authenticated user.
     /// </summary>
     [Authorize]

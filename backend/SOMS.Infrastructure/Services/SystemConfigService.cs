@@ -168,7 +168,14 @@ public class SystemConfigService : ISystemConfigService
         var years = await _dbContext.AcademicYears.Where(y => y.SchoolId == schoolId).ToListAsync(cancellationToken);
         foreach (var y in years)
         {
-            y.IsActive = (y.Id == academicYearId);
+            if (y.Id == academicYearId)
+            {
+                y.Status = "active";
+            }
+            else if (y.Status == "active")
+            {
+                y.Status = "closed";
+            }
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);

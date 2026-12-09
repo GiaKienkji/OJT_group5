@@ -129,31 +129,37 @@ export const ManagementProfilePage: React.FC = () => {
 
   const strength = getPasswordStrength(newPassword);
 
-  const handleUpdateInfo = (e: React.FormEvent) => {
+  const handleUpdateInfo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName.trim()) {
       showToast('Họ và tên Lãnh đạo không được để trống', 'error');
       return;
     }
     setSavingInfo(true);
-    setTimeout(() => {
-      // Find BGH in store and update
-      const allUsers = schoolDataStore.getUsers();
-      const currentBgh = allUsers.find(u => u.email.toLowerCase() === email.toLowerCase());
-      if (currentBgh) {
-        schoolDataStore.updateUser(currentBgh.id, {
-          fullName: fullName.trim(),
-          phone: phone.trim()
-        });
-      }
-      updateUserProfile({ fullName: fullName.trim(), phone: phone.trim() });
-      schoolDataStore.addAuditLog('BGH_PROFILE_UPDATED', `Ban Giám Hiệu cập nhật hồ sơ cá nhân: ${fullName}`);
-      showToast('Cập nhật thông tin hồ sơ Ban Giám Hiệu thành công!', 'success');
-      setSavingInfo(false);
-    }, 400);
+    const ok = await schoolDataStore.updateMyProfile({
+      fullName: fullName.trim(),
+      phone: phone.trim()
+    });
+    const allUsers = schoolDataStore.getUsers();
+    const currentBgh = allUsers.find(u => u.email.toLowerCase() === email.toLowerCase());
+    if (currentBgh) {
+      schoolDataStore.updateUser(currentBgh.id, {
+        fullName: fullName.trim(),
+        phone: phone.trim()
+      });
+    }
+    updateUserProfile({ fullName: fullName.trim(), phone: phone.trim() });
+    schoolDataStore.addAuditLog('BGH_PROFILE_UPDATED', `Ban Giám Hiệu cập nhật hồ sơ cá nhân: ${fullName}`);
+    showToast(
+      ok
+        ? 'Cập nhật thông tin hồ sơ Ban Giám Hiệu lên Supabase thành công!'
+        : 'Đã lưu tạm ở trình duyệt (chưa đồng bộ được xuống máy chủ).',
+      ok ? 'success' : 'warning'
+    );
+    setSavingInfo(false);
   };
 
-  const handleChangePassword = (e: React.FormEvent) => {
+  const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentPassword) {
       showToast('Vui lòng nhập mật khẩu hiện tại', 'error');
@@ -169,14 +175,18 @@ export const ManagementProfilePage: React.FC = () => {
     }
 
     setSavingPass(true);
-    setTimeout(() => {
-      schoolDataStore.addAuditLog('BGH_PASSWORD_CHANGED', `Ban Giám Hiệu (${email}) đã đổi mật khẩu bảo mật`);
-      showToast('Đổi mật khẩu tài khoản Ban Giám Hiệu thành công!', 'success');
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
+    const result = await schoolDataStore.changeMyPassword(currentPassword, newPassword);
+    if (!result.ok) {
+      showToast(result.message || 'Mật khẩu hiện tại không đúng hoặc không thể cập nhật.', 'error');
       setSavingPass(false);
-    }, 600);
+      return;
+    }
+    schoolDataStore.addAuditLog('BGH_PASSWORD_CHANGED', `Ban Giám Hiệu (${email}) đã đổi mật khẩu bảo mật`);
+    showToast('Đổi mật khẩu tài khoản Ban Giám Hiệu thành công!', 'success');
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setSavingPass(false);
   };
 
   // Avatar Handlers
@@ -209,26 +219,30 @@ export const ManagementProfilePage: React.FC = () => {
     showToast('Đã nạp đường dẫn ảnh mẫu xem trước', 'info');
   };
 
-  const handleSaveAvatar = () => {
+  const handleSaveAvatar = async () => {
     if (!selectedAvatarUrl) return;
     setUploadingAvatar(true);
-    setTimeout(() => {
-      updateUserProfile({ avatarPath: selectedAvatarUrl });
-      setCurrentAvatar(selectedAvatarUrl);
+    const ok = await schoolDataStore.updateMyProfile({ avatarPath: selectedAvatarUrl });
+    updateUserProfile({ avatarPath: selectedAvatarUrl });
+    setCurrentAvatar(selectedAvatarUrl);
 
-      const allUsers = schoolDataStore.getUsers();
-      const currentBgh = allUsers.find(u => u.email.toLowerCase() === email.toLowerCase());
-      if (currentBgh) {
-        schoolDataStore.updateUser(currentBgh.id, {
-          avatarPath: selectedAvatarUrl
-        });
-      }
+    const allUsers = schoolDataStore.getUsers();
+    const currentBgh = allUsers.find(u => u.email.toLowerCase() === email.toLowerCase());
+    if (currentBgh) {
+      schoolDataStore.updateUser(currentBgh.id, {
+        avatarPath: selectedAvatarUrl
+      });
+    }
 
-      schoolDataStore.addAuditLog('BGH_AVATAR_UPDATED', 'Ban Giám Hiệu đã cập nhật ảnh chân dung điều hành');
-      showToast('Cập nhật ảnh đại diện Ban Giám Hiệu thành công!', 'success');
-      setUploadingAvatar(false);
-      setShowAvatarModal(false);
-    }, 400);
+    schoolDataStore.addAuditLog('BGH_AVATAR_UPDATED', 'Ban Giám Hiệu đã cập nhật ảnh chân dung điều hành');
+    showToast(
+      ok
+        ? 'Cập nhật ảnh đại diện Ban Giám Hiệu lên Supabase thành công!'
+        : 'Đã cập nhật ảnh đại diện tạm ở trình duyệt.',
+      ok ? 'success' : 'warning'
+    );
+    setUploadingAvatar(false);
+    setShowAvatarModal(false);
   };
 
   const handleRevokeSession = (sessionId: string) => {

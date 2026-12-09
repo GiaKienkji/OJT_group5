@@ -60,6 +60,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(freshUser);
           localStorage.setItem(USER_KEY, JSON.stringify(freshUser));
           setCurrentDashboard(freshUser.defaultDashboard);
+          void schoolDataStore.syncFromBackend(freshUser.schoolId ?? undefined, freshUser.roles);
         } else if (res.status === 401) {
           // Attempt refresh
           const refreshToken = localStorage.getItem(REFRESH_KEY);
@@ -194,6 +195,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (window.location.pathname !== targetDashboard) {
           window.history.pushState(null, '', targetDashboard);
         }
+        void schoolDataStore.syncFromBackend(data.user.schoolId ?? undefined, data.user.roles);
 
         return { success: true };
       }

@@ -377,6 +377,30 @@ public class AuthService : IAuthService
         return await GetCurrentUserInternalAsync(userId, email, cancellationToken);
     }
 
+    public async Task<CurrentUserDto?> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, CancellationToken cancellationToken = default)
+    {
+        var profile = await _dbContext.Profiles.FirstOrDefaultAsync(p => p.Id == userId, cancellationToken);
+        if (profile == null) return null;
+
+        if (!string.IsNullOrWhiteSpace(request.FullName))
+        {
+            profile.FullName = request.FullName.Trim();
+        }
+        if (request.Phone != null)
+        {
+            profile.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+        }
+        if (request.AvatarPath != null)
+        {
+            profile.AvatarPath = string.IsNullOrWhiteSpace(request.AvatarPath) ? null : request.AvatarPath.Trim();
+        }
+
+        profile.UpdatedAt = DateTimeOffset.UtcNow;
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return await GetCurrentUserAsync(userId, cancellationToken);
+    }
+
     public async Task<bool> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(currentPassword) || string.IsNullOrWhiteSpace(newPassword))
