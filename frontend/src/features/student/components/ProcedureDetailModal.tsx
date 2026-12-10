@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   CheckCircle2,
@@ -71,13 +71,29 @@ export const ProcedureDetailModal: React.FC<ProcedureDetailModalProps> = ({
 }) => {
   const [supplementNote, setSupplementNote] = useState('');
   const [supplementFile, setSupplementFile] = useState('');
-  const [supplements, setSupplements] = useState<{ note: string; file?: string; time: string }[]>([]);
+  const [supplementFileObj, setSupplementFileObj] = useState<File | null>(null);
+  const [isAddingSupplement, setIsAddingSupplement] = useState(false);
+  const [supplements, setSupplements] = useState<{ note: string; file?: string; url?: string; time: string }[]>([]);
   const [isCancelling, setIsCancelling] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [showCertificate, setShowCertificate] = useState(false);
 
+  useEffect(() => {
+    if (!item) return;
+    try {
+      const saved = localStorage.getItem(`soms_procedure_supplements_${item.id}`);
+      setSupplements(saved ? JSON.parse(saved) : []);
+    } catch {
+      setSupplements([]);
+    }
+    setActionMsg(null);
+    setConfirmCancel(false);
+  }, [item?.id]);
+
   if (!item) return null;
+
+  const canCancelOnline = item.category === 'grade' || item.category === 'exam';
 
   const timelineSteps = [
     {
@@ -128,23 +144,49 @@ export const ProcedureDetailModal: React.FC<ProcedureDetailModalProps> = ({
     }
   ];
 
-  const handleAddSupplement = (e: React.FormEvent) => {
+  const handleAddSupplement = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supplementNote.trim() && !supplementFile) return;
-    setSupplements((prev) => [
-      ...prev,
-      {
-        note: supplementNote.trim() || 'Bổ sung tệp minh chứng',
-        file: supplementFile || undefined,
-        time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+    if (!supplementNote.trim() && !supplementFileObj) return;
+    setIsAddingSupplement(true);
+    setActionMsg(null);
+    try {
+      let uploadedUrl: string | undefined;
+      let uploadedName = supplementFile || undefined;
+      if (supplementFileObj) {
+        const uploaded = await studentApi.uploadFile(supplementFileObj, 'general');
+        uploadedUrl = uploaded.url;
+        uploadedName = uploaded.fileName || supplementFileObj.name;
       }
-    ]);
-    setSupplementNote('');
-    setSupplementFile('');
-    setActionMsg('Đã ghi nhận thông tin bổ sung vào hồ sơ.');
+      const nextEntry = {
+        note: supplementNote.trim() || 'Bổ sung tệp minh chứng',
+        file: uploadedName,
+        url: uploadedUrl,
+        time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+      };
+      const nextList = [...supplements, nextEntry];
+      setSupplements(nextList);
+      try {
+        localStorage.setItem(`soms_procedure_supplements_${item.id}`, JSON.stringify(nextList));
+      } catch {
+        // Ignore storage quota error
+      }
+      setSupplementNote('');
+      setSupplementFile('');
+      setSupplementFileObj(null);
+      setActionMsg(uploadedUrl ? 'Đã tải lên tệp minh chứng và lưu thông tin bổ sung vào hồ sơ.' : 'Đã lưu thông tin bổ sung vào hồ sơ.');
+    } catch (err: any) {
+      setActionMsg(err?.message || 'Không thể tải tệp đính kèm lên lúc này. Vui lòng thử lại.');
+    } finally {
+      setIsAddingSupplement(false);
+    }
   };
 
   const handleCancelProcedure = async () => {
+    if (!canCancelOnline) {
+      setActionMsg('Loại thủ tục này chưa hỗ trợ rút đơn tự động. Vui lòng liên hệ GVCN hoặc Phòng Giáo vụ.');
+      setConfirmCancel(false);
+      return;
+    }
     setIsCancelling(true);
     setActionMsg(null);
     try {
@@ -305,10 +347,22 @@ export const ProcedureDetailModal: React.FC<ProcedureDetailModalProps> = ({
                   </div>
                   <p className="text-slate-700">{s.note}</p>
                   {s.file && (
-                    <div className="inline-flex items-center gap-1 text-[11px] text-blue-600 font-medium">
-                      <Paperclip className="w-3 h-3" />
-                      <span>{s.file}</span>
-                    </div>
+                    s.url ? (
+                      <a
+                        href={s.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] text-blue-600 hover:underline font-medium"
+                      >
+                        <Paperclip className="w-3 h-3" />
+                        <span>{s.file}</span>
+                      </a>
+                    ) : (
+                      <div className="inline-flex items-center gap-1 text-[11px] text-blue-600 font-medium">
+                        <Paperclip className="w-3 h-3" />
+                        <span>{s.file}</span>
+                      </div>
+                    )
                   )}
                 </div>
               ))}
@@ -338,17 +392,21 @@ export const ProcedureDetailModal: React.FC<ProcedureDetailModalProps> = ({
                     accept="image/*,.pdf,.doc,.docx"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
-                      if (f) setSupplementFile(f.name);
+                      if (f) {
+                        setSupplementFileObj(f);
+                        setSupplementFile(f.name);
+                      }
                     }}
                     className="hidden"
                   />
                 </label>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                  disabled={isAddingSupplement}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>Gửi bổ sung</span>
+                  <span>{isAddingSupplement ? 'Đang gửi...' : 'Gửi bổ sung'}</span>
                 </button>
               </div>
             </form>
@@ -364,7 +422,7 @@ export const ProcedureDetailModal: React.FC<ProcedureDetailModalProps> = ({
         {/* Footer */}
         <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            {item.statusGroup === 'pending' && !confirmCancel && (
+            {item.statusGroup === 'pending' && canCancelOnline && !confirmCancel && (
               <button
                 type="button"
                 onClick={() => setConfirmCancel(true)}
@@ -373,6 +431,11 @@ export const ProcedureDetailModal: React.FC<ProcedureDetailModalProps> = ({
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Hủy / Rút đơn</span>
               </button>
+            )}
+            {item.statusGroup === 'pending' && !canCancelOnline && (
+              <span className="text-[11px] text-slate-500 italic">
+                Liên hệ GVCN / Văn phòng nếu cần rút hồ sơ này
+              </span>
             )}
 
             {confirmCancel && (

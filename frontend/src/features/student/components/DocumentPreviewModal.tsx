@@ -22,7 +22,19 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   if (!isOpen || !attachment) return null;
 
   const handleDownload = () => {
-    // Generate actual downloadable blob with real content
+    if (attachment.fileUrl && attachment.fileUrl !== '#') {
+      const link = document.createElement('a');
+      link.href = attachment.fileUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.download = attachment.fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
+
+    // Fallback: download as clean UTF-8 .txt summary (never corrupt .pdf/.docx extension)
     const content = `TRƯỜNG THPT CHUYÊN SOMS
 HỘI ĐỒNG GIÁO DỤC NHÀ TRƯỜNG
 ------------------------------------------------
@@ -40,13 +52,14 @@ NỘI DUNG TÓM LƯỢC:
 
 Mọi ý kiến thắc mắc xin liên hệ Văn phòng Nhà trường hoặc Giáo viên chủ nhiệm để được hướng dẫn cụ thể.
 
-XÁC NHẬN: BẢN ĐIỆN TỬ CHÍNH THỨC TỪ CỔNG THÔNG TIN SOMS.`;
+XÁC NHẬN: BẢN TÓM LƯỢC ĐIỆN TỬ TỪ CỔNG THÔNG TIN SOMS.`;
 
+    const baseName = attachment.fileName.replace(/\.[^/.]+$/, '');
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = attachment.fileName;
+    link.download = `${baseName}_tom_luoc.txt`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

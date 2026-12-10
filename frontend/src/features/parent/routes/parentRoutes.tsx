@@ -9,6 +9,8 @@ import { ParentProceduresPage } from '../pages/ParentProceduresPage';
 import { ParentAnnouncementsPage } from '../pages/ParentAnnouncementsPage';
 import { ParentMessagesPage } from '../pages/ParentMessagesPage';
 import { ParentSupportPage } from '../pages/ParentSupportPage';
+import { ParentConductPage } from '../pages/ParentConductPage';
+import { ParentSettingsPage } from '../pages/ParentSettingsPage';
 import { HomeroomChat, ParentMeetingInvitations } from '../../teaching/TeachingPortals';
 import { PublishedSchedulePage } from '../../academic/pages/PublishedSchedulePage';
 import { useAuth } from '../../../context/AuthContext';
@@ -117,6 +119,9 @@ export const ParentRoutes: React.FC = () => {
       case '/parent/attendance':
         return <ParentAttendancePage />;
 
+      case '/parent/conduct':
+        return <ParentConductPage />;
+
       case '/parent/fees':
         return <ParentFeesPage />;
 
@@ -131,6 +136,9 @@ export const ParentRoutes: React.FC = () => {
 
       case '/parent/support':
         return <ParentSupportPage />;
+
+      case '/parent/settings':
+        return <ParentSettingsPage />;
 
       default:
         return <ParentDashboardPage onNavigate={handleNavigate} />;
