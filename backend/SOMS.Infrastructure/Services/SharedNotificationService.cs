@@ -91,6 +91,20 @@ public sealed class SharedNotificationService : ISharedNotificationService
 
     public IReadOnlyList<NotificationTemplateDto> GetTemplates() => BuiltInTemplates;
 
+    public async Task PublishInAppAsync(Guid eventId, Guid[] recipientIds, string kind, string title,
+        string message, string payloadJson, CancellationToken ct = default)
+    {
+        if (recipientIds.Length == 0) return;
+        var db = _dbContext ?? throw new InvalidOperationException("The in-app inbox requires a database.");
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO public.notifications (id, user_id, title, message, kind, payload)
+            SELECT md5(concat({kind}, ':', {eventId}, ':', recipient.user_id))::uuid,
+                recipient.user_id, {title}, {message}, {kind}, CAST({payloadJson} AS jsonb)
+            FROM unnest({recipientIds}) AS recipient(user_id)
+            ON CONFLICT (id) DO NOTHING
+            """, ct);
+    }
+
     public IReadOnlyList<NotificationChannelConfigDto> GetChannelConfigs()
     {
         var inAppEnabled = !string.Equals(_configuration["Notifications:InApp:Enabled"], "false", StringComparison.OrdinalIgnoreCase);

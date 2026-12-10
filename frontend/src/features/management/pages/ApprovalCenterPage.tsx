@@ -21,9 +21,17 @@ import { schoolDataStore } from '../../../shared/store/schoolDataStore';
 import { ApprovalRequestItem, ApprovalDelegationItem } from '../types/management.types';
 import { useToast } from '../../../context/ToastContext';
 import { EmptyState } from '../../../components/EmptyState';
+import { useAuth } from '../../../context/AuthContext';
+import { academicRequest } from '../../academic/services/classApi';
+import { TeacherLeaveReviewQueue } from './TeacherLeaveReviewQueue';
+import { AssignmentReviewQueue } from '../../academic/pages/AssignmentReviewQueue';
+
+type TimetableReview = { versionId: string; schoolId: string; schoolName: string; semesterId: string;
+  semesterName: string; academicYear: string; versionNo: number };
 
 interface ApprovalCenterPageProps {
   initialRequestId?: string;
+  onOpenTimetable: (query: URLSearchParams) => void;
 }
 
 const quickRejectReasons = [
@@ -49,8 +57,22 @@ const REQUEST_TYPE_OPTIONS = [
   { value: 'grade_change', label: 'Đề xuất sửa đổi điểm số' }
 ];
 
-export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialRequestId }) => {
+export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialRequestId, onOpenTimetable }) => {
   const { showToast } = useToast();
+  const { hasPermission } = useAuth();
+  const canReviewTimetable = hasPermission('timetables.approve');
+  const [timetableReviews, setTimetableReviews] = useState<TimetableReview[]>();
+  const [timetableError, setTimetableError] = useState('');
+  const [timetableRefresh, setTimetableRefresh] = useState(0);
+  useEffect(() => {
+    if (!canReviewTimetable) return;
+    const controller = new AbortController();
+    setTimetableError(''); setTimetableReviews(undefined);
+    academicRequest<TimetableReview[]>('timetables/review-queue', { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setTimetableReviews(data); })
+      .catch(error => { if (!controller.signal.aborted) setTimetableError(error.message); });
+    return () => controller.abort();
+  }, [canReviewTimetable, timetableRefresh]);
   const [requests, setRequests] = useState<ApprovalRequestItem[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('pending');
   const [typeFilter, setTypeFilter] = useState<string>('');
@@ -243,7 +265,7 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
 
           <button
             type="button"
-            onClick={loadRequests}
+            onClick={() => { loadRequests(); setTimetableRefresh(value => value + 1); }}
             aria-label="Tải lại danh sách hồ sơ"
             className="p-2.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 rounded-xl transition-all shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             title="Tải lại danh sách"
@@ -252,6 +274,26 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
           </button>
         </div>
       </div>
+
+      {canReviewTimetable && <section className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4"
+        aria-label="Thời khóa biểu chờ phê duyệt">
+        <h3 className="font-semibold text-slate-900">Thời khóa biểu chờ phê duyệt</h3>
+        {timetableError && <p role="alert">{timetableError}</p>}
+        {!timetableError && !timetableReviews && <p role="status">Đang tải thời khóa biểu.</p>}
+        {timetableReviews?.length === 0 && <p>Chưa có thời khóa biểu cần duyệt.</p>}
+        {!!timetableReviews?.length && <ul className="divide-y">
+          {timetableReviews.map(review => <li key={review.versionId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span>{review.schoolName} · {review.academicYear} · {review.semesterName} · Phiên bản {review.versionNo}</span>
+            <button type="button" className="rounded border border-slate-300 px-3 py-1" onClick={() => {
+              const query = new URLSearchParams({ schoolId: review.schoolId, semesterId: review.semesterId, versionId: review.versionId });
+              onOpenTimetable(query);
+            }}>Xét duyệt thời khóa biểu</button>
+          </li>)}
+        </ul>}
+      </section>}
+
+      {hasPermission('workflow.approve') && <TeacherLeaveReviewQueue refresh={timetableRefresh} />}
+      {hasPermission('workflow.approve') && <AssignmentReviewQueue refresh={timetableRefresh} />}
 
       {/* Filter Tabs & Search Bar */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
