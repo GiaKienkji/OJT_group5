@@ -116,6 +116,28 @@ export const StudentAnnouncementsPage: React.FC = () => {
   // Selected item: when null => Full width list mode; when set => Collapsed split mode!
   const [selectedItem, setSelectedItem] = useState<AnnouncementItem | null>(null);
 
+  // Open specific announcement when navigated from NotificationPopover
+  useEffect(() => {
+    const selectById = (targetId: string | null) => {
+      if (!targetId || announcements.length === 0) return;
+      const found = announcements.find(a => a.id === targetId);
+      if (found) {
+        setSelectedItem(found);
+        if (!found.isRead) markAsRead(found.id);
+        sessionStorage.removeItem('soms_selected_announcement_id');
+      }
+    };
+
+    selectById(sessionStorage.getItem('soms_selected_announcement_id'));
+
+    const onSelectEvent = (e: Event) => {
+      const customEvent = e as CustomEvent<string>;
+      selectById(customEvent.detail || null);
+    };
+    window.addEventListener('soms:select-announcement', onSelectEvent);
+    return () => window.removeEventListener('soms:select-announcement', onSelectEvent);
+  }, [announcements, markAsRead]);
+
   // Pagination state (5 items per page to match mockup)
   const [currentPage, setCurrentPage] = useState<number>(1);
   const itemsPerPage = 5;
@@ -141,15 +163,20 @@ export const StudentAnnouncementsPage: React.FC = () => {
 
       // Phase 2: Date range filter
       if (selectedDateRange !== 'all') {
+        const now = new Date();
+        const curMonth = now.getMonth() + 1;
+        const prevMonth = curMonth === 1 ? 12 : curMonth - 1;
+        const curMonthPad = String(curMonth).padStart(2, '0');
+        const prevMonthPad = String(prevMonth).padStart(2, '0');
         if (selectedDateRange === 'this_month') {
-          if (!item.publishedDateFormatted?.includes('/11/') && !item.publishedAt?.includes('-11-')) return false;
+          if (!item.publishedDateFormatted?.includes(`/${curMonthPad}/`) && !item.publishedAt?.includes(`-${curMonthPad}-`)) return false;
         } else if (selectedDateRange === 'last_month') {
-          if (!item.publishedDateFormatted?.includes('/10/') && !item.publishedAt?.includes('-10-')) return false;
+          if (!item.publishedDateFormatted?.includes(`/${prevMonthPad}/`) && !item.publishedAt?.includes(`-${prevMonthPad}-`)) return false;
         } else if (selectedDateRange === 'hk1') {
-          const m = item.publishedAt ? new Date(item.publishedAt).getMonth() + 1 : 11;
+          const m = item.publishedAt ? new Date(item.publishedAt).getMonth() + 1 : curMonth;
           if (m < 8 && m > 1) return false;
         } else if (selectedDateRange === 'hk2') {
-          const m = item.publishedAt ? new Date(item.publishedAt).getMonth() + 1 : 11;
+          const m = item.publishedAt ? new Date(item.publishedAt).getMonth() + 1 : curMonth;
           if (m < 2 || m > 5) return false;
         }
       }
@@ -405,10 +432,10 @@ export const StudentAnnouncementsPage: React.FC = () => {
                   className="appearance-none bg-white border border-slate-200 rounded-xl pl-3 pr-8 py-2.5 text-xs font-bold text-slate-700 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition-all cursor-pointer"
                 >
                   <option value="all">Thời gian: Tất cả</option>
-                  <option value="this_month">Tháng 11/2026 (Tháng này)</option>
-                  <option value="last_month">Tháng 10/2026 (Tháng trước)</option>
-                  <option value="hk1">Học kỳ I (2025–2026)</option>
-                  <option value="hk2">Học kỳ II (2025–2026)</option>
+                  <option value="this_month">Tháng này</option>
+                  <option value="last_month">Tháng trước</option>
+                  <option value="hk1">Học kỳ I</option>
+                  <option value="hk2">Học kỳ II</option>
                 </select>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
@@ -512,7 +539,7 @@ export const StudentAnnouncementsPage: React.FC = () => {
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
-                Khối 11
+                Theo khối
               </button>
               <button
                 type="button"
@@ -523,7 +550,7 @@ export const StudentAnnouncementsPage: React.FC = () => {
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
-                Lớp 11A1
+                Theo lớp
               </button>
             </div>
 
@@ -638,7 +665,7 @@ export const StudentAnnouncementsPage: React.FC = () => {
                           </span>
                           {/* Scope badge */}
                           <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                            {ann.scope === 'class' ? 'Lớp 11A1' : ann.scope === 'grade' || ann.audience === 'grade_11' ? 'Khối 11' : 'Toàn trường'}
+                            {ann.scope === 'class' ? 'Lớp học' : ann.scope === 'grade' || ann.audience === 'grade_11' ? 'Khối học' : 'Toàn trường'}
                           </span>
                           {/* Urgency badge */}
                           {(ann.urgency === 'urgent' || (ann.isImportant && ann.id === 'ann-01')) && (
@@ -755,7 +782,7 @@ export const StudentAnnouncementsPage: React.FC = () => {
                     {/* Scope and Urgency Badges */}
                     <div className="flex flex-wrap items-center gap-2 mt-2.5">
                       <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                        {selectedItem.scope === 'class' ? 'Phạm vi: Lớp 11A1' : selectedItem.scope === 'grade' || selectedItem.audience === 'grade_11' ? 'Phạm vi: Khối 11' : 'Phạm vi: Toàn trường'}
+                        {selectedItem.scope === 'class' ? 'Phạm vi: Lớp học' : selectedItem.scope === 'grade' || selectedItem.audience === 'grade_11' ? 'Phạm vi: Khối học' : 'Phạm vi: Toàn trường'}
                       </span>
                       {(selectedItem.urgency === 'urgent' || (selectedItem.isImportant && selectedItem.id === 'ann-01')) && (
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-rose-100 text-rose-700 border border-rose-200 flex items-center gap-1">
@@ -882,7 +909,7 @@ export const StudentAnnouncementsPage: React.FC = () => {
                         Đã đăng ký tham gia: {selectedItem.rsvpData?.activityName || 'Tiết mục văn nghệ / Hoạt động'}
                       </h4>
                       <p className="text-indigo-700 text-[11px] mt-0.5">
-                        Tư cách: {selectedItem.rsvpData?.participationType === 'class_representative' ? 'Đại diện Chi đoàn 11A1' : 'Cá nhân'} • Gửi lúc {selectedItem.rsvpData?.submittedAt || '15:30 ngày 08/11/2026'}.
+                        Tư cách: {selectedItem.rsvpData?.participationType === 'class_representative' ? 'Đại diện lớp' : 'Cá nhân'} • Gửi lúc {selectedItem.rsvpData?.submittedAt || 'Vừa xong'}.
                       </p>
                     </div>
                   </div>
@@ -919,31 +946,41 @@ export const StudentAnnouncementsPage: React.FC = () => {
               )
             )}
 
-            {/* Table of Content matching mockup media_1794152658168_f4cfc07c.jpg */}
-            {selectedItem.tableRows && selectedItem.tableRows.length > 0 && (
-              <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-blue-50/70 border-b border-slate-200/80 text-slate-800 font-bold">
-                      <th className="py-2.5 px-3.5">Môn kiểm tra</th>
-                      <th className="py-2.5 px-3.5">Ngày kiểm tra</th>
-                      <th className="py-2.5 px-3.5">Thời gian</th>
-                      <th className="py-2.5 px-3.5">Hình thức</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-medium">
-                    {selectedItem.tableRows.map((row, rIdx) => (
-                      <tr key={rIdx} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="py-2.5 px-3.5 font-bold text-slate-900">{row.col1}</td>
-                        <td className="py-2.5 px-3.5 text-slate-600">{row.col2}</td>
-                        <td className="py-2.5 px-3.5 text-slate-600">{row.col3}</td>
-                        <td className="py-2.5 px-3.5 text-slate-700">{row.col4}</td>
+            {/* Table of Content */}
+            {selectedItem.tableRows && selectedItem.tableRows.length > 0 && (() => {
+              const tableHeaders =
+                selectedItem.category === 'important'
+                  ? ['Hạng mục', 'Thời hạn', 'Mức thu / Chi tiết', 'Ghi chú']
+                  : selectedItem.category === 'activity' || selectedItem.category === 'union'
+                  ? ['Hoạt động', 'Thời gian', 'Địa điểm / Đối tượng', 'Hình thức']
+                  : selectedItem.category === 'award'
+                  ? ['Hạng mục', 'Thời gian', 'Đối tượng', 'Kết quả']
+                  : ['Môn kiểm tra', 'Ngày kiểm tra', 'Thời gian', 'Hình thức'];
+              return (
+                <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-blue-50/70 border-b border-slate-200/80 text-slate-800 font-bold">
+                        <th className="py-2.5 px-3.5">{tableHeaders[0]}</th>
+                        <th className="py-2.5 px-3.5">{tableHeaders[1]}</th>
+                        <th className="py-2.5 px-3.5">{tableHeaders[2]}</th>
+                        <th className="py-2.5 px-3.5">{tableHeaders[3]}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {selectedItem.tableRows.map((row, rIdx) => (
+                        <tr key={rIdx} className="hover:bg-slate-50/50 transition-colors">
+                          <td className="py-2.5 px-3.5 font-bold text-slate-900">{row.col1}</td>
+                          <td className="py-2.5 px-3.5 text-slate-600">{row.col2}</td>
+                          <td className="py-2.5 px-3.5 text-slate-600">{row.col3}</td>
+                          <td className="py-2.5 px-3.5 text-slate-700">{row.col4}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })()}
 
             {/* Important Notes Callout Box */}
             {selectedItem.notes && selectedItem.notes.length > 0 && (
@@ -975,9 +1012,9 @@ export const StudentAnnouncementsPage: React.FC = () => {
                       className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/50 hover:bg-slate-100/60 transition-all flex items-center justify-between gap-3 group"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        {/* Red PDF icon badge */}
+                        {/* Dynamic file extension badge */}
                         <div className="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 font-black text-[10px] flex items-center justify-center shrink-0 border border-rose-200/60 uppercase">
-                          PDF
+                          {(file.fileName.split('.').pop() || 'FILE').slice(0, 4)}
                         </div>
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-slate-900 truncate group-hover:text-blue-600 transition-colors">
