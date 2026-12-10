@@ -670,14 +670,17 @@ public class ParentController : ControllerBase
     /// Danh sách thông báo nhà trường gửi tới phụ huynh (hỗ trợ lọc theo học sinh, năm học, từ khóa).
     /// </summary>
     [HttpGet("announcements")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(List<ParentAnnouncementDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetAnnouncements(
         [FromQuery] Guid? studentId,
         [FromQuery] string? academicYear,
         [FromQuery] string? search,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         var announcements = await _parentPortalService.GetAnnouncementsAsync(userId, studentId, academicYear, search, cancellationToken);
         return Ok(announcements);
     }
@@ -687,13 +690,16 @@ public class ParentController : ControllerBase
     /// Đánh dấu đã đọc / chưa đọc thông báo (lưu bền vững DB).
     /// </summary>
     [HttpPut("announcements/{id:guid}/read")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(ParentAnnouncementDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> ToggleAnnouncementRead(
         Guid id,
         [FromQuery] bool? isRead,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         var updated = await _parentPortalService.ToggleAnnouncementReadAsync(userId, id, isRead, cancellationToken);
         if (updated == null) return NotFound(new { message = "Không tìm thấy thông báo." });
         return Ok(updated);
@@ -704,13 +710,16 @@ public class ParentController : ControllerBase
     /// Gắn sao / bỏ gắn sao thông báo quan trọng (lưu bền vững DB).
     /// </summary>
     [HttpPut("announcements/{id:guid}/star")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(ParentAnnouncementDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> ToggleAnnouncementStar(
         Guid id,
         [FromQuery] bool? isStarred,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         var updated = await _parentPortalService.ToggleAnnouncementStarAsync(userId, id, isStarred, cancellationToken);
         if (updated == null) return NotFound(new { message = "Không tìm thấy thông báo." });
         return Ok(updated);
@@ -721,12 +730,15 @@ public class ParentController : ControllerBase
     /// Phụ huynh xác nhận đã nắm thông tin cho thông báo quan trọng (lưu bền vững DB).
     /// </summary>
     [HttpPut("announcements/{id:guid}/acknowledge")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(ParentAnnouncementDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> AcknowledgeAnnouncement(
         Guid id,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         var updated = await _parentPortalService.AcknowledgeAnnouncementAsync(userId, id, cancellationToken);
         if (updated == null) return NotFound(new { message = "Không tìm thấy thông báo." });
         return Ok(updated);
@@ -737,10 +749,13 @@ public class ParentController : ControllerBase
     /// Đánh dấu tất cả thông báo là đã đọc (lưu bền vững DB).
     /// </summary>
     [HttpPut("announcements/read-all")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> MarkAllAnnouncementsRead(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         var count = await _parentPortalService.MarkAllAnnouncementsReadAsync(userId, cancellationToken);
         return Ok(new { success = true, updatedCount = count });
     }
@@ -779,12 +794,12 @@ public class ParentController : ControllerBase
             return File(utf8Bom.GetBytes(csvContent), "text/csv; charset=utf-8", csvName);
         }
 
-        var textContent = $"TRƯỜNG THPT CHUYÊN “HỌC LẠI” - HỆ THỐNG SOMS\r\n"
+        var textContent = $"HỆ THỐNG QUẢN LÝ TRƯỜNG HỌC SOMS\r\n"
                         + $"Tài liệu đính kèm: {safeName}\r\n"
                         + $"Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}\r\n"
                         + $"--------------------------------------------------\r\n"
-                        + $"Nội dung: Kế hoạch kiểm tra giữa học kỳ I năm học 2025 – 2026.\r\n"
-                        + $"Quý phụ huynh vui lòng nhắc nhở học sinh ôn tập đầy đủ và đi học đúng giờ.\r\n";
+                        + $"Nội dung: Tài liệu đính kèm thông báo nhà trường.\r\n"
+                        + $"Quý phụ huynh vui lòng xem chi tiết trên Cổng thông tin SOMS.\r\n";
         var docName = ext == ".pdf" ? Path.ChangeExtension(safeName, ".txt") : safeName;
         return File(utf8Bom.GetBytes(textContent), "text/plain; charset=utf-8", docName);
     }
@@ -792,18 +807,40 @@ public class ParentController : ControllerBase
     /// <summary>
     /// POST /api/parent/announcements
     /// Cổng Nhà trường / GVCN đăng thông báo mới gửi tới phụ huynh.
+    /// Chỉ Ban Giám hiệu / Giáo vụ / Quản trị mới được gửi thông báo toàn trường.
     /// </summary>
     [HttpPost("announcements")]
     [Authorize(Roles = "teacher,academic_affairs,school_management,system_admin")]
     [ProducesResponseType(typeof(ParentAnnouncementDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> CreateAnnouncement(
         [FromBody] CreateParentAnnouncementInput input,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(input.Title) || string.IsNullOrWhiteSpace(input.Content))
+        if (input == null || string.IsNullOrWhiteSpace(input.Title) || string.IsNullOrWhiteSpace(input.Content))
         {
             return BadRequest(new { message = "Vui lòng nhập đầy đủ tiêu đề và nội dung thông báo." });
         }
+
+        if (input.Title.Trim().Length > 300 || input.Content.Trim().Length > 10000)
+        {
+            return BadRequest(new { message = "Tiêu đề hoặc nội dung thông báo vượt quá độ dài cho phép." });
+        }
+
+        var canSendSchoolWide = User.IsInRole("school_management")
+            || User.IsInRole("academic_affairs")
+            || User.IsInRole("system_admin");
+
+        if (!canSendSchoolWide && !input.StudentId.HasValue)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                message = "Bạn không có quyền gửi thông báo toàn trường. Vui lòng chọn đúng phạm vi học sinh/lớp phụ trách."
+            });
+        }
+
         var created = await _parentPortalService.CreateAnnouncementAsync(input, cancellationToken);
         BroadcastParentEvent(null, "new_announcement", created.Title, $"{created.Sender}: {created.Summary}", "/parent/announcements");
         return Ok(created);
@@ -894,10 +931,13 @@ public class ParentController : ControllerBase
     /// Lấy cấu hình nhận thông báo đa kênh của phụ huynh.
     /// </summary>
     [HttpGet("announcements/preferences")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(ParentNotificationPreferencesDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetNotificationPreferences(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         var prefs = await _parentPortalService.GetNotificationPreferencesAsync(userId, cancellationToken);
         return Ok(prefs);
     }
@@ -907,12 +947,21 @@ public class ParentController : ControllerBase
     /// Cập nhật cấu hình nhận thông báo đa kênh (Web Real-time, Email, Zalo/SMS).
     /// </summary>
     [HttpPut("announcements/preferences")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(ParentNotificationPreferencesDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> UpdateNotificationPreferences(
         [FromBody] ParentNotificationPreferencesDto prefs,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (prefs == null)
+        {
+            return BadRequest(new { message = "Dữ liệu cấu hình nhận thông báo không hợp lệ." });
+        }
+
         var updated = await _parentPortalService.UpdateNotificationPreferencesAsync(userId, prefs, cancellationToken);
         return Ok(updated);
     }
