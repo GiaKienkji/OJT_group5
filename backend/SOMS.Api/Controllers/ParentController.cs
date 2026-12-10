@@ -359,13 +359,15 @@ public class ParentController : ControllerBase
     /// Tạo phiên thanh toán VietQR Napas 24/7 động cho 1 hoặc nhiều khoản thu của con.
     /// </summary>
     [HttpPost("children/{studentId:guid}/fees/create-payment")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(CreatePaymentResponseDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateChildPayment(
         Guid studentId,
         [FromBody] CreatePaymentRequestDto request,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (request == null) return BadRequest(new { message = "Dữ liệu yêu cầu thanh toán không hợp lệ." });
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền tạo thanh toán cho học sinh này." });
@@ -380,6 +382,7 @@ public class ParentController : ControllerBase
     /// Kiểm tra trạng thái giao dịch thanh toán (Real-time polling).
     /// </summary>
     [HttpGet("children/{studentId:guid}/fees/payment-status/{transactionId:guid}")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(PaymentStatusResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetChildPaymentStatus(
@@ -387,7 +390,7 @@ public class ParentController : ControllerBase
         Guid transactionId,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem giao dịch của học sinh này." });
@@ -403,9 +406,10 @@ public class ParentController : ControllerBase
 
     /// <summary>
     /// POST /api/parent/children/{studentId}/fees/simulate-confirm/{transactionId}
-    /// Mô phỏng đối soát & gạch nợ tự động khi chuyển khoản thành công (bị chặn khi bật PayOS thật).
+    /// Mô phỏng đối soát & gạch nợ tự động (chỉ Kế toán / BGH / Quản trị, không cho cổng phụ huynh tự sửa giao dịch).
     /// </summary>
     [HttpPost("children/{studentId:guid}/fees/simulate-confirm/{transactionId:guid}")]
+    [Authorize(Roles = "accountant,school_management,system_admin")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> SimulateConfirmChildPayment(
@@ -413,6 +417,7 @@ public class ParentController : ControllerBase
         Guid transactionId,
         CancellationToken cancellationToken)
     {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         var payOsClient = HttpContext.RequestServices.GetService<SOMS.Application.Common.Interfaces.IPayOsClient>();
         if (payOsClient != null && payOsClient.IsConfigured)
         {
@@ -421,12 +426,6 @@ public class ParentController : ControllerBase
                 success = false,
                 message = "Hệ thống đang chạy thanh toán thật PayOS, không cho phép mô phỏng gạch nợ."
             });
-        }
-
-        TryGetUserId(out var userId);
-        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
-        {
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xác nhận giao dịch cho học sinh này." });
         }
 
         var status = await _studentPortalService.GetPaymentStatusAsync(studentId, transactionId, cancellationToken);
@@ -457,12 +456,13 @@ public class ParentController : ControllerBase
     /// Danh sách hồ sơ đề nghị miễn giảm / gia hạn học phí của con em (liên thông Phòng Kế toán).
     /// </summary>
     [HttpGet("children/{studentId:guid}/fees/exemptions")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(List<StudentFeeExemptionRequestDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetChildFeeExemptions(
         Guid studentId,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem hồ sơ miễn giảm của học sinh này." });
 
@@ -475,13 +475,14 @@ public class ParentController : ControllerBase
     /// Tải lên tệp minh chứng (PDF, JPG, PNG, tối đa 5MB) cho hồ sơ miễn giảm / gia hạn.
     /// </summary>
     [HttpPost("children/{studentId:guid}/fees/exemptions/upload")]
+    [Authorize(Roles = "parent,system_admin")]
     [RequestSizeLimit(5 * 1024 * 1024)]
     public async Task<IActionResult> UploadChildFeeExemptionAttachment(
         Guid studentId,
         IFormFile file,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền tải minh chứng cho học sinh này." });
 
@@ -536,13 +537,15 @@ public class ParentController : ControllerBase
     /// Gửi hồ sơ đề nghị miễn giảm học phí / gia hạn đóng phí tới Phòng Kế toán.
     /// </summary>
     [HttpPost("children/{studentId:guid}/fees/exemptions")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(StudentFeeExemptionRequestDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateChildFeeExemption(
         Guid studentId,
         [FromBody] CreateFeeExemptionRequestInput input,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (input == null) return BadRequest(new { message = "Dữ liệu hồ sơ miễn giảm không hợp lệ." });
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền gửi hồ sơ miễn giảm cho học sinh này." });
 
@@ -555,13 +558,14 @@ public class ParentController : ControllerBase
     /// Tổng hợp công nợ học phí của tất cả các con trong gia đình.
     /// </summary>
     [HttpGet("fees/family-overview")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(FamilyFeeOverviewDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetFamilyFeeOverview(
         [FromQuery] string? academicYear,
         [FromQuery] string? semester,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         var overview = await _parentPortalService.GetFamilyFeeOverviewAsync(userId, academicYear, semester, cancellationToken);
         return Ok(overview);
     }
@@ -571,12 +575,13 @@ public class ParentController : ControllerBase
     /// Lịch sử giao dịch thanh toán chi tiết (bao gồm chờ đối soát, hết hạn, thành công).
     /// </summary>
     [HttpGet("children/{studentId:guid}/fees/transactions")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(List<ParentPaymentTransactionDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetChildPaymentTransactions(
         Guid studentId,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem giao dịch của học sinh này." });
 
@@ -589,12 +594,13 @@ public class ParentController : ControllerBase
     /// Danh sách nhắc hạn đóng phí & thông báo duyệt miễn giảm tự động cho phụ huynh.
     /// </summary>
     [HttpGet("children/{studentId:guid}/fees/notifications")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(List<ParentFeeNotificationDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetChildFeeNotifications(
         Guid studentId,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem thông báo học phí của học sinh này." });
 
@@ -607,13 +613,14 @@ public class ParentController : ControllerBase
     /// Xuất bảng kê khoản thu ra file CSV (mở trực tiếp bằng Excel).
     /// </summary>
     [HttpGet("children/{studentId:guid}/fees/export")]
+    [Authorize(Roles = "parent,system_admin")]
     public async Task<IActionResult> ExportChildFeesCsv(
         Guid studentId,
         [FromQuery] string? academicYear,
         [FromQuery] string? semester,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
         if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xuất bảng kê của học sinh này." });
 
