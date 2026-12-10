@@ -17,6 +17,17 @@ Phần catalog bên dưới là ảnh chụp baseline. ERD và bảng hợp đ�
 | Phòng, ngoại lệ và ca kiểm tra | Cơ sở vật chất quản lý phòng. Giáo vụ quản lý ngoại lệ, ca kiểm tra và giám thị. | Ngày nghỉ có tối đa một bản ghi mỗi trường/ngày. Khóa phòng có phòng và giờ bắt đầu nhỏ hơn giờ kết thúc. Giám thị có khóa cặp ca/nhân sự, xóa liên kết khi xóa ca. |
 | Điểm danh, bài đánh giá và điểm | Giáo viên | Giáo vụ báo cáo trên điểm danh đã chốt và bài đánh giá của phân công. Cổng học sinh và phụ huynh đọc theo quan hệ học sinh. |
 
+### Quyền ghi trên bảng dùng chung
+
+| Bảng | Phân công quyền ghi đang triển khai | Xác nhận cần lấy |
+|---|---|---|
+| `workflow_requests`, `approval_steps`, `workflow_events` | TV2 lưu quy trình điều chỉnh lịch và phê duyệt phân công. TV3 tạo đơn nghỉ và đề xuất tổ chuyên môn. Quyết định đi qua hàng chờ theo loại yêu cầu, trường và vai trò. | TV1 xác nhận phân tuyến Trung tâm phê duyệt. TV3 xác nhận bàn giao đơn nghỉ và đề xuất cho hàng chờ TV2. |
+| `schedule_change_requests`, `substitutions`, `academic_schedule_adjustments`, `academic_slot_moves` | TV3 tạo yêu cầu đổi tiết và ghi đề xuất dạy thay ở trạng thái `proposed`. TV2 xác nhận/hủy dạy thay và hoàn tất yêu cầu nguồn khi áp dụng phương án. Giáo viên được phân công ghi thời điểm xác nhận nhận ca vào `tv3_acknowledged_at`. TV2 ghi lịch sử trước/sau và bản dịch chuyển khi đổi tiết. | TV3 xác nhận quyền ghi theo trạng thái/cột, kể cả cách xử lý khi đã có đề xuất cho cùng ô và ngày. |
+| `classes`, `class_enrollments`, `subjects`, `rooms` | Giáo vụ ghi lớp, ghi danh và danh mục môn của trường. Hệ thống giữ danh mục chung. Cơ sở vật chất ghi phòng; TV2 đọc phòng khi xếp lịch và ghi ngoại lệ riêng. | TV1/TV3 xác nhận hợp đồng học sinh, lớp, môn và khóa tham chiếu. TV4 xác nhận vòng đời phòng trong dữ liệu xếp lịch. |
+| `notifications` | Dịch vụ SOMS-65 ghi hộp thư khi TV2 áp dụng phương án trong giao dịch phê duyệt. TV2 xác định người nhận theo người dạy, ghi danh đúng ngày và quan hệ giám hộ đã xác minh. Khóa theo sự kiện và người nhận ngăn gửi lặp. | Chủ dịch vụ thông báo xác nhận hợp đồng lưu hộp thư và việc hiển thị trên các cổng sử dụng khi chạy staging. |
+
+CI chạy [kiểm tra catalog](check-data-contract.sql) sau baseline và toàn bộ migration. Script xác minh nhóm khóa ngoại dùng chung, xóa liên kết giám thị khi xóa ca và chỉ mục ngày nghỉ, rồi in định nghĩa ràng buộc. Kiểm tra catalog và xác nhận quyền ghi của các nhóm là hai đầu mục nghiệm thu riêng.
+
 ## Quan hệ khóa ngoại
 
 ```mermaid

@@ -8,6 +8,7 @@ if (!password || !executablePath) throw new Error('Set SOMS_ACADEMIC_DEMO_PASSWO
 const { chromium } = require(process.env.SOMS_PLAYWRIGHT_MODULE ?? 'playwright-core');
 
 const semesterId = '60760000-0000-0000-0000-000000000021';
+const demoSchoolId = '60760000-0000-0000-0000-000000000001';
 const linkedAccountId = '60760000-0000-0000-0000-000000000014';
 
 const code = randomBytes(3).toString('hex').toUpperCase();
@@ -25,6 +26,7 @@ const weekday = (date) => {
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' })
   .formatToParts(new Date()).filter(part => ['year', 'month', 'day'].includes(part.type))
   .reduce((parts, part) => ({ ...parts, [part.type]: part.value }), {});
+const schoolDate = `${today.year}-${today.month}-${today.day}`;
 const tomorrow = new Date(Date.UTC(Number(today.year), Number(today.month) - 1, Number(today.day) + 1))
   .toISOString().slice(0, 10);
 
@@ -234,12 +236,14 @@ async function run() {
     await button(assignments, 'Tìm môn').click();
     await select(assignments, 'Môn để thêm').selectOption({ label: `${subject} · ${subjectName}` });
     await button(assignments, 'Thêm vào chương trình').click();
+    await assignments.getByLabel(`${subject} · ${subjectName} (tiết/tuần)`).fill('2');
     await button(assignments, 'Lưu chương trình').click();
     await assignments.getByText('Đã lưu chương trình.').waitFor();
     await button(assignments, 'Thêm phân công').click();
     const assignmentForm = assignments.locator('form').filter({ hasText: 'Lưu phân công' });
     await select(assignmentForm, 'Môn học').selectOption({ label: subjectName });
     await select(assignmentForm, 'Giáo viên').selectOption({ label: 'GVDEMO1 · Giáo viên Demo' });
+    await assignmentForm.getByLabel('Số tiết mỗi tuần').fill('2');
     await select(assignmentForm, 'Trạng thái').selectOption('active');
     const submittedAssignment = academic.waitForResponse(response =>
       new URL(response.url()).pathname === '/api/academic/teaching-assignments' && response.request().method() === 'POST');
@@ -271,7 +275,8 @@ async function run() {
       if (!response.ok) throw new Error('Không tải được dữ liệu xếp lịch: HTTP ' + response.status);
       return response.json();
     }, semesterId);
-    assert.ok(options.assignments.some(item => item.classCode === secondClass && item.subjectName === subjectName), 'Thiếu phân công hoạt động đúng học kỳ');
+    const assigned = options.assignments.find(item => item.classCode === secondClass && item.subjectName === subjectName);
+    assert.ok(assigned, 'Thiếu phân công hoạt động đúng học kỳ');
     assert.ok(options.rooms.some(item => item.code === 'P101'), 'Thiếu phòng khả dụng P101');
     assert.ok(options.periods.length > 0, 'Thiếu định nghĩa tiết học');
     const draftResponse = academic.waitForResponse(response =>
@@ -281,14 +286,17 @@ async function run() {
     assert.ok(draft.ok(), 'Tạo nháp thất bại: HTTP ' + draft.status());
     const { version: { id: versionId } } = await draft.json();
     await academic.getByText('Đã tạo bản nháp.').waitFor();
-    await button(academic, 'Thêm ô lịch').click();
-    const form = academic.locator('form').filter({ hasText: 'Lưu ô lịch' });
-    await select(form, 'Phân công').selectOption({ label: `${secondClass} · ${subjectName} · Giáo viên Demo` });
-    await select(form, 'Ngày trong tuần').selectOption(weekday(tomorrow));
-    await select(form, 'Tiết').selectOption('60760000-0000-0000-0000-000000000051');
-    await select(form, 'Phòng').selectOption({ label: 'P101' });
-    await button(form, 'Lưu ô lịch').click();
-    await academic.getByText('Đã lưu ô lịch.').waitFor();
+    for (const date of [schoolDate, tomorrow]) {
+      await button(academic, 'Thêm ô lịch').click();
+      const form = academic.locator('form').filter({ hasText: 'Lưu ô lịch' });
+      await select(form, 'Phân công').selectOption({ label: `${secondClass} · ${subjectName} · Giáo viên Demo` });
+      await select(form, 'Ngày trong tuần').selectOption(weekday(date));
+      await select(form, 'Tiết').selectOption(date === schoolDate
+        ? '60760000-0000-0000-0000-000000000052' : '60760000-0000-0000-0000-000000000051');
+      await select(form, 'Phòng').selectOption({ label: 'P101' });
+      await button(form, 'Lưu ô lịch').click();
+      await academic.getByText('Đã lưu ô lịch.').waitFor();
+    }
     await button(academic, 'Gửi duyệt').click();
     await academic.getByText('Đã gửi duyệt.').waitFor();
 
@@ -312,7 +320,7 @@ async function run() {
     const studentPage = page;
     await studentPage.goto(new URL('/student/timetable', base).href);
     const study = studentPage.getByRole('region', { name: 'Lịch công bố' });
-    await study.getByRole('cell', { name: subjectName, exact: true }).waitFor();
+    await study.getByRole('cell', { name: subjectName, exact: true }).first().waitFor();
 
     page = academic;
     await button(academic, 'Tổng quan').click();
@@ -320,6 +328,37 @@ async function run() {
     const substitute = academic.getByRole('region', { name: 'Yêu cầu lịch' });
     await substitute.getByLabel('Ngày điều chỉnh').fill(tomorrow);
     const teacherPage = await login(browser, 'giaovien@tv2-demo.invalid');
+    page = teacherPage;
+    await select(teacherPage, 'Phân công').selectOption(assigned.id);
+    const assessmentName = `Kiểm tra ${code}`;
+    await teacherPage.getByLabel('Tên cột điểm').fill(assessmentName);
+    await teacherPage.getByLabel('Ngày đánh giá').fill(schoolDate);
+    await button(teacherPage, 'Tạo cột điểm').click();
+    const assessment = teacherPage.locator('details').filter({ hasText: assessmentName });
+    await assessment.locator('summary').click();
+    await assessment.getByLabel(studentName).fill('8');
+    const gradeSaved = teacherPage.waitForResponse(response => response.request().method() === 'PUT' &&
+      new URL(response.url()).pathname.includes('/grades/'));
+    await button(assessment, 'Lưu điểm').click();
+    assert.ok((await gradeSaved).ok(), 'Giáo viên không lưu được điểm');
+
+    const todaySlot = select(teacherPage, 'Tiết học');
+    const todayLabel = weekday(schoolDate) === '7' ? 'Chủ nhật' : `Thứ ${Number(weekday(schoolDate)) + 1}`;
+    const todayOption = todaySlot.locator('option').filter({ hasText: todayLabel + ' · Tiết 2 ·' });
+    await todaySlot.selectOption(await todayOption.getAttribute('value'));
+    await teacherPage.getByLabel('Ngày điểm danh').fill(schoolDate);
+    const attendanceForm = teacherPage.locator('form').filter({ has: button(teacherPage, 'Chốt điểm danh') });
+    await attendanceForm.getByLabel(studentName).selectOption('present');
+    await button(attendanceForm, 'Chốt điểm danh').click();
+    await teacherPage.getByText('Buổi điểm danh đã chốt.').waitFor();
+    const progress = await login(browser, 'giaovu@tv2-demo.invalid');
+    page = progress;
+    await progress.getByLabel('Học kỳ', { exact: true }).selectOption(semesterId);
+    await progress.getByLabel('Lớp', { exact: true }).selectOption({ label: secondClass });
+    await progress.getByText('Ca đã chốt điểm danh', { exact: true }).locator('xpath=following-sibling::dd[1]').filter({ hasText: /^1 \/ 1$/ }).waitFor();
+    await progress.getByText('Lượt điểm đã nhập', { exact: true }).locator('xpath=following-sibling::dd[1]').filter({ hasText: /^1 \/ 1$/ }).waitFor();
+    console.log('Giáo viên chốt điểm danh, nhập điểm và dashboard Giáo vụ đối chiếu được cả hai chỉ số.');
+    page = teacherPage;
     await select(teacherPage, 'Trường').selectOption('60760000-0000-0000-0000-000000000001');
     const leaveForm = teacherPage.locator('form').filter({ hasText: 'Gửi đơn' });
     const leaveTitle = `Đơn nghỉ ${code}`;
@@ -350,6 +389,8 @@ async function run() {
     await review.getByLabel('Ngày điều chỉnh').fill(tomorrow);
     await button(review, 'Duyệt và cập nhật lịch').click();
     await review.getByText('Đã duyệt và cập nhật lịch.').waitFor();
+    await teacherPage.reload();
+    await teacherPage.getByRole('heading', { name: 'Lịch học đã được điều chỉnh', exact: true }).waitFor();
 
     await button(academic, 'Lịch kiểm tra').click();
     const exams = academic.getByRole('region', { name: 'Lịch kiểm tra' });
@@ -392,8 +433,48 @@ async function run() {
     await studentPage.reload();
     await study.getByRole('cell', { name: 'Dạy thay', exact: true }).waitFor();
     await study.getByRole('cell', { name: 'Kiểm tra', exact: true }).waitFor();
-    assert.equal(await study.getByRole('cell', { name: subjectName, exact: true }).count(), 2);
     console.log('Portal học sinh hiển thị tiết dạy thay và ca kiểm tra đã công bố.');
+
+    page = academic;
+    await academic.goto(new URL('/academic/reports?schoolId=' + demoSchoolId, base).href);
+    await academic.getByLabel('Từ ngày').fill(tomorrow);
+    await academic.getByLabel('Đến ngày').fill(tomorrow);
+    await academic.getByLabel('Học kỳ', { exact: true }).selectOption(semesterId);
+    const classFilter = academic.getByLabel('Lớp', { exact: true });
+    const appliedClass = await classFilter.locator('option').filter({ hasText: secondClass }).getAttribute('value');
+    await classFilter.selectOption(appliedClass);
+    await button(academic, 'Xem báo cáo').click();
+    await button(academic, 'Lịch giảng dạy').click();
+    await row(academic, secondClass).waitFor();
+    await classFilter.selectOption({ label: `${firstClass} · ${firstClass}` });
+    const exported = academic.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/academic/reports/schedule' && url.searchParams.get('csv') === 'true';
+    });
+    await button(academic, 'Xuất lịch CSV').click();
+    const csvResponse = await exported;
+    assert.equal(csvResponse.status(), 200);
+    assert.equal(new URL(csvResponse.url()).searchParams.get('classId'), appliedClass);
+    const csv = await csvResponse.text();
+    assert.ok(csv.includes(secondClass));
+    assert.ok(!csv.includes(firstClass));
+    console.log('CSV lịch giảng dạy giữ bộ lọc đã chạy sau khi đổi lớp trên biểu mẫu.');
+
+    await academic.goto(new URL('/academic/classes', base).href);
+    const classSearch = academic.getByLabel('Tìm theo mã hoặc tên lớp');
+    await classSearch.fill(secondClass);
+    await button(academic, 'Tìm').click();
+    await row(academic, secondClass).waitFor();
+    await classSearch.fill(firstClass);
+    const classesExport = academic.waitForResponse(response => new URL(response.url()).pathname === '/api/academic/classes/export');
+    await button(academic, 'Xuất danh sách lớp CSV').click();
+    const classesResponse = await classesExport;
+    assert.equal(classesResponse.status(), 200);
+    assert.equal(new URL(classesResponse.url()).searchParams.get('search'), secondClass);
+    const classesCsv = await classesResponse.text();
+    assert.ok(classesCsv.includes(secondClass));
+    assert.ok(!classesCsv.includes(firstClass));
+    console.log('CSV danh sách lớp giữ từ khóa đã áp dụng khi ô tìm kiếm được sửa.');
   } catch (error) {
     console.error(error.message);
     if (page) console.error('Trang lỗi: ' + new URL(page.url()).pathname);

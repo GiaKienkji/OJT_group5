@@ -61,6 +61,7 @@ jobs:
           for migration in supabase/migrations/*.sql; do
             psql -X -1 -v ON_ERROR_STOP=1 -d academic_m0_test -f "$migration"
           done
+          psql -X -v ON_ERROR_STOP=1 -d academic_m0_test -f docs/academic/check-data-contract.sql
       - name: Backend tests
         env:
           ASPNETCORE_HOSTBUILDER__RELOADCONFIGONCHANGE: 'false'
@@ -78,6 +79,8 @@ jobs:
               psql -X -h 127.0.0.1 -p 5432 -U "$PGUSER" -v ON_ERROR_STOP=1 -d academic_m0_test \
               < docs/academic/M7-demo-seed.sql
           done
+          # The day-of-run attendance slot must already be due in any school time zone.
+          psql -X -v ON_ERROR_STOP=1 -d academic_m0_test -c "UPDATE public.period_definitions SET starts_at = '00:00:00', ends_at = '00:00:01' WHERE id = '60760000-0000-0000-0000-000000000052'"
           npm install --prefix "$RUNNER_TEMP/tv2-browser" --no-audit --no-fund playwright-core@1.56.1
           export SOMS_PLAYWRIGHT_MODULE="$RUNNER_TEMP/tv2-browser/node_modules/playwright-core"
           export SOMS_CHROME_BIN="$(command -v google-chrome)"

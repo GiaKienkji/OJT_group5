@@ -36,3 +36,22 @@ Kịch bản trình duyệt kiểm tra năm nhóm #21, #22, #23, #25 và #31 tr�
 - Dashboard nhận thêm `classId`; màn tổng quan lấy cùng số liệu điểm danh và nhập điểm từ báo cáo trong khoảng tối đa 30 ngày gần nhất thuộc phạm vi chọn.
 
 Chạy lại theo [hướng dẫn fixture](README.md). Review các PR, xác nhận hợp đồng với TV1/TV3 và chạy smoke trên staging trước khi quyết định đóng issue.
+
+## Bàn giao từ PR #102
+
+| Issue | Minh chứng bổ sung trên `hau` | Việc chờ nhóm |
+|---|---|---|
+| #21 | Cổng Giáo viên gửi ngày đánh giá khi tạo cột điểm. Smoke tạo điểm, chốt điểm danh, đối chiếu dashboard Giáo vụ theo lớp/kỳ. | Xác nhận quyền giao diện trên staging. |
+| #22 | Smoke hồ sơ và ca dữ liệu sai/sai quyền trên hai trường. | Xác nhận quyền giao diện trên staging. |
+| #23 | Smoke tạo lớp, kiểm tra phạm vi và dữ liệu sai; danh sách lớp được dùng khi xếp lịch. | Xác nhận quyền UI/API trên staging. |
+| #24 | PostgreSQL kiểm tra chuyển lớp atomic và lịch sử; smoke đối chiếu học sinh đã chuyển trong sổ điểm và danh sách điểm danh của Giáo viên. | Review PR. |
+| #25 | Ca TV2 và TV3 chạy cùng quy trình migration; kiểm tra môn, định mức và lịch sử. | TV3 xác nhận hợp đồng danh mục môn. |
+| #26 | Smoke Giáo vụ trình và BGH duyệt; PostgreSQL kiểm tra đề xuất tổ chuyên môn và quyết định lặp. | TV1/TV3 review quy tắc phân tuyến của đề xuất tổ chuyên môn. |
+| #27–28 | Kiểm thử cùng phiên bản lịch, dữ liệu phòng, xung đột và chặn trình duyệt khi lịch lỗi. | Review chung #27–28. |
+| #29 | Smoke công bố qua BGH và dùng lịch ở cổng Giáo viên/Học sinh. Test API phụ huynh đã xác minh đọc lịch của con và bị từ chối với hồ sơ ngoài quan hệ. | Xác nhận quyền BGH và quyền truy cập của các cổng trên staging. |
+| #30 | SOMS-65 lưu thông báo hộp thư trong cùng giao dịch với lịch, lịch sử trước/sau và quyết định. Test kiểm tra danh sách người nhận, từ chối khi nguồn đổi hoặc ca khóa, duyệt lặp và thông báo Giáo viên. | Review hợp đồng hộp thư với chủ SOMS-65, xác nhận hiển thị trên các cổng ở staging. |
+| #31 | Smoke xuất CSV lịch và lớp theo bộ lọc/từ khóa đã áp dụng sau khi sửa biểu mẫu. | Xác nhận quyền giao diện trên staging. |
+| #32 | CI kiểm tra catalog sau migration. Tài liệu quyền ghi nêu rõ quyền đề xuất, phê duyệt và xác nhận nhận ca trên bảng dùng chung. | TV1/TV3 xác nhận hợp đồng dữ liệu và phân tuyến; TV4 xác nhận vòng đời phòng. |
+| #33 | CI dựng từ baseline, áp migration, kiểm tra catalog, chạy seed lặp trên PostgreSQL tách biệt. | Review PR. |
+
+Tất cả issue cần review [PR #102](https://github.com/GiaKienkji/OJT_group5/pull/102) và kết quả [CI của PR](https://github.com/GiaKienkji/OJT_group5/pull/102/checks). Các PR theo issue ở bảng lịch sử phía trên lưu nguồn gốc thay đổi.
