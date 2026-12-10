@@ -62,6 +62,8 @@ jobs:
             psql -X -1 -v ON_ERROR_STOP=1 -d academic_m0_test -f "$migration"
           done
       - name: Backend tests
+        env:
+          ASPNETCORE_HOSTBUILDER__RELOADCONFIGONCHANGE: 'false'
         run: dotnet test backend/SOMS.sln --nologo
       - name: Frontend build
         working-directory: frontend
