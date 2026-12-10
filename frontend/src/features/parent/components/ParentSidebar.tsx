@@ -106,7 +106,7 @@ export const ParentSidebar: React.FC<ParentSidebarProps> = ({
       <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto scrollbar-none">
         {PARENT_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
-          const isActive = currentRoute.toLowerCase() === item.route.toLowerCase();
+          const isActive = currentRoute.toLowerCase().split('?')[0] === item.route.toLowerCase();
 
           const badgeToDisplay =
             item.id === 'announcements' && unreadCount !== undefined

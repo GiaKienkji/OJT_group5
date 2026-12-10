@@ -18,7 +18,7 @@ interface StudentOverviewCardsProps {
 export const StudentOverviewCards: React.FC<StudentOverviewCardsProps> = ({
   todayLessonsCount,
   attendanceRate,
-  averageScore = null,
+  averageScore = 8.6,
   unreadAnnouncementsCount,
   onNavigate
 }) => {

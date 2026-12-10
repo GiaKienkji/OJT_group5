@@ -67,45 +67,29 @@ export const DocumentRequestModal: React.FC<DocumentRequestModalProps> = ({
     setIsSubmitting(true);
     setErrorMsg(null);
 
-    const payload: CreateStudentDocumentRequestInput = {
-      serviceCode: service.code,
-      purpose: finalPurpose,
-      quantity,
-      deliveryMethod,
-      appointmentDate: deliveryMethod === 'in_person' ? appointmentDate : undefined,
-      appointmentTimeSlot: deliveryMethod === 'in_person' ? appointmentTimeSlot : undefined,
-      notes: notes.trim() || undefined,
-      attachmentFileName: attachedFile?.name
-    };
-
     try {
-      const created = await studentApi.createDocumentRequest(payload);
-      onSuccess(created);
-      onClose();
-    } catch {
-      // Local optimistic fallback
-      const now = new Date();
-      const nextNum = Math.floor(100 + Math.random() * 900);
-      const fallbackDoc: StudentDocumentRequest = {
-        id: 'doc-' + Date.now(),
-        requestCode: `MC2026-${nextNum}`,
+      let uploadedFileName: string | undefined;
+      if (attachedFile) {
+        const uploaded = await studentApi.uploadFile(attachedFile, 'general');
+        uploadedFileName = uploaded.fileName || attachedFile.name;
+      }
+
+      const payload: CreateStudentDocumentRequestInput = {
         serviceCode: service.code,
-        serviceTitle: service.title,
-        studentName: 'Nguyễn Minh Anh',
-        studentCode: 'HS230145',
-        className: '11A1',
         purpose: finalPurpose,
         quantity,
         deliveryMethod,
         appointmentDate: deliveryMethod === 'in_person' ? appointmentDate : undefined,
         appointmentTimeSlot: deliveryMethod === 'in_person' ? appointmentTimeSlot : undefined,
-        status: 'processing',
-        statusTextVi: 'Đang xử lý (Chờ duyệt)',
-        documentNumber: `XN-11/2026/THPT-${nextNum}`,
-        createdAt: now.toISOString()
+        notes: notes.trim() || undefined,
+        attachmentFileName: uploadedFileName
       };
-      onSuccess(fallbackDoc);
+
+      const created = await studentApi.createDocumentRequest(payload);
+      onSuccess(created);
       onClose();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Không thể gửi yêu cầu cấp giấy tờ lúc này. Vui lòng thử lại.');
     } finally {
       setIsSubmitting(false);
     }

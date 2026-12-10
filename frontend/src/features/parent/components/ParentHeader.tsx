@@ -144,8 +144,12 @@ export const ParentHeader: React.FC<ParentHeaderProps> = ({
           />
         </form>
 
-        {/* Right: Notifications + User Avatar */}
-        <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
+        {/* Right: Child Selector (Desktop) + Notifications + User Avatar */}
+        <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+          <div className="hidden sm:block">
+            <ChildSelector />
+          </div>
+
           {/* Notification Bell + Quick Popover */}
           <div className="relative" ref={notifRef}>
             <button
@@ -324,12 +328,23 @@ export const ParentHeader: React.FC<ParentHeaderProps> = ({
                   <button
                     onClick={() => {
                       setIsDropdownOpen(false);
+                      onNavigate('/parent/settings');
+                    }}
+                    className="w-full px-4 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <User className="w-4 h-4 text-slate-400" />
+                    <span>Tài khoản &amp; Bảo mật</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setIsDropdownOpen(false);
                       onNavigate('/parent/support');
                     }}
                     className="w-full px-4 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
                   >
                     <User className="w-4 h-4 text-slate-400" />
-                    <span>Hỗ trợ & Trợ giúp</span>
+                    <span>Hỗ trợ &amp; Trợ giúp</span>
                   </button>
 
                   <button
