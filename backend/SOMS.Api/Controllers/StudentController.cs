@@ -563,10 +563,13 @@ public class StudentController : ControllerBase
     /// Danh sách thông báo trường, lớp và khảo thí.
     /// </summary>
     [HttpGet("announcements")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<AnnouncementItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetAnnouncements(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
 
         var announcements = await _studentPortalService.GetAnnouncementsAsync(userId, cancellationToken);
         return Ok(announcements);
@@ -576,10 +579,13 @@ public class StudentController : ControllerBase
     /// Đánh dấu thông báo đã đọc.
     /// </summary>
     [HttpPost("announcements/{id}/read")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> MarkAnnouncementAsRead(Guid id, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         await _studentPortalService.MarkAnnouncementAsReadAsync(userId, id, cancellationToken);
         return Ok(new { success = true });
     }
@@ -588,10 +594,13 @@ public class StudentController : ControllerBase
     /// Học sinh xác nhận đã đọc thông báo bắt buộc.
     /// </summary>
     [HttpPost("announcements/{id}/acknowledge")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> AcknowledgeAnnouncement(Guid id, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         await _studentPortalService.AcknowledgeAnnouncementAsync(userId, id, cancellationToken);
         return Ok(new { success = true, acknowledgedAt = DateTime.UtcNow });
     }
@@ -600,10 +609,19 @@ public class StudentController : ControllerBase
     /// Học sinh đăng ký tham gia hoạt động/sự kiện từ thông báo (RSVP).
     /// </summary>
     [HttpPost("announcements/{id}/rsvp")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> RsvpAnnouncement(Guid id, [FromBody] AnnouncementRsvpInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (input == null)
+        {
+            return BadRequest(new { message = "Dữ liệu đăng ký tham gia không hợp lệ." });
+        }
+
         await _studentPortalService.RsvpAnnouncementAsync(userId, id, input, cancellationToken);
         return Ok(new { success = true });
     }
@@ -612,10 +630,13 @@ public class StudentController : ControllerBase
     /// Cấu hình kênh nhận và danh mục đăng ký nhận thông báo của học sinh.
     /// </summary>
     [HttpGet("announcements/preferences")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(StudentNotificationPreferencesDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetNotificationPreferences(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var preferences = await _studentPortalService.GetNotificationPreferencesAsync(userId, cancellationToken);
         return Ok(preferences);
     }
@@ -624,10 +645,19 @@ public class StudentController : ControllerBase
     /// Cập nhật cấu hình kênh nhận thông báo và thời gian không làm phiền.
     /// </summary>
     [HttpPut("announcements/preferences")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(StudentNotificationPreferencesDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> UpdateNotificationPreferences([FromBody] UpdateNotificationPreferencesInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (input == null)
+        {
+            return BadRequest(new { message = "Dữ liệu cấu hình thông báo không hợp lệ." });
+        }
+
         await _studentPortalService.UpdateNotificationPreferencesAsync(userId, input, cancellationToken);
         var updated = await _studentPortalService.GetNotificationPreferencesAsync(userId, cancellationToken);
         return Ok(updated);
@@ -637,9 +667,13 @@ public class StudentController : ControllerBase
     /// Danh sách câu hỏi / giải đáp của thông báo.
     /// </summary>
     [HttpGet("announcements/{id}/questions")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<AnnouncementInquiryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetAnnouncementInquiries([FromRoute] string id, CancellationToken cancellationToken)
     {
+        if (!TryGetAuthenticatedUser(out _)) return Unauthorized();
         var inquiries = await _studentPortalService.GetAnnouncementInquiriesAsync(id, cancellationToken);
         return Ok(inquiries);
     }
@@ -648,12 +682,15 @@ public class StudentController : ControllerBase
     /// Học sinh gửi câu hỏi thắc mắc tới ban hành thông báo.
     /// </summary>
     [HttpPost("announcements/{id}/questions")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(AnnouncementInquiryDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> CreateAnnouncementInquiry([FromRoute] string id, [FromBody] CreateAnnouncementInquiryInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
-        if (string.IsNullOrWhiteSpace(input.Question))
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (input == null || string.IsNullOrWhiteSpace(input.Question))
         {
             return BadRequest(new { message = "Vui lòng nhập nội dung câu hỏi hoặc thắc mắc." });
         }
