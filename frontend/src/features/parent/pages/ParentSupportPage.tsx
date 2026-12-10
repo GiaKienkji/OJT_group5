@@ -875,7 +875,12 @@ export const ParentSupportPage: React.FC = () => {
                 <div 
                   className="absolute top-5 left-8 h-0.5 bg-blue-500 -z-0 transition-all duration-300"
                   style={{
-                    width: activeRequest.status === 'closed' || activeRequest.status === 'responded' ? '80%' : '38%'
+                    width:
+                      activeRequest.status === 'closed'
+                        ? '86%'
+                        : activeRequest.status === 'responded'
+                        ? '62%'
+                        : '38%'
                   }}
                 />
 
@@ -886,7 +891,7 @@ export const ParentSupportPage: React.FC = () => {
                   </div>
                   <span className="text-xs font-bold text-slate-800 mt-1.5">Đã tiếp nhận</span>
                   <span className="text-[10px] text-slate-400">
-                    {activeRequest.progressSteps?.[0]?.timestamp || '08/11 – 09:30'}
+                    {activeRequest.progressSteps?.[0]?.timestamp || activeRequest.createdAt || 'Đã ghi nhận'}
                   </span>
                 </div>
 
@@ -901,7 +906,7 @@ export const ParentSupportPage: React.FC = () => {
                   </div>
                   <span className="text-xs font-bold text-slate-800 mt-1.5">Đang xử lý</span>
                   <span className="text-[10px] text-slate-400">
-                    {activeRequest.progressSteps?.[1]?.timestamp || '08/11 – 10:15'}
+                    {activeRequest.progressSteps?.[1]?.timestamp || 'Đang xử lý'}
                   </span>
                 </div>
 
@@ -920,7 +925,7 @@ export const ParentSupportPage: React.FC = () => {
                   </div>
                   <span className="text-xs font-bold text-slate-800 mt-1.5">Phản hồi</span>
                   <span className="text-[10px] text-slate-400">
-                    {activeRequest.progressSteps?.[2]?.timestamp || '(Dự kiến: 09/11)'}
+                    {activeRequest.progressSteps?.[2]?.timestamp || 'Chờ phản hồi'}
                   </span>
                 </div>
 
@@ -1251,7 +1256,7 @@ export const ParentSupportPage: React.FC = () => {
               {contactType === 'office' && (
                 <>
                   <p className="text-sm font-bold text-slate-900">Phòng Hành chính – Tầng 1, Nhà A</p>
-                  <p className="text-[11px] text-slate-500">Trường THPT Chuyên “Học Lại”, TP. Hà Nội</p>
+                  <p className="text-[11px] text-slate-500">Văn phòng Nhà trường – Hệ thống SOMS</p>
                 </>
               )}
             </div>
