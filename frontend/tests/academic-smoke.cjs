@@ -353,8 +353,8 @@ async function run() {
     await teacherPage.getByText('Buổi điểm danh đã chốt.').waitFor();
     const progress = await login(browser, 'giaovu@tv2-demo.invalid');
     page = progress;
-    await progress.getByLabel('Học kỳ', { exact: true }).selectOption(semesterId);
-    await progress.getByLabel('Lớp', { exact: true }).selectOption({ label: secondClass });
+    await select(progress, /^Học kỳ/).selectOption(semesterId);
+    await select(progress, /^Lớp/).selectOption(assigned.classId);
     await progress.getByText('Ca đã chốt điểm danh', { exact: true }).locator('xpath=following-sibling::dd[1]').filter({ hasText: /^1 \/ 1$/ }).waitFor();
     await progress.getByText('Lượt điểm đã nhập', { exact: true }).locator('xpath=following-sibling::dd[1]').filter({ hasText: /^1 \/ 1$/ }).waitFor();
     console.log('Giáo viên chốt điểm danh, nhập điểm và dashboard Giáo vụ đối chiếu được cả hai chỉ số.');
@@ -439,9 +439,9 @@ async function run() {
     await academic.goto(new URL('/academic/reports?schoolId=' + demoSchoolId, base).href);
     await academic.getByLabel('Từ ngày').fill(tomorrow);
     await academic.getByLabel('Đến ngày').fill(tomorrow);
-    await academic.getByLabel('Học kỳ', { exact: true }).selectOption(semesterId);
-    const classFilter = academic.getByLabel('Lớp', { exact: true });
-    const appliedClass = await classFilter.locator('option').filter({ hasText: secondClass }).getAttribute('value');
+    await academic.locator('select[name="semesterId"]').selectOption(semesterId);
+    const classFilter = academic.locator('select[name="classId"]');
+    const appliedClass = assigned.classId;
     await classFilter.selectOption(appliedClass);
     await button(academic, 'Xem báo cáo').click();
     await button(academic, 'Lịch giảng dạy').click();
