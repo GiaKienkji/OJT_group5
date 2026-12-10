@@ -1029,10 +1029,13 @@ public class StudentController : ControllerBase
     /// Danh sách yêu cầu hỗ trợ hoặc thắc mắc điểm số/chuyên cần do học sinh gửi.
     /// </summary>
     [HttpGet("support-requests")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<SupportRequestDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetSupportRequests(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
 
         var requests = await _studentPortalService.GetSupportRequestsAsync(userId, cancellationToken);
         return Ok(requests);
@@ -1042,13 +1045,16 @@ public class StudentController : ControllerBase
     /// Gửi một yêu cầu hỗ trợ hoặc thắc mắc mới.
     /// </summary>
     [HttpPost("support-requests")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(SupportRequestDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> CreateSupportRequest([FromBody] CreateSupportRequestDto request, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
 
-        if (string.IsNullOrWhiteSpace(request.Subject))
+        if (request == null || string.IsNullOrWhiteSpace(request.Subject))
         {
             return BadRequest(new { message = "Tiêu đề yêu cầu không được để trống." });
         }
@@ -1061,11 +1067,14 @@ public class StudentController : ControllerBase
     /// Xem chi tiết một phiếu yêu cầu hỗ trợ (kèm tiến trình và chuỗi tin nhắn trao đổi).
     /// </summary>
     [HttpGet("support-requests/{id}")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(SupportRequestDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetSupportRequestDetail([FromRoute] Guid id, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var req = await _studentPortalService.GetSupportRequestDetailAsync(userId, id, cancellationToken);
         if (req == null)
         {
@@ -1078,12 +1087,15 @@ public class StudentController : ControllerBase
     /// Gửi tin nhắn phản hồi tiếp theo trong chuỗi trao đổi của phiếu hỗ trợ.
     /// </summary>
     [HttpPost("support-requests/{id}/messages")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(SupportRequestMessageDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> AddSupportRequestMessage([FromRoute] Guid id, [FromBody] AddSupportRequestMessageInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
-        if (string.IsNullOrWhiteSpace(input.Message))
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (input == null || string.IsNullOrWhiteSpace(input.Message))
         {
             return BadRequest(new { message = "Nội dung tin nhắn không được để trống." });
         }
@@ -1096,10 +1108,11 @@ public class StudentController : ControllerBase
     /// Học sinh xác nhận hài lòng và đóng phiếu hỗ trợ kèm đánh giá sao.
     /// </summary>
     [HttpPost("support-requests/{id}/close")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(SupportRequestDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> CloseSupportRequest([FromRoute] Guid id, [FromBody] CloseSupportRequestInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var closed = await _studentPortalService.CloseSupportRequestAsync(userId, id, input, cancellationToken);
         return Ok(closed);
     }
@@ -1108,10 +1121,11 @@ public class StudentController : ControllerBase
     /// Học sinh yêu cầu giải thích thêm / mở lại phiếu hỗ trợ.
     /// </summary>
     [HttpPost("support-requests/{id}/reopen")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(SupportRequestDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> ReopenSupportRequest([FromRoute] Guid id, [FromBody] ReopenSupportRequestInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var reopened = await _studentPortalService.ReopenSupportRequestAsync(userId, id, input, cancellationToken);
         return Ok(reopened);
     }
@@ -1120,9 +1134,11 @@ public class StudentController : ControllerBase
     /// Danh mục các dịch vụ một cửa điện tử có thể nộp trực tuyến.
     /// </summary>
     [HttpGet("support-requests/services")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<StudentAdministrativeServiceDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAdministrativeServices(CancellationToken cancellationToken)
     {
+        if (!TryGetAuthenticatedUser(out _)) return Unauthorized();
         var services = await _studentPortalService.GetAdministrativeServicesAsync(cancellationToken);
         return Ok(services);
     }
@@ -1131,10 +1147,11 @@ public class StudentController : ControllerBase
     /// Danh sách hồ sơ xin cấp giấy tờ / dịch vụ một cửa của học sinh.
     /// </summary>
     [HttpGet("support-requests/document-requests")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<StudentDocumentRequestDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetDocumentRequests(CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
         var requests = await _studentPortalService.GetDocumentRequestsAsync(userId, cancellationToken);
         return Ok(requests);
     }
@@ -1143,12 +1160,13 @@ public class StudentController : ControllerBase
     /// Nộp hồ sơ xin cấp giấy tờ hành chính một cửa mới (Giấy xác nhận, cấp lại thẻ...).
     /// </summary>
     [HttpPost("support-requests/document-requests")]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(StudentDocumentRequestDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateDocumentRequest([FromBody] CreateStudentDocumentRequestInput input, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
-        if (string.IsNullOrWhiteSpace(input.ServiceCode) || string.IsNullOrWhiteSpace(input.Purpose))
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (input == null || string.IsNullOrWhiteSpace(input.ServiceCode) || string.IsNullOrWhiteSpace(input.Purpose))
         {
             return BadRequest(new { message = "Vui lòng chọn thủ tục và nhập mục đích xin cấp giấy tờ." });
         }

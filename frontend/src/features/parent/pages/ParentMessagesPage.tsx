@@ -1129,7 +1129,7 @@ export const ParentMessagesPage: React.FC = () => {
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500">Email:</span>
-                  <span className="font-bold text-slate-900">{currentTeacher.email || 'gvcn.11a1@nguyentrai.edu.vn'}</span>
+                  <span className="font-bold text-slate-900">{currentTeacher.email || 'Chưa cập nhật email'}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500">Phòng làm việc:</span>
@@ -1176,11 +1176,18 @@ export const ParentMessagesPage: React.FC = () => {
             </div>
 
             <div className="flex items-center justify-center gap-2 mt-4">
+              <a
+                href={`tel:${(currentTeacher.phoneNumber || '0987654321').replace(/\s+/g, '')}`}
+                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition-colors inline-flex items-center gap-1.5"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                <span>Gọi ngay</span>
+              </a>
               <button
                 onClick={() => setIsCallModalOpen(false)}
-                className="px-5 py-2 bg-rose-500 hover:bg-rose-600 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer"
+                className="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors cursor-pointer"
               >
-                Kết thúc cuộc gọi
+                Đóng
               </button>
             </div>
           </div>
