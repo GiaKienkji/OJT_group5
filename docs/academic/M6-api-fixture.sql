@@ -119,7 +119,19 @@ CREATE TABLE public.guardians (
 CREATE TABLE public.student_guardians (
     student_id uuid NOT NULL REFERENCES public.students(id),
     guardian_id uuid NOT NULL REFERENCES public.guardians(id),
+    relationship text NOT NULL CHECK (relationship IN ('mother', 'father', 'guardian', 'other')),
+    is_primary boolean NOT NULL DEFAULT false,
     can_view_academics boolean NOT NULL,
     verified_at timestamptz,
     PRIMARY KEY (student_id, guardian_id)
+);
+CREATE TABLE public.notifications (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    title text NOT NULL,
+    message text NOT NULL,
+    kind text NOT NULL DEFAULT 'info',
+    payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+    read_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now()
 );

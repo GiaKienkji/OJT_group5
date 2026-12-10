@@ -509,6 +509,33 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         Assert.Equal(lesson.Id, Assert.Single((await studentApi.GetFromJsonAsync<ScheduleOccurrence[]>(scheduleQuery))!).Id);
         Assert.Single((await studentApi.GetFromJsonAsync<TimetableItemDto[]>("/api/student/timetable"))!);
 
+        var parentAccount = Guid.NewGuid();
+        var unverifiedParent = Guid.NewGuid();
+        await Execute(database, $"""
+            INSERT INTO auth.users (id) VALUES ('{parentAccount}'), ('{unverifiedParent}');
+            INSERT INTO public.profiles (id, full_name)
+            VALUES ('{parentAccount}', 'Phụ huynh đã xác minh'), ('{unverifiedParent}', 'Phụ huynh chưa xác minh');
+            INSERT INTO public.roles (code, name_vi) VALUES ('parent', 'Phụ huynh') ON CONFLICT DO NOTHING;
+            INSERT INTO public.permissions (code, description)
+            VALUES ('parent_academics.view', 'View child academics'), ('teaching_schedule.view', 'View teaching schedule')
+            ON CONFLICT DO NOTHING;
+            INSERT INTO public.role_permissions (role_code, permission_code)
+            VALUES ('parent', 'parent_academics.view'), ('teacher', 'teaching_schedule.view') ON CONFLICT DO NOTHING;
+            INSERT INTO public.school_memberships (school_id, user_id, role_code)
+            VALUES ('{school}', '{parentAccount}', 'parent'), ('{school}', '{unverifiedParent}', 'parent');
+            INSERT INTO public.guardians (id, school_id, user_id)
+            VALUES ('{parentAccount}', '{school}', '{parentAccount}'), ('{unverifiedParent}', '{school}', '{unverifiedParent}');
+            INSERT INTO public.student_guardians (student_id, guardian_id, relationship, can_view_academics, verified_at)
+            VALUES ('{portalStudent}', '{parentAccount}', 'guardian', true, now()),
+                   ('{portalStudent}', '{unverifiedParent}', 'guardian', true, NULL);
+            """);
+
+        using var parentApi = host.CreateClient();
+        SignIn(parentApi, parentAccount, key, "parent");
+        var linkedTimetable = $"/api/parent/children/{portalStudent}/timetable";
+        Assert.Single((await parentApi.GetFromJsonAsync<JsonElement[]>(linkedTimetable))!);
+        Assert.Equal(HttpStatusCode.Forbidden, (await parentApi.GetAsync($"/api/parent/children/{firstStudent}/timetable")).StatusCode);
+
         var candidates = (await api.GetFromJsonAsync<TeacherOption[]>(
             $"/api/academic/sessions/{lesson.Id}/substitute-candidates?onDate={today:yyyy-MM-dd}"))!;
         Assert.Equal(teacher, Assert.Single(candidates).Id);
@@ -533,12 +560,17 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         Assert.Empty((await api.GetFromJsonAsync<JsonElement[]>(affectedPath))!);
         Assert.Equal(secondTeacher, Assert.Single((await studentApi.GetFromJsonAsync<ScheduleOccurrence[]>(scheduleQuery))!).StaffId);
         Assert.Equal(HttpStatusCode.Forbidden, (await api.PostAsync($"{adjustmentPath}/approve", null)).StatusCode);
+        await Execute(database, $"UPDATE public.workflow_requests SET status = 'cancelled' WHERE id = '{leaveId}'");
+        Assert.Equal(HttpStatusCode.Conflict, (await reviewApi.PostAsync($"{adjustmentPath}/approve", null)).StatusCode);
+        Assert.Empty(await AdjustmentInboxRecipients(database, adjustment));
+        await Execute(database, $"UPDATE public.workflow_requests SET status = 'approved' WHERE id = '{leaveId}'");
         await Execute(database, $"""
             INSERT INTO public.attendance_sessions (id, teaching_assignment_id, slot_id, session_date, status)
             VALUES (gen_random_uuid(), '{scheduled.Id}', '{lesson.Id}', DATE '2026-11-19', 'finalized');
             """);
         Assert.Equal(HttpStatusCode.Conflict, (await reviewApi.PostAsync($"{adjustmentPath}/approve", null)).StatusCode);
         Assert.Empty((await studentApi.GetFromJsonAsync<JsonElement[]>("/api/academic/schedule/notices"))!);
+        Assert.Empty(await AdjustmentInboxRecipients(database, adjustment));
         await Execute(database, $"DELETE FROM public.attendance_sessions WHERE slot_id = '{lesson.Id}'");
         Assert.Equal(HttpStatusCode.OK, (await reviewApi.PostAsync($"{adjustmentPath}/approve", null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await reviewApi.PostAsync($"{adjustmentPath}/approve", null)).StatusCode);
@@ -548,6 +580,8 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         Assert.Empty((await api.GetFromJsonAsync<JsonElement[]>(affectedPath))!);
         Assert.Single((await studentApi.GetFromJsonAsync<JsonElement[]>("/api/academic/schedule/notices"))!);
         Assert.Empty((await externalStudent.GetFromJsonAsync<JsonElement[]>("/api/academic/schedule/notices"))!);
+        Assert.Equal(new[] { account, parentAccount, teacherAccount }.Order(),
+            (await AdjustmentInboxRecipients(database, adjustment)).Order());
         await Execute(database, $"UPDATE public.workflow_requests SET status = 'cancelled' WHERE id = '{leaveId}'");
         Assert.Equal(HttpStatusCode.OK, (await api.PostAsync($"/api/academic/substitutions/{substitution.Id}/cancel", null)).StatusCode);
         Assert.Equal(secondTeacher, Assert.Single((await studentApi.GetFromJsonAsync<ScheduleOccurrence[]>(scheduleQuery))!).StaffId);
@@ -698,6 +732,19 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         Assert.Equal(HttpStatusCode.Conflict, (await reviewer.PostAsJsonAsync(reviewPath, new { decision = "approved" })).StatusCode);
         var applied = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("assignment");
         return applied.Deserialize<TeachingAssignmentRow>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+    }
+
+    private static async Task<IReadOnlyList<Guid>> AdjustmentInboxRecipients(NpgsqlConnection connection, Guid adjustment)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT user_id FROM public.notifications
+            WHERE kind = 'academic_schedule_adjustment' AND payload->>'adjustmentId' = @adjustment
+            """, connection);
+        command.Parameters.AddWithValue("adjustment", adjustment.ToString());
+        await using var reader = await command.ExecuteReaderAsync();
+        var recipients = new List<Guid>();
+        while (await reader.ReadAsync()) recipients.Add(reader.GetGuid(0));
+        return recipients;
     }
 
     private static async Task Execute(NpgsqlConnection connection, string sql)
