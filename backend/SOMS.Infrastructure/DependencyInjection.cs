@@ -11,6 +11,7 @@ using SOMS.Application.Modules.Admin.Interfaces;
 using SOMS.Application.Modules.Management.Interfaces;
 using SOMS.Application.Modules.StudentPortal.Interfaces;
 using SOMS.Application.Modules.ParentPortal.Interfaces;
+using SOMS.Application.Modules.ParentMeetings.Interfaces;
 using SOMS.Application.Modules.Notifications.Interfaces;
 using SOMS.Application.Modules.AccountantPortal.Interfaces;
 using SOMS.Application.Modules.Facility.Interfaces;
@@ -69,6 +70,8 @@ public static class DependencyInjection
         services.AddScoped<IAccountantFeeService, AccountantFeeService>();
         services.AddSingleton<NotificationDispatchStore>();
         services.AddScoped<ISharedNotificationService, SharedNotificationService>();
+        services.AddSingleton<ParentMeetingStore>();
+        services.AddScoped<IParentMeetingService, ParentMeetingService>();
 
         // Register Admin Services (TV1)
         services.AddScoped<IUserManagementService, UserManagementService>();
