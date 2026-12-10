@@ -31,6 +31,7 @@ public interface IParentPortalService
     Task<List<ParentLeaveRequestDto>> GetLeaveRequestsAsync(Guid userId, Guid? studentId = null, CancellationToken ct = default);
     Task<ParentLeaveRequestDto> CreateLeaveRequestAsync(Guid userId, CreateParentLeaveRequestDto request, CancellationToken ct = default);
     Task<ParentLeaveRequestDto> ConfirmLeaveRequestByParentAsync(Guid userId, string requestId, CancellationToken ct = default);
+    Task<(bool Success, string? Error, ParentLeaveRequestDto? Request)> CancelLeaveRequestAsync(Guid userId, string requestId, CancellationToken ct = default);
     Task<List<ParentUnifiedProcedureDto>> GetChildProceduresAsync(Guid userId, Guid studentId, CancellationToken ct = default);
     Task<ParentUnifiedProcedureDto> CreateChildProcedureAsync(Guid userId, Guid studentId, CreateParentProcedureInput input, CancellationToken ct = default);
     Task<ParentUnifiedProcedureDto> ConfirmChildProcedureAsync(Guid userId, Guid studentId, string procedureKey, CancellationToken ct = default);
