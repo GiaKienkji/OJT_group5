@@ -89,9 +89,20 @@ public sealed partial class TeacherGradebookController
     }
 
     [HttpGet("schools/{schoolId:guid}/homeroom/{classId:guid}/summary")]
-    public async Task<IActionResult> GetHomeroomSummary(Guid schoolId, Guid classId, CancellationToken ct)
+    [ProducesResponseType(typeof(HomeroomSummary), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetHomeroomSummary(Guid schoolId, Guid classId, [FromQuery] Guid? semesterId, CancellationToken ct)
     {
         if (!await OwnsHomeroom(schoolId, classId, ct)) return NotFound();
+        var semesters = await db.Database.SqlQuery<HomeroomSemester>($"""
+            SELECT term.id AS "Id", term.name AS "Name"
+            FROM public.semesters term
+            JOIN public.classes c ON c.academic_year_id = term.academic_year_id
+            WHERE c.id = {classId} AND c.school_id = {schoolId}
+            ORDER BY term.start_date, term.id
+            """).ToListAsync(ct);
+        if (semesterId.HasValue && !semesters.Any(term => term.Id == semesterId.Value))
+            return NotFound();
         var attendance = await db.Database.SqlQuery<HomeroomAttendanceSummary>($"""
             SELECT st.id AS "StudentId", st.full_name AS "Name",
                    count(*) FILTER (WHERE r.status = 'present')::integer AS "Present",
@@ -105,6 +116,7 @@ public sealed partial class TeacherGradebookController
                 JOIN public.attendance_sessions session ON session.id = ar.session_id AND session.status = 'finalized'
                 JOIN public.teaching_assignments ta ON ta.id = session.teaching_assignment_id
                 WHERE ta.class_id = {classId}
+                  AND ({semesterId}::uuid IS NULL OR ta.semester_id = {semesterId})
             ) r ON r.student_id = st.id
             WHERE st.school_id = {schoolId} AND EXISTS (
                 SELECT 1 FROM public.class_enrollments e
@@ -114,7 +126,7 @@ public sealed partial class TeacherGradebookController
             ORDER BY st.full_name, st.id
             """).ToListAsync(ct);
         var grades = await db.Database.SqlQuery<HomeroomGradeSummary>($"""
-            SELECT st.id AS "StudentId", st.full_name AS "Name", s.name AS "SubjectName",
+            SELECT st.id AS "StudentId", st.full_name AS "Name", s.subject_name AS "SubjectName",
                    ta.semester_id AS "SemesterId", term.name AS "SemesterName",
                    round(sum(g.score / a.max_score * 10 * a.weight) / sum(a.weight), 2) AS "MeanOutOfTen"
             FROM public.grades g
@@ -123,14 +135,14 @@ public sealed partial class TeacherGradebookController
             JOIN public.teaching_assignments ta ON ta.id = a.teaching_assignment_id AND ta.class_id = {classId}
             JOIN public.subjects s ON s.id = ta.subject_id
             JOIN public.semesters term ON term.id = ta.semester_id
-            WHERE g.score IS NOT NULL AND EXISTS (
+            WHERE g.score IS NOT NULL AND ({semesterId}::uuid IS NULL OR ta.semester_id = {semesterId}) AND EXISTS (
                 SELECT 1 FROM public.class_enrollments e
                 WHERE e.class_id = {classId} AND e.student_id = st.id AND e.status = 'active'
             )
             GROUP BY st.id, s.id, ta.semester_id, term.name
-            ORDER BY st.full_name, term.name, s.name
+            ORDER BY st.full_name, term.name, s.subject_name
             """).ToListAsync(ct);
-        return Ok(new { attendance, grades });
+        return Ok(new HomeroomSummary(attendance, grades, semesters));
     }
 
     [HttpGet("assignments/{assignmentId:guid}/exams")]
@@ -152,7 +164,7 @@ public sealed partial class TeacherGradebookController
         var staff = await TeachingSchools().SingleOrDefaultAsync(row => row.SchoolId == schoolId, ct);
         if (staff is null) return NotFound();
         return Ok(await db.Database.SqlQuery<TeacherSubstitution>($"""
-            SELECT s.id AS "Id", s.on_date AS "Date", c.name AS "ClassName", subject.name AS "SubjectName",
+            SELECT s.id AS "Id", s.on_date AS "Date", c.name AS "ClassName", subject.subject_name AS "SubjectName",
                    p.period_no::integer AS "Period", p.shift AS "Shift", s.status AS "Status",
                    (to_jsonb(s) ->> 'tv3_acknowledged_at')::timestamptz AS "AcknowledgedAt"
             FROM public.substitutions s
@@ -196,6 +208,11 @@ public sealed partial class TeacherGradebookController
     public sealed record TeacherSubstitution(Guid Id, DateOnly Date, string ClassName, string SubjectName,
         int Period, string Shift, string Status, DateTimeOffset? AcknowledgedAt);
     public sealed record HomeroomAttendanceSummary(Guid StudentId, string Name, int Present, int Late, int Excused, int Unexcused);
+    public sealed record HomeroomSemester(Guid Id, string Name);
+    public sealed record HomeroomSummary(
+        IReadOnlyList<HomeroomAttendanceSummary> Attendance,
+        IReadOnlyList<HomeroomGradeSummary> Grades,
+        IReadOnlyList<HomeroomSemester> Semesters);
     public sealed record HomeroomGradeSummary(Guid StudentId, string Name, string SubjectName, Guid SemesterId,
         string SemesterName, decimal MeanOutOfTen);
 }

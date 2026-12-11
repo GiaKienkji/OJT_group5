@@ -23,6 +23,18 @@ declare global {
   }
 }
 
+const demoPassword = import.meta.env.DEV ? import.meta.env.VITE_ACADEMIC_DEMO_PASSWORD : undefined;
+const demoAccounts = [
+  ['Giáo vụ', 'giaovu'],
+  ['Ban Giám hiệu', 'bgh'],
+  ['Tổ trưởng', 'totruong'],
+  ['Giáo viên', 'giaovien'],
+  ['Chủ nhiệm', 'gvcn'],
+  ['Cơ sở vật chất', 'csvc'],
+  ['Học sinh', 'hocsinh'],
+  ['Phụ huynh', 'phuhuynh'],
+];
+
 const GOOGLE_CLIENT_ID = '386497321392-cr00dan10l9teavnakijadd2j9dr2b1g.apps.googleusercontent.com';
 
 export const LoginPage: React.FC = () => {
@@ -129,10 +141,16 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleQuickFill = (email: string, quickFillPassword = 'Soms@2026') => {
-    setEmailOrCode(email);
-    setPassword(quickFillPassword);
+  const handleQuickLogin = async (alias: string) => {
+    if (!demoPassword || isLoading) return;
+    setIsLoading(true);
     setErrorMessage(null);
+    try {
+      const result = await login(alias + '@tv2-demo.invalid', demoPassword, false);
+      if (!result.success) setErrorMessage(result.message || 'Đăng nhập thử nghiệm không thành công.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -401,47 +419,20 @@ export const LoginPage: React.FC = () => {
               </div>
             </form>
 
-            {/* Quick-test 9 Roles Helper Pill */}
-            <div className="mt-6 pt-4 border-t border-slate-100">
-              <div className="text-[11px] font-bold text-slate-500 mb-2.5 flex items-center justify-between">
-                <span>Chọn nhanh tài khoản thử nghiệm</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { label: 'Admin', email: 'admin@soms.edu.vn', role: 'Quản trị hệ thống' },
-                  { label: 'BGH', email: 'bgh@soms.edu.vn', role: 'Ban Giám hiệu' },
-                  { label: 'Giáo vụ 1', email: 'giaovu@soms.edu.vn', role: 'Giáo vụ THPT Nguyễn Trãi' },
-                  {
-                    label: 'Giáo vụ 2', email: 'giaovu@tv2-workflow.invalid', role: 'Giáo vụ THCS Lê Quý Đôn',
-                    password: import.meta.env.DEV ? import.meta.env.VITE_ACADEMIC_DEMO_PASSWORD || '' : '',
-                  },
-                  { label: 'Tổ trưởng', email: 'totruong@soms.edu.vn', role: 'Tổ trưởng chuyên môn' },
-                  { label: 'Giáo viên', email: 'giaovien@soms.edu.vn', role: 'Giáo viên bộ môn' },
-                  { label: 'Kế toán', email: 'ketoan@soms.edu.vn', role: 'Kế toán tài chính' },
-                  { label: 'CSVC', email: 'csvc@soms.edu.vn', role: 'Nhân viên CSVC' },
-                  { label: 'Học sinh', email: 'hocsinh@soms.edu.vn', role: 'Học sinh' },
-                  { label: 'Phụ huynh', email: 'phuhuynh@soms.edu.vn', role: 'Phụ huynh' },
-                ].map((acc) => {
-                  const isSelected = emailOrCode === acc.email;
-                  return (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      onClick={() => handleQuickFill(acc.email, acc.password)}
-                      aria-pressed={isSelected}
-                      title={`Điền thông tin ${acc.role} (${acc.email})`}
-                      className={`text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition-all cursor-pointer shadow-2xs hover:scale-105 active:scale-95 ${
-                        isSelected
-                          ? 'bg-blue-600 text-white shadow-xs ring-2 ring-blue-400/30'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      {acc.label}
+            {demoPassword && (
+              <div className="mt-6 border-t border-slate-100 pt-4">
+                <p className="mb-2.5 text-xs font-bold text-slate-500">Đăng nhập nhanh</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {demoAccounts.map(([label, alias]) => (
+                    <button key={alias} type="button" disabled={isLoading}
+                      onClick={() => void handleQuickLogin(alias)}
+                      className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-50">
+                      {label}
                     </button>
-                  );
-                })}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Security Badge Footer Notice */}
             <div className="mt-5 pt-3 flex items-center justify-center gap-1.5 text-xs text-slate-500 text-center font-medium">

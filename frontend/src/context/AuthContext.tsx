@@ -63,6 +63,8 @@ function restoredDashboard(user: CurrentUser) {
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<CurrentUser | null>(() => {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token || token.startsWith('mock_jwt_token_for_demo_')) return null;
     const saved = localStorage.getItem(USER_KEY);
     if (saved) {
       try {
@@ -82,7 +84,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     const checkAuth = async () => {
       const token = localStorage.getItem(TOKEN_KEY);
-      if (!token) {
+      if (!token || token.startsWith('mock_jwt_token_for_demo_')) {
+        handleLogoutCleanup();
         setIsLoading(false);
         return;
       }
@@ -163,39 +166,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const getDemoUser = (email: string): CurrentUser | null => {
-    const normalized = email.trim().toLowerCase();
-    const demoMap: Record<string, { role: string; name: string; dashboard: string }> = {
-      'admin@soms.edu.vn': { role: 'system_admin', name: 'Nguyễn Quản Trị', dashboard: '/admin/dashboard' },
-      'bgh@soms.edu.vn': { role: 'school_management', name: 'Trần Hiệu Trưởng', dashboard: '/management/dashboard' },
-      'giaovu@soms.edu.vn': { role: 'academic_affairs', name: 'Lê Văn Giáo Vụ', dashboard: '/academic/dashboard' },
-      'totruong@soms.edu.vn': { role: 'head_of_department', name: 'Phạm Tổ Trưởng', dashboard: '/department/dashboard' },
-      'giaovien@soms.edu.vn': { role: 'teacher', name: 'Nguyễn Thị Mai', dashboard: '/teacher/dashboard' },
-      'ketoan@soms.edu.vn': { role: 'accountant', name: 'Vũ Kế Toán', dashboard: '/accountant/dashboard' },
-      'csvc@soms.edu.vn': { role: 'facility_staff', name: 'Đặng Cơ Sở Vật Chất', dashboard: '/facilities/dashboard' },
-      'hocsinh@soms.edu.vn': { role: 'student', name: 'Nguyễn Văn An', dashboard: '/student/dashboard' },
-      'phuhuynh@soms.edu.vn': { role: 'parent', name: 'Nguyễn Văn Ba', dashboard: '/parent/dashboard' }
-    };
-
-    const found = demoMap[normalized];
-    if (!found) return null;
-
-    return {
-      userId: 'd0000000-0000-0000-0000-000000000001',
-      email: normalized,
-      fullName: found.name,
-      phone: '0988112233',
-      roles: [found.role],
-      permissions: ['*'],
-      defaultDashboard: found.dashboard,
-      availableDashboards: [
-        { roleCode: found.role, roleName: found.name, route: found.dashboard }
-      ],
-      schoolId: 'a0000000-0000-0000-0000-000000000001',
-      schoolName: 'Trường THPT Chuyên Thực Nghiệm SOMS'
-    };
-  };
-
   const login = async (emailOrCode: string, password: string, rememberMe: boolean) => {
     const normalized = emailOrCode.trim().toLowerCase();
 
@@ -238,30 +208,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         return { success: true };
       }
+      const failure = await res.json().catch(() => null);
+      return { success: false, message: failure?.message || 'Đăng nhập không thành công.' };
     } catch {
-      // If network fails, proceed to demo check below
+      return { success: false, message: 'Không kết nối được máy chủ đăng nhập.' };
     }
-
-    // Fallback for Quick-test demo accounts with password "Soms@2026"
-    if (password === 'Soms@2026') {
-      const demoUser = getDemoUser(emailOrCode);
-      if (demoUser) {
-        const mockToken = 'mock_jwt_token_for_demo_' + Date.now();
-        localStorage.setItem(TOKEN_KEY, mockToken);
-        localStorage.setItem(USER_KEY, JSON.stringify(demoUser));
-        setUser(demoUser);
-        setCurrentDashboard(demoUser.defaultDashboard);
-        if (window.location.pathname !== demoUser.defaultDashboard) {
-          window.history.pushState(null, '', demoUser.defaultDashboard);
-        }
-        return { success: true };
-      }
-    }
-
-    return {
-      success: false,
-      message: 'Email hoặc mật khẩu không chính xác.'
-    };
   };
 
   const loginWithGoogle = async (idToken: string) => {

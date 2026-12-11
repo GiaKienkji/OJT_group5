@@ -1,0 +1,63 @@
+# Nghiệm thu TV3
+
+Mốc đối chiếu ban đầu: `601d070`. Ma trận phân biệt ca đã có trong mã kiểm thử với ca cần chạy qua giao diện và module liên quan. Ghi commit, môi trường, kết quả và liên kết CI hoặc ảnh demo vào PR trước khi đánh dấu tiêu chí đạt.
+
+| Issue | Điểm vào và nguồn dữ liệu | Bằng chứng cần cho nghiệm thu |
+| --- | --- | --- |
+| #34 | Cổng tổ chuyên môn, `/api/department`, phân công và lịch Giáo vụ | Kiểm tra danh sách tổ, số tiết, thời khóa biểu và tiến độ điểm bằng hai tổ. Test PostgreSQL hiện kiểm tra đề xuất tạo bước chờ Giáo vụ. Cần xác minh Giáo vụ tiếp nhận trên UI. |
+| #35 | Kế hoạch, họp, nhiệm vụ, thông báo và báo cáo tổ | Test PostgreSQL kiểm tra kế hoạch, thời hạn giao việc, phản hồi, từ chối ngoài tổ và chặn cập nhật sau hoàn thành. Đã đối chiếu số điểm, trung bình và CSV. Smoke UI đạt chuỗi tổ trưởng giao → giáo viên phản hồi → tổ trưởng đọc lại và xác nhận. Còn nghiệm thu gửi thông báo tổ và lịch họp. |
+| #36 | Cổng giáo viên, lịch, nhiệm vụ và thông báo | So sánh dashboard với lịch công bố và lịch đổi, nhiệm vụ theo tài khoản và điều hướng theo quyền. Chạy cả khi danh sách trống. |
+| #37 | Danh sách phân công, lịch kiểm tra và danh sách lớp | Đối chiếu lớp/môn có hiệu lực, học sinh và lịch thi với Giáo vụ. Dùng giáo viên có quyền ở lớp khác để xác minh phạm vi. |
+| #38 | API điểm danh, lịch sử, Giáo vụ và cổng học sinh/phụ huynh | Test hiện kiểm tra chốt và từ chối chốt lại. Cần đối chiếu kết quả tổng hợp sau khi tải lại cổng nhận và thử ghi cho lớp ngoài phân công. |
+| #39 | Sổ điểm và API đọc điểm của các cổng | Test hiện kiểm tra tạo đợt, điểm hợp lệ, vượt thang, điểm khóa và đọc ngoài phạm vi. Cần đối chiếu thống kê và kết quả hiển thị sau khi giáo viên nhập. |
+| #40 | Điểm khóa và yêu cầu `grade_change` trong `workflow_requests` | Test hiện kiểm tra chặn sửa trực tiếp. Cần xác nhận vai trò duyệt, bước phê duyệt và cơ chế áp dụng điểm mới có audit trước/sau cùng module Phê duyệt. |
+| #41 | Đơn nghỉ giáo viên, yêu cầu phê duyệt và dữ liệu Giáo vụ | Test PostgreSQL đạt các ca nộp đơn, từ chối khoảng ngày sai, giáo viên khác không thấy đơn, và tổ trưởng đúng tổ ghi nhận xét vào lịch sử. Còn nghiệm thu bước phê duyệt đến lúc Giáo vụ thấy đơn đã duyệt. |
+| #42 | Yêu cầu đổi tiết, lịch Giáo vụ và xác nhận dạy thay | Test PostgreSQL đạt ca nộp yêu cầu đổi tiết từ phân công, từ chối sai giáo viên hoặc ngoài kỳ, và tổ trưởng đúng tổ đọc được yêu cầu. Ca xác nhận dạy thay đúng người và hủy lịch xóa trạng thái xác nhận cũng đạt. Còn đối chiếu xuyên luồng từ đề xuất đến điều phối và lịch cập nhật. |
+| #43 | Thiết bị, yêu cầu mượn và sự cố dùng bảng Cơ sở vật chất | Test bổ sung kiểm tra tạo sự cố, trạng thái nguồn cập nhật, thiết bị khác trường, người báo khác và mức độ sai. Cần chạy luồng trưởng bộ phận tiếp nhận, xử lý sự cố và duyệt/trả thiết bị qua UI. |
+| #44 | Danh sách và tổng hợp lớp chủ nhiệm | Test bổ sung xác minh số ca và điểm theo kỳ, học kỳ trống, kỳ không thuộc lớp và từ chối người ngoài lớp. Cần đối chiếu hồ sơ và báo cáo qua UI. |
+| #45 | Đơn phụ huynh và bước duyệt GVCN | Cổng phụ huynh dùng `student_leave_requests` trong khi GVCN đọc `workflow_requests`. Cần chốt nguồn chung, ánh xạ trạng thái và lưu tệp có kiểm tra quyền tải. Sau đó chạy từ nộp đơn đến xem kết quả. |
+| #46 | Nhận xét, cảnh báo, thông báo, chat và lịch họp | Test hiện kiểm tra chat hai chiều, mất quyền sau khi bỏ xác minh liên kết và phụ huynh xác nhận họp. Cần chạy UI cho vụ việc, cảnh báo và xác nhận đã đọc thông báo. |
+| #47 | Swagger và hợp đồng API bên dưới | Đối chiếu schema Swagger, mã lỗi với phản hồi thực và xác nhận nguồn dữ liệu với từng module sở hữu. |
+| #48 | Suite PostgreSQL, build frontend và xuyên luồng trên UI | Lưu kết quả theo commit, tài khoản/vai trò tổng hợp, bước tái hiện, kết quả chạy lại và link demo. Ca PostgreSQL đặt biến kết nối phải xuất hiện dưới dạng đã chạy trong kết quả test. |
+
+## Hợp đồng API dùng trong nghiệm thu
+
+- Đăng nhập bằng JWT bearer trên Swagger ở môi trường Development. `/api/teacher` kiểm tra phân công hoặc trường đang hoạt động, `/api/department` kiểm tra tổ đứng đầu, `/api/homeroom-chat` kiểm tra lớp chủ nhiệm và liên kết phụ huynh. Ghi nhận riêng 401, 403 và 404 theo hành vi từng route. Kiểm tra cả 400 khi dữ liệu sai và 409 khi trạng thái xung đột.
+- Ví dụ tạo sự cố: `POST /api/teacher/schools/{schoolId}/assets/{assetId}/incidents` nhận `{"priority":"medium","description":"Máy chiếu không lên hình"}` và trả 201 cùng `id`. Danh sách `GET /api/teacher/schools/{schoolId}/asset-incidents` trả `id`, `name`, `description`, `status`, `reportedAt` của người báo tại trường, mới nhất trước. Cơ sở vật chất quản lý trạng thái nguồn. Danh sách hiện dùng phạm vi trường và người báo, không có tham số phân trang.
+- `GET /api/teacher/schools/{schoolId}/homeroom/{classId}/summary?semesterId={id}` lọc cả điểm và chuyên cần theo học kỳ. Bỏ tham số để lấy tổng hợp toàn lớp. Phản hồi gồm `attendance`, `grades` và `semesters` của năm học của lớp. Học kỳ ngoài phạm vi lớp trả 404.
+- Dùng phân công, lịch công bố và điều phối của Giáo vụ để xác định lớp, môn và ca. Trước khi đổi ý nghĩa trạng thái phê duyệt, điểm hoặc quyền đọc tệp, ghi thay đổi hợp đồng trong PR và lấy xác nhận của module sở hữu.
+
+## Cách chạy và demo
+
+1. Dùng PostgreSQL cục bộ cô lập, đặt `SOMS_TV3_TEST_POSTGRES` trỏ tới database quản trị thử nghiệm. Test tự tạo rồi xóa database fixture. Chạy `dotnet test backend/SOMS.sln --nologo -m:1` từ thư mục repo. CI dùng dịch vụ PostgreSQL của job Academic.
+2. Từ `frontend`, chạy `npm ci` và `npm run build`. Trên bộ dữ liệu demo tổng hợp, đi từ tài khoản Giáo vụ phân công đến giáo viên điểm danh và nhập điểm. Đăng nhập GVCN và phụ huynh để đối chiếu dữ liệu. Lặp lại bằng giáo viên ngoài phân công.
+3. Với thiết bị, báo sự cố từ cổng giáo viên, mở Cơ sở vật chất xử lý, quay lại cổng giáo viên để tải danh sách. Xác minh người báo thấy trạng thái mới và giáo viên khác trong cùng trường không thấy sự cố. Lặp lại với yêu cầu mượn và trả.
+4. Trên cùng môi trường, chạy kế hoạch và giao việc tổ, nghỉ phép, đổi tiết, dạy thay, đơn nghỉ học, chat và họp. Ghi kết quả riêng theo issue và theo tiêu chí.
+
+### Đăng nhập nhanh trên fixture mới
+
+Tạo database rỗng `academic_m0_test` trên một PostgreSQL riêng chỉ nghe loopback. Nạp theo thứ tự như job Academic, với `psql -X -v ON_ERROR_STOP=1`.
+
+1. Nạp `M0-rls-catalog-fixture.sql`, `M0-rls-smoke.sql`, `M1-M2-api-fixture.sql` và `M6-api-fixture.sql` trong `docs/academic`. Nạp từng file trong `supabase/migrations` theo thứ tự tên. File M1–M2 có lệnh psql `\ir` để chạy migration danh mục trong quá trình dựng fixture.
+2. Đặt `SOMS_ACADEMIC_DEMO_PASSWORD` thành mật khẩu dành riêng cho dữ liệu tổng hợp rồi chạy `docs/academic/M7-demo-seed.sql` qua kết nối TCP loopback. Đặt `ConnectionStrings__DefaultConnection` trỏ vào fixture và chạy API trên cổng 5062.
+3. Đặt `VITE_ACADEMIC_DEMO_PASSWORD` cùng giá trị demo trong môi trường của Vite rồi chạy `npm run dev` từ `frontend`. Mật khẩu demo có thể đọc được từ frontend. Chỉ bật với fixture cô lập. Mở trang đăng nhập và chọn vai trò trong **Đăng nhập nhanh**.
+4. Chạy `node frontend/tests/tv3-quick-login.cjs` và `node frontend/tests/academic-smoke.cjs` với `SOMS_CHROME_BIN` trỏ tới Chrome/Edge và `SOMS_PLAYWRIGHT_MODULE` trỏ tới Playwright Core như cấu hình CI.
+
+### Ví dụ sổ điểm và điểm danh
+
+- `GET /api/teacher/assignments` trả phân công của giáo viên. Dùng `id` để gọi `GET /api/teacher/assignments/{assignmentId}/gradebook` và lấy roster, đợt đánh giá, điểm. Giáo viên ngoài phân công nhận 404.
+- `PUT /api/teacher/assignments/{assignmentId}/attendance/{slotId}/{date}` nhận `{"marks":[{"studentId":"<UUID học sinh>","status":"present"}],"finalize":true}` và trả `sessionId`. Chốt lại ca đã chốt trả 409. Token hợp lệ vẫn phải có quyền đối với phân công và ca.
+- `PUT /api/teacher/schools/{schoolId}/tasks/{taskId}/progress` nhận `{"status":"blocked","note":"Cần bổ sung tài liệu"}`. Chỉ giáo viên được giao mới cập nhật nhiệm vụ đang mở. `note` tùy chọn, tối đa 2.000 ký tự. Danh sách nhiệm vụ tổ trả `latestFeedback` để tổ trưởng xem trước khi xác nhận hoàn thành.
+
+## Kết quả kiểm tra cục bộ
+
+- PostgreSQL 17.12 trên loopback: test TV3 mở rộng và test mượn thiết bị/xử lý sự cố của Cơ sở vật chất đều đạt (2 chạy, 0 bỏ qua).
+- Bộ backend không cấu hình PostgreSQL: 262 đạt, 24 bỏ qua. Build frontend đạt, Vite báo cảnh báo CSS và kích thước bundle.
+- Trên fixture mới, hai bài kiểm thử PostgreSQL TV3/Academic, smoke đăng nhập nhanh của tám tài khoản và smoke Academic qua trình duyệt đều đạt. Smoke đăng nhập kiểm tra phiên mô phỏng cũ, lỗi 401 và bốn API của dashboard giáo viên.
+- Kiểm tra hai job GitHub Actions trên commit xin review trước khi đóng issue.
+
+## Bàn giao đợt chuẩn hóa
+
+- PR nháp [#103](https://github.com/GiaKienkji/OJT_group5/pull/103) chứa thay đổi để loại phiên mô phỏng khỏi đăng nhập, chuẩn hóa cột môn học và bổ sung các tài khoản demo thật.
+- Job Academic trước đó thất bại tại API `/api/student/timetable` vì token fixture thiếu role `student`. Test local sau khi bổ sung claim đạt cùng với test TV3. Kiểm tra lịch sử, sức chứa, phân quyền và tranh chấp ghi danh vẫn nằm trong bài kiểm thử.
+- [#40](https://github.com/GiaKienkji/OJT_group5/issues/40#issuecomment-7565524950) và [#45](https://github.com/GiaKienkji/OJT_group5/issues/45#issuecomment-7565525916) cần quyết định của nhóm sở hữu trước khi nối thay đổi trạng thái liên module. Giữ mở cho tới khi có kết quả chạy xuyên luồng.

@@ -35,7 +35,8 @@ ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.roles (code, name_vi)
 VALUES ('academic_affairs', 'Giáo vụ'), ('school_management', 'Ban giám hiệu'),
-       ('teacher', 'Giáo viên'), ('student', 'Học sinh'), ('parent', 'Phụ huynh')
+       ('teacher', 'Giáo viên'), ('student', 'Học sinh'), ('parent', 'Phụ huynh'),
+       ('head_of_department', 'Tổ trưởng'), ('facility_staff', 'Cơ sở vật chất')
 ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO public.permissions (code, description)
@@ -65,7 +66,10 @@ INSERT INTO academic_demo_accounts VALUES
     ('60760000-0000-0000-0000-000000000013', 'giaovien@tv2-demo.invalid', 'Giáo viên Demo', 'teacher', '60760000-0000-0000-0000-000000000001'),
     ('60760000-0000-0000-0000-000000000014', 'hocsinh@tv2-demo.invalid', 'Học sinh Demo', 'student', '60760000-0000-0000-0000-000000000001'),
     ('60760000-0000-0000-0000-000000000015', 'phuhuynh@tv2-demo.invalid', 'Phụ huynh Demo', 'parent', '60760000-0000-0000-0000-000000000001'),
-    ('60760000-0000-0000-0000-000000000016', 'doichieu@tv2-demo.invalid', 'Học sinh trường khác', 'student', '60760000-0000-0000-0000-000000000002');
+    ('60760000-0000-0000-0000-000000000016', 'doichieu@tv2-demo.invalid', 'Học sinh trường khác', 'student', '60760000-0000-0000-0000-000000000002'),
+    ('60760000-0000-0000-0000-000000000017', 'totruong@tv2-demo.invalid', 'Tổ trưởng Demo', 'head_of_department', '60760000-0000-0000-0000-000000000001'),
+    ('60760000-0000-0000-0000-000000000018', 'gvcn@tv2-demo.invalid', 'Chủ nhiệm Demo', 'teacher', '60760000-0000-0000-0000-000000000001'),
+    ('60760000-0000-0000-0000-000000000019', 'csvc@tv2-demo.invalid', 'Cơ sở vật chất Demo', 'facility_staff', '60760000-0000-0000-0000-000000000001');
 
 INSERT INTO auth.users (id, email, encrypted_password)
 SELECT id, email, crypt(:'demo_password', gen_salt('bf')) FROM academic_demo_accounts
@@ -95,10 +99,26 @@ INSERT INTO public.staff (id, school_id, user_id, employee_code, full_name, kind
 VALUES ('60760000-0000-0000-0000-000000000031', '60760000-0000-0000-0000-000000000001',
         '60760000-0000-0000-0000-000000000013', 'GVDEMO1', 'Giáo viên Demo', 'teacher'),
        ('60760000-0000-0000-0000-000000000032', '60760000-0000-0000-0000-000000000001',
-        NULL, 'GVDEMO2', 'Giáo viên Dạy thay', 'teacher')
+        NULL, 'GVDEMO2', 'Giáo viên Dạy thay', 'teacher'),
+       ('60760000-0000-0000-0000-000000000033', '60760000-0000-0000-0000-000000000001',
+        '60760000-0000-0000-0000-000000000017', 'GVDEMO3', 'Tổ trưởng Demo', 'teacher'),
+       ('60760000-0000-0000-0000-000000000034', '60760000-0000-0000-0000-000000000001',
+        '60760000-0000-0000-0000-000000000018', 'GVDEMO4', 'Chủ nhiệm Demo', 'teacher')
 ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.departments (id, school_id, code, name, head_teacher_id)
+VALUES ('60760000-0000-0000-0000-000000000035', '60760000-0000-0000-0000-000000000001',
+        'TV3-DEMO', 'Tổ chuyên môn Demo', '60760000-0000-0000-0000-000000000033')
+ON CONFLICT (id) DO NOTHING;
+UPDATE public.staff
+SET department_id = '60760000-0000-0000-0000-000000000035'
+WHERE id IN ('60760000-0000-0000-0000-000000000031', '60760000-0000-0000-0000-000000000033',
+             '60760000-0000-0000-0000-000000000034');
 INSERT INTO public.rooms (id, school_id, code, capacity)
 VALUES ('60760000-0000-0000-0000-000000000041', '60760000-0000-0000-0000-000000000001', 'P101', 25)
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.assets (id, school_id, code, name)
+VALUES ('60760000-0000-0000-0000-000000000042', '60760000-0000-0000-0000-000000000001',
+        'TV3-MC01', 'Máy chiếu Demo')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.period_definitions (id, school_id, period_no, starts_at, ends_at)
 VALUES ('60760000-0000-0000-0000-000000000051', '60760000-0000-0000-0000-000000000001', 1, '07:00', '08:00'),

@@ -1,0 +1,104 @@
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { chromium } = require(process.env.SOMS_PLAYWRIGHT_MODULE ?? 'playwright-core');
+
+const base = process.env.SOMS_DEMO_URL ?? 'http://localhost:5173';
+const roles = [
+  ['Giáo vụ', 'academic'],
+  ['Ban Giám hiệu', 'management'],
+  ['Tổ trưởng', 'department'],
+  ['Giáo viên', 'teacher'],
+  ['Chủ nhiệm', 'teacher'],
+  ['Cơ sở vật chất', 'facilities'],
+  ['Học sinh', 'student'],
+  ['Phụ huynh', 'parent'],
+];
+const teacherDashboardApis = [
+  '/api/teacher/assignments',
+  '/api/teacher/schools',
+  '/api/teacher/notifications',
+  '/api/homeroom-chat/contacts',
+];
+
+async function verifyTaskFeedback(browser) {
+  const head = await browser.newPage();
+  const teacher = await browser.newPage();
+  const title = 'Nhiệm vụ smoke ' + randomUUID();
+  const feedback = 'Cần thêm tài liệu trước khi hoàn thành.';
+  try {
+    await head.goto(new URL('/login', base).href);
+    await head.getByRole('button', { name: 'Tổ trưởng', exact: true }).click();
+    await head.getByLabel('Tổ chuyên môn', { exact: true }).selectOption({ label: 'Tổ chuyên môn Demo' });
+    await head.getByLabel('Giáo viên', { exact: true }).selectOption({ label: 'Giáo viên Demo' });
+    await head.getByLabel('Tên nhiệm vụ', { exact: true }).fill(title);
+    await head.getByRole('button', { name: 'Giao nhiệm vụ', exact: true }).click();
+    await head.getByText(title + ' · todo', { exact: true }).waitFor();
+
+    await teacher.goto(new URL('/login', base).href);
+    await teacher.getByRole('button', { name: 'Giáo viên', exact: true }).click();
+    await teacher.getByLabel('Trường', { exact: true }).selectOption({ label: 'Trường Giáo vụ Demo' });
+    const response = teacher.getByRole('textbox', { name: 'Phản hồi nhiệm vụ ' + title, exact: true });
+    await response.fill(feedback);
+    await response.locator('..').getByRole('button', { name: 'Báo vướng mắc' }).click();
+    await teacher.getByText(title + ' · blocked', { exact: true }).waitFor();
+
+    await head.reload();
+    await head.getByLabel('Tổ chuyên môn', { exact: true }).selectOption({ label: 'Tổ chuyên môn Demo' });
+    await head.getByText('Phản hồi: ' + feedback, { exact: true }).waitFor();
+    const task = head.getByText(title + ' · blocked', { exact: true });
+    await task.locator('..').getByRole('button', { name: 'Xác nhận hoàn thành' }).click();
+    await head.getByText(title + ' · done', { exact: true }).waitFor();
+  } finally {
+    await Promise.all([head.close(), teacher.close()]);
+  }
+}
+
+async function run() {
+  const browser = await chromium.launch({ executablePath: process.env.SOMS_CHROME_BIN });
+  try {
+    for (const [label, route] of roles) {
+      const page = await browser.newPage();
+      try {
+        await page.goto(new URL('/login', base).href);
+        await page.getByRole('button', { name: label, exact: true }).click();
+        await page.waitForURL(url => url.pathname === '/' + route + '/dashboard');
+        const endpoints = ['/api/auth/me', ...(route === 'teacher' ? teacherDashboardApis : [])];
+        const statuses = await page.evaluate(async (paths) => {
+          const token = localStorage.getItem('soms_access_token');
+          return Promise.all(paths.map(async path =>
+            (await fetch(path, { headers: { Authorization: 'Bearer ' + token } })).status));
+        }, endpoints);
+        for (const [index, status] of statuses.entries()) {
+          assert.equal(status, 200, label + ' ' + endpoints[index]);
+        }
+      } finally {
+        await page.close();
+      }
+    }
+
+    const page = await browser.newPage();
+    await page.addInitScript(() => {
+      if (localStorage.getItem('tv3-smoke-initialized')) return;
+      localStorage.setItem('tv3-smoke-initialized', 'yes');
+      localStorage.setItem('soms_access_token', 'mock_jwt_token_for_demo_stale');
+      localStorage.setItem('soms_user_profile', JSON.stringify({ defaultDashboard: '/teacher/dashboard' }));
+    });
+    await page.goto(new URL('/teacher/dashboard', base).href);
+    await page.getByRole('button', { name: 'Giáo viên', exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem('soms_access_token')), null);
+    await page.route('**/api/auth/login', route => route.fulfill({
+      status: 401, json: { message: 'Tài khoản demo bị từ chối.' },
+    }));
+    await page.getByRole('button', { name: 'Giáo viên', exact: true }).click();
+    await page.getByText('Tài khoản demo bị từ chối.', { exact: true }).waitFor();
+    assert.equal(new URL(page.url()).pathname, '/login');
+    assert.equal(await page.evaluate(() => localStorage.getItem('soms_access_token')), null);
+    console.log('TV3 quick login passed for eight accounts, stale session and rejected credentials.');
+    await verifyTaskFeedback(browser);
+    console.log('TV3 task creation, teacher feedback and department confirmation passed.');
+  } finally {
+    await browser.close();
+  }
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });

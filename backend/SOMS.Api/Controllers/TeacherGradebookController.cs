@@ -20,7 +20,7 @@ public sealed partial class TeacherGradebookController(SomsDbContext db) : Contr
     {
         return db.Database.SqlQuery<TeacherAssignment>($"""
             SELECT a.id AS "Id", c.id AS "ClassId", c.name AS "ClassName",
-                   s.name AS "SubjectName", a.semester_id AS "SemesterId", c.school_id AS "SchoolId"
+                   s.subject_name AS "SubjectName", a.semester_id AS "SemesterId", c.school_id AS "SchoolId"
             FROM public.teaching_assignments a
             JOIN public.staff st ON st.id = a.staff_id
             JOIN public.classes c ON c.id = a.class_id AND c.school_id = st.school_id
@@ -39,12 +39,17 @@ public sealed partial class TeacherGradebookController(SomsDbContext db) : Contr
     }
 
     [HttpGet("assignments")]
+    [ProducesResponseType(typeof(List<TeacherAssignment>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> GetAssignments(CancellationToken ct)
     {
         return Ok(await Assignments().OrderBy(row => row.ClassName).ThenBy(row => row.SubjectName).ToListAsync(ct));
     }
 
     [HttpGet("assignments/{assignmentId:guid}/gradebook")]
+    [ProducesResponseType(typeof(TeacherGradebook), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetGradebook(Guid assignmentId, CancellationToken ct)
     {
         var assignment = await Assignments().SingleOrDefaultAsync(row => row.Id == assignmentId, ct);
@@ -67,7 +72,7 @@ public sealed partial class TeacherGradebookController(SomsDbContext db) : Contr
             FROM public.grades g JOIN public.assessments a ON a.id = g.assessment_id
             WHERE a.teaching_assignment_id = {assignmentId}
             """).ToListAsync(ct);
-        return Ok(new { assignment, roster, assessments, grades });
+        return Ok(new TeacherGradebook(assignment, roster, assessments, grades));
     }
 
     [HttpPost("assignments/{assignmentId:guid}/assessments")]
@@ -137,4 +142,6 @@ public sealed partial class TeacherGradebookController(SomsDbContext db) : Contr
     public sealed record RosterStudent(Guid Id, string Name);
     public sealed record AssessmentRow(Guid Id, string Name, string Kind, DateOnly? AssessedOn, decimal MaxScore, decimal Weight, string Status);
     public sealed record GradeRow(Guid AssessmentId, Guid StudentId, decimal? Score, string? Feedback);
+    public sealed record TeacherGradebook(TeacherAssignment Assignment, IReadOnlyList<RosterStudent> Roster,
+        IReadOnlyList<AssessmentRow> Assessments, IReadOnlyList<GradeRow> Grades);
 }

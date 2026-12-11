@@ -425,7 +425,7 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
             VALUES (gen_random_uuid(), '{origin}', '{portalStudent}', DATE '2026-11-19');
             """);
         using var studentApi = host.CreateClient();
-        SignIn(studentApi, account, key);
+        SignIn(studentApi, account, key, "student");
         Assert.Equal(lesson.Id, Assert.Single((await studentApi.GetFromJsonAsync<ScheduleOccurrence[]>(scheduleQuery))!).Id);
         Assert.Single((await studentApi.GetFromJsonAsync<TimetableItemDto[]>("/api/student/timetable"))!);
 
@@ -564,9 +564,11 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
             new EnrollmentInput(secondStudent))).StatusCode);
     }
 
-    private static void SignIn(HttpClient client, Guid user, SymmetricSecurityKey key)
+    private static void SignIn(HttpClient client, Guid user, SymmetricSecurityKey key, string? role = null)
     {
-        var token = new JwtSecurityToken("fixture", "fixture", new[] { new Claim(ClaimTypes.NameIdentifier, user.ToString()) },
+        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, user.ToString()) };
+        if (role is not null) claims.Add(new Claim(ClaimTypes.Role, role));
+        var token = new JwtSecurityToken("fixture", "fixture", claims,
             expires: DateTime.UtcNow.AddMinutes(5), signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(token));
     }
