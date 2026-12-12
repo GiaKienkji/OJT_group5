@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.env
+**/*.local.json
+SOMS.UnitTests/
+*.user
+*.log
