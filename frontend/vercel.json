@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://soms-api.onrender.com/api/:path*"
+      "destination": "https://soms-api-k54l.onrender.com/api/:path*"
     },
     {
       "source": "/uploads/:path*",
-      "destination": "https://soms-api.onrender.com/uploads/:path*"
+      "destination": "https://soms-api-k54l.onrender.com/uploads/:path*"
     },
     {
       "source": "/(.*)",
