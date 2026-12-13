@@ -646,6 +646,10 @@ async function run() {
     await exams.getByLabel('Kết thúc theo giờ thiết bị').fill(tomorrow + 'T10:00');
     await exams.getByLabel('GVDEMO1 · Giáo viên Demo', { exact: true }).check();
     await button(exams, 'Lưu lịch kiểm tra').click();
+    await exams.getByRole('alert').filter({ hasText: 'Giám thị nghỉ phép, ngoài phạm vi trường hoặc không còn hiệu lực.' }).waitFor();
+    await exams.getByLabel('GVDEMO1 · Giáo viên Demo', { exact: true }).uncheck();
+    await exams.getByLabel('GVDEMO4 · Chủ nhiệm Demo', { exact: true }).check();
+    await button(exams, 'Lưu lịch kiểm tra').click();
     await button(exams, 'Công bố').click();
     await exams.getByText('Đã công bố ca kiểm tra.').waitFor();
 

@@ -75,6 +75,7 @@ Tạo database rỗng `academic_m0_test` trên một PostgreSQL riêng chỉ ngh
 1. Giáo viên vào dashboard, chọn trường, nhập khoảng ngày có ca dạy và gửi đơn. Đơn mới ghi `workflow_requests`, tạo bước `school_management` và sự kiện nộp đơn. Giáo vụ chưa nhận đơn khi trạng thái còn `submitted`.
 2. Ban giám hiệu mở **Trung tâm Xét duyệt → Phê duyệt đơn nghỉ phép giáo viên**, ghi nhận xét và duyệt. API `POST /api/approvals/teacher-leave/{requestId}/decision?schoolId=<UUID>` kiểm tra `workflow.approve` theo trường và ghi trạng thái, bước xử lý và lịch sử trong cùng giao dịch. Gọi lặp trả 409 và yêu cầu ngoài trường hoặc thiếu quyền trả 403.
 3. Kiểm tra giáo viên thấy `approved` sau khi tải lại. Tại **Dạy thay và đổi tiết**, Giáo vụ chọn ngày nghỉ, mở ca cần thay, rồi tạo phương án từ đúng đơn nguồn. Ban giám hiệu duyệt phương án. Smoke đối chiếu lịch giáo viên dạy thay và cổng học sinh.
+4. Thử xếp giáo viên đang nghỉ phép làm giám thị trong cùng ngày, xác nhận hệ thống từ chối, rồi chọn giám thị đủ điều kiện và kiểm tra lịch thi công bố.
 
 ## Kết quả kiểm tra cục bộ
 
