@@ -89,7 +89,37 @@ type Gradebook = {
 type Slot = { id: string; weekday: number; periodNumber: number; shift: string; startsOn: string; endsOn: string };
 type Mark = { sessionId: string; slotId?: string; date: string; sessionStatus: string; studentId?: string; status?: string; note?: string };
 type Task = { id: string; title: string; status: string; priority: string; latestFeedback?: string };
-type Leave = { id: string; studentName?: string; subject: string; status: string };
+type Leave = { id: string; studentName?: string; subject: string; status: string; description?: string;
+  startsOn?: string; endsOn?: string; hasAttachment?: boolean };
+
+export function LeaveAttachment({ url }: { url: string }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function download() {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(url, {
+        headers: { Authorization: 'Bearer ' + (localStorage.getItem('soms_access_token') ?? '') },
+      });
+      if (!response.ok) throw new Error('Không tải được tệp minh chứng.');
+      const filename = response.headers.get('Content-Disposition')?.match(/filename="?([^";]+)/i)?.[1] ?? 'minh-chung';
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(await response.blob());
+      link.download = filename;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch {
+      setError('Không tải được tệp minh chứng.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <div>
+    <button type="button" className={control} disabled={busy} onClick={() => void download()}>Tải tệp minh chứng</button>
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
 type School = { schoolId: string; name: string };
 type Swap = { id: string; reason: string; proposedDate?: string; status: string };
 type Notice = { id: string; title: string; message: string; readAt?: string };
@@ -481,8 +511,11 @@ function TeacherSchool({ id }: { id: string }) {
         </>;
       }}</Panel>
       <h3 className="font-semibold">Đơn xin nghỉ của học sinh</h3>
-      <Panel result={leave}>{rows => rows.map(row => <div key={row.id} className="grid gap-2">
+      <Panel result={leave}>{rows => rows.map(row => <article key={row.id} className="grid gap-2">
         <p>{row.studentName} · {row.subject} · {row.status}</p>
+        {row.startsOn && <p>{row.startsOn}{row.endsOn && row.endsOn !== row.startsOn && (' – ' + row.endsOn)}</p>}
+        {row.description && <p className="whitespace-pre-wrap">{row.description}</p>}
+        {row.hasAttachment && <LeaveAttachment url={'/api/' + leavePath + '/' + row.id + '/attachment'} />}
         {['submitted', 'in_review'].includes(row.status) && <form className="flex flex-wrap gap-2" onSubmit={event => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
@@ -495,7 +528,7 @@ function TeacherSchool({ id }: { id: string }) {
           <button className={button} value="approved" disabled={mutation.busy}>Xác nhận</button>
           <button className={button} value="rejected" disabled={mutation.busy}>Từ chối</button>
         </form>}
-      </div>)}</Panel>
+      </article>)}</Panel>
       <Meetings key={classId} path={base + '/homeroom/' + classId + '/meetings'} heading="Họp phụ huynh" />
       <h3 className="font-semibold">Thông báo cho phụ huynh</h3>
       <form className="flex flex-wrap gap-2" onSubmit={event => {

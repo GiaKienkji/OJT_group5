@@ -128,12 +128,9 @@ public class SystemIntegrationTests : IClassFixture<WebApplicationFactory<Progra
     }
 
     [Fact]
-    public async Task Flow1_And_Flow2_StudentParentPortal_LeaveRequest_AndIsolation()
+    public async Task Flow1_StudentPortal_DashboardAndTimetable()
     {
         var studentUserId = Guid.NewGuid();
-        var parentUserId = Guid.NewGuid();
-        var linkedChildId = Guid.NewGuid();
-        var unlinkedChildId = Guid.NewGuid();
 
         var studentMock = new Mock<IStudentPortalService>();
         studentMock.Setup(s => s.GetDashboardAsync(studentUserId, It.IsAny<CancellationToken>()))
@@ -141,21 +138,7 @@ public class SystemIntegrationTests : IClassFixture<WebApplicationFactory<Progra
         studentMock.Setup(s => s.GetTimetableAsync(studentUserId, null, null, null, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<TimetableItemDto>());
 
-        var parentMock = new Mock<IParentPortalService>();
-        parentMock.Setup(s => s.GetLinkedChildrenAsync(parentUserId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<LinkedChildDto>
-            {
-                new() { StudentId = linkedChildId, FullName = "Nguyễn Minh", ClassName = "11A1" }
-            });
-        parentMock.Setup(s => s.CreateLeaveRequestAsync(parentUserId, It.IsAny<CreateParentLeaveRequestDto>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ParentLeaveRequestDto
-            {
-                Id = Guid.NewGuid(),
-                StudentId = linkedChildId,
-                Status = "pending"
-            });
-
-        using var client = CreateClient(studentMock, parentMock);
+        using var client = CreateClient(studentMock);
 
         // Student views own dashboard & timetable -> 200
         using var stuDashReq = CreateRequest(HttpMethod.Get, "/api/student/dashboard", userId: studentUserId, role: "student");
@@ -164,35 +147,6 @@ public class SystemIntegrationTests : IClassFixture<WebApplicationFactory<Progra
         using var stuTtReq = CreateRequest(HttpMethod.Get, "/api/student/timetable", userId: studentUserId, role: "student");
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(stuTtReq)).StatusCode);
 
-        // Parent submits leave request for linked child -> 201
-        using var leaveOkReq = CreateRequest(
-            HttpMethod.Post,
-            "/api/parent/leave-requests",
-            userId: parentUserId,
-            role: "parent",
-            body: new CreateParentLeaveRequestDto
-            {
-                StudentId = linkedChildId,
-                StartDate = "2026-12-20",
-                EndDate = "2026-12-21",
-                Reason = "Bị sốt"
-            });
-        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(leaveOkReq)).StatusCode);
-
-        // Parent blocked from submitting leave request for unlinked child -> 403
-        using var leaveForbiddenReq = CreateRequest(
-            HttpMethod.Post,
-            "/api/parent/leave-requests",
-            userId: parentUserId,
-            role: "parent",
-            body: new CreateParentLeaveRequestDto
-            {
-                StudentId = unlinkedChildId,
-                StartDate = "2026-12-20",
-                EndDate = "2026-12-21",
-                Reason = "Ngoài phạm vi"
-            });
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(leaveForbiddenReq)).StatusCode);
     }
 
     [Fact]

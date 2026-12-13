@@ -64,9 +64,11 @@ CREATE TABLE public.schedule_change_requests (
 );
 ALTER TABLE public.substitutions ADD COLUMN request_id uuid REFERENCES public.schedule_change_requests(id);
 CREATE TABLE public.approval_steps (
+    id uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     request_id uuid NOT NULL REFERENCES public.workflow_requests(id),
     step_no integer NOT NULL,
     assigned_role_code text,
+    assigned_user_id uuid REFERENCES public.profiles(id),
     status text NOT NULL,
     acted_by uuid,
     acted_at timestamptz,
@@ -80,7 +82,8 @@ CREATE TABLE public.workflow_events (
     event_type text,
     old_status text,
     new_status text,
-    note text
+    note text,
+    created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE public.assessments (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

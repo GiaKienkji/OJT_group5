@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
-const { randomBytes } = require('node:crypto');
+const { randomBytes, randomUUID } = require('node:crypto');
+const { mkdir, writeFile, unlink } = require('node:fs/promises');
+const { resolve } = require('node:path');
 
 const base = process.env.SOMS_DEMO_URL ?? 'http://localhost:5173';
 const password = process.env.SOMS_ACADEMIC_DEMO_PASSWORD;
@@ -357,6 +359,143 @@ async function run() {
     console.log('Thông báo GVCN đến phụ huynh xác minh và giữ xác nhận đã đọc sau khi tải lại.');
     await page.goto(new URL('/parent/attendance', base).href);
     await page.getByText(attendanceNote, { exact: true }).first().waitFor();
+    const parentPage = page;
+    await button(parentPage, 'Đơn xin nghỉ học').click();
+    await button(parentPage, 'Tạo đơn xin nghỉ').click();
+    const leaveReason = 'Minh chứng nghỉ học ' + code;
+    const leaveReply = 'Đã xem minh chứng ' + code;
+    const leaveFile = Buffer.from('%PDF-1.4\n% Fixture only\n');
+    await parentPage.getByPlaceholder('Nêu rõ lý do cụ thể...').fill(leaveReason);
+    await parentPage.locator('#leave-file-input').setInputFiles({
+      name: 'fixture.pdf', mimeType: 'application/pdf', buffer: leaveFile,
+    });
+    const submittedLeave = parentPage.waitForResponse(response =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/parent/leave-requests');
+    await button(parentPage, 'Gửi đơn cho GVCN').click();
+    const leaveResult = await submittedLeave;
+    assert.equal(leaveResult.status(), 201, await leaveResult.text());
+    const { id: submittedLeaveId, studentId: leaveStudentId, attachmentUrl } = await leaveResult.json();
+    assert.equal((await parentPage.request.get(new URL(attachmentUrl, base).href)).status(), 401);
+    const deniedAudit = await parentPage.evaluate(async id => {
+      const response = await fetch('/api/approvals/student-leave/' + id, {
+        headers: { Authorization: 'Bearer ' + localStorage.getItem('soms_access_token') },
+      });
+      return response.status;
+    }, submittedLeaveId);
+    assert.equal(deniedAudit, 403);
+
+    const reviewingTeacher = await login(browser, 'giaovien@tv2-demo.invalid');
+    await reviewingTeacher.getByLabel('Trường', { exact: true }).selectOption({ label: 'Trường Giáo vụ Demo' });
+    await reviewingTeacher.getByLabel('Lớp chủ nhiệm', { exact: true }).selectOption({ label: secondClass });
+    const pendingLeave = reviewingTeacher.getByRole('article').filter({ hasText: leaveReason });
+    const evidence = reviewingTeacher.waitForResponse(response => new URL(response.url()).pathname.endsWith('/attachment'));
+    await button(pendingLeave, 'Tải tệp minh chứng').click();
+    const opened = await evidence;
+    assert.equal(opened.status(), 200);
+    assert.deepEqual(await opened.body(), leaveFile);
+    const outsideTeacher = await login(browser, 'gvcn@tv2-demo.invalid');
+    const outsideStatus = await outsideTeacher.evaluate(async url => {
+      const response = await fetch(url, {
+        headers: { Authorization: 'Bearer ' + localStorage.getItem('soms_access_token') },
+      });
+      return response.status;
+    }, new URL(opened.url()).pathname);
+    assert.equal(outsideStatus, 404);
+    await outsideTeacher.close();
+    await pendingLeave.getByLabel('Nhận xét về đơn').fill(leaveReply);
+    await button(pendingLeave, 'Xác nhận').click();
+    await pendingLeave.getByText(studentName + ' · Đơn xin nghỉ học · approved', { exact: true }).waitFor();
+    await reviewingTeacher.close();
+
+    const leaveAudit = await review.evaluate(async id => {
+      const response = await fetch('/api/approvals/student-leave/' + id, {
+        headers: { Authorization: 'Bearer ' + localStorage.getItem('soms_access_token') },
+      });
+      if (!response.ok) throw new Error('Không đọc được lịch sử phê duyệt: ' + response.status);
+      return response.json();
+    }, submittedLeaveId);
+    assert.equal(leaveAudit.status, 'approved');
+    assert.deepEqual(leaveAudit.events.map(event => event.action), ['submitted', 'approved']);
+    assert.equal(leaveAudit.events[1].note, leaveReply);
+
+    await parentPage.reload();
+    await button(parentPage, 'Đơn xin nghỉ học').click();
+    await parentPage.getByText('Lý do: ' + leaveReason, { exact: true }).click();
+    await parentPage.getByText(leaveReply, { exact: true }).waitFor();
+    const parentEvidence = parentPage.waitForResponse(response => new URL(response.url()).pathname === attachmentUrl);
+    await button(parentPage, 'Tải tệp minh chứng').click();
+    const original = await parentEvidence;
+    assert.equal(original.status(), 200);
+    assert.deepEqual(await original.body(), leaveFile);
+    const cancellation = await parentPage.evaluate(async ({ approvedId, studentId, invalidDate, date }) => {
+      const headers = {
+        Authorization: 'Bearer ' + localStorage.getItem('soms_access_token'),
+        'Content-Type': 'application/json',
+      };
+      const root = '/api/parent/leave-requests';
+      const post = (path, body) => fetch(root + path, { method: 'POST', headers, body: JSON.stringify(body) });
+      const invalid = await post('', { studentId, startDate: invalidDate, endDate: date, reason: 'Ngày sai' });
+      const proceduresUrl = '/api/parent/children/' + studentId + '/procedures';
+      const procedures = await fetch(proceduresUrl, { headers });
+      if (!procedures.ok || !(await procedures.json()).some(item => item.id === approvedId && item.status === 'approved'))
+        throw new Error('Thiếu kết quả đơn nghỉ trong trang thủ tục.');
+      const pending = await fetch(proceduresUrl, {
+        method: 'POST', headers,
+        body: JSON.stringify({ category: 'leave', startDate: date, endDate: date, reason: 'Đơn sẽ hủy' }),
+      });
+      if (!pending.ok) throw new Error(await pending.text());
+      const { id } = await pending.json();
+      const cancelled = await post('/' + id + '/cancel');
+      const repeated = await post('/' + id + '/cancel');
+      const decided = await post('/' + approvedId + '/cancel');
+      return {
+        invalid: invalid.status, cancelled: cancelled.status, state: (await cancelled.json()).status,
+        repeated: repeated.status, decided: decided.status,
+      };
+    }, { approvedId: submittedLeaveId, studentId: leaveStudentId, invalidDate: 'invalid', date: tomorrow });
+    assert.deepEqual(cancellation, { invalid: 400, cancelled: 200, state: 'cancelled', repeated: 409, decided: 409 });
+
+    const legacyId = randomUUID();
+    const ownerDirectory = '60760000000000000000000000000015';
+    const legacyName = `20261213100000_${randomBytes(5).toString('hex').slice(0, 9)}_fixture.pdf`;
+    const oldUrl = `/uploads/leave-requests/${ownerDirectory}/${legacyName}`;
+    const oldDir = resolve(__dirname, '../../backend/SOMS.Api/wwwroot/uploads/leave-requests', ownerDirectory);
+    const oldFile = resolve(oldDir, legacyName);
+    await mkdir(oldDir, { recursive: true });
+    await writeFile(oldFile, leaveFile, { flag: 'wx' });
+    try {
+      await withAcademicFixture(client => client.query(`
+        INSERT INTO public.student_leave_requests (id, student_id, reason, leave_date, status, attachment_url)
+        VALUES ($1, $2, 'Minh chứng cũ', '13/12/2026', 'approved', $3)
+      `, [legacyId, leaveStudentId, oldUrl]));
+      assert.equal((await parentPage.request.get(new URL(oldUrl, 'http://localhost:5062').href)).status(), 404);
+      const legacyDownload = await parentPage.evaluate(async ({ legacyId, studentId }) => {
+        const headers = { Authorization: 'Bearer ' + localStorage.getItem('soms_access_token') };
+        const response = await fetch('/api/parent/leave-requests?studentId=' + studentId, { headers });
+        const legacy = (await response.json()).find(item => item.id === legacyId);
+        const file = await fetch(legacy.attachmentUrl, { headers });
+        return { url: legacy.attachmentUrl, status: file.status, content: await file.text() };
+      }, { legacyId, studentId: leaveStudentId });
+      assert.deepEqual(legacyDownload, { url: '/api/parent/leave-requests/' + legacyId + '/attachment',
+        status: 200, content: leaveFile.toString() });
+      const legacyPending = randomUUID();
+      await withAcademicFixture(client => client.query(`
+        INSERT INTO public.student_leave_requests (id, student_id, reason, leave_date, status)
+        VALUES ($1, $2, 'Đơn cũ chờ duyệt', '13/12/2026', 'pending')
+      `, [legacyPending, leaveStudentId]));
+      const legacyCancellation = await parentPage.evaluate(async ids => {
+        const cancel = id => fetch('/api/parent/leave-requests/' + id + '/cancel', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('soms_access_token') },
+        });
+        const pending = await cancel(ids.pending);
+        const approved = await cancel(ids.approved);
+        return { pending: pending.status, state: (await pending.json()).status, approved: approved.status };
+      }, { pending: legacyPending, approved: legacyId });
+      assert.deepEqual(legacyCancellation, { pending: 200, state: 'cancelled', approved: 409 });
+    } finally {
+      await unlink(oldFile);
+    }
+    console.log('Phụ huynh nộp đơn có tệp, GVCN đúng lớp duyệt và phụ huynh nhận lại quyết định.');
     await page.close();
 
     page = await login(browser, 'hocsinh@tv2-demo.invalid');

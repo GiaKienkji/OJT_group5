@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useSelectedChild } from '../hooks/useSelectedChild';
 import { parentApi } from '../services/parentApi';
+import { LeaveAttachment } from '../../teaching/TeachingPortals';
 import { ParentUnifiedProcedure } from '../types/parent.types';
 import { markParentConfirmed } from '../../student/utils/procedureSync';
 
@@ -100,11 +101,12 @@ export const ParentProceduresPage: React.FC<ParentProceduresPageProps> = ({ onNa
     }
     setIsUploading(true);
     try {
-      const uploaded = await parentApi.uploadChildProcedureAttachment(selectedChild.studentId, file);
-      setAttachment({
-        attachmentUrl: uploaded.attachmentUrl,
-        attachmentFileName: uploaded.attachmentFileName
-      });
+      if (newCategory === 'leave') {
+        const uploaded = await parentApi.uploadLeaveAttachment(file);
+        setAttachment({ attachmentUrl: uploaded.url, attachmentFileName: uploaded.fileName });
+      } else {
+        setAttachment(await parentApi.uploadChildProcedureAttachment(selectedChild.studentId, file));
+      }
     } catch (err: any) {
       setUploadError(err?.message || 'Không thể tải tệp minh chứng lên máy chủ.');
     } finally {
@@ -130,7 +132,7 @@ export const ParentProceduresPage: React.FC<ParentProceduresPageProps> = ({ onNa
         title: newCategory === 'document' ? documentType : undefined,
         documentType: newCategory === 'document' ? documentType : undefined,
         startDate: formatDateToVi(startDate),
-        endDate: formatDateToVi(endDate),
+        endDate: formatDateToVi(endDate || startDate),
         periodRange: newCategory === 'early_leave' ? periodRange : undefined,
         reason: reason.trim(),
         attachmentUrl: attachment?.attachmentUrl
@@ -364,7 +366,8 @@ export const ParentProceduresPage: React.FC<ParentProceduresPageProps> = ({ onNa
                       <p className="text-xs text-slate-700">{proc.description}</p>
                       <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                         <span>Ngày gửi: {proc.createdAtFormatted}</span>
-                        {proc.attachmentUrl && (
+                        {proc.attachmentUrl?.startsWith('/api/parent/leave-requests/') ?
+                          <LeaveAttachment url={proc.attachmentUrl} /> : proc.attachmentUrl && (
                           <a
                             href={proc.attachmentUrl}
                             target="_blank"
@@ -503,7 +506,11 @@ export const ParentProceduresPage: React.FC<ParentProceduresPageProps> = ({ onNa
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => setNewCategory(opt.id as 'leave' | 'early_leave' | 'document')}
+                      disabled={isUploading}
+                      onClick={() => {
+                        setNewCategory(opt.id as 'leave' | 'early_leave' | 'document');
+                        if (newCategory !== opt.id) setAttachment(null);
+                      }}
                       className={`p-2.5 rounded-xl border font-bold text-center cursor-pointer ${
                         newCategory === opt.id
                           ? 'border-blue-600 bg-blue-50 text-blue-800'

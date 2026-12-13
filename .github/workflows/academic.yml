@@ -96,6 +96,9 @@ jobs:
             (.paths["/api/academic/teaching-assignment-proposals"].get.responses["200"].content["application/json"].schema.type == "array") and
             (.paths["/api/parent/homeroom-notices"].get.responses["200"].content["application/json"].schema.type == "array") and
             (.paths["/api/parent/homeroom-notices/{noticeId}/read"].put.responses | has("204") and has("404")) and
+            (.paths["/api/parent/leave-requests/{id}/attachment"].get.responses | has("200") and has("404")) and
+            (.paths["/api/approvals/student-leave/{requestId}"].get.responses | has("200") and has("403")) and
+            (.paths["/api/teacher/schools/{schoolId}/homeroom/{classId}/leave-requests/{requestId}/attachment"].get.responses | has("200") and has("404")) and
             (.paths["/api/teacher/schools/{schoolId}/homeroom/{classId}/leave-requests/{requestId}/decision"].put.responses | has("200") and has("409"))
           '
           curl --retry 30 --retry-connrefused --retry-delay 1 -fsS -o /dev/null "$SOMS_DEMO_URL/"

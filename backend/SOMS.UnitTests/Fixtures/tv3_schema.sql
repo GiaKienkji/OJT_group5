@@ -54,6 +54,11 @@ CREATE TABLE public.approval_steps (
     step_no integer, assigned_role_code text, assigned_user_id uuid, status text, acted_by uuid,
     acted_at timestamptz, comment text, UNIQUE (request_id, step_no)
 );
+CREATE TABLE public.parent_leave_workflow (
+    request_id uuid PRIMARY KEY REFERENCES public.workflow_requests(id),
+    class_id uuid NOT NULL REFERENCES public.classes(id),
+    attachment_name text
+);
 CREATE TABLE public.meetings (id uuid PRIMARY KEY, school_id uuid, class_id uuid, department_id uuid, title text, starts_at timestamptz, ends_at timestamptz, organizer_id uuid, location text);
 CREATE TABLE public.meeting_rsvps (meeting_id uuid REFERENCES public.meetings, user_id uuid, response text DEFAULT 'pending', responded_at timestamptz, PRIMARY KEY (meeting_id, user_id));
 CREATE TABLE public.notifications (

@@ -218,6 +218,18 @@ public sealed class Tv3PostgresTests
             auditedLeave.Parameters.AddWithValue("request", leaveRequestId);
             Assert.Equal(Teacher, (Guid)(await auditedLeave.ExecuteScalarAsync())!);
 
+            const string submitLeave = "/api/parent/leave-requests";
+            var leaveInput = new { studentId = Student, startDate = day, endDate = day, reason = "Fixture family leave" };
+            Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsJsonAsync(submitLeave, leaveInput)).StatusCode);
+            var submittedFamilyLeave = await parent.PostAsJsonAsync(submitLeave, leaveInput);
+            Assert.Equal(HttpStatusCode.Created, submittedFamilyLeave.StatusCode);
+            var familyLeaveId = (await submittedFamilyLeave.Content.ReadFromJsonAsync<Identifier>())!.Id;
+            Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsync(submitLeave + $"/{familyLeaveId}/cancel", null)).StatusCode);
+            var rejectedLeave = await teacher.PutAsJsonAsync(homeroomLeaves + $"/{familyLeaveId}/decision",
+                new { decision = "rejected", comment = "Fixture rejection" });
+            Assert.Equal(HttpStatusCode.OK, rejectedLeave.StatusCode);
+            Assert.Equal("rejected", (await rejectedLeave.Content.ReadFromJsonAsync<LeaveDecisionResult>())!.Status);
+
             var noticePath = homeroomPath + "/notifications";
             var familyNotice = new { title = "Fixture homeroom notice", message = "Notice for verified guardian" };
             Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PostAsJsonAsync(noticePath, familyNotice)).StatusCode);

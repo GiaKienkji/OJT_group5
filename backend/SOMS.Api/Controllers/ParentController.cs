@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SOMS.Infrastructure.Data;
 using SOMS.Application.Modules.ParentPortal.DTOs;
 using SOMS.Application.Modules.ParentPortal.Interfaces;
 using SOMS.Application.Modules.StudentPortal.DTOs;
@@ -1039,7 +1040,7 @@ public partial class ParentController : ControllerBase
     /// </summary>
     [HttpPost("leave-requests/upload")]
     [Authorize(Roles = "parent,system_admin")]
-    [RequestSizeLimit(5 * 1024 * 1024)]
+    [RequestSizeLimit(5 * 1024 * 1024 + 16 * 1024)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -1060,7 +1061,7 @@ public partial class ParentController : ControllerBase
             return BadRequest(new { message = "Chỉ hỗ trợ định dạng PDF, JPG, PNG hoặc WEBP." });
 
         var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
-        var uploadDir = Path.Combine(env.ContentRootPath, "wwwroot", "uploads", "leave-requests", userId.ToString("N"));
+        var uploadDir = LeaveUploadDirectory(env, userId);
         Directory.CreateDirectory(uploadDir);
 
         var originalName = Path.GetFileName(file.FileName);
@@ -1069,17 +1070,18 @@ public partial class ParentController : ControllerBase
             @"[^a-zA-Z0-9_\-]",
             "_");
         if (string.IsNullOrWhiteSpace(safeBase)) safeBase = "minh_chung";
+        if (safeBase.Length > 80) safeBase = safeBase[..80];
         var storedName = $"{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid():N}"[..24] + $"_{safeBase}{ext}";
         var fullPath = Path.Combine(uploadDir, storedName);
 
-        await using (var stream = new FileStream(fullPath, FileMode.Create))
+        await using (var stream = new FileStream(fullPath, FileMode.CreateNew))
         {
             await file.CopyToAsync(stream, cancellationToken);
         }
 
         return Ok(new
         {
-            url = $"/uploads/leave-requests/{userId:N}/{storedName}",
+            url = storedName,
             fileName = originalName,
             size = file.Length
         });
@@ -1094,7 +1096,7 @@ public partial class ParentController : ControllerBase
     [ProducesResponseType(typeof(List<ParentLeaveRequestDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> GetLeaveRequests([FromQuery] Guid? studentId, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetLeaveRequests([FromQuery] Guid? studentId, [FromServices] SomsDbContext db, CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
         if (studentId.HasValue && !await IsChildLinkedToParentAsync(userId, studentId.Value, cancellationToken))
@@ -1102,7 +1104,14 @@ public partial class ParentController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem đơn xin nghỉ học của học sinh này." });
         }
 
-        var requests = await _parentPortalService.GetLeaveRequestsAsync(userId, studentId, cancellationToken);
+        var requests = await ReadWorkflowLeaves(db, userId, studentId, cancellationToken);
+        if (studentId.HasValue)
+            requests.AddRange(await _parentPortalService.GetLeaveRequestsAsync(userId, studentId, cancellationToken));
+        else
+            foreach (var child in await _parentPortalService.GetLinkedChildrenAsync(userId, cancellationToken))
+                requests.AddRange(await _parentPortalService.GetLeaveRequestsAsync(userId, child.StudentId, cancellationToken));
+        foreach (var leave in requests)
+            leave.AttachmentUrl = ProtectLegacyLeaveUrl(leave.AttachmentUrl, userId, leave.Id.ToString());
         return Ok(requests);
     }
 
@@ -1116,16 +1125,17 @@ public partial class ParentController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> CreateLeaveRequest([FromBody] CreateParentLeaveRequestDto? request, CancellationToken cancellationToken)
+    public async Task<IActionResult> CreateLeaveRequest([FromBody] CreateParentLeaveRequestDto? request,
+        [FromServices] SomsDbContext db, [FromServices] IWebHostEnvironment env, CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
         if (request == null || request.StudentId == Guid.Empty)
         {
             return BadRequest(new { message = "Vui lòng chọn học sinh cần xin nghỉ học." });
         }
-        if (string.IsNullOrWhiteSpace(request.Reason))
+        if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 2000)
         {
-            return BadRequest(new { message = "Lý do xin nghỉ học không được để trống." });
+            return BadRequest(new { message = "Lý do xin nghỉ học phải có từ 1 đến 2.000 ký tự." });
         }
         if (!TryParseLeaveDate(request.StartDate, out var startDate) || !TryParseLeaveDate(request.EndDate, out var endDate))
         {
@@ -1139,13 +1149,7 @@ public partial class ParentController : ControllerBase
         {
             return BadRequest(new { message = "Thời gian xin nghỉ một lần không được vượt quá 30 ngày." });
         }
-        if (!await IsChildLinkedToParentAsync(userId, request.StudentId, cancellationToken))
-        {
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn chỉ được tạo đơn xin nghỉ cho con em liên kết hợp lệ." });
-        }
-
-        var created = await _parentPortalService.CreateLeaveRequestAsync(userId, request, cancellationToken);
-        return Created($"/api/parent/leave-requests/{created.Id}", created);
+        return await SubmitWorkflowLeave(db, env, userId, request, startDate, endDate, cancellationToken);
     }
 
     /// <summary>
@@ -1175,9 +1179,11 @@ public partial class ParentController : ControllerBase
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> CancelLeaveRequest([FromRoute] string id, CancellationToken cancellationToken)
+    public async Task<IActionResult> CancelLeaveRequest([FromRoute] string id, [FromServices] SomsDbContext db, CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (Guid.TryParse(id, out var requestId) && await CancelWorkflowLeave(db, userId, requestId, cancellationToken) is { } result)
+            return result;
         var (success, error, request) = await _parentPortalService.CancelLeaveRequestAsync(userId, id, cancellationToken);
         if (!success)
         {
@@ -1198,11 +1204,15 @@ public partial class ParentController : ControllerBase
     /// </summary>
     [HttpGet("children/{studentId:guid}/procedures")]
     [ProducesResponseType(typeof(List<ParentUnifiedProcedureDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetChildProcedures(Guid studentId, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetChildProcedures(Guid studentId, [FromServices] SomsDbContext db, CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken)) return Forbid();
         var list = await _parentPortalService.GetChildProceduresAsync(userId, studentId, cancellationToken);
-        return Ok(list);
+        foreach (var procedure in list)
+            procedure.AttachmentUrl = ProtectLegacyLeaveUrl(procedure.AttachmentUrl, userId, procedure.Id);
+        var leaves = await ReadWorkflowLeaves(db, userId, studentId, cancellationToken);
+        return Ok(leaves.Select(AsLeaveProcedure).Concat(list));
     }
 
     /// <summary>
@@ -1271,9 +1281,22 @@ public partial class ParentController : ControllerBase
     public async Task<IActionResult> CreateChildProcedure(
         Guid studentId,
         [FromBody] CreateParentProcedureInput input,
+        [FromServices] SomsDbContext db,
+        [FromServices] IWebHostEnvironment env,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken)) return Forbid();
+        if (input.Category == "leave")
+        {
+            var result = await CreateLeaveRequest(new CreateParentLeaveRequestDto
+            {
+                StudentId = studentId, StartDate = input.StartDate ?? "", EndDate = input.EndDate ?? input.StartDate ?? "",
+                Reason = input.Reason, AttachmentUrl = input.AttachmentUrl,
+            }, db, env, cancellationToken);
+            return result is ObjectResult { StatusCode: 201, Value: ParentLeaveRequestDto leave }
+                ? Ok(AsLeaveProcedure(leave)) : result;
+        }
         var created = await _parentPortalService.CreateChildProcedureAsync(userId, studentId, input, cancellationToken);
         BroadcastParentEvent(userId, "procedure_updated", $"Đã gửi thủ tục: {created.CategoryLabel}", created.Title, "/parent/procedures");
         return Ok(created);

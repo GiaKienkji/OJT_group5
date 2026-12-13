@@ -149,9 +149,11 @@ public sealed partial class TeacherGradebookController
         return Ok(await db.Database.SqlQuery<HomeroomLeaveRow>($"""
             SELECT r.id AS "Id", st.id AS "StudentId", st.full_name AS "StudentName",
                    r.subject AS "Subject", r.description AS "Description", r.status AS "Status",
-                   r.starts_on AS "StartsOn", r.ends_on AS "EndsOn"
+                   r.starts_on AS "StartsOn", r.ends_on AS "EndsOn",
+                   (p.attachment_name IS NOT NULL) AS "HasAttachment"
             FROM public.workflow_requests r
             JOIN public.students st ON st.id = r.student_id AND st.school_id = r.school_id
+            LEFT JOIN public.parent_leave_workflow p ON p.request_id = r.id
             WHERE r.school_id = {schoolId} AND r.request_type = 'student_leave' AND r.status <> 'draft'
               AND EXISTS (
                   SELECT 1 FROM public.class_enrollments e
@@ -162,7 +164,32 @@ public sealed partial class TeacherGradebookController
     }
 
     public sealed record HomeroomLeaveRow(Guid Id, Guid StudentId, string StudentName,
-        string Subject, string? Description, string Status, DateOnly? StartsOn, DateOnly? EndsOn);
+        string Subject, string? Description, string Status, DateOnly? StartsOn, DateOnly? EndsOn, bool HasAttachment);
+
+    [HttpGet("schools/{schoolId:guid}/homeroom/{classId:guid}/leave-requests/{requestId:guid}/attachment")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DownloadHomeroomLeave(Guid schoolId, Guid classId, Guid requestId,
+        [FromServices] IWebHostEnvironment env, CancellationToken ct)
+    {
+        if (!await OwnsHomeroom(schoolId, classId, ct)) return NotFound();
+        var file = await db.Database.SqlQuery<LeaveAttachment>($"""
+            SELECT r.requester_id AS "Owner", p.attachment_name AS "Name"
+            FROM public.parent_leave_workflow p
+            JOIN public.workflow_requests r ON r.id = p.request_id AND r.request_type = 'student_leave'
+            JOIN public.students s ON s.id = r.student_id AND s.school_id = r.school_id
+            WHERE r.id = {requestId} AND r.school_id = {schoolId} AND p.attachment_name IS NOT NULL
+              AND EXISTS (
+                  SELECT 1 FROM public.class_enrollments e
+                  WHERE e.class_id = {classId} AND e.student_id = s.id AND e.status = 'active'
+              )
+            """).SingleOrDefaultAsync(ct);
+        if (file is null) return NotFound();
+        Response.Headers.CacheControl = "private, no-store";
+        return (IActionResult?)ParentController.LeaveFile(env, file.Owner, file.Name) ?? NotFound();
+    }
+
+    private sealed record LeaveAttachment(Guid Owner, string Name);
 
     /// <summary>Approves or rejects the current workflow step assigned to this homeroom teacher.</summary>
     [HttpPut("schools/{schoolId:guid}/homeroom/{classId:guid}/leave-requests/{requestId:guid}/decision")]

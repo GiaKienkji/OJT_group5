@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSelectedChild } from '../contexts/SelectedChildContext';
 import { parentApi } from '../services/parentApi';
+import { LeaveAttachment } from '../../teaching/TeachingPortals';
 import { studentToast } from '../../student/components/StudentFeedbackHost';
 import { 
   ChildAttendanceSummary, 
@@ -1208,6 +1209,8 @@ export const ParentAttendancePage: React.FC = () => {
                 </p>
               </div>
 
+              {selectedLeaveDetail.attachmentUrl?.startsWith('/api/parent/leave-requests/') &&
+                <LeaveAttachment url={selectedLeaveDetail.attachmentUrl} />}
               {selectedLeaveDetail.responseNote && (
                 <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl text-blue-900">
                   <div className="flex items-center justify-between mb-1">
