@@ -93,6 +93,7 @@ jobs:
           curl --retry 30 --retry-connrefused --retry-delay 1 -sS -o /dev/null http://localhost:5062/api/academic/context
           curl -fsS http://localhost:5062/swagger/v1/swagger.json | jq -e '
             (.components.securitySchemes.Bearer.scheme == "bearer") and
+            (.paths["/api/academic/teaching-assignment-proposals"].get.responses["200"].content["application/json"].schema.type == "array") and
             (.paths["/api/parent/homeroom-notices"].get.responses["200"].content["application/json"].schema.type == "array") and
             (.paths["/api/parent/homeroom-notices/{noticeId}/read"].put.responses | has("204") and has("404")) and
             (.paths["/api/teacher/schools/{schoolId}/homeroom/{classId}/leave-requests/{requestId}/decision"].put.responses | has("200") and has("409"))

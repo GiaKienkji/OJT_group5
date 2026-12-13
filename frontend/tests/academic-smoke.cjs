@@ -181,6 +181,39 @@ async function run() {
     await assignments.getByText('Đã cập nhật chủ nhiệm.').waitFor();
     console.log('Chương trình, phân công và chủ nhiệm đạt.');
 
+    const departmentHead = await login(browser, 'totruong@tv2-demo.invalid');
+    await departmentHead.getByLabel('Tổ chuyên môn', { exact: true }).selectOption({ label: 'Tổ chuyên môn Demo' });
+    await departmentHead.getByLabel('Phân công hiện tại', { exact: true })
+      .selectOption({ label: `Giáo viên Demo · ${secondClass} · ${subjectName} · 2 tiết/tuần` });
+    await departmentHead.getByLabel('Giáo viên đề xuất', { exact: true }).selectOption({ label: 'Chủ nhiệm Demo' });
+    await departmentHead.getByLabel('Số tiết/tuần', { exact: true }).fill('3');
+    const proposalReason = 'Điều chỉnh định mức ' + code;
+    await departmentHead.getByLabel('Lý do điều chỉnh', { exact: true }).fill(proposalReason);
+    await button(departmentHead, 'Gửi Giáo vụ').click();
+    const proposalTitle = `Đề xuất phân công giảng dạy: ${secondClass} · ${subjectName}`;
+    await departmentHead.getByText(proposalTitle + ' · Chủ nhiệm Demo · submitted', { exact: true }).waitFor();
+    const denied = await departmentHead.evaluate(async () => {
+      const response = await fetch('/api/academic/teaching-assignment-proposals', {
+        headers: { Authorization: 'Bearer ' + localStorage.getItem('soms_access_token') },
+      });
+      return response.status;
+    });
+    assert.equal(denied, 403);
+    await departmentHead.close();
+    await academic.reload();
+    const inbox = academic.getByRole('region', { name: 'Đề xuất phân công chờ Giáo vụ' });
+    const proposal = inbox.getByRole('listitem').filter({ hasText: proposalTitle });
+    await proposal.getByText('Chủ nhiệm Demo · 3 tiết/tuần', { exact: true }).waitFor();
+    await proposal.getByText(proposalReason, { exact: true }).waitFor();
+    const foreignSchool = await academic.evaluate(async () => {
+      const response = await fetch('/api/academic/teaching-assignment-proposals?schoolId=ffffffff-ffff-ffff-ffff-ffffffffffff', {
+        headers: { Authorization: 'Bearer ' + localStorage.getItem('soms_access_token') },
+      });
+      return response.status;
+    });
+    assert.equal(foreignSchool, 403);
+    console.log('Đề xuất của tổ trưởng hiện trong hộp tiếp nhận Giáo vụ đúng quyền.');
+
     await button(academic, 'Tổng quan').click();
     await button(academic, 'Thời khóa biểu').click();
     const selectSemester = page => select(page, 'Chọn học kỳ').selectOption(semesterId);

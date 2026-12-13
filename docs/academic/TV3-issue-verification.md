@@ -4,7 +4,7 @@ Mốc đối chiếu ban đầu: `601d070`. Ma trận phân biệt ca đã có t
 
 | Issue | Điểm vào và nguồn dữ liệu | Bằng chứng cần cho nghiệm thu |
 | --- | --- | --- |
-| #34 | Cổng tổ chuyên môn, `/api/department`, phân công và lịch Giáo vụ | Kiểm tra danh sách tổ, số tiết, thời khóa biểu và tiến độ điểm bằng hai tổ. Test PostgreSQL hiện kiểm tra đề xuất tạo bước chờ Giáo vụ. Cần xác minh Giáo vụ tiếp nhận trên UI. |
+| #34 | Cổng tổ chuyên môn, `/api/department`, phân công và lịch Giáo vụ | PostgreSQL kiểm tra danh sách tổ, số tiết, tiến độ điểm, đề xuất tạo bước chờ Giáo vụ và phạm vi hai tổ. Smoke gửi đề xuất từ tài khoản tổ trưởng, xác minh nội dung tại Lớp học của Giáo vụ và HTTP 403 khi thiếu quyền hoặc yêu cầu ngoài trường. |
 | #35 | Kế hoạch, họp, nhiệm vụ, thông báo và báo cáo tổ | Test PostgreSQL kiểm tra kế hoạch, thời hạn giao việc, phản hồi, phân quyền, người nhận thông báo và dữ liệu báo cáo/CSV. Smoke UI đạt chuỗi giao việc, phản hồi, xác nhận, tạo lịch họp và giáo viên nhận thông báo. Sẵn sàng để review trên PR #103. |
 | #36 | Cổng giáo viên, lịch, nhiệm vụ và thông báo | Smoke đối chiếu ca dạy thay đã duyệt với thông báo trên dashboard của cả hai giáo viên. Giáo viên dạy thay thấy ca trong lịch cá nhân, giáo viên gốc chỉ còn thông báo. Kiểm tra điều hướng đi/về, nút ẩn khi thiếu quyền, URL trực tiếp bị chặn, API trả 403, cùng luồng nhiệm vụ và trạng thái trống. Sẵn sàng review trên PR #103. |
 | #37 | Danh sách phân công, lịch kiểm tra và danh sách lớp | PostgreSQL xác minh giáo viên đọc đúng phân công, danh sách học sinh và chỉ nhận lịch kiểm tra công bố cùng lớp/môn/kỳ. Giáo viên khác cùng trường không đọc được sổ điểm hoặc ca thi ngoài phân công. Smoke đối chiếu lớp/môn, học sinh và lịch thi do Giáo vụ công bố với màn hình giáo viên. |
@@ -55,6 +55,16 @@ Tạo database rỗng `academic_m0_test` trên một PostgreSQL riêng chỉ ngh
 - `PUT /api/parent/homeroom-notices/{noticeId}/read` trả 204. Gửi lại vẫn trả 204 và giữ thời điểm đọc đầu tiên. ID nằm ngoài phạm vi trả 404. Cả hai route trả 401 khi thiếu phiên và 403 khi sai vai trò.
 - `PUT /api/teacher/schools/{schoolId}/homeroom/{classId}/leave-requests/{requestId}/decision` nhận `{"decision":"approved","comment":"Đã xem đơn"}` và trả `{"status":"approved"}` khi duyệt bước cuối. Quyết định sai trả 400, bước xử lý thuộc người khác trả 403, đơn ngoài phạm vi trả 404, đơn đã xử lý trả 409. Route này cập nhật `workflow_requests`. Cổng phụ huynh còn dùng `student_leave_requests`, cần nhóm Phụ huynh và Phê duyệt thống nhất cách nối.
 - Job Academic kiểm tra tài liệu OpenAPI được sinh từ ứng dụng, gồm cấu hình Bearer, schema danh sách thông báo và các trạng thái xác nhận đọc, xử lý đơn nghỉ. Khi thay đổi route, quyền hoặc dữ liệu dùng chung, nêu tác động và cách triển khai trong PR, gắn issue liên quan và lấy xác nhận của nhóm sử dụng hợp đồng trước khi merge.
+
+### Tiếp nhận đề xuất phân công
+
+- Tổ trưởng chọn tổ tại dashboard, chọn phân công hiện tại, giáo viên đề xuất, số tiết và ghi lý do rồi bấm **Gửi Giáo vụ**. Giáo vụ mở **Lớp học** của đúng trường và kiểm tra mục **Đề xuất phân công chờ Giáo vụ**.
+- `GET /api/academic/teaching-assignment-proposals?schoolId=<UUID>` trả mảng `{id,subject,teacherName,weeklyPeriods,reason}`. Nguồn là `workflow_requests` và bước chờ hiện hành trong `approval_steps`. API kiểm tra quyền `teaching_assignments.manage` theo trường, trả 403 khi thiếu quyền hoặc ngoài phạm vi, và trả 400 khi bỏ trường trong phiên có nhiều trường được phép.
+
+### Quyết định còn mở cho hợp đồng đơn nghỉ
+
+- Đề xuất giữ `workflow_requests` làm nguồn trạng thái của đơn mới và giữ mã đơn ổn định trong cả hai cổng. Nhóm Phụ huynh và Phê duyệt cần xác nhận cách đọc đơn cũ trong `student_leave_requests`, cách hiển thị `submitted`, `in_review`, `approved`, `rejected` và quy tắc hủy đơn.
+- Cần thống nhất quyền tải tệp theo từng đơn cho phụ huynh sở hữu liên kết đã xác minh và GVCN được phép xử lý. Ca nghiệm thu #48 còn lại dùng tài khoản phụ huynh nộp đơn có tệp, GVCN mở và quyết định, phụ huynh tải lại thấy kết quả, và một tài khoản ngoài phạm vi bị từ chối tải ở cả hai cổng.
 
 ## Kết quả kiểm tra cục bộ
 
