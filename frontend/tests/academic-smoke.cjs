@@ -38,8 +38,12 @@ function select(scope, label) {
   return scope.locator('label').filter({ hasText: label }).locator('select');
 }
 async function showScheduleForDay(schedule, date) {
-  await schedule.getByLabel('Từ ngày').fill(date);
-  await schedule.getByLabel('Đến ngày').fill(date);
+  const school = schedule.locator('select').first();
+  await school.locator('option', { hasText: 'Trường Giáo vụ Demo' }).waitFor({ state: 'attached' });
+  if (await school.isEnabled()) await school.selectOption({ label: 'Trường Giáo vụ Demo' });
+  const dates = schedule.locator('input[type="date"]');
+  await dates.nth(0).fill(date);
+  await dates.nth(1).fill(date);
   await button(schedule, 'Xem lịch').click();
 }
 async function login(browser, email) {
