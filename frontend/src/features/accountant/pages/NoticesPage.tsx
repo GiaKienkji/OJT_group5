@@ -122,9 +122,9 @@ export const NoticesPage: React.FC = () => {
       {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
 
       <Card>
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-bold text-slate-900">Chiến dịch</h3>
-          <Select aria-label="Chọn chiến dịch thông báo" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className="w-72">
+          <Select aria-label="Chọn chiến dịch thông báo" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className="w-full sm:w-72">
             <option value="">Chọn chiến dịch</option>
             {campaigns.map((c) => (<option key={c.id} value={c.id}>{c.name}</option>))}
           </Select>
@@ -141,8 +141,8 @@ export const NoticesPage: React.FC = () => {
                 {list.map((n) => (
                   <tr key={n.id} className="hover:bg-slate-50">
                     <Td className="font-semibold text-slate-900">{n.title}</Td>
-                    <Td className="max-w-md truncate">{n.message}</Td>
-                    <Td className="tabular-nums">{fmtDateTime(n.createdAt)}</Td>
+                    <Td className="max-w-md whitespace-normal break-words">{n.message}</Td>
+                    <Td className="tabular-nums whitespace-nowrap">{fmtDateTime(n.createdAt)}</Td>
                     <Td><Badge tone={n.sentAt ? 'green' : 'amber'}>{n.sentAt ? 'Đã gửi' : 'Nháp'}</Badge></Td>
                     <Td>
                       {!n.sentAt && canManage && (

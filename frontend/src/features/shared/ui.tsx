@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 export const fmtMoney = (n: number | string | null | undefined): string => {
   const num = typeof n === 'string' ? parseFloat(n) : (n as number | null | undefined);
@@ -38,7 +38,7 @@ const badgeTones: Record<Tone, string> = {
 };
 
 export const Badge: React.FC<{ tone?: Tone; children: React.ReactNode }> = ({ tone = 'slate', children }) => (
-  <span className={cls('inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold', badgeTones[tone])}>
+  <span className={cls('inline-block whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-semibold', badgeTones[tone])}>
     {children}
   </span>
 );
@@ -276,10 +276,20 @@ export const Modal: React.FC<{
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (!open || !dialog) return;
+    if (!dialog) return;
+
+    if (!open) {
+      if (dialog.open) dialog.close();
+      return;
+    }
+
     if (!dialog.open) dialog.showModal();
 
-    if ('closedBy' in HTMLDialogElement.prototype) return;
+    if ('closedBy' in HTMLDialogElement.prototype) {
+      return () => {
+        if (dialog.open) dialog.close();
+      };
+    }
 
     let pressedOutside = false;
     const isOutside = (e: PointerEvent) => {
@@ -296,31 +306,38 @@ export const Modal: React.FC<{
     return () => {
       dialog.removeEventListener('pointerdown', onPointerDown);
       dialog.removeEventListener('pointerup', onPointerUp);
+      if (dialog.open) dialog.close();
     };
   }, [open]);
 
-  if (!open) return null;
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
       {...({ closedby: 'any' } as React.DialogHTMLAttributes<HTMLDialogElement>)}
-      onClose={onClose}
-      className="m-auto p-0 bg-white rounded-2xl shadow-xl w-[calc(100vw-2rem)] max-w-lg max-h-[90vh] overflow-y-auto border border-slate-200 text-left"
+      onClose={() => { if (open) onClose(); }}
+      className={cls(
+        'm-auto p-0 bg-white rounded-2xl shadow-xl w-[calc(100vw-2rem)] max-w-lg max-h-[90vh] overflow-y-auto border border-slate-200 text-left',
+        !open && 'hidden',
+      )}
     >
-      <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
-        <h2 id={titleId} className="text-base font-bold text-slate-900">{title}</h2>
-        <button
-          type="button"
-          onClick={() => { if (dialogRef.current?.open) dialogRef.current.close(); else onClose(); }}
-          aria-label="Đóng hộp thoại"
-          className={cls('text-slate-600 hover:text-slate-900 cursor-pointer rounded-lg p-1', FOCUS_RING)}
-        >
-          <X className="w-5 h-5" aria-hidden="true" />
-        </button>
-      </div>
-      <div className="px-5 py-4">{children}</div>
-      {footer && <div className="px-5 py-4 border-t border-slate-100 flex justify-end gap-2">{footer}</div>}
+      {open && (
+        <>
+          <div className="flex items-center justify-between gap-2 px-5 py-4 border-b border-slate-100">
+            <h2 id={titleId} className="text-base font-bold text-slate-900">{title}</h2>
+            <button
+              type="button"
+              onClick={() => { if (dialogRef.current?.open) dialogRef.current.close(); else onClose(); }}
+              aria-label="Đóng hộp thoại"
+              className={cls('text-slate-600 hover:text-slate-900 cursor-pointer rounded-lg p-1 shrink-0', FOCUS_RING)}
+            >
+              <X className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="px-5 py-4">{children}</div>
+          {footer && <div className="px-5 py-4 border-t border-slate-100 flex flex-wrap justify-end gap-2">{footer}</div>}
+        </>
+      )}
     </dialog>
   );
 };
@@ -329,7 +346,7 @@ export const Th: React.FC<React.ThHTMLAttributes<HTMLTableCellElement>> = ({ sco
   <th
     scope={scope}
     {...props}
-    className={cls('sticky top-0 z-10 bg-slate-50 px-4 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-600', props.className)}
+    className={cls('sticky top-0 z-10 bg-slate-50 px-4 py-3 text-left text-xs font-semibold text-slate-700 whitespace-nowrap', props.className)}
   />
 );
 
@@ -344,7 +361,7 @@ export const Card: React.FC<{ children: React.ReactNode; className?: string }> =
 );
 
 export const CardHeader: React.FC<{ title: string; action?: React.ReactNode }> = ({ title, action }) => (
-  <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+  <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-slate-100">
     <h3 className="font-bold text-slate-900">{title}</h3>
     {action}
   </div>
@@ -357,9 +374,14 @@ export const TableWrap: React.FC<{ children: React.ReactNode; label?: string }> 
 );
 
 export const Loading: React.FC<{ text?: string }> = ({ text = 'Đang tải dữ liệu...' }) => (
-  <div className="flex items-center justify-center py-12 text-sm text-slate-600">
-    <span aria-hidden="true" className="inline-block w-5 h-5 border-2 border-[#0B4F8A] border-t-transparent rounded-full animate-spin mr-2" />
-    {text}
+  <div role="status" aria-live="polite" className="py-5 px-1 space-y-3">
+    <p className="text-sm font-medium text-slate-600">{text}</p>
+    <div aria-hidden="true" className="space-y-2.5">
+      <div className="h-4 w-2/5 rounded-lg bg-slate-200/75 skeleton-shimmer" />
+      <div className="h-10 w-full rounded-xl bg-slate-200/65 skeleton-shimmer" />
+      <div className="h-10 w-full rounded-xl bg-slate-200/65 skeleton-shimmer" />
+      <div className="h-10 w-4/5 rounded-xl bg-slate-200/65 skeleton-shimmer" />
+    </div>
   </div>
 );
 
@@ -418,7 +440,7 @@ export const Toast: React.FC<{ message: string; onClose: () => void; tone?: 'suc
   <div
     role={tone === 'error' ? 'alert' : 'status'}
     aria-live={tone === 'error' ? 'assertive' : 'polite'}
-    className="fixed top-4 right-4 z-[60] flex items-center gap-3 bg-white rounded-xl shadow-lg border border-slate-200 px-4 py-3 text-sm font-medium max-w-md"
+    className="fixed top-4 left-4 right-4 sm:left-auto z-[60] flex items-center gap-3 bg-white rounded-xl shadow-lg border border-slate-200 px-4 py-3 text-sm font-medium max-w-md"
   >
     <span className={tone === 'success' ? 'text-emerald-600' : 'text-red-600'} aria-hidden="true">
       {tone === 'success' ? <CheckCircle2 className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
@@ -436,11 +458,160 @@ export const Toast: React.FC<{ message: string; onClose: () => void; tone?: 'suc
 );
 
 export const Stat: React.FC<{ label: string; value: React.ReactNode; icon?: React.ReactNode; tone?: string }> = ({ label, value, icon, tone = 'text-[#0B4F8A]' }) => (
-  <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 flex items-start gap-3">
-    {icon && <div className={cls('w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center shrink-0', tone)} aria-hidden="true">{icon}</div>}
-    <div>
-      <div className="text-slate-600 text-xs font-semibold uppercase tracking-wide">{label}</div>
-      <div className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">{value}</div>
+  <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 flex flex-col justify-between gap-3 h-full min-w-0">
+    <div className="flex items-start justify-between gap-3">
+      <div className="text-xs font-semibold text-slate-600 leading-snug">{label}</div>
+      {icon && (
+        <div className={cls('w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center shrink-0', tone)} aria-hidden="true">
+          {icon}
+        </div>
+      )}
+    </div>
+    <div className="text-xl 2xl:text-2xl font-bold tracking-tight text-slate-900 tabular-nums leading-tight break-words">
+      {value}
     </div>
   </div>
 );
+
+export interface PortalTabItem {
+  key: string;
+  label: string;
+  icon?: React.ReactNode;
+}
+
+export const PortalTabBar: React.FC<{
+  tabs: PortalTabItem[];
+  activeKey: string;
+  onChange: (key: string) => void;
+  ariaLabel: string;
+  idPrefix: string;
+  rightSlot?: React.ReactNode;
+}> = ({ tabs, activeKey, onChange, ariaLabel, idPrefix, rightSlot }) => {
+  const listRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateScroll = useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    setCanScrollLeft(el.scrollLeft > 2);
+    setCanScrollRight(maxScroll - el.scrollLeft > 2);
+  }, []);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    updateScroll();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateScroll) : null;
+    observer?.observe(el);
+    window.addEventListener('resize', updateScroll);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateScroll);
+    };
+  }, [updateScroll, tabs.length]);
+
+  useEffect(() => {
+    const activeIdx = tabs.findIndex((t) => t.key === activeKey);
+    const activeEl = activeIdx >= 0 ? tabRefs.current[activeIdx] : null;
+    activeEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    updateScroll();
+  }, [activeKey, tabs, updateScroll]);
+
+  const scrollTabs = (direction: -1 | 1) => {
+    const el = listRef.current;
+    if (!el) return;
+    const step = Math.max(160, Math.round(el.clientWidth * 0.6));
+    el.scrollBy({ left: direction * step, behavior: 'smooth' });
+  };
+
+  const handleKeyDown = (idx: number, e: React.KeyboardEvent<HTMLButtonElement>) => {
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = tabs.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      onChange(tabs[nextIdx].key);
+      tabRefs.current[nextIdx]?.focus();
+    }
+  };
+
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 border-b border-slate-200">
+      <div className="relative min-w-0 flex-1 flex items-center">
+        {canScrollLeft && (
+          <button
+            type="button"
+            aria-label="Cuộn tab sang trái"
+            onClick={() => scrollTabs(-1)}
+            className={cls(
+              'shrink-0 mr-1 p-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-xs cursor-pointer transition-colors',
+              FOCUS_RING,
+            )}
+          >
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+          </button>
+        )}
+        <div
+          ref={listRef}
+          role="tablist"
+          aria-label={ariaLabel}
+          onScroll={updateScroll}
+          className="flex items-center gap-1 overflow-x-auto max-w-full flex-1 min-w-0 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {tabs.map((t, idx) => {
+            const selected = activeKey === t.key;
+            return (
+              <button
+                key={t.key}
+                ref={(el) => { tabRefs.current[idx] = el; }}
+                type="button"
+                role="tab"
+                id={`${idPrefix}-tab-${t.key}`}
+                aria-controls={`${idPrefix}-panel-${t.key}`}
+                aria-selected={selected}
+                tabIndex={selected ? 0 : -1}
+                onKeyDown={(e) => handleKeyDown(idx, e)}
+                onClick={(e) => {
+                  onChange(t.key);
+                  e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                }}
+                className={cls(
+                  'relative flex-none flex items-center gap-2 px-3 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0B4F8A]',
+                  selected
+                    ? 'border-[#0B4F8A] text-[#0B4F8A]'
+                    : 'border-transparent text-slate-600 hover:text-slate-900',
+                )}
+              >
+                {t.icon}
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+        {canScrollRight && (
+          <button
+            type="button"
+            aria-label="Cuộn tab sang phải"
+            onClick={() => scrollTabs(1)}
+            className={cls(
+              'shrink-0 ml-1 p-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-xs cursor-pointer transition-colors',
+              FOCUS_RING,
+            )}
+          >
+            <ChevronRight className="w-4 h-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {rightSlot && (
+        <div className="shrink-0 flex justify-end pb-1.5 sm:pb-1">
+          {rightSlot}
+        </div>
+      )}
+    </div>
+  );
+};

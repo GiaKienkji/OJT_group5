@@ -146,7 +146,7 @@ export const ExemptionsPage: React.FC = () => {
     <div>
       <PageHeader
         title="Yêu cầu Miễn giảm"
-        subtitle="Theo dõi và xử lý yêu cầu miễn giảm khoản thu học sinh (ACC-07)"
+        subtitle="Theo dõi và xử lý yêu cầu miễn giảm khoản thu học sinh"
         action={
           <div className="flex items-center gap-2">
             <SecondaryButton onClick={load}>Làm mới</SecondaryButton>
@@ -187,7 +187,7 @@ export const ExemptionsPage: React.FC = () => {
                 <tr>
                   <Th>Học sinh</Th>
                   <Th>Khoản thu</Th>
-                  <Th>Số tiền</Th>
+                  <Th className="text-right">Số tiền</Th>
                   <Th>Lý do &amp; Ghi chú duyệt</Th>
                   <Th>Ngày tạo</Th>
                   <Th>Trạng thái</Th>
@@ -202,14 +202,14 @@ export const ExemptionsPage: React.FC = () => {
                   return (
                     <tr key={ex.id} className="hover:bg-slate-50">
                       <Td className="font-semibold text-slate-900">
-                        {ex.studentName || charge?.studentName || ex.chargeId.slice(0, 8)}
+                        {ex.studentName || charge?.studentName || 'Học sinh'}
                       </Td>
                       <Td>
                         {ex.feeName
                           ? `${ex.feeName}${charge?.className ? ` (${charge.className})` : ''}`
                           : (charge ? `${charge.feeName} (${charge.className})` : 'Khoản thu')}
                       </Td>
-                      <Td className="tabular-nums">{fmtMoney(ex.amount)}</Td>
+                      <Td className="text-right tabular-nums whitespace-nowrap">{fmtMoney(ex.amount)}</Td>
                       <Td>
                         <div>{ex.reason}</div>
                         {decisionNoteEntry?.note && (

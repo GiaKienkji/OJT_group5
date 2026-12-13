@@ -186,7 +186,7 @@ export const BorrowRequestsPage: React.FC = () => {
     <div>
       <PageHeader
         title="Quản lý Mượn / Trả thiết bị"
-        subtitle="Tiếp nhận yêu cầu mượn, bàn giao và xác nhận trả thiết bị (FAC-10, FAC-11, FAC-12)"
+        subtitle="Tiếp nhận yêu cầu mượn, bàn giao và xác nhận trả thiết bị"
         action={
           canSubmit && (
             <PrimaryButton onClick={() => { setCreateError(''); setCreateOpen(true); }}>
@@ -256,7 +256,7 @@ export const BorrowRequestsPage: React.FC = () => {
                     {filteredList.map((req) => (
                   <tr key={req.id} className="hover:bg-slate-50">
                     <Td className="font-semibold text-slate-900">
-                      {req.assetCode ? `${req.assetCode} - ${req.assetName}` : `${req.assetId.slice(0, 8)}...`}
+                      {req.assetCode ? `${req.assetCode} - ${req.assetName}` : (req.assetName || 'Thiết bị')}
                     </Td>
                     <Td>{req.requesterName || '-'}</Td>
                     <Td>{req.purpose}</Td>
@@ -348,7 +348,7 @@ export const BorrowRequestsPage: React.FC = () => {
           {handoverError && <ErrorBox message={handoverError} />}
           <p className="text-sm text-slate-600">
             Bạn đang xác nhận bàn giao thiết bị{' '}
-            <strong className="text-slate-900">{selectedReq?.assetCode ? `${selectedReq.assetCode} - ${selectedReq.assetName}` : selectedReq?.id.slice(0, 8)}</strong>.
+            <strong className="text-slate-900">{selectedReq?.assetCode ? `${selectedReq.assetCode} - ${selectedReq.assetName}` : (selectedReq?.assetName || 'đã chọn')}</strong>.
           </p>
           <Field label="Ghi chú bàn giao">
             <Textarea
@@ -371,7 +371,7 @@ export const BorrowRequestsPage: React.FC = () => {
           {returnError && <ErrorBox message={returnError} />}
           <p className="text-sm text-slate-600">
             Kiểm tra và xác nhận thu hồi thiết bị{' '}
-            <strong className="text-slate-900">{selectedReq?.assetCode ? `${selectedReq.assetCode} - ${selectedReq.assetName}` : selectedReq?.id.slice(0, 8)}</strong>.
+            <strong className="text-slate-900">{selectedReq?.assetCode ? `${selectedReq.assetCode} - ${selectedReq.assetName}` : (selectedReq?.assetName || 'đã chọn')}</strong>.
           </p>
           <Field label="Tình trạng khi nhận lại" required>
             <Input

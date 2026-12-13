@@ -210,20 +210,20 @@ export const ChargesPage: React.FC = () => {
               <thead className="bg-slate-50">
                 <tr>
                   <Th>Học sinh</Th><Th>Lớp</Th><Th>Khoản phí</Th><Th>Chiến dịch</Th>
-                  <Th>Phải thu</Th><Th>Đã thu</Th><Th>Còn nợ</Th><Th>Hạn nộp</Th><Th>TT</Th><Th>Hành động</Th>
+                  <Th className="text-right">Phải thu</Th><Th className="text-right">Đã thu</Th><Th className="text-right">Còn nợ</Th><Th>Hạn nộp</Th><Th>Trạng thái</Th><Th>Hành động</Th>
                 </tr>
               </thead>
               <tbody>
                 {list.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50">
                     <Td className="font-semibold text-slate-900">{c.studentName}</Td>
-                    <Td>{c.className}</Td>
+                    <Td className="whitespace-nowrap">{c.className}</Td>
                     <Td>{c.feeName}</Td>
                     <Td className="text-xs text-slate-600">{c.campaignName}</Td>
-                    <Td className="tabular-nums">{fmtMoney(c.amountDue)}</Td>
-                    <Td className="tabular-nums">{fmtMoney(c.amountPaid)}</Td>
-                    <Td className={`font-semibold tabular-nums ${c.balance > 0 ? 'text-red-700' : 'text-emerald-700'}`}>{fmtMoney(c.balance)}</Td>
-                    <Td className="tabular-nums">{fmtDate(c.dueDate)}</Td>
+                    <Td className="text-right tabular-nums whitespace-nowrap">{fmtMoney(c.amountDue)}</Td>
+                    <Td className="text-right tabular-nums whitespace-nowrap">{fmtMoney(c.amountPaid)}</Td>
+                    <Td className={`text-right font-semibold tabular-nums whitespace-nowrap ${c.balance > 0 ? 'text-red-700' : 'text-emerald-700'}`}>{fmtMoney(c.balance)}</Td>
+                    <Td className="tabular-nums whitespace-nowrap">{fmtDate(c.dueDate)}</Td>
                     <Td>
                       <div className="flex flex-wrap items-center gap-1">
                         <Badge tone={statusTone(c.status)}>{statusLabel(c.status)}</Badge>
