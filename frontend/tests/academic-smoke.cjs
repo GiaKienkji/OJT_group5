@@ -37,6 +37,11 @@ function row(scope, name) {
 function select(scope, label) {
   return scope.locator('label').filter({ hasText: label }).locator('select');
 }
+async function showScheduleForDay(schedule, date) {
+  await schedule.getByLabel('Từ ngày').fill(date);
+  await schedule.getByLabel('Đến ngày').fill(date);
+  await button(schedule, 'Xem lịch').click();
+}
 async function login(browser, email) {
   const page = await browser.newPage({ timezoneId: 'Asia/Ho_Chi_Minh' });
   page.setDefaultTimeout(12000);
@@ -178,6 +183,7 @@ async function run() {
     const studentPage = page;
     await studentPage.goto(new URL('/student/timetable', base).href);
     const study = studentPage.getByRole('region', { name: 'Lịch công bố' });
+    await showScheduleForDay(study, tomorrow);
     await study.getByRole('cell', { name: subjectName, exact: true }).waitFor();
 
     page = academic;
@@ -234,6 +240,7 @@ async function run() {
 
     page = studentPage;
     await studentPage.reload();
+    await showScheduleForDay(study, tomorrow);
     await study.getByRole('cell', { name: 'Dạy thay', exact: true }).waitFor();
     await study.getByRole('cell', { name: 'Kiểm tra', exact: true }).waitFor();
     assert.equal(await study.getByRole('cell', { name: subjectName, exact: true }).count(), 2);
