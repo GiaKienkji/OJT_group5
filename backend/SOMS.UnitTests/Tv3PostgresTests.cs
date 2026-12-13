@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using SOMS.Application.Modules.ParentPortal.Interfaces;
 using SOMS.Infrastructure.Data;
 
 namespace SOMS.UnitTests;
@@ -110,8 +111,19 @@ public sealed class Tv3PostgresTests
             var attendancePath = assignmentPath + $"/attendance/{Slot}/{day}";
             var attendance = new { finalize = true, marks = new[] { new { studentId = Student, status = "present" } } };
             Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
+            await using var parentScope = factory.Services.CreateAsyncScope();
+            var parentPortal = parentScope.ServiceProvider.GetRequiredService<IParentPortalService>();
+            Assert.Equal(HttpStatusCode.OK, (await teacher.PutAsJsonAsync(attendancePath,
+                attendance with { finalize = false })).StatusCode);
+            Assert.Equal(0, (await parentPortal.GetChildAttendanceAsync(Parent, Student)).TotalSessions);
             Assert.Equal(HttpStatusCode.OK, (await teacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await teacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
+            var publishedAttendance = await parentPortal.GetChildAttendanceAsync(Parent, Student);
+            Assert.Equal(1, publishedAttendance.TotalSessions);
+            Assert.Equal(1, publishedAttendance.PresentCount);
+            Assert.Equal("present", Assert.Single(publishedAttendance.RecentRecords).Status);
+            Assert.Equal(0, (await parentPortal.GetChildAttendanceAsync(Parent, Student, "Học kỳ II")).TotalSessions);
+            Assert.Equal(0, (await parentPortal.GetChildAttendanceAsync(Other, Student)).TotalSessions);
 
             var homeroomPath = $"/api/teacher/schools/{School}/homeroom/{Class}";
             var homeroomRoster = await teacher.GetFromJsonAsync<HomeroomProfile[]>(homeroomPath + "/students");
@@ -344,9 +356,9 @@ public sealed class Tv3PostgresTests
                 ('{OtherDepartment}', '{School}', '{OtherStaff}', 'Other department');
             INSERT INTO staff VALUES ('{Staff}', '{School}', '{Teacher}', 'Fixture teacher', 'teacher', 'active', '{Department}'),
                 ('{OtherStaff}', '{School}', '{OtherTeacher}', 'Other teacher', 'teacher', 'active', '{OtherDepartment}');
-            INSERT INTO academic_years VALUES ('{year}', '{School}', 'active');
-            INSERT INTO semesters VALUES ('{Semester}', '{year}', DATE '{day}' - 10, DATE '{day}' + 10, 'Current term'),
-                ('{EmptySemester}', '{year}', DATE '{day}' + 11, DATE '{day}' + 21, 'Next term');
+            INSERT INTO academic_years VALUES ('{year}', '{School}', 'active', 'Fixture academic year');
+            INSERT INTO semesters VALUES ('{Semester}', '{year}', DATE '{day}' - 10, DATE '{day}' + 10, 'Current term', 1),
+                ('{EmptySemester}', '{year}', DATE '{day}' + 11, DATE '{day}' + 21, 'Next term', 2);
             INSERT INTO classes VALUES ('{Class}', '{School}', '{year}', 'Fixture class', '{Staff}');
             INSERT INTO students (id, school_id, full_name, student_code)
             VALUES ('{Student}', '{School}', 'Fixture student', 'TV3-001');
@@ -362,7 +374,7 @@ public sealed class Tv3PostgresTests
             INSERT INTO timetable_slots VALUES ('{Slot}', '{period}', gen_random_uuid(), '{version}', '{Assignment}', {weekday});
             INSERT INTO substitutions VALUES ('{Substitute}', '{Slot}', DATE '{day}', '{Staff}', '{Other}', 'confirmed', NULL);
             INSERT INTO guardians VALUES ('{guardian}', '{School}', '{Parent}', 'Fixture parent');
-            INSERT INTO student_guardians VALUES ('{Student}', '{guardian}', now());
+            INSERT INTO student_guardians (student_id, guardian_id, verified_at) VALUES ('{Student}', '{guardian}', now());
             """);
     }
 

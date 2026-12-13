@@ -3,8 +3,8 @@ CREATE TABLE public.schools (id uuid PRIMARY KEY, name text, timezone text, stat
 CREATE TABLE public.school_memberships (user_id uuid, school_id uuid, role_code text, status text, valid_from date, valid_to date);
 CREATE TABLE public.departments (id uuid PRIMARY KEY, school_id uuid, head_teacher_id uuid, name text NOT NULL);
 CREATE TABLE public.staff (id uuid PRIMARY KEY, school_id uuid, user_id uuid, full_name text, kind text, employment_status text, department_id uuid);
-CREATE TABLE public.academic_years (id uuid PRIMARY KEY, school_id uuid, status text);
-CREATE TABLE public.semesters (id uuid PRIMARY KEY, academic_year_id uuid, start_date date, end_date date, name text NOT NULL);
+CREATE TABLE public.academic_years (id uuid PRIMARY KEY, school_id uuid, status text, name text NOT NULL);
+CREATE TABLE public.semesters (id uuid PRIMARY KEY, academic_year_id uuid, start_date date, end_date date, name text NOT NULL, ordinal integer NOT NULL);
 CREATE TABLE public.classes (id uuid PRIMARY KEY, school_id uuid, academic_year_id uuid, name text, homeroom_staff_id uuid);
 CREATE TABLE public.academic_homeroom_assignments (class_id uuid, staff_id uuid, starts_on date, ends_before date);
 CREATE TABLE public.students (
@@ -33,7 +33,9 @@ CREATE TABLE public.schedule_change_requests (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE public.guardians (id uuid PRIMARY KEY, school_id uuid, user_id uuid, full_name text);
-CREATE TABLE public.student_guardians (student_id uuid, guardian_id uuid, verified_at timestamptz);
+CREATE TABLE public.student_guardians (
+    student_id uuid, guardian_id uuid, verified_at timestamptz, can_view_academics boolean NOT NULL DEFAULT true
+);
 CREATE TABLE public.conversations (id uuid PRIMARY KEY, school_id uuid, student_id uuid);
 CREATE TABLE public.conversation_members (conversation_id uuid REFERENCES public.conversations, user_id uuid, PRIMARY KEY(conversation_id, user_id));
 CREATE TABLE public.messages (id uuid PRIMARY KEY, conversation_id uuid REFERENCES public.conversations, sender_id uuid, body text, sent_at timestamptz DEFAULT now(), deleted_at timestamptz);
