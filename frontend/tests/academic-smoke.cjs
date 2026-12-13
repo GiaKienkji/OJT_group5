@@ -50,6 +50,11 @@ async function login(browser, email) {
   const page = await browser.newPage({ timezoneId: 'Asia/Ho_Chi_Minh' });
   page.setDefaultTimeout(25000);
   page.on('pageerror', error => console.error('Lỗi trình duyệt:', error.message));
+  page.on('requestfailed', request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/academic/schedule') && request.failure()?.errorText !== 'net::ERR_ABORTED')
+      console.error('Không gửi được yêu cầu lịch:', path, request.failure()?.errorText);
+  });
   await page.goto(new URL('/login', base).href);
   await page.getByPlaceholder('Nhập email hoặc mã tài khoản').fill(email);
   await page.getByPlaceholder('Nhập mật khẩu').fill(password);

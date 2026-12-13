@@ -38,7 +38,7 @@ jobs:
       SOMS_ACADEMIC_TEST_DB: Host=127.0.0.1;Port=55432;Database=academic_m0_test;Username=postgres;Password=academic-ci
       SOMS_TV3_TEST_POSTGRES: Host=127.0.0.1;Port=55432;Database=postgres;Username=postgres;Password=academic-ci
       SOMS_ACADEMIC_DEMO_PASSWORD: Disposable-academic-ci-only!
-      SOMS_DEMO_URL: http://127.0.0.1:5173
+      SOMS_DEMO_URL: http://localhost:5173
       ASPNETCORE_ENVIRONMENT: Testing
       DOTNET_ENVIRONMENT: Testing
     steps:
@@ -83,10 +83,10 @@ jobs:
           export ConnectionStrings__DefaultConnection="$SOMS_ACADEMIC_TEST_DB"
           dotnet run --project backend/SOMS.Api --no-build --no-launch-profile -- --urls http://localhost:5062 > "$RUNNER_TEMP/tv2-api.log" 2>&1 &
           api=$!
-          npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort > "$RUNNER_TEMP/tv2-vite.log" 2>&1 &
+          npm --prefix frontend run dev -- --host localhost --port 5173 --strictPort > "$RUNNER_TEMP/tv2-vite.log" 2>&1 &
           vite=$!
-          trap 'kill "$api" "$vite" 2>/dev/null || true' EXIT
+          trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 80 "$RUNNER_TEMP/tv2-api.log" "$RUNNER_TEMP/tv2-vite.log"; fi; kill "$api" "$vite" 2>/dev/null || true' EXIT
           curl --retry 30 --retry-connrefused --retry-delay 1 -sS -o /dev/null http://localhost:5062/api/academic/context
-          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS -o /dev/null http://127.0.0.1:5173/
+          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS -o /dev/null "$SOMS_DEMO_URL/"
           node frontend/tests/tv3-quick-login.cjs
           node frontend/tests/academic-smoke.cjs
