@@ -221,7 +221,7 @@ async function run() {
     page = await login(browser, 'hocsinh@tv2-demo.invalid');
     const studentPage = page;
     const scope = studentPage.waitForResponse(response => response.url().endsWith('/api/academic/schedule/context'));
-    await button(studentPage, 'Thời khóa biểu').click();
+    await button(studentPage.getByRole('main'), 'Thời khóa biểu').click();
     const scheduleScope = await scope;
     assert.equal(scheduleScope.status(), 200, 'API phạm vi lịch học sinh');
     assert.ok((await scheduleScope.json()).some(school => school.name === 'Trường Giáo vụ Demo'),
@@ -298,7 +298,7 @@ async function run() {
 
     page = studentPage;
     await studentPage.goto(new URL('/student/dashboard', base).href);
-    await button(studentPage, 'Thời khóa biểu').click();
+    await button(studentPage.getByRole('main'), 'Thời khóa biểu').click();
     await showScheduleForDay(study, tomorrow);
     await study.getByRole('cell', { name: 'Dạy thay', exact: true }).waitFor();
     await study.getByRole('cell', { name: 'Kiểm tra', exact: true }).waitFor();
