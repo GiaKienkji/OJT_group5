@@ -71,6 +71,7 @@ export const CreateProcedureModal: React.FC<CreateProcedureModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Common attachment
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const [attachmentFileName, setAttachmentFileName] = useState<string>('');
 
   // Leave state
@@ -111,6 +112,7 @@ export const CreateProcedureModal: React.FC<CreateProcedureModalProps> = ({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      setAttachmentFile(file);
       setAttachmentFileName(file.name);
     }
   };
@@ -152,6 +154,22 @@ export const CreateProcedureModal: React.FC<CreateProcedureModalProps> = ({
     setIsSubmitting(true);
 
     try {
+      let uploadedFileName = attachmentFileName || undefined;
+      let uploadedUrl: string | undefined;
+      if (attachmentFile) {
+        const uploadCategory =
+          procType === 'exam'
+            ? 'postponements'
+            : procType === 'grade'
+            ? 'grade-disputes'
+            : procType === 'fee'
+            ? 'exemptions'
+            : 'general';
+        const uploaded = await studentApi.uploadFile(attachmentFile, uploadCategory);
+        uploadedFileName = uploaded.fileName || attachmentFile.name;
+        uploadedUrl = uploaded.url;
+      }
+
       if (procType === 'leave') {
         if (!leaveReason.trim()) throw new Error('Vui lòng nhập lý do xin nghỉ học.');
         await studentApi.createLeaveRequest({
@@ -161,7 +179,7 @@ export const CreateProcedureModal: React.FC<CreateProcedureModalProps> = ({
           reasonCategory: leaveCategory,
           parentPhone: leaveParentPhone.trim() || undefined,
           reason: leaveReason.trim(),
-          note: attachmentFileName ? `Đính kèm: ${attachmentFileName}` : undefined
+          note: uploadedFileName ? `Đính kèm: ${uploadedFileName}${uploadedUrl ? ` (${uploadedUrl})` : ''}` : undefined
         });
       } else if (procType === 'exam') {
         if (!examReason.trim() || !examSubjectName.trim()) {
@@ -175,7 +193,7 @@ export const CreateProcedureModal: React.FC<CreateProcedureModalProps> = ({
           reasonCategory: examCategory,
           parentPhone: examParentPhone.trim() || undefined,
           reason: examReason.trim(),
-          attachmentFileName: attachmentFileName || undefined
+          attachmentFileName: uploadedFileName
         });
       } else if (procType === 'grade') {
         if (!gradeSubjectName.trim() || !gradeCurrentScore.trim() || !gradeReason.trim()) {
@@ -190,7 +208,7 @@ export const CreateProcedureModal: React.FC<CreateProcedureModalProps> = ({
           currentScore: gradeCurrentScore.trim(),
           expectedScore: gradeExpectedScore.trim() || undefined,
           reason: gradeReason.trim(),
-          attachmentFileName: attachmentFileName || undefined
+          attachmentFileName: uploadedFileName
         });
       } else if (procType === 'fee') {
         if (!feeReason.trim()) throw new Error('Vui lòng nhập lý do / hoàn cảnh đề nghị miễn giảm.');
@@ -202,7 +220,7 @@ export const CreateProcedureModal: React.FC<CreateProcedureModalProps> = ({
           policyTypeName: policy.name,
           discountPercentage: policy.discount,
           reason: feeReason.trim(),
-          attachmentFileName: attachmentFileName || undefined
+          attachmentFileName: uploadedFileName
         });
       }
 

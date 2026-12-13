@@ -34,10 +34,15 @@ interface QuickSearchItem {
 const QUICK_SEARCH_ITEMS: QuickSearchItem[] = [
   { label: 'Khoản thu & Học phí', description: 'Công nợ, VietQR, biên lai điện tử, miễn giảm NĐ 81', route: '/student/fees', keywords: 'hoc phi khoan thu tien nop vietqr bien lai mien giam' },
   { label: 'Thời khóa biểu', description: 'Lịch học theo tuần, bài tập và tài liệu môn học', route: '/student/timetable', keywords: 'thoi khoa bieu lich hoc tiet hoc bai tap' },
+  { label: 'Bài tập & Nhiệm vụ', description: 'Nộp bài trực tuyến, hạn nộp và nhận xét của giáo viên', route: '/student/assignments', keywords: 'bai tap nhiem vu nop bai deadline homework' },
+  { label: 'Kho tài liệu học tập', description: 'Slide bài giảng, phiếu bài tập, đề cương và đề thi các năm', route: '/student/materials', keywords: 'tai lieu de cuong slide de thi on tap thu vien' },
   { label: 'Bảng điểm & Học lực', description: 'Điểm thành phần, ĐTB môn, giả lập điểm What-If', route: '/student/grades', keywords: 'bang diem diem so ket qua hoc luc phuc khao' },
   { label: 'Lịch thi & Kiểm tra', description: 'Phòng thi, SBD, kế hoạch ôn tập, xin hoãn thi', route: '/student/exams', keywords: 'lich thi kiem tra phong thi hoan thi on tap' },
   { label: 'Chuyên cần & Điểm danh', description: 'Thống kê đi học, xin nghỉ phép, báo sai điểm danh', route: '/student/attendance', keywords: 'chuyen can diem danh nghi phep vang muon' },
   { label: 'Thông báo nhà trường', description: 'Tin tức, sự kiện, đăng ký RSVP và hỏi đáp', route: '/student/announcements', keywords: 'thong bao tin tuc su kien rsvp' },
+  { label: 'Nhắn tin giáo viên', description: 'Trao đổi trực tiếp với GVCN và giáo viên bộ môn', route: '/student/messages', keywords: 'nhan tin chat giao vien gvcn gvbm hop thu' },
+  { label: 'CLB & Ngoại khóa', description: 'Đăng ký câu lạc bộ, lịch sinh hoạt và điểm rèn luyện', route: '/student/clubs', keywords: 'clb cau lac bo ngoai khoa hoat dong diem ren luyen' },
+  { label: 'Thủ tục & Đơn từ', description: 'Nộp đơn trực tuyến, xin giấy xác nhận, theo dõi hồ sơ một cửa', route: '/student/procedures', keywords: 'thu tuc don tu mot cua giay xac nhan nghi phep phuc khao hoan thi' },
   { label: 'Hỗ trợ & Hành chính', description: 'Yêu cầu hỗ trợ, xin giấy xác nhận, trợ lý AI', route: '/student/support', keywords: 'ho tro hanh chinh giay xac nhan tro ly ai' },
   { label: 'Hồ sơ cá nhân', description: 'Thông tin học sinh, đổi mật khẩu, bảo mật', route: '/student/profile', keywords: 'ho so ca nhan mat khau thong tin' }
 ];
@@ -46,10 +51,15 @@ const ROUTE_LABELS: Record<string, string> = {
   '/student/dashboard': 'Tổng quan học tập',
   '/student/fees': 'Khoản thu & Học phí',
   '/student/timetable': 'Thời khóa biểu',
+  '/student/assignments': 'Bài tập & Nhiệm vụ',
+  '/student/materials': 'Kho tài liệu học tập',
   '/student/grades': 'Bảng điểm & Học lực',
   '/student/exams': 'Lịch thi & Kiểm tra',
   '/student/attendance': 'Chuyên cần & Điểm danh',
   '/student/announcements': 'Thông báo nhà trường',
+  '/student/messages': 'Nhắn tin giáo viên',
+  '/student/clubs': 'CLB & Ngoại khóa',
+  '/student/procedures': 'Thủ tục & Đơn từ',
   '/student/support': 'Hỗ trợ & Hành chính',
   '/student/profile': 'Hồ sơ cá nhân'
 };
@@ -295,7 +305,10 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({
               unreadCount={unreadCount}
               onMarkAsRead={markAsReadFn}
               onMarkAllAsRead={markAllAsReadFn}
-              onSelectAnnouncement={(_item) => {
+              onSelectAnnouncement={(item) => {
+                sessionStorage.setItem('soms_selected_announcement_id', item.id);
+                window.dispatchEvent(new CustomEvent('soms:select-announcement', { detail: item.id }));
+                setIsNotificationOpen(false);
                 onNavigate('/student/announcements');
               }}
               onViewAll={() => onNavigate('/student/announcements')}

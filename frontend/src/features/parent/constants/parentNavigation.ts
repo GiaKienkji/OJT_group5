@@ -8,6 +8,8 @@ import {
   MessageSquare,
   Headphones,
   ClipboardCheck,
+  ShieldCheck,
+  Settings,
   LucideIcon
 } from 'lucide-react';
 
@@ -51,6 +53,13 @@ export const PARENT_NAV_ITEMS: ParentNavItem[] = [
     description: 'Lịch sử điểm danh và gửi đơn xin nghỉ học'
   },
   {
+    id: 'conduct',
+    title: 'Rèn luyện & Kỷ luật',
+    route: '/parent/conduct',
+    icon: ShieldCheck,
+    description: 'Điểm rèn luyện, khen thưởng, nhắc nhở và tư vấn học đường'
+  },
+  {
     id: 'fees',
     title: 'Khoản thu',
     route: '/parent/fees',
@@ -86,5 +95,12 @@ export const PARENT_NAV_ITEMS: ParentNavItem[] = [
     route: '/parent/support',
     icon: Headphones,
     description: 'Gửi yêu cầu hỗ trợ và đóng góp ý kiến'
+  },
+  {
+    id: 'settings',
+    title: 'Tài khoản & Bảo mật',
+    route: '/parent/settings',
+    icon: Settings,
+    description: 'Cập nhật liên hệ phụ huynh, kênh thông báo và mật khẩu'
   }
 ];

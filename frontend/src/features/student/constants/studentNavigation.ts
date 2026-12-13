@@ -9,6 +9,10 @@ import {
   Wallet,
   HelpCircle,
   ClipboardList,
+  BookOpenCheck,
+  Library,
+  MessageSquare,
+  Trophy,
   LucideIcon
 } from 'lucide-react';
 
@@ -45,6 +49,20 @@ export const STUDENT_NAV_ITEMS: StudentNavItem[] = [
     description: 'Lịch học các môn trong tuần'
   },
   {
+    id: 'assignments',
+    title: 'Bài tập & Nhiệm vụ',
+    route: '/student/assignments',
+    icon: BookOpenCheck,
+    description: 'Theo dõi hạn nộp, nộp bài trực tuyến và xem điểm'
+  },
+  {
+    id: 'materials',
+    title: 'Kho tài liệu',
+    route: '/student/materials',
+    icon: Library,
+    description: 'Slide bài giảng, đề cương và đề thi các năm'
+  },
+  {
     id: 'attendance',
     title: 'Chuyên cần',
     route: '/student/attendance',
@@ -71,6 +89,20 @@ export const STUDENT_NAV_ITEMS: StudentNavItem[] = [
     route: '/student/announcements',
     icon: Megaphone,
     description: 'Thông báo từ trường và giáo viên'
+  },
+  {
+    id: 'messages',
+    title: 'Nhắn tin giáo viên',
+    route: '/student/messages',
+    icon: MessageSquare,
+    description: 'Trao đổi trực tiếp với GVCN và GV bộ môn'
+  },
+  {
+    id: 'clubs',
+    title: 'CLB & Ngoại khóa',
+    route: '/student/clubs',
+    icon: Trophy,
+    description: 'Đăng ký câu lạc bộ, lịch sinh hoạt và điểm rèn luyện'
   },
   {
     id: 'fees',

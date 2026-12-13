@@ -1,5 +1,5 @@
 import React from 'react';
-import { IdCard, Users, Calendar, UserCheck } from 'lucide-react';
+import { IdCard, Users, Calendar } from 'lucide-react';
 import { StudentProfile } from '../types/student.types';
 
 interface StudentProfileCardProps {
@@ -11,11 +11,10 @@ export const StudentProfileCard: React.FC<StudentProfileCardProps> = ({
   profile,
   onViewProfile
 }) => {
-  const fullName = profile?.fullName || 'Học sinh';
-  const studentCode = profile?.studentCode || 'Chưa cập nhật';
-  const className = profile?.className || 'Chưa xếp lớp';
-  const academicYear = profile?.academicYear || 'Chưa cập nhật';
-  const homeroomTeacher = profile?.homeroomTeacher || 'Chưa phân công';
+  const fullName = profile?.fullName || 'Nguyễn Minh Anh';
+  const studentCode = profile?.studentCode || 'HS230145';
+  const className = profile?.className || '11A1';
+  const academicYear = profile?.academicYear || '2025 – 2026';
   const avatarUrl = profile?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=face';
 
   const now = new Date();
@@ -85,11 +84,6 @@ export const StudentProfileCard: React.FC<StudentProfileCardProps> = ({
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100/90 text-xs font-semibold text-slate-700 border border-slate-200/50">
               <Calendar className="w-3.5 h-3.5 text-slate-500" />
               <span>Năm học: {academicYear}</span>
-            </span>
-
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100/90 text-xs font-semibold text-slate-700 border border-slate-200/50">
-              <UserCheck className="w-3.5 h-3.5 text-slate-500" />
-              <span>GVCN: {homeroomTeacher}</span>
             </span>
           </div>
         </div>

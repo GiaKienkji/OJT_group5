@@ -403,9 +403,9 @@ export const ParentFeesPage: React.FC = () => {
         title: `Biên lai thu ${feeName || 'Học phí'}`,
         paidDate: '15/09/2026',
         amount: amount || 1200000,
-        payerName: 'Trần Thị Lan',
-        studentName: selectedChild?.fullName || 'Nguyễn Minh Anh',
-        className: selectedChild?.className || '11A1'
+        payerName: 'Phụ huynh học sinh',
+        studentName: selectedChild?.fullName || 'Học sinh',
+        className: selectedChild?.className || 'Chưa phân lớp'
       });
     }
   };
@@ -1315,33 +1315,45 @@ export const ParentFeesPage: React.FC = () => {
                 </button>
               </div>
 
-              {/* PDF item */}
-              <div className="mt-3 p-3 rounded-xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-rose-500 text-white flex items-center justify-center font-black text-[10px] shrink-0 shadow-2xs">
-                    PDF
-                  </div>
-                  <div className="min-w-0">
-                    <div 
-                      onClick={() => handleOpenReceiptByNumber('BL-2026-0915', 'Học phí', 1200000)}
-                      className="text-xs font-bold text-slate-900 hover:text-blue-600 transition-colors cursor-pointer truncate"
-                    >
-                      Biên lai thanh toán học phí
+              {/* Latest E-Receipt Item */}
+              {(() => {
+                const latestReceipt = feeSummary?.receipts?.[0];
+                if (!latestReceipt) {
+                  return (
+                    <div className="mt-3 p-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 text-center text-xs text-slate-500">
+                      Chưa có biên lai điện tử nào được phát hành trong kỳ này.
                     </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">
-                      Ngày thanh toán: 15/09/2026
+                  );
+                }
+                return (
+                  <div className="mt-3 p-3 rounded-xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-rose-500 text-white flex items-center justify-center font-black text-[10px] shrink-0 shadow-2xs">
+                        PDF
+                      </div>
+                      <div className="min-w-0">
+                        <div 
+                          onClick={() => handleOpenReceiptByNumber(latestReceipt.receiptNumber, latestReceipt.title, latestReceipt.amount)}
+                          className="text-xs font-bold text-slate-900 hover:text-blue-600 transition-colors cursor-pointer truncate"
+                        >
+                          {latestReceipt.title}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          Mã: {latestReceipt.receiptNumber} • {latestReceipt.paidDate}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
 
-                <button
-                  onClick={() => handleOpenReceiptByNumber('BL-2026-0915', 'Học phí', 1200000)}
-                  className="p-2 text-slate-500 hover:text-blue-600 hover:bg-white rounded-lg border border-transparent hover:border-slate-200 transition-colors cursor-pointer shrink-0"
-                  title="Tải biên lai PDF"
-                >
-                  <Download className="w-4 h-4" />
-                </button>
-              </div>
+                    <button
+                      onClick={() => handleOpenReceiptByNumber(latestReceipt.receiptNumber, latestReceipt.title, latestReceipt.amount)}
+                      className="p-2 text-slate-500 hover:text-blue-600 hover:bg-white rounded-lg border border-transparent hover:border-slate-200 transition-colors cursor-pointer shrink-0"
+                      title="Tải biên lai PDF"
+                    >
+                      <Download className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Card 3: Hỗ trợ khoản thu */}
@@ -1626,15 +1638,15 @@ export const ParentFeesPage: React.FC = () => {
             <div className="py-4 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Đơn vị thu:</span>
-                <span className="font-bold text-slate-900">Trường THPT Chuyên “Học Lại”</span>
+                <span className="font-bold text-slate-900">Nhà trường – Hệ thống SOMS</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Người nộp tiền:</span>
-                <span className="font-bold text-slate-900">{activeReceipt.payerName || 'Trần Thị Lan'} (Phụ huynh)</span>
+                <span className="font-bold text-slate-900">{activeReceipt.payerName || 'Phụ huynh học sinh'} (Phụ huynh)</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Thu cho học sinh:</span>
-                <span className="font-bold text-slate-900">{activeReceipt.studentName || 'Nguyễn Minh Anh'} – Lớp {activeReceipt.className || '11A1'}</span>
+                <span className="font-bold text-slate-900">{activeReceipt.studentName || 'Học sinh'} – Lớp {activeReceipt.className || 'Chưa phân lớp'}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Nội dung thu:</span>
