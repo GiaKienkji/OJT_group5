@@ -23,8 +23,10 @@ WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
     'academic_years', 'semesters', 'grade_levels', 'students', 'classes', 'class_enrollments',
     'subjects', 'teaching_assignments', 'staff', 'rooms', 'period_definitions',
     'timetable_versions', 'timetable_slots', 'substitutions', 'schedule_change_requests',
-    'exam_schedules', 'attendance_sessions', 'assessments', 'grades', 'guardians', 'student_guardians',
-    'workflow_requests', 'approval_steps', 'workflow_events', 'audit_logs'
+    'exam_schedules', 'attendance_sessions', 'attendance_records', 'assessments', 'grades', 'guardians', 'student_guardians',
+    'workflow_requests', 'approval_steps', 'workflow_events', 'parent_leave_workflow', 'audit_logs', 'notifications',
+    'academic_schedule_adjustments', 'academic_substitution_revocations',
+    'student_grade_records', 'student_academic_summaries', 'student_academic_progressions', 'student_grade_disputes'
   )
 ORDER BY c.relname;
 

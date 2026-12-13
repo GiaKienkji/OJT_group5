@@ -17,14 +17,14 @@ Phần catalog bên dưới là ảnh chụp baseline. ERD và bảng hợp đ�
 | Phòng, ngoại lệ và ca kiểm tra | Cơ sở vật chất quản lý phòng. Giáo vụ quản lý ngoại lệ, ca kiểm tra và giám thị. | Ngày nghỉ có tối đa một bản ghi mỗi trường/ngày. Khóa phòng có phòng và giờ bắt đầu nhỏ hơn giờ kết thúc. Giám thị có khóa cặp ca/nhân sự, xóa liên kết khi xóa ca. |
 | Điểm danh, bài đánh giá và điểm | Giáo viên | Giáo vụ báo cáo trên điểm danh đã chốt và bài đánh giá của phân công. Cổng học sinh và phụ huynh đọc theo quan hệ học sinh. |
 
-### Quyền ghi trên bảng dùng chung
+### Quyền ghi trên bảng dùng chung theo `main`
 
-| Bảng | Phân công quyền ghi đang triển khai | Xác nhận cần lấy |
+| Bảng | Phân công quyền ghi đang triển khai | Hợp đồng quan sát được trên `main` |
 |---|---|---|
-| `workflow_requests`, `approval_steps`, `workflow_events` | TV2 lưu quy trình điều chỉnh lịch và phê duyệt phân công. TV3 tạo đơn nghỉ và đề xuất tổ chuyên môn. Quyết định đi qua hàng chờ theo loại yêu cầu, trường và vai trò. | TV1 xác nhận phân tuyến Trung tâm phê duyệt. TV3 xác nhận bàn giao đơn nghỉ và đề xuất cho hàng chờ TV2. |
-| `schedule_change_requests`, `substitutions`, `academic_schedule_adjustments`, `academic_slot_moves` | TV3 tạo yêu cầu đổi tiết và ghi đề xuất dạy thay ở trạng thái `proposed`. TV2 xác nhận/hủy dạy thay và hoàn tất yêu cầu nguồn khi áp dụng phương án. Giáo viên được phân công ghi thời điểm xác nhận nhận ca vào `tv3_acknowledged_at`. TV2 ghi lịch sử trước/sau và bản dịch chuyển khi đổi tiết. | TV3 xác nhận quyền ghi theo trạng thái/cột, kể cả cách xử lý khi đã có đề xuất cho cùng ô và ngày. |
-| `classes`, `class_enrollments`, `subjects`, `rooms` | Giáo vụ ghi lớp, ghi danh và danh mục môn của trường. Hệ thống giữ danh mục chung. Cơ sở vật chất ghi phòng; TV2 đọc phòng khi xếp lịch và ghi ngoại lệ riêng. | TV1/TV3 xác nhận hợp đồng học sinh, lớp, môn và khóa tham chiếu. TV4 xác nhận vòng đời phòng trong dữ liệu xếp lịch. |
-| `notifications` | Dịch vụ SOMS-65 ghi hộp thư khi TV2 áp dụng phương án trong giao dịch phê duyệt. TV2 xác định người nhận theo người dạy, ghi danh đúng ngày và quan hệ giám hộ đã xác minh. Khóa theo sự kiện và người nhận ngăn gửi lặp. | Chủ dịch vụ thông báo xác nhận hợp đồng lưu hộp thư và việc hiển thị trên các cổng sử dụng khi chạy staging. |
+| `workflow_requests`, `approval_steps`, `workflow_events`, `parent_leave_workflow` | TV2 lưu quy trình điều chỉnh lịch và phê duyệt phân công. TV3 gửi đơn nghỉ giáo viên và đề xuất tổ chuyên môn; phụ huynh gửi đơn nghỉ học, GVCN xử lý bước được giao. | Hàng chờ phân theo loại yêu cầu, trường và vai trò. `parent_leave_workflow` tham chiếu đơn nguồn và lớp lúc nộp. |
+| `schedule_change_requests`, `substitutions`, `academic_schedule_adjustments`, `academic_slot_moves` | TV3 ghi yêu cầu nguồn và xác nhận nhận ca vào `tv3_acknowledged_at`. TV2 xác nhận/hủy dạy thay, cập nhật yêu cầu nguồn khi áp dụng và lưu lịch sử trước/sau. | Ngày đề xuất đổi tiết do giáo viên gửi nằm trong học kỳ. Giáo vụ kiểm tra ca và ràng buộc trên ngày của yêu cầu nguồn trước khi áp dụng sau duyệt. |
+| `classes`, `class_enrollments`, `subjects`, `rooms` | Giáo vụ ghi lớp, ghi danh và môn cấp trường. Hệ thống giữ danh mục chung. Cơ sở vật chất ghi phòng. | Giáo viên tham chiếu phân công và lớp; TV2 dùng phòng do TV4 quản lý và ghi ngoại lệ vào bảng riêng. |
+| `notifications` | SOMS-65 ghi thông báo TV2 trong giao dịch áp dụng hoặc thu hồi. | TV2 xác định người nhận theo ca, ghi danh và quan hệ giám hộ đã xác minh. TV3/TV4 dùng cùng bảng và loại thông báo riêng. |
 
 CI chạy [kiểm tra catalog](check-data-contract.sql) sau baseline và toàn bộ migration. Script xác minh nhóm khóa ngoại dùng chung, xóa liên kết giám thị khi xóa ca và chỉ mục ngày nghỉ, rồi in định nghĩa ràng buộc. Kiểm tra catalog và xác nhận quyền ghi của các nhóm là hai đầu mục nghiệm thu riêng.
 
@@ -37,6 +37,8 @@ erDiagram
     roles o|--o{ approval_steps : "assigned_role_code"
     profiles o|--o{ approval_steps : "assigned_user_id"
     workflow_requests ||--o{ approval_steps : "request_id"
+    workflow_requests ||--o| parent_leave_workflow : "request_id"
+    classes ||--o{ parent_leave_workflow : "class_id"
     teaching_assignments ||--o{ assessments : "teaching_assignment_id"
     timetable_slots o|--o{ attendance_sessions : "slot_id"
     profiles o|--o{ attendance_sessions : "taken_by"
@@ -118,6 +120,11 @@ erDiagram
     timetable_slots ||--o{ academic_slot_moves : "slot_id"
     timetable_slots ||--o{ academic_slot_moves : "target_slot_id"
     academic_schedule_adjustments ||--o{ academic_slot_moves : "adjustment_id"
+    academic_schedule_adjustments o|--o{ substitutions : "academic_adjustment_id"
+    academic_schedule_adjustments o|--o| academic_substitution_revocations : "adjustment_id"
+    substitutions ||--o{ academic_substitution_revocations : "substitution_id"
+    schools ||--o{ academic_substitution_revocations : "school_id"
+    profiles ||--o{ academic_substitution_revocations : "actor_id"
     schools ||--o{ academic_schedule_exceptions : "school_id"
     rooms o|--o{ academic_schedule_exceptions : "room_id"
     exam_schedules ||--o{ academic_exam_invigilators : "exam_id"
@@ -923,3 +930,16 @@ RLS bật, FORCE RLS tắt.
 - Trigger `tr_workflow_touch` — `CREATE TRIGGER tr_workflow_touch BEFORE UPDATE ON public.workflow_requests FOR EACH ROW EXECUTE FUNCTION soms_touch_updated_at()`
 - Policy `workflow_read` — `SELECT TO authenticated USING ((requester_id = ( SELECT auth.uid() AS uid)) OR (EXISTS ( SELECT 1 FROM approval_steps ap WHERE ((ap.request_id = ap.id) AND (ap.assigned_user_id = ( SELECT auth.uid() AS uid))))) OR soms_private.has_role(school_id, ARRAY['school_management'::text, 'academic_affairs'::text]) OR ((student_id IS NOT NULL) AND soms_private.is_guardian(student_id, false, false))) WITH CHECK —`
 - Grant catalog — `authenticated` (SELECT), `postgres` (DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE), `service_role` (DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE).
+# Bổ sung sau audit TV2
+
+### Điểm legacy
+
+Student portal legacy đọc các bảng student_grade_records, student_academic_summaries và student_academic_progressions. Student_id historical trong cụm này là profile ID của backend. TV3 ghi điểm chuẩn vào grades/assessments, báo cáo TV2 đọc nguồn chuẩn. Không đổi khóa liên kết hoặc sửa nội dung điểm legacy trong đợt này.
+
+Phần bảo vệ bảng điểm legacy nằm ngoài PR giới hạn TV2.
+
+### Thu hồi ca dạy thay
+
+Migration [academic_substitution_revocations](../../supabase/migrations/20261213122018_academic_substitution_revocations.sql) thêm FK nullable substitutions.academic_adjustment_id. Bảng revocations lưu PK id, FK school_id/substitution_id/actor_id, FK adjustment_id nullable và UNIQUE, on_date, revoked_at, reason tối đa 1.000 ký tự và JSON before/after. Index (school_id, revoked_at DESC) phục vụ notice. RLS bật và quyền client bị thu hồi. Service_role có SELECT/INSERT. Quyết định duyệt được giữ riêng trong approval_steps và applied_details.
+
+[Ma trận trách nhiệm dữ liệu và sign-off](TV2-Data-Contract-Signoff.md).

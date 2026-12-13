@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SOMS.Application.Modules.Academic;
@@ -80,7 +81,7 @@ public sealed partial class AcademicEventsController
     public Task<IActionResult> AssignSubstitute(SubstitutionInput input, Guid? schoolId, CancellationToken ct) =>
         SaveAdjustment(null, new(input.SlotId, input.OnDate, null, input.StaffId, null, null, null), schoolId, ct);
     [HttpPost("substitutions/{id:guid}/cancel")]
-    public async Task<IActionResult> CancelSubstitute(Guid id, Guid? schoolId, CancellationToken ct)
+    public async Task<IActionResult> CancelSubstitute(Guid id, CancelSubstitutionInput input, Guid? schoolId, CancellationToken ct)
     {
         var (school, error) = await ResolveSchool(schoolId, Scheduling, ct);
         if (error != null) return error;
@@ -91,17 +92,51 @@ public sealed partial class AcademicEventsController
             if (substitution == null) return NotFound();
             var events = await schedule.Between(school, substitution.OnDate, substitution.OnDate, ct);
             var lesson = events.SingleOrDefault(item => item.Kind == "lesson" && item.Id == substitution.SlotId);
-            if (substitution.Status != "confirmed" || lesson == null || await LessonLocked(lesson, ct))
+            if (substitution.Revision != input.Revision || substitution.Status != "confirmed"
+                || lesson == null || lesson.StaffId != substitution.StaffId || await LessonLocked(lesson, ct))
                 return Problem(statusCode: 409, title: "Ca dạy thay đã kết thúc, bị khóa hoặc không còn hiệu lực.");
             var teachers = await TeachersOn(school, substitution.OnDate, ct);
             if (lesson.OriginalStaffId is not Guid original || teachers.All(item => item.Id != original) || !IsFree(original, lesson, events)
                 || (await BusyInvigilators(school, lesson, events, ct)).Contains(original))
                 return Problem(statusCode: 409, title: "Chưa thể trả ca cho giáo viên gốc vì đang nghỉ, không đủ điều kiện hoặc trùng lịch.");
-            await Db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE public.substitutions SET status = 'cancelled' WHERE id = {id}
+            var changed = await Db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE public.substitutions SET status = 'cancelled'
+                WHERE id = {id} AND xmin::text::bigint = {(long)substitution.Revision} AND status = 'confirmed'
                 """, ct);
-            await Audit(school, "substitutions", id, "UPDATE", new { status = "cancelled", original }, ct);
-            return Ok(substitution with { Status = "cancelled" });
+            if (changed != 1) return Problem(statusCode: 409, title: "Ca dạy thay đã thay đổi.");
+
+            var restored = (await schedule.Lessons(school, substitution.OnDate, substitution.OnDate, ct))
+                .SingleOrDefault(item => item.Id == lesson.Id);
+            if (restored?.StaffId != original)
+                return Problem(statusCode: 409, title: "Lịch đã thay đổi, không thể trả lại ca cho giáo viên gốc.");
+
+            var reason = string.IsNullOrWhiteSpace(input.Reason) ? null : input.Reason.Trim();
+            var revocation = Guid.NewGuid();
+            var details = new { Before = new[] { lesson }, After = new[] { restored } };
+            var snapshot = JsonSerializer.Serialize(details, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            if (substitution.AdjustmentId is Guid adjustment)
+            {
+                var adjustmentChanged = await Db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE public.workflow_requests SET status = 'cancelled'
+                    WHERE id = {adjustment} AND school_id = {school} AND status = 'completed'
+                    """, ct);
+                if (adjustmentChanged != 1)
+                    return Problem(statusCode: 409, title: "Phương án dạy thay đã thay đổi.");
+                await Db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO public.workflow_events (request_id, actor_id, event_type, old_status, new_status, note)
+                    VALUES ({adjustment}, {ActorId}, 'cancelled', 'completed', 'cancelled', {reason})
+                    """, ct);
+            }
+            await Db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO public.academic_substitution_revocations
+                    (id, school_id, substitution_id, adjustment_id, on_date, actor_id, revoked_at, reason, details)
+                VALUES ({revocation}, {school}, {id}, {substitution.AdjustmentId}, {substitution.OnDate},
+                    {ActorId}, {UtcNow}, {reason}, CAST({snapshot} AS jsonb))
+                """, ct);
+            await Audit(school, "substitutions", id, "UPDATE", new { Status = "cancelled", reason, details }, ct);
+            await PublishScheduleNotice(school, revocation, substitution.AdjustmentId, substitution.OnDate,
+                [lesson.ClassId], [substitution.StaffId, original], revoked: true, ct);
+            return Ok(await SubstitutionRows(school, null, id).SingleAsync(ct));
         }, ct);
     }
 
@@ -148,7 +183,8 @@ public sealed partial class AcademicEventsController
     private IQueryable<SubstitutionRow> SubstitutionRows(Guid school, DateOnly? date, Guid? id) =>
         Db.Database.SqlQuery<SubstitutionRow>($"""
             SELECT s.id AS "Id", sl.id AS "SlotId", s.on_date AS "OnDate", t.id AS "StaffId",
-                t.full_name AS "TeacherName", c.code AS "ClassCode", sb.subject_name AS "SubjectName", s.status AS "Status"
+                t.full_name AS "TeacherName", c.code AS "ClassCode", sb.subject_name AS "SubjectName", s.status AS "Status",
+                s.xmin::text::bigint AS "Revision", s.academic_adjustment_id AS "AdjustmentId"
             FROM public.substitutions s
             JOIN public.timetable_slots sl ON sl.id = s.original_slot_id
             JOIN public.timetable_versions v ON v.id = sl.version_id

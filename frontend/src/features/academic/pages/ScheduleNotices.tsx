@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { academicRequest } from '../services/classApi';
 
 type Notice = { id: string; onDate: string; kind: string; publishedAt: string };
+const noticeLabels: Record<string, string> = {
+  swap: 'Đổi tiết', substitution: 'Dạy thay', substitution_revoked: 'Hủy dạy thay',
+};
 
 export function ScheduleNotices({ schoolId }: { schoolId?: string }) {
   const [items, setItems] = useState<Notice[]>([]);
@@ -19,7 +22,7 @@ export function ScheduleNotices({ schoolId }: { schoolId?: string }) {
   return <section className="space-y-2 rounded-lg border p-3">
     <h2 className="font-semibold">Thông báo thay đổi lịch</h2>
     {error && <p role="alert">{error} <button className="underline" onClick={() => setRetry(value => value + 1)}>Thử lại</button></p>}
-    <ul>{items.map(item => <li key={item.id}>{item.kind === 'swap' ? 'Đổi tiết' : 'Dạy thay'} ngày {item.onDate}
+    <ul>{items.map(item => <li key={item.id}>{noticeLabels[item.kind] ?? 'Điều chỉnh lịch'} ngày {item.onDate}
       {' · '}Cập nhật {new Date(item.publishedAt).toLocaleString('vi-VN')}</li>)}</ul>
   </section>;
 }
