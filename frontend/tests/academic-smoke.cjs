@@ -183,9 +183,43 @@ async function run() {
     await academic.getByText('Đã công bố lịch.').waitFor();
     console.log('Tạo lịch, gửi duyệt qua tài khoản Ban giám hiệu và công bố đạt.');
 
+    page = await login(browser, 'giaovien@tv2-demo.invalid');
+    const assignmentLabel = secondClass + ' · ' + subjectName;
+    await page.getByLabel('Phân công', { exact: true }).selectOption({ label: assignmentLabel });
+    await page.getByLabel('Tên cột điểm', { exact: true }).fill('Kiểm tra smoke ' + code);
+    await button(page, 'Tạo cột điểm').click();
+    const assessment = page.locator('details').filter({ hasText: 'Kiểm tra smoke ' + code });
+    await assessment.locator('summary').click();
+    const score = assessment.locator('input[name="score"]');
+    await score.fill('7');
+    const saved = page.waitForResponse(response =>
+      response.request().method() === 'PUT' && response.url().includes('/grades/'));
+    await button(assessment, 'Lưu điểm').click();
+    assert.equal((await saved).status(), 204);
+    await page.reload();
+    await page.getByLabel('Phân công', { exact: true }).selectOption({ label: assignmentLabel });
+    await assessment.locator('summary').click();
+    assert.equal(await score.inputValue(), '7');
+    await score.fill('8.5');
+    const updated = page.waitForResponse(response =>
+      response.request().method() === 'PUT' && response.url().includes('/grades/'));
+    await button(assessment, 'Lưu điểm').click();
+    assert.equal((await updated).status(), 204);
+    await page.reload();
+    await page.getByLabel('Phân công', { exact: true }).selectOption({ label: assignmentLabel });
+    await assessment.locator('summary').click();
+    assert.equal(await score.inputValue(), '8.5');
+    await page.close();
+    console.log('Giáo viên tạo cột, cập nhật điểm và đọc lại điểm đã lưu.');
+
     page = await login(browser, 'hocsinh@tv2-demo.invalid');
     const studentPage = page;
+    const scope = studentPage.waitForResponse(response => response.url().endsWith('/api/academic/schedule/context'));
     await studentPage.goto(new URL('/student/timetable', base).href);
+    const scheduleScope = await scope;
+    assert.equal(scheduleScope.status(), 200, 'API phạm vi lịch học sinh');
+    assert.ok((await scheduleScope.json()).some(school => school.name === 'Trường Giáo vụ Demo'),
+      'Học sinh demo phải có quyền xem lịch của trường đã ghi danh.');
     const study = studentPage.getByRole('region', { name: 'Lịch công bố' });
     await showScheduleForDay(study, tomorrow);
     await study.getByRole('cell', { name: subjectName, exact: true }).waitFor();
