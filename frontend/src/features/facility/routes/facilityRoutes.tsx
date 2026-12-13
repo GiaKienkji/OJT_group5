@@ -1,11 +1,11 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   LayoutDashboard, DoorOpen, Package, ClipboardCheck, ArrowLeftRight,
   Wrench, CalendarClock, ShoppingBag, BarChart3, User,
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { ProfileModal } from '../../shared/ProfileModal';
-import { SecondaryButton } from '../../shared/ui';
+import { PortalTabBar, SecondaryButton } from '../../shared/ui';
 import { FacilityDashboardPage } from '../pages/FacilityDashboardPage';
 import { RoomsPage } from '../pages/RoomsPage';
 import { AssetsPage } from '../pages/AssetsPage';
@@ -45,64 +45,28 @@ export const FacilityRoutes: React.FC = () => {
 
   const [active, setActive] = useState<string>(visibleTabs[0]?.key || 'dashboard');
   const [profileOpen, setProfileOpen] = useState(false);
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const canManageProfile = hasPermission('rooms.manage');
   const currentTab = visibleTabs.find((t) => t.key === active) || visibleTabs[0];
 
-  const handleKeyDown = (idx: number, e: React.KeyboardEvent<HTMLButtonElement>) => {
-    let nextIdx = -1;
-    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % visibleTabs.length;
-    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + visibleTabs.length) % visibleTabs.length;
-    else if (e.key === 'Home') nextIdx = 0;
-    else if (e.key === 'End') nextIdx = visibleTabs.length - 1;
-    if (nextIdx >= 0) {
-      e.preventDefault();
-      setActive(visibleTabs[nextIdx].key);
-      tabRefs.current[nextIdx]?.focus();
-    }
-  };
-
   return (
     <div className="tv4-shell space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200">
-        <div role="tablist" aria-label="Phân hệ Cơ sở vật chất" className="flex items-center gap-1 overflow-x-auto pb-0 max-w-full">
-          {visibleTabs.map((t, idx) => {
-            const selected = currentTab.key === t.key;
-            return (
-              <button
-                key={t.key}
-                ref={(el) => { tabRefs.current[idx] = el; }}
-                type="button"
-                role="tab"
-                id={`fac-tab-${t.key}`}
-                aria-selected={selected}
-                tabIndex={selected ? 0 : -1}
-                onKeyDown={(e) => handleKeyDown(idx, e)}
-                onClick={(e) => {
-                  setActive(t.key);
-                  e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-                }}
-                className={`relative flex-none flex items-center gap-2 px-3 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0B4F8A] ${
-                  selected
-                    ? 'border-[#0B4F8A] text-[#0B4F8A]'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {t.icon}
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-        {canManageProfile && (
-          <SecondaryButton size="sm" onClick={() => setProfileOpen(true)} className="shrink-0 mb-1.5">
-            <User className="w-3.5 h-3.5" aria-hidden="true" />
-            Hồ sơ cá nhân
-          </SecondaryButton>
-        )}
-      </div>
+      <PortalTabBar
+        tabs={visibleTabs}
+        activeKey={currentTab.key}
+        onChange={setActive}
+        ariaLabel="Phân hệ Cơ sở vật chất"
+        idPrefix="fac"
+        rightSlot={
+          canManageProfile ? (
+            <SecondaryButton size="sm" onClick={() => setProfileOpen(true)} className="whitespace-nowrap">
+              <User className="w-3.5 h-3.5" aria-hidden="true" />
+              Hồ sơ cá nhân
+            </SecondaryButton>
+          ) : undefined
+        }
+      />
 
-      <div role="tabpanel" aria-labelledby={`fac-tab-${currentTab.key}`}>
+      <div role="tabpanel" id={`fac-panel-${currentTab.key}`} aria-labelledby={`fac-tab-${currentTab.key}`}>
         {currentTab.page}
       </div>
 

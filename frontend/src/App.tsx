@@ -46,36 +46,36 @@ const PortalFallback: React.FC = () => (
 );
 
 const AccountantPortalSwitch: React.FC = () => {
-  const [portalMode, setPortalMode] = React.useState<'tv4' | 'student_fees'>('tv4');
+  const [portalMode, setPortalMode] = React.useState<'finance' | 'student_fees'>('finance');
 
   return (
-    <div className="tv4-shell space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-        <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-          <ArrowLeftRight className="w-4 h-4 text-[#0B4F8A] shrink-0" aria-hidden="true" />
+    <div className="tv4-shell space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2">
+        <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+          <ArrowLeftRight className="w-3.5 h-3.5 text-[#0B4F8A] shrink-0" aria-hidden="true" />
           <span>Không gian Kế toán</span>
         </div>
-        <div role="group" aria-label="Chọn giao diện làm việc Kế toán" className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Chọn giao diện làm việc Kế toán" className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            aria-pressed={portalMode === 'tv4'}
-            onClick={() => setPortalMode('tv4')}
-            className={`px-3.5 py-2 rounded-xl text-sm font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B4F8A] ${
-              portalMode === 'tv4'
+            aria-pressed={portalMode === 'finance'}
+            onClick={() => setPortalMode('finance')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B4F8A] ${
+              portalMode === 'finance'
                 ? 'bg-[#0B4F8A] text-white border-[#0B4F8A]'
-                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            Quản lý Tài chính (TV4)
+            Quản lý Tài chính
           </button>
           <button
             type="button"
             aria-pressed={portalMode === 'student_fees'}
             onClick={() => setPortalMode('student_fees')}
-            className={`px-3.5 py-2 rounded-xl text-sm font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B4F8A] ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B4F8A] ${
               portalMode === 'student_fees'
                 ? 'bg-[#0B4F8A] text-white border-[#0B4F8A]'
-                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
             Thu học phí Cổng HS/PH
@@ -84,7 +84,7 @@ const AccountantPortalSwitch: React.FC = () => {
       </div>
 
       <React.Suspense fallback={<PortalFallback />}>
-        {portalMode === 'tv4' ? <AccountantRoutes /> : <AccountantFeesDashboard />}
+        {portalMode === 'finance' ? <AccountantRoutes /> : <AccountantFeesDashboard />}
       </React.Suspense>
     </div>
   );

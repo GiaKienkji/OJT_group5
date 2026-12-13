@@ -170,7 +170,7 @@ export const InventoryPage: React.FC = () => {
     <div>
       <PageHeader
         title="Kiểm kê Tài sản Định kỳ"
-        subtitle="Đối chiếu số lượng thực tế, tình trạng tài sản và phát hiện bất thường (FAC-09)"
+        subtitle="Đối chiếu số lượng thực tế, tình trạng tài sản và phát hiện bất thường"
         action={
           canManage && (
             <PrimaryButton onClick={openCreateModal}>
@@ -191,7 +191,6 @@ export const InventoryPage: React.FC = () => {
             <table className="min-w-full">
               <thead className="bg-slate-50">
                 <tr>
-                  <Th>Mã phiên</Th>
                   <Th>Tên đợt kiểm kê</Th>
                   <Th>Thời gian kiểm kê</Th>
                   <Th>Thao tác</Th>
@@ -200,9 +199,8 @@ export const InventoryPage: React.FC = () => {
               <tbody>
                 {list.map((inv) => (
                   <tr key={inv.id} className="hover:bg-slate-50">
-                    <Td className="font-mono text-xs font-semibold text-slate-900">{inv.id.slice(0, 8)}...</Td>
                     <Td className="font-medium text-slate-900">{inv.title}</Td>
-                    <Td className="text-xs text-slate-600 tabular-nums">{fmtDateTime(inv.countedAt)}</Td>
+                    <Td className="text-xs text-slate-600 tabular-nums whitespace-nowrap">{fmtDateTime(inv.countedAt)}</Td>
                     <Td>
                       <SecondaryButton size="sm" onClick={() => viewDetail(inv.id)}>
                         Xem chi tiết
@@ -346,7 +344,7 @@ export const InventoryPage: React.FC = () => {
                             {o.present ? 'Có mặt' : 'Vắng mặt'}
                           </Badge>
                         </Td>
-                        <Td>{room ? room.code : (o.observedRoomId ? o.observedRoomId.slice(0, 8) : 'Chưa xếp phòng')}</Td>
+                        <Td>{room ? (room.name ? `${room.code} - ${room.name}` : room.code) : (o.observedRoomId ? 'Phòng khác' : 'Chưa xếp phòng')}</Td>
                         <Td>{o.condition || '-'}</Td>
                         <Td>
                           <Badge tone={statusTone(o.status)}>{statusLabel(o.status)}</Badge>

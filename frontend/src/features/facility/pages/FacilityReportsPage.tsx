@@ -101,7 +101,7 @@ export const FacilityReportsPage: React.FC = () => {
     <div>
       <PageHeader
         title="Báo cáo & Xuất dữ liệu CSVC"
-        subtitle="Tổng hợp dữ liệu kiểm kê tài sản, lịch sử bảo trì và xuất tệp Excel/PDF (FAC-27)"
+        subtitle="Tổng hợp dữ liệu kiểm kê tài sản, lịch sử bảo trì và xuất tệp Excel/PDF"
       />
 
       {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}

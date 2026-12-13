@@ -356,3 +356,80 @@ html.dark .from-white {
   opacity: 0;
   animation: fadeUpStagger 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+
+/* Safe dark-mode overrides scoped to TV4 portal shells */
+html.dark .tv4-shell th.sticky {
+  background-color: #1e293b !important;
+  color: #cbd5e1 !important;
+}
+
+html.dark .tv4-shell .text-\[\#0B4F8A\] {
+  color: #7dd3fc !important;
+}
+
+html.dark .tv4-shell .border-\[\#0B4F8A\] {
+  border-color: #38bdf8 !important;
+}
+
+html.dark .tv4-shell .bg-\[\#0B4F8A\] {
+  background-color: #0b4f8a !important;
+  color: #ffffff !important;
+}
+
+html.dark .tv4-shell dialog,
+html.dark .tv4-shell [role='status'],
+html.dark .tv4-shell [role='alert'] {
+  color: #e2e8f0;
+}
+
+html.dark .tv4-shell dialog {
+  background-color: #131f37 !important;
+  border-color: rgba(51, 65, 85, 0.85) !important;
+}
+
+html.dark .tv4-shell .bg-emerald-50 {
+  background-color: rgba(6, 78, 59, 0.45) !important;
+  color: #a7f3d0 !important;
+}
+
+html.dark .tv4-shell .bg-amber-50,
+html.dark .tv4-shell .bg-amber-50\/40 {
+  background-color: rgba(120, 53, 15, 0.45) !important;
+  color: #fde68a !important;
+}
+
+html.dark .tv4-shell .bg-red-50,
+html.dark .tv4-shell .bg-red-50\/40 {
+  background-color: rgba(127, 29, 29, 0.45) !important;
+  color: #fecaca !important;
+}
+
+html.dark .tv4-shell .bg-blue-50,
+html.dark .tv4-shell .bg-purple-50,
+html.dark .tv4-shell .bg-cyan-50 {
+  background-color: rgba(30, 58, 138, 0.45) !important;
+  color: #bfdbfe !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-shimmer::after,
+  .skeleton-shimmer,
+  .top-loading-bar::after,
+  .animate-spin {
+    animation: none !important;
+  }
+
+  .animate-fade-in,
+  .animate-slide-right,
+  .animate-slide-up,
+  .animate-zoom-in,
+  .animate-fade-up {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

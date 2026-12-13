@@ -79,7 +79,7 @@ export const FinanceDashboardPage: React.FC = () => {
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
         <Stat label="Đã thu" value={indicator(data.dash.totalCollected)} icon={<Wallet className="w-5 h-5" />} tone="text-emerald-600" />
         <Stat label="Công nợ phải thu" value={indicator(data.dash.outstandingDebt)} icon={<AlertTriangle className="w-5 h-5" />} tone="text-red-600" />
         <Stat label="Chiến dịch đang chạy" value={String(data.dash.activeCampaigns ?? '-')} icon={<Megaphone className="w-5 h-5" />} tone="text-[#0B4F8A]" />
@@ -87,7 +87,7 @@ export const FinanceDashboardPage: React.FC = () => {
         <Stat label="Giao dịch chưa đối soát" value={String(data.dash.unreconciledTransactions ?? '-')} icon={<Landmark className="w-5 h-5" />} tone="text-purple-600" />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 2xl:grid-cols-2 gap-6">
         <Card>
           <CardHeader title="Công nợ học sinh gần đây" />
           {data.debts.length === 0 ? (
@@ -99,10 +99,10 @@ export const FinanceDashboardPage: React.FC = () => {
                   <tr>
                     <Th>Học sinh</Th>
                     <Th>Khoản phí</Th>
-                    <Th>Phải thu</Th>
-                    <Th>Còn nợ</Th>
-                    <Th>Hạn</Th>
-                    <Th>TT</Th>
+                    <Th className="text-right">Phải thu</Th>
+                    <Th className="text-right">Còn nợ</Th>
+                    <Th>Hạn nộp</Th>
+                    <Th>Trạng thái</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -110,9 +110,9 @@ export const FinanceDashboardPage: React.FC = () => {
                     <tr key={d.id} className="hover:bg-slate-50">
                       <Td className="font-semibold text-slate-900">{d.studentName}</Td>
                       <Td>{d.feeName}</Td>
-                      <Td className="tabular-nums">{fmtMoney(d.amountDue)}</Td>
-                      <Td className="text-red-700 font-semibold tabular-nums">{fmtMoney(d.balance)}</Td>
-                      <Td className="tabular-nums">{fmtDate(d.dueDate)}</Td>
+                      <Td className="text-right tabular-nums whitespace-nowrap">{fmtMoney(d.amountDue)}</Td>
+                      <Td className="text-right text-red-700 font-semibold tabular-nums whitespace-nowrap">{fmtMoney(d.balance)}</Td>
+                      <Td className="tabular-nums whitespace-nowrap">{fmtDate(d.dueDate)}</Td>
                       <Td>
                         <Badge tone={statusTone(d.status)}>{statusLabel(d.status)}</Badge>
                       </Td>
@@ -134,19 +134,19 @@ export const FinanceDashboardPage: React.FC = () => {
                 <thead className="bg-slate-50">
                   <tr>
                     <Th>Học sinh</Th>
-                    <Th>Số tiền</Th>
+                    <Th className="text-right">Số tiền</Th>
                     <Th>Hình thức</Th>
                     <Th>Ngày</Th>
-                    <Th>TT</Th>
+                    <Th>Trạng thái</Th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.payments.slice(0, 6).map((p) => (
                     <tr key={p.id} className="hover:bg-slate-50">
                       <Td className="font-semibold text-slate-900">{p.studentName}</Td>
-                      <Td className="tabular-nums">{fmtMoney(p.amount)}</Td>
-                      <Td>{statusLabel(p.method)}</Td>
-                      <Td className="tabular-nums">{fmtDate(p.paidAt)}</Td>
+                      <Td className="text-right tabular-nums whitespace-nowrap">{fmtMoney(p.amount)}</Td>
+                      <Td className="whitespace-nowrap">{statusLabel(p.method)}</Td>
+                      <Td className="tabular-nums whitespace-nowrap">{fmtDate(p.paidAt)}</Td>
                       <Td>
                         <Badge tone={statusTone(p.status)}>{statusLabel(p.status)}</Badge>
                       </Td>
