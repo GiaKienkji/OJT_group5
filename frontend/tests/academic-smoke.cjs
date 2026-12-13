@@ -66,6 +66,7 @@ async function login(browser, email) {
 async function openStudentTimetable(browser) {
   const page = await browser.newPage({ timezoneId: 'Asia/Ho_Chi_Minh' });
   page.setDefaultTimeout(25000);
+  page.on('pageerror', error => console.error('Lỗi cổng học sinh:', error.message));
   // This smoke checks the published timetable, so do not open a long-lived notification stream.
   await page.route(/\/api\/student\/notifications\/stream(?:\?|$)/, route => route.fulfill({ status: 204 }));
   const response = await page.request.post(new URL('/api/auth/login', base).href, {
@@ -334,6 +335,7 @@ async function run() {
       console.error('Trang lỗi: ' + new URL(page.url()).pathname);
       const calendar = page.getByRole('region', { name: 'Lịch công bố' });
       if (await calendar.count()) console.error('Trạng thái lịch:', (await calendar.innerText()).slice(0, 500));
+      else console.error('Nội dung cổng:', (await page.locator('body').innerText()).slice(0, 650));
     }
     process.exitCode = 1;
   } finally {
