@@ -35,6 +35,18 @@ const demoAccounts = [
   ['Phụ huynh', 'phuhuynh'],
 ];
 
+const quickRoleAccounts = [
+  { label: 'Admin', email: 'admin@soms.edu.vn', role: 'Quản trị hệ thống' },
+  { label: 'BGH', email: 'bgh@soms.edu.vn', role: 'Ban Giám hiệu' },
+  { label: 'Giáo vụ', email: 'giaovu@soms.edu.vn', role: 'Giáo vụ' },
+  { label: 'Tổ trưởng', email: 'totruong@soms.edu.vn', role: 'Tổ trưởng chuyên môn' },
+  { label: 'Giáo viên', email: 'giaovien@soms.edu.vn', role: 'Giáo viên bộ môn' },
+  { label: 'Kế toán', email: 'ketoan@soms.edu.vn', role: 'Kế toán tài chính' },
+  { label: 'CSVC', email: 'csvc@soms.edu.vn', role: 'Nhân viên CSVC' },
+  { label: 'Học sinh', email: 'hocsinh@soms.edu.vn', role: 'Học sinh' },
+  { label: 'Phụ huynh', email: 'phuhuynh@soms.edu.vn', role: 'Phụ huynh' },
+];
+
 const GOOGLE_CLIENT_ID = '386497321392-cr00dan10l9teavnakijadd2j9dr2b1g.apps.googleusercontent.com';
 
 export const LoginPage: React.FC = () => {
@@ -148,6 +160,20 @@ export const LoginPage: React.FC = () => {
     try {
       const result = await login(alias + '@tv2-demo.invalid', demoPassword, false);
       if (!result.success) setErrorMessage(result.message || 'Đăng nhập thử nghiệm không thành công.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleRoleQuickLogin = async (email: string) => {
+    if (isLoading) return;
+    setEmailOrCode(email);
+    setPassword('Soms@2026');
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      const result = await login(email, 'Soms@2026', rememberMe);
+      if (!result.success) setErrorMessage(result.message || 'Đăng nhập không thành công.');
     } finally {
       setIsLoading(false);
     }
@@ -419,7 +445,7 @@ export const LoginPage: React.FC = () => {
               </div>
             </form>
 
-            {demoPassword && (
+            {demoPassword ? (
               <div className="mt-6 border-t border-slate-100 pt-4">
                 <p className="mb-2.5 text-xs font-bold text-slate-500">Đăng nhập nhanh</p>
                 <div className="flex flex-wrap gap-1.5">
@@ -430,6 +456,33 @@ export const LoginPage: React.FC = () => {
                       {label}
                     </button>
                   ))}
+                </div>
+              </div>
+            ) : (
+              <div className="mt-6 border-t border-slate-100 pt-4">
+                <p className="mb-2.5 text-[11px] font-bold text-slate-500">
+                  Đăng nhập nhanh (9 vai trò)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {quickRoleAccounts.map((acc) => {
+                    const isSelected = emailOrCode === acc.email;
+                    return (
+                      <button
+                        key={acc.email}
+                        type="button"
+                        disabled={isLoading}
+                        onClick={() => void handleRoleQuickLogin(acc.email)}
+                        title={`Đăng nhập nhanh ${acc.role} (${acc.email})`}
+                        className={`text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition-all cursor-pointer disabled:opacity-50 ${
+                          isSelected
+                            ? 'bg-[#0B4F8A] text-white shadow-xs ring-2 ring-blue-400/30'
+                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {acc.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
