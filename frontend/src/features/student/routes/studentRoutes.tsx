@@ -7,6 +7,7 @@ import { StudentTimetablePage } from '../pages/StudentTimetablePage';
 import { PublishedSchedulePage } from '../../academic/pages/PublishedSchedulePage';
 import { StudentAttendancePage } from '../pages/StudentAttendancePage';
 import { StudentGradesPage } from '../pages/StudentGradesPage';
+import { StudentExamsPage } from '../pages/StudentExamsPage';
 import { StudentAnnouncementsPage } from '../pages/StudentAnnouncementsPage';
 import { StudentFeesPage } from '../pages/StudentFeesPage';
 import { StudentProceduresPage } from '../pages/StudentProceduresPage';
@@ -19,14 +20,21 @@ import { useAuth } from '../../../context/AuthContext';
 import { ShieldAlert } from 'lucide-react';
 
 function StudentSchedule() {
-  const [showTools, setShowTools] = useState(false);
-  return <>
-    <PublishedSchedulePage />
-    <details className="mt-4 rounded-xl bg-white p-4" onToggle={event => setShowTools(event.currentTarget.open)}>
-      <summary className="cursor-pointer font-semibold">Công cụ thời khóa biểu cá nhân</summary>
-      {showTools && <StudentTimetablePage />}
-    </details>
-  </>;
+  return (
+    <div className="space-y-6">
+      <StudentTimetablePage />
+      <PublishedSchedulePage />
+    </div>
+  );
+}
+
+function StudentExamsSchedule() {
+  return (
+    <div className="space-y-6">
+      <StudentExamsPage />
+      <PublishedSchedulePage key="student-exams" examsOnly />
+    </div>
+  );
 }
 
 export const StudentRoutes: React.FC = () => {
@@ -123,7 +131,7 @@ export const StudentRoutes: React.FC = () => {
         return <StudentGradesPage />;
 
       case '/student/exams':
-        return <PublishedSchedulePage key="student-exams" examsOnly />;
+        return <StudentExamsSchedule />;
 
       case '/student/announcements':
         return <StudentAnnouncementsPage />;
