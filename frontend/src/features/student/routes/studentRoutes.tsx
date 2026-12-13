@@ -4,6 +4,7 @@ import { StudentAnnouncementsProvider } from '../context/StudentAnnouncementsCon
 import { StudentDashboardPage } from '../pages/StudentDashboardPage';
 import { StudentProfilePage } from '../pages/StudentProfilePage';
 import { StudentTimetablePage } from '../pages/StudentTimetablePage';
+import { PublishedSchedulePage } from '../../academic/pages/PublishedSchedulePage';
 import { StudentAttendancePage } from '../pages/StudentAttendancePage';
 import { StudentGradesPage } from '../pages/StudentGradesPage';
 import { StudentExamsPage } from '../pages/StudentExamsPage';
@@ -17,6 +18,17 @@ import { StudentMessagesPage } from '../pages/StudentMessagesPage';
 import { StudentClubsPage } from '../pages/StudentClubsPage';
 import { useAuth } from '../../../context/AuthContext';
 import { ShieldAlert } from 'lucide-react';
+
+function StudentSchedule() {
+  const [showTools, setShowTools] = useState(false);
+  return <>
+    <PublishedSchedulePage />
+    <details className="mt-4 rounded-xl bg-white p-4" onToggle={event => setShowTools(event.currentTarget.open)}>
+      <summary className="cursor-pointer font-semibold">Công cụ thời khóa biểu cá nhân</summary>
+      {showTools && <StudentTimetablePage />}
+    </details>
+  </>;
+}
 
 export const StudentRoutes: React.FC = () => {
   const { user, hasRole, logout, setCurrentDashboard } = useAuth();
@@ -97,7 +109,7 @@ export const StudentRoutes: React.FC = () => {
         return <StudentProfilePage />;
 
       case '/student/timetable':
-        return <StudentTimetablePage />;
+        return <StudentSchedule />;
 
       case '/student/assignments':
         return <StudentAssignmentsPage />;

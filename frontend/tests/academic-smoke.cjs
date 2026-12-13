@@ -63,26 +63,6 @@ async function login(browser, email) {
   return page;
 }
 
-async function openStudentTimetable(browser) {
-  const page = await browser.newPage({ timezoneId: 'Asia/Ho_Chi_Minh' });
-  page.setDefaultTimeout(25000);
-  page.on('pageerror', error => console.error('Lỗi cổng học sinh:', error.message));
-  // This smoke checks the published timetable, so do not open a long-lived notification stream.
-  await page.route(/\/api\/student\/notifications\/stream(?:\?|$)/, route => route.fulfill({ status: 204 }));
-  const response = await page.request.post(new URL('/api/auth/login', base).href, {
-    data: { emailOrCode: 'hocsinh@tv2-demo.invalid', password, rememberMe: false },
-  });
-  assert.equal(response.status(), 200, 'Đăng nhập học sinh demo');
-  const session = await response.json();
-  await page.addInitScript(({ origin, user, accessToken, refreshToken }) => {
-    if (location.origin !== origin || localStorage.getItem('soms_access_token')) return;
-    localStorage.setItem('soms_access_token', accessToken);
-    localStorage.setItem('soms_refresh_token', refreshToken);
-    localStorage.setItem('soms_user_profile', JSON.stringify(user));
-  }, { origin: new URL(base).origin, ...session });
-  return page;
-}
-
 async function run() {
   const browser = await chromium.launch({ executablePath, headless: true });
   let page;
@@ -249,7 +229,7 @@ async function run() {
     await page.close();
     console.log('Giáo viên lưu điểm; GVCN đọc hồ sơ và đối chiếu kết quả theo học kỳ.');
 
-    page = await openStudentTimetable(browser);
+    page = await login(browser, 'hocsinh@tv2-demo.invalid');
     const studentPage = page;
     await studentPage.goto(new URL('/student/timetable', base).href);
     const study = studentPage.getByRole('region', { name: 'Lịch công bố' });
