@@ -1394,10 +1394,10 @@ public class StudentController : ControllerBase
     }
 
     /// <summary>
-    /// Tải lên ảnh đại diện mới cho hồ sơ học sinh.
+    /// Tải lên ảnh đại diện mới cho hồ sơ học sinh (chỉ Giáo vụ / Quản trị viên được phép cập nhật ảnh thẻ).
     /// </summary>
     [HttpPost("profile/avatar")]
-    [Authorize(Roles = "student,system_admin")]
+    [Authorize(Roles = "academic_affairs,system_admin")]
     [RequestSizeLimit(3 * 1024 * 1024)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

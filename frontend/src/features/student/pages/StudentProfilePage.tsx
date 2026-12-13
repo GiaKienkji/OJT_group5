@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useStudentProfile } from '../hooks/useStudentProfile';
 import { studentApi } from '../services/studentApi';
 import { studentToast } from '../components/StudentFeedbackHost';
@@ -78,10 +78,6 @@ export const StudentProfilePage: React.FC = () => {
   const [isSavingContact, setIsSavingContact] = useState(false);
   const [contactSaveSuccess, setContactSaveSuccess] = useState(false);
 
-  // Avatar upload
-  const avatarInputRef = useRef<HTMLInputElement>(null);
-  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-
   useEffect(() => {
     if (profile) {
       setContactPhone(profile.phone || '');
@@ -89,23 +85,11 @@ export const StudentProfilePage: React.FC = () => {
     }
   }, [profile]);
 
-  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 3 * 1024 * 1024) {
-      studentToast('Ảnh đại diện tối đa 3MB.', 'warning');
-      return;
-    }
-    setIsUploadingAvatar(true);
-    try {
-      await studentApi.uploadAvatar(file);
-      await refetch();
-    } catch (err: any) {
-      studentToast(err?.message || 'Không thể tải ảnh đại diện lên.', 'error');
-    } finally {
-      setIsUploadingAvatar(false);
-      if (avatarInputRef.current) avatarInputRef.current.value = '';
-    }
+  const handleRequestAvatarChange = () => {
+    setRequestCategory('avatar');
+    setRequestContent('Đề xuất cập nhật ảnh thẻ / ảnh đại diện học sinh mới đúng quy chuẩn.');
+    setRequestReason('');
+    setIsUpdateModalOpen(true);
   };
 
   // Handle submit update request
@@ -392,21 +376,13 @@ export const StudentProfilePage: React.FC = () => {
               <img
                 src={avatarUrl}
                 alt={fullName}
-                className={`w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover ring-4 ring-white shadow-md ${isUploadingAvatar ? 'opacity-60' : ''}`}
-              />
-              <input
-                ref={avatarInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={handleAvatarChange}
-                className="hidden"
+                className="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover ring-4 ring-white shadow-md"
               />
               <button
                 type="button"
-                disabled={isUploadingAvatar}
-                onClick={() => avatarInputRef.current?.click()}
-                title="Đổi ảnh đại diện"
-                className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-blue-600 hover:bg-blue-700 text-white border-2 border-white shadow-md flex items-center justify-center transition-transform hover:scale-105 cursor-pointer disabled:opacity-60"
+                onClick={handleRequestAvatarChange}
+                title="Đề xuất đổi ảnh thẻ học sinh (qua Giáo vụ duyệt)"
+                className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-blue-600 hover:bg-blue-700 text-white border-2 border-white shadow-md flex items-center justify-center transition-transform hover:scale-105 cursor-pointer"
               >
                 <Camera className="w-3.5 h-3.5" />
               </button>
@@ -1373,6 +1349,7 @@ export const StudentProfilePage: React.FC = () => {
                     onChange={(e) => setRequestCategory(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
+                    <option value="avatar">Đề xuất cập nhật ảnh thẻ học sinh</option>
                     <option value="phone">Cập nhật số điện thoại liên hệ</option>
                     <option value="address">Chỉnh sửa địa chỉ thường trú / liên hệ</option>
                     <option value="nationalId">Bổ sung / đính chính CCCD hoặc Mã định danh</option>
