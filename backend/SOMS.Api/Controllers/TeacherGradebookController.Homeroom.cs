@@ -135,7 +135,11 @@ public sealed partial class TeacherGradebookController
     public sealed record StudentNoteInput(Guid StudentId, [Required] string Kind, [Required, StringLength(2000)] string Body);
     public sealed record HomeroomNote(Guid Id, Guid StudentId, string StudentName, string Kind, string Body, DateTimeOffset CreatedAt);
 
+    /// <summary>Lists submitted workflow leave requests for students in the teacher's homeroom.</summary>
     [HttpGet("schools/{schoolId:guid}/homeroom/{classId:guid}/leave-requests")]
+    [ProducesResponseType<HomeroomLeaveRow[]>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetHomeroomLeaveRequests(Guid schoolId, Guid classId, CancellationToken ct)
     {
         var staff = await TeachingSchools().SingleOrDefaultAsync(row => row.SchoolId == schoolId, ct);
@@ -160,7 +164,14 @@ public sealed partial class TeacherGradebookController
     public sealed record HomeroomLeaveRow(Guid Id, Guid StudentId, string StudentName,
         string Subject, string? Description, string Status, DateOnly? StartsOn, DateOnly? EndsOn);
 
+    /// <summary>Approves or rejects the current workflow step assigned to this homeroom teacher.</summary>
     [HttpPut("schools/{schoolId:guid}/homeroom/{classId:guid}/leave-requests/{requestId:guid}/decision")]
+    [ProducesResponseType<HomeroomLeaveDecision>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public Task<IActionResult> DecideHomeroomLeave(
         Guid schoolId, Guid classId, Guid requestId, LeaveDecision input, CancellationToken ct)
     {
@@ -221,11 +232,12 @@ public sealed partial class TeacherGradebookController
                 VALUES ({requestId}, {ActorId}, {input.Decision}, {previous}, {status}, {input.Comment})
                 """, token);
             await tx.CommitAsync(token);
-            return Ok(new { status });
+            return Ok(new HomeroomLeaveDecision(status));
         }, ct);
     }
 
     public sealed record LeaveDecision([Required] string Decision, [StringLength(2000)] string? Comment);
+    public sealed record HomeroomLeaveDecision(string Status);
     public sealed record SwapInput(Guid SlotId, DateOnly ProposedDate, [Required, StringLength(2000)] string Reason);
     public sealed record ScheduleChangeRow(Guid Id, Guid? SlotId, DateOnly? ProposedDate, string Reason, string Status);
 }

@@ -203,6 +203,19 @@ public sealed class Tv3PostgresTests
                 SELECT user_id FROM public.notifications WHERE title = 'Fixture homeroom notice'
                 """, postgres);
             Assert.Equal(Parent, (Guid)(await familyRecipient.ExecuteScalarAsync())!);
+            const string parentNoticePath = "/api/parent/homeroom-notices";
+            var deliveredNotice = Assert.Single((await parent.GetFromJsonAsync<FamilyNotice[]>(parentNoticePath))!);
+            Assert.Equal(familyNotice.title, deliveredNotice.Title);
+            Assert.Null(deliveredNotice.ReadAt);
+            Assert.Empty((await other.GetFromJsonAsync<FamilyNotice[]>(parentNoticePath))!);
+            var markFamilyNoticeRead = parentNoticePath + $"/{deliveredNotice.Id}/read";
+            Assert.Equal(HttpStatusCode.Forbidden, (await teacher.PutAsync(markFamilyNoticeRead, null)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsync(markFamilyNoticeRead, null)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await parent.PutAsync(markFamilyNoticeRead, null)).StatusCode);
+            var readNotice = Assert.Single((await parent.GetFromJsonAsync<FamilyNotice[]>(parentNoticePath))!);
+            Assert.NotNull(readNotice.ReadAt);
+            Assert.Equal(HttpStatusCode.NoContent, (await parent.PutAsync(markFamilyNoticeRead, null)).StatusCode);
+            Assert.Equal(readNotice, Assert.Single((await parent.GetFromJsonAsync<FamilyNotice[]>(parentNoticePath))!));
 
             var thread = $"/api/homeroom-chat/students/{Student}/contacts/";
             Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(thread + Teacher + "/messages")).StatusCode);
@@ -229,6 +242,8 @@ public sealed class Tv3PostgresTests
             await Execute(postgres, "UPDATE public.student_guardians SET verified_at = NULL");
             var afterUnlink = await teacher.PostAsJsonAsync(noticePath, familyNotice);
             Assert.Equal(0, (await afterUnlink.Content.ReadFromJsonAsync<NoticeRecipients>())!.Recipients);
+            Assert.Empty((await parent.GetFromJsonAsync<FamilyNotice[]>(parentNoticePath))!);
+            Assert.Equal(HttpStatusCode.NotFound, (await parent.PutAsync(markFamilyNoticeRead, null)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await parent.GetAsync(thread + Teacher + "/messages")).StatusCode);
 
             var departmentPath = $"/api/department/{Department}";
@@ -449,6 +464,7 @@ public sealed class Tv3PostgresTests
     public sealed record GradebookRoster(Identifier[] Roster);
     public sealed record HomeroomProfile(Guid Id, string Code, string Status);
     public sealed record NoticeRecipients(int Recipients);
+    public sealed record FamilyNotice(Guid Id, string Title, DateTimeOffset? ReadAt);
     public sealed record ClassNote(Guid StudentId, string Kind, string Body);
     public sealed record DepartmentMeeting(int Invited);
     public sealed record TeacherNotification(Guid Id, string Title, DateTimeOffset? ReadAt);
@@ -474,6 +490,8 @@ public sealed class Tv3PostgresTests
                 return Task.FromResult(AuthenticateResult.NoResult());
 
             var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, actor.ToString())], SchemeName);
+            if (actor == Parent || actor == Other)
+                identity.AddClaim(new Claim(ClaimTypes.Role, "parent"));
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
         }
     }

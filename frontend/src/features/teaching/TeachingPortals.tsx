@@ -93,6 +93,26 @@ type Leave = { id: string; studentName?: string; subject: string; status: string
 type School = { schoolId: string; name: string };
 type Swap = { id: string; reason: string; proposedDate?: string; status: string };
 type Notice = { id: string; title: string; message: string; readAt?: string };
+
+export function ParentHomeroomNotices() {
+  const mutation = useMutation();
+  const path = 'parent/homeroom-notices';
+  const notices = useData<Notice[]>(path, mutation.revision);
+  return <section aria-label="Thông báo của giáo viên chủ nhiệm" className="space-y-3 rounded-xl border bg-white p-4">
+    <h2 className="font-bold">Thông báo của giáo viên chủ nhiệm</h2>
+    {mutation.message && <p role="status">{mutation.message}</p>}
+    <Panel result={notices}>{rows => rows.length === 0 ? <p>Chưa có thông báo.</p> : rows.map(row =>
+      <article key={row.id} className="space-y-2 border-t pt-3">
+        <h3 className="font-semibold">{row.title}</h3>
+        <p className="whitespace-pre-wrap">{row.message}</p>
+        {row.readAt ? <p>Đã đọc</p> :
+          <button className={button} disabled={mutation.busy}
+            onClick={() => void mutation.save(path + '/' + row.id + '/read', 'PUT')}>Xác nhận đã đọc</button>}
+      </article>
+    )}</Panel>
+  </section>;
+}
+
 type Asset = { id: string; code: string; name: string; status: string };
 type Loan = { id: string; name: string; status: string; dueAt?: string };
 type AssetIncident = { id: string; name: string; description: string; status: string };

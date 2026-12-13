@@ -16,7 +16,7 @@ Mốc đối chiếu ban đầu: `601d070`. Ma trận phân biệt ca đã có t
 | #43 | Thiết bị, yêu cầu mượn và sự cố dùng bảng Cơ sở vật chất | Test bổ sung kiểm tra tạo sự cố, trạng thái nguồn cập nhật, thiết bị khác trường, người báo khác và mức độ sai. Cần chạy luồng trưởng bộ phận tiếp nhận, xử lý sự cố và duyệt/trả thiết bị qua UI. |
 | #44 | Danh sách và tổng hợp lớp chủ nhiệm | PostgreSQL xác minh hồ sơ, số ca và điểm theo kỳ, kỳ trống, kỳ không thuộc lớp và từ chối giáo viên ngoài phân công chủ nhiệm. Smoke bản build xác minh mã, họ tên, trạng thái học sinh và điểm vừa lưu trong báo cáo học kỳ I, không xuất hiện khi chọn học kỳ II. Sẵn sàng review trên PR #103. |
 | #45 | Đơn phụ huynh và bước duyệt GVCN | Cổng phụ huynh dùng `student_leave_requests` trong khi GVCN đọc `workflow_requests`. Cần chốt nguồn chung, ánh xạ trạng thái và lưu tệp có kiểm tra quyền tải. Sau đó chạy từ nộp đơn đến xem kết quả. |
-| #46 | Nhận xét, cảnh báo, thông báo, chat và lịch họp | Test PostgreSQL kiểm tra nhận xét hỗ trợ và hành vi, từ chối sai lớp hoặc sai quyền, và thông báo chỉ ghi cho phụ huynh có liên kết xác minh. Smoke GVCN tạo nhận xét hỗ trợ và thấy học sinh trong mục cần theo dõi. Các ca chat hai chiều, thu hồi quyền khi bỏ xác minh và phản hồi họp vẫn được kiểm tra. Cổng phụ huynh đọc `parent_announcements`, còn thông báo GVCN được ghi vào `notifications`. Cần nối luồng hiển thị và xác nhận đã đọc trên cổng phụ huynh. |
+| #46 | Nhận xét, cảnh báo, thông báo, chat và lịch họp | Test PostgreSQL kiểm tra nhận xét hỗ trợ và hành vi, từ chối sai lớp hoặc sai quyền, thông báo chỉ hiển thị cho phụ huynh có liên kết xác minh và lưu xác nhận đọc. Kiểm tra chat hai chiều, thu hồi quyền khi bỏ xác minh và phản hồi họp. Smoke GVCN tạo nhận xét hỗ trợ và gửi thông báo, phụ huynh thấy nội dung rồi xác nhận đã đọc và tải lại để kiểm tra trạng thái. |
 | #47 | Swagger và hợp đồng API bên dưới | Đối chiếu schema Swagger, mã lỗi với phản hồi thực và xác nhận nguồn dữ liệu với từng module sở hữu. |
 | #48 | Suite PostgreSQL, build frontend và xuyên luồng trên UI | Lưu kết quả theo commit, tài khoản/vai trò tổng hợp, bước tái hiện, kết quả chạy lại và link demo. Ca PostgreSQL đặt biến kết nối phải xuất hiện dưới dạng đã chạy trong kết quả test. |
 
@@ -48,6 +48,13 @@ Tạo database rỗng `academic_m0_test` trên một PostgreSQL riêng chỉ ngh
 - `GET /api/teacher/assignments` trả phân công của giáo viên. Dùng `id` để gọi `GET /api/teacher/assignments/{assignmentId}/gradebook` và lấy roster, đợt đánh giá, điểm. Giáo viên ngoài phân công nhận 404.
 - `PUT /api/teacher/assignments/{assignmentId}/attendance/{slotId}/{date}` nhận `{"marks":[{"studentId":"<UUID học sinh>","status":"present"}],"finalize":true}` và trả `sessionId`. Chốt lại ca đã chốt trả 409. Token hợp lệ vẫn phải có quyền đối với phân công và ca.
 - `PUT /api/teacher/schools/{schoolId}/tasks/{taskId}/progress` nhận `{"status":"blocked","note":"Cần bổ sung tài liệu"}`. Chỉ giáo viên được giao mới cập nhật nhiệm vụ đang mở. `note` tùy chọn, tối đa 2.000 ký tự. Danh sách nhiệm vụ tổ trả `latestFeedback` để tổ trưởng xem trước khi xác nhận hoàn thành.
+
+### Thông báo chủ nhiệm và đơn nghỉ học
+
+- `GET /api/parent/homeroom-notices` trả mảng `{id,title,message,readAt}` theo thứ tự mới nhất. Route chỉ dành cho vai trò `parent`, giới hạn theo người nhận và liên kết phụ huynh đã xác minh trong lớp. Route hiện trả toàn bộ kết quả đủ điều kiện.
+- `PUT /api/parent/homeroom-notices/{noticeId}/read` trả 204. Gửi lại vẫn trả 204 và giữ thời điểm đọc đầu tiên. ID nằm ngoài phạm vi trả 404. Cả hai route trả 401 khi thiếu phiên và 403 khi sai vai trò.
+- `PUT /api/teacher/schools/{schoolId}/homeroom/{classId}/leave-requests/{requestId}/decision` nhận `{"decision":"approved","comment":"Đã xem đơn"}` và trả `{"status":"approved"}` khi duyệt bước cuối. Quyết định sai trả 400, bước xử lý thuộc người khác trả 403, đơn ngoài phạm vi trả 404, đơn đã xử lý trả 409. Route này cập nhật `workflow_requests`. Cổng phụ huynh còn dùng `student_leave_requests`, cần nhóm Phụ huynh và Phê duyệt thống nhất cách nối.
+- Job Academic kiểm tra tài liệu OpenAPI được sinh từ ứng dụng, gồm cấu hình Bearer, schema danh sách thông báo và các trạng thái xác nhận đọc, xử lý đơn nghỉ. Khi thay đổi route, quyền hoặc dữ liệu dùng chung, nêu tác động và cách triển khai trong PR, gắn issue liên quan và lấy xác nhận của nhóm sử dụng hợp đồng trước khi merge.
 
 ## Kết quả kiểm tra cục bộ
 

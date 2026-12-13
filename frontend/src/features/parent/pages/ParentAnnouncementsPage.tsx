@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { ParentHomeroomNotices } from '../../teaching/TeachingPortals';
 import { useSelectedChild } from '../contexts/SelectedChildContext';
 import { parentApi } from '../services/parentApi';
 import { ParentAnnouncement, ParentNotificationPreferences } from '../types/parent.types';
@@ -313,6 +314,7 @@ export const ParentAnnouncementsPage: React.FC = () => {
         </div>
       </div>
 
+      <ParentHomeroomNotices />
       {/* 2. Horizontal Category Pill Tabs Row */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none text-xs font-bold">
         {[

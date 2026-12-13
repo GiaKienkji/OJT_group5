@@ -281,6 +281,7 @@ async function run() {
       return { status: response.status, body: await response.text() };
     }, { label: assignmentLabel, date: attendanceDay, weekday: weekday(attendanceDay), note: attendanceNote });
     assert.equal(attendance.status, 200, JSON.stringify(attendance.body));
+    await linkAttendanceGuardian();
     await page.getByLabel('Trường', { exact: true }).selectOption({ label: 'Trường Giáo vụ Demo' });
     await page.getByLabel('Lớp chủ nhiệm', { exact: true }).selectOption({ label: secondClass });
     const homeroomRoster = page.getByRole('table', { name: 'Hồ sơ lớp chủ nhiệm' });
@@ -294,6 +295,15 @@ async function run() {
     await button(page, 'Lưu nhận xét nội bộ').click();
     await page.getByRole('region', { name: 'Học sinh cần theo dõi' })
       .getByText(studentName + ' · ' + supportNote, { exact: true }).waitFor();
+    const noticeTitle = 'Thông báo chủ nhiệm ' + code;
+    await page.getByLabel('Tiêu đề thông báo phụ huynh').fill(noticeTitle);
+    await page.getByLabel('Nội dung thông báo phụ huynh').fill('Trao đổi về tình hình học tập.');
+    const delivery = page.waitForResponse(response =>
+      response.request().method() === 'POST' && /\/homeroom\/[^/]+\/notifications$/.test(new URL(response.url()).pathname));
+    await button(page, 'Gửi thông báo').click();
+    const delivered = await delivery;
+    assert.equal(delivered.status(), 200);
+    assert.equal((await delivered.json()).recipients, 1);
     await select(page, 'Học kỳ').selectOption(semesterId);
     await page.getByText(studentName + ' · Học kỳ I Demo · ' + subjectName + ' · 8.5/10', { exact: true }).waitFor();
     await select(page, 'Học kỳ').selectOption('60760000-0000-0000-0000-000000000022');
@@ -302,8 +312,16 @@ async function run() {
     await page.close();
     console.log('Giáo viên lưu điểm; GVCN đọc hồ sơ và đối chiếu kết quả theo học kỳ.');
 
-    await linkAttendanceGuardian();
     page = await login(browser, 'phuhuynh@tv2-demo.invalid');
+    await page.goto(new URL('/parent/announcements', base).href);
+    const notices = page.getByRole('region', { name: 'Thông báo của giáo viên chủ nhiệm' });
+    const notice = notices.getByRole('article').filter({ has: page.getByRole('heading', { name: noticeTitle, exact: true }) });
+    await notice.getByText('Trao đổi về tình hình học tập.', { exact: true }).waitFor();
+    await button(notice, 'Xác nhận đã đọc').click();
+    await notice.getByText('Đã đọc', { exact: true }).waitFor();
+    await page.reload();
+    await notice.getByText('Đã đọc', { exact: true }).waitFor();
+    console.log('Thông báo GVCN đến phụ huynh xác minh và giữ xác nhận đã đọc sau khi tải lại.');
     await page.goto(new URL('/parent/attendance', base).href);
     await page.getByText(attendanceNote, { exact: true }).first().waitFor();
     await page.close();

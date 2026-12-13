@@ -15,7 +15,7 @@ namespace SOMS.Api.Controllers;
 [ApiController]
 [Route("api/parent")]
 [Authorize]
-public class ParentController : ControllerBase
+public partial class ParentController : ControllerBase
 {
     private readonly IParentPortalService _parentPortalService;
     private readonly IStudentPortalService _studentPortalService;

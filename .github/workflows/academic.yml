@@ -71,6 +71,7 @@ jobs:
       - name: Browser smoke on an isolated fixture
         env:
           POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          Swagger__Enabled: 'true'
         run: |
           # The seed requires PostgreSQL to see its own loopback address.
           docker exec -i --env PGPASSWORD --env SOMS_ACADEMIC_DEMO_PASSWORD "$POSTGRES_CONTAINER_ID" \
@@ -90,6 +91,12 @@ jobs:
           preview=$!
           trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 80 "$RUNNER_TEMP/tv2-api.log" "$RUNNER_TEMP/tv2-vite.log" "$RUNNER_TEMP/tv2-preview.log"; fi; kill "$api" "$vite" "$preview" 2>/dev/null || true' EXIT
           curl --retry 30 --retry-connrefused --retry-delay 1 -sS -o /dev/null http://localhost:5062/api/academic/context
+          curl -fsS http://localhost:5062/swagger/v1/swagger.json | jq -e '
+            (.components.securitySchemes.Bearer.scheme == "bearer") and
+            (.paths["/api/parent/homeroom-notices"].get.responses["200"].content["application/json"].schema.type == "array") and
+            (.paths["/api/parent/homeroom-notices/{noticeId}/read"].put.responses | has("204") and has("404")) and
+            (.paths["/api/teacher/schools/{schoolId}/homeroom/{classId}/leave-requests/{requestId}/decision"].put.responses | has("200") and has("409"))
+          '
           curl --retry 30 --retry-connrefused --retry-delay 1 -fsS -o /dev/null "$SOMS_DEMO_URL/"
           node frontend/tests/tv3-quick-login.cjs
           curl --retry 30 --retry-connrefused --retry-delay 1 -fsS -o /dev/null http://localhost:4173/
