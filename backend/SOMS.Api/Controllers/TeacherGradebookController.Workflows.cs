@@ -49,12 +49,19 @@ public sealed partial class TeacherGradebookController
 
         var id = Guid.NewGuid();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
+            WITH submitted AS (
             INSERT INTO public.workflow_requests
                 (id, school_id, requester_id, request_type, subject, description,
                  staff_id, starts_on, ends_on, status, submitted_at)
             VALUES ({id}, {schoolId}, {ActorId}, 'teacher_leave', {input.Subject.Trim()},
                     {input.Reason.Trim()}, {staff.StaffId}, {input.StartsOn}, {input.EndsOn}, 'submitted', now())
-            ON CONFLICT (id) DO NOTHING
+            RETURNING id
+            ), review AS (
+                INSERT INTO public.approval_steps (request_id, step_no, assigned_role_code, status)
+                SELECT id, 1, 'school_management', 'pending' FROM submitted
+            )
+            INSERT INTO public.workflow_events (request_id, actor_id, event_type, new_status)
+            SELECT id, {ActorId}, 'submitted', 'submitted' FROM submitted
             """, ct);
         return StatusCode(201, new { id });
     }

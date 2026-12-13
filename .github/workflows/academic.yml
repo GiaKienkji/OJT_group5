@@ -98,6 +98,7 @@ jobs:
             (.paths["/api/parent/homeroom-notices/{noticeId}/read"].put.responses | has("204") and has("404")) and
             (.paths["/api/parent/leave-requests/{id}/attachment"].get.responses | has("200") and has("404")) and
             (.paths["/api/approvals/student-leave/{requestId}"].get.responses | has("200") and has("403")) and
+            (.paths["/api/approvals/teacher-leave/{requestId}/decision"].post.responses | has("204") and has("409")) and
             (.paths["/api/teacher/schools/{schoolId}/homeroom/{classId}/leave-requests/{requestId}/attachment"].get.responses | has("200") and has("404")) and
             (.paths["/api/teacher/schools/{schoolId}/homeroom/{classId}/leave-requests/{requestId}/decision"].put.responses | has("200") and has("409"))
           '

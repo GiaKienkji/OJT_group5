@@ -511,15 +511,73 @@ async function run() {
     });
     await tomorrowRows.getByRole('cell', { name: subjectName, exact: true }).waitFor();
 
+    const leaveTeacher = await login(browser, 'giaovien@tv2-demo.invalid');
+    await leaveTeacher.getByLabel('Trường', { exact: true }).selectOption({ label: 'Trường Giáo vụ Demo' });
+    const teacherLeaveTitle = 'Nghỉ phép giáo viên ' + code;
+    const teacherLeaveForm = leaveTeacher.locator('form').filter({ has: button(leaveTeacher, 'Gửi đơn') });
+    await teacherLeaveForm.getByLabel('Tiêu đề', { exact: true }).fill(teacherLeaveTitle);
+    await teacherLeaveForm.getByLabel('Từ ngày', { exact: true }).fill(tomorrow);
+    await teacherLeaveForm.getByLabel('Đến ngày', { exact: true }).fill(tomorrow);
+    await teacherLeaveForm.getByLabel('Lý do', { exact: true }).fill('Lịch hẹn cá nhân');
+    const leaveSubmitted = leaveTeacher.waitForResponse(response =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/requests/leave'));
+    await button(teacherLeaveForm, 'Gửi đơn').click();
+    const submittedTeacherLeave = await leaveSubmitted;
+    assert.equal(submittedTeacherLeave.status(), 201);
+    const { id: teacherLeaveId } = await submittedTeacherLeave.json();
+    await leaveTeacher.getByText(teacherLeaveTitle + ' · submitted', { exact: true }).waitFor();
+
+    const scheduleRequests = () => academic.evaluate(async day => {
+      const response = await fetch('/api/academic/schedule-requests?onDate=' + day, {
+        headers: { Authorization: 'Bearer ' + localStorage.getItem('soms_access_token') },
+      });
+      if (!response.ok) throw new Error(await response.text());
+      return response.json();
+    }, tomorrow);
+    assert.equal((await scheduleRequests()).some(item => item.id === teacherLeaveId), false);
+    const decisionPath = '/api/approvals/teacher-leave/' + teacherLeaveId + '/decision';
+    const decideTeacherLeave = (actor, path) => actor.evaluate(async url => {
+      const response = await fetch(url, {
+        method: 'POST', headers: {
+          Authorization: 'Bearer ' + localStorage.getItem('soms_access_token'), 'Content-Type': 'application/json',
+        }, body: JSON.stringify({ decision: 'approved' }),
+      });
+      return response.status;
+    }, path);
+    assert.equal(await decideTeacherLeave(leaveTeacher, decisionPath), 403);
+
+    await review.goto(new URL('/management/approvals', base).href);
+    const teacherLeaveInbox = review.getByRole('region', { name: 'Phê duyệt đơn nghỉ phép giáo viên' });
+    const approval = teacherLeaveInbox.getByRole('article').filter({ hasText: teacherLeaveTitle });
+    await approval.getByLabel('Nhận xét duyệt nghỉ phép').fill('Đã kiểm tra đơn nghỉ');
+    await button(approval, 'Duyệt đơn nghỉ').click();
+    await approval.getByText('Đã kiểm tra đơn nghỉ', { exact: true }).waitFor();
+    assert.equal(await decideTeacherLeave(review, decisionPath), 409);
+    assert.equal(await decideTeacherLeave(review, decisionPath + '?schoolId=ffffffff-ffff-ffff-ffff-ffffffffffff'), 403);
+    const workflow = await withAcademicFixture(db => db.query(`
+      SELECT e.event_type, e.note, step.status, step.acted_by = e.actor_id AS reviewer_matches
+      FROM public.workflow_events e JOIN public.approval_steps step ON step.request_id = e.request_id
+      WHERE e.request_id = $1 AND e.new_status = 'approved'
+    `, [teacherLeaveId]));
+    assert.deepEqual(workflow.rows, [{
+      event_type: 'approved', note: 'Đã kiểm tra đơn nghỉ', status: 'approved', reviewer_matches: true,
+    }]);
+    assert.ok((await scheduleRequests()).some(item => item.id === teacherLeaveId && item.status === 'approved'));
+    await leaveTeacher.reload();
+    await leaveTeacher.getByLabel('Trường', { exact: true }).selectOption({ label: 'Trường Giáo vụ Demo' });
+    await leaveTeacher.getByText(teacherLeaveTitle + ' · approved', { exact: true }).waitFor();
+    await leaveTeacher.close();
+
     page = academic;
     await button(academic, 'Tổng quan').click();
     await button(academic, 'Dạy thay và đổi tiết').click();
     const substitute = academic.getByRole('region', { name: 'Yêu cầu lịch' });
     await substitute.getByLabel('Ngày điều chỉnh').fill(tomorrow);
-    await button(substitute, 'Tạo phương án').click();
-    const slot = select(substitute, 'Ca học');
     const slotLabel = `07:00 · ${secondClass} · ${subjectName} · Giáo viên Demo · P101`;
-    await slot.selectOption({ label: slotLabel });
+    const uncovered = substitute.getByRole('region', { name: 'Ca cần dạy thay' }).getByRole('listitem').filter({ hasText: slotLabel });
+    await button(uncovered, 'Bố trí dạy thay').click();
+    await substitute.getByText('Yêu cầu nguồn: ' + teacherLeaveTitle, { exact: false }).waitFor();
+    console.log('Đơn nghỉ giáo viên đi qua Phê duyệt và đến đúng ca cần dạy thay của Giáo vụ.');
     await button(substitute, 'Tìm giáo viên rảnh').click();
     await select(substitute, 'Giáo viên thay').selectOption({ label: 'Chủ nhiệm Demo' });
     await button(substitute, 'Lưu phương án nháp').click();

@@ -21,6 +21,8 @@ import { schoolDataStore } from '../../../shared/store/schoolDataStore';
 import { ApprovalRequestItem, ApprovalDelegationItem } from '../types/management.types';
 import { useToast } from '../../../context/ToastContext';
 import { EmptyState } from '../../../components/EmptyState';
+import { useAuth } from '../../../context/AuthContext';
+import { TeacherLeaveApprovals } from './TeacherLeaveApprovals';
 
 interface ApprovalCenterPageProps {
   initialRequestId?: string;
@@ -51,6 +53,7 @@ const REQUEST_TYPE_OPTIONS = [
 
 export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialRequestId }) => {
   const { showToast } = useToast();
+  const { hasPermission } = useAuth();
   const [requests, setRequests] = useState<ApprovalRequestItem[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('pending');
   const [typeFilter, setTypeFilter] = useState<string>('');
@@ -253,6 +256,7 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
         </div>
       </div>
 
+      {hasPermission('workflow.approve') && <TeacherLeaveApprovals />}
       {/* Filter Tabs & Search Bar */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
         {/* Row 1: Status Tabs & Counter */}
