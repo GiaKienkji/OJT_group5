@@ -41,7 +41,7 @@ function restoredDashboard(user: CurrentUser) {
     return '/academic/reports';
   if (window.location.pathname === '/academic/account' && user.roles.includes('academic_affairs'))
     return '/academic/account';
-  if (window.location.pathname === '/teacher/schedule' && user.permissions.includes('teaching_schedule.view'))
+  if (window.location.pathname === '/teacher/schedule' && user.roles.includes('teacher'))
     return '/teacher/schedule';
   if (window.location.pathname === '/parent/schedule' && user.permissions.includes('parent_academics.view'))
     return '/parent/schedule';

@@ -72,12 +72,20 @@ async function login(browser, email) {
   return page;
 }
 
-async function linkAttendanceGuardian() {
+async function withAcademicFixture(action) {
   const host = process.env.PGHOST ?? '127.0.0.1';
   assert.ok(['127.0.0.1', 'localhost'].includes(host), 'Fixture phụ huynh phải chạy trên loopback.');
   const db = new Client({ host, database: 'academic_m0_test' });
   await db.connect();
   try {
+    return await action(db);
+  } finally {
+    await db.end();
+  }
+}
+
+async function linkAttendanceGuardian() {
+  await withAcademicFixture(async db => {
     const guardianId = '60760000-0000-0000-0000-000000000061';
     const parentId = '60760000-0000-0000-0000-000000000015';
     await db.query(`
@@ -90,9 +98,7 @@ async function linkAttendanceGuardian() {
       ON CONFLICT (student_id, guardian_id) DO UPDATE SET can_view_academics = true, verified_at = now()`,
       [guardianId, linkedAccountId]);
     assert.equal(link.rowCount, 1, 'Liên kết phụ huynh với học sinh demo');
-  } finally {
-    await db.end();
-  }
+  });
 }
 
 async function run() {
@@ -318,7 +324,7 @@ async function run() {
     const slotLabel = `07:00 · ${secondClass} · ${subjectName} · Giáo viên Demo · P101`;
     await slot.selectOption({ label: slotLabel });
     await button(substitute, 'Tìm giáo viên rảnh').click();
-    await select(substitute, 'Giáo viên thay').selectOption({ label: 'Giáo viên Dạy thay' });
+    await select(substitute, 'Giáo viên thay').selectOption({ label: 'Chủ nhiệm Demo' });
     await button(substitute, 'Lưu phương án nháp').click();
     await button(substitute, 'Gửi duyệt').click();
     await substitute.getByText('Đã gửi duyệt.').waitFor();
@@ -326,6 +332,53 @@ async function run() {
     await review.getByLabel('Ngày điều chỉnh').fill(tomorrow);
     await button(review, 'Duyệt và cập nhật lịch').click();
     await review.getByText('Đã duyệt và cập nhật lịch.').waitFor();
+
+    page = await login(browser, 'gvcn@tv2-demo.invalid');
+    await page.getByText('Dạy thay ngày ' + tomorrow, { exact: false }).waitFor();
+    await button(page, 'Lịch đã công bố').click();
+    const teacherSchedule = page.getByRole('region', { name: 'Lịch công bố' });
+    await showScheduleForDay(teacherSchedule, tomorrow);
+    const substitution = teacherSchedule.getByRole('row').filter({
+      has: page.getByRole('cell', { name: subjectName, exact: true }),
+    });
+    await substitution.getByRole('cell', { name: 'Chủ nhiệm Demo', exact: true }).waitFor();
+    await substitution.getByRole('cell', { name: 'Dạy thay', exact: true }).waitFor();
+    await teacherSchedule.getByText('Dạy thay ngày ' + tomorrow, { exact: false }).waitFor();
+    await button(page, 'Về tổng quan').click();
+    await page.waitForURL(url => url.pathname === '/teacher/dashboard');
+    await page.close();
+
+    page = await login(browser, 'giaovien@tv2-demo.invalid');
+    await page.getByText('Dạy thay ngày ' + tomorrow, { exact: false }).waitFor();
+    await button(page, 'Lịch đã công bố').click();
+    const originalSchedule = page.getByRole('region', { name: 'Lịch công bố' });
+    await originalSchedule.getByText('Dạy thay ngày ' + tomorrow, { exact: false }).waitFor();
+    await showScheduleForDay(originalSchedule, tomorrow);
+    await originalSchedule.getByText('Không có ca đã công bố trong khoảng ngày này.').waitFor();
+    await page.close();
+
+    await withAcademicFixture(async db => {
+      const removed = await db.query(`DELETE FROM public.role_permissions
+        WHERE role_code = 'teacher' AND permission_code = 'teaching_schedule.view'`);
+      assert.equal(removed.rowCount, 1);
+      try {
+        page = await login(browser, 'giaovien@tv2-demo.invalid');
+        await page.getByText('Không gian Giáo viên Giảng dạy', { exact: true }).waitFor();
+        assert.equal(await button(page, 'Lịch đã công bố').count(), 0);
+        await page.goto(new URL('/teacher/schedule', base).href);
+        await page.getByText('Giáo viên có quyền xem lịch', { exact: true }).waitFor();
+        const forbidden = await page.evaluate(async () => (await fetch('/api/academic/schedule/context', {
+          headers: { Authorization: 'Bearer ' + localStorage.getItem('soms_access_token') },
+        })).status);
+        assert.equal(forbidden, 403);
+        await page.close();
+      } finally {
+        await db.query(`INSERT INTO public.role_permissions (role_code, permission_code)
+          VALUES ('teacher', 'teaching_schedule.view') ON CONFLICT DO NOTHING`);
+      }
+    });
+    page = academic;
+    console.log('Dashboard giáo viên phản ánh ca dạy thay và chặn điều hướng khi thiếu quyền.');
 
     await button(academic, 'Lịch kiểm tra').click();
     const exams = academic.getByRole('region', { name: 'Lịch kiểm tra' });

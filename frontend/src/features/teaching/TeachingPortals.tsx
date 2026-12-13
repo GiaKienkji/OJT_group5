@@ -1,4 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
+import { ScheduleNotices } from '../academic/pages/ScheduleNotices';
+import { useAuth } from '../../context/AuthContext';
 
 const control = 'rounded border border-slate-300 bg-white px-3 py-2';
 const button = 'rounded bg-[#0B4F8A] px-3 py-2 text-white disabled:opacity-50';
@@ -526,17 +528,20 @@ function TeacherNotifications() {
 }
 
 export function TeacherPortal() {
+  const { hasPermission } = useAuth();
   const assignments = useData<Assignment[]>('teacher/assignments');
   const schools = useData<School[]>('teacher/schools');
   const [assignment, setAssignment] = useState('');
   const [school, setSchool] = useState('');
   const selectedAssignment = assignments?.data?.find(row => row.id === assignment);
+  const noticeSchool = school || (schools?.data?.length === 1 ? schools.data[0].schoolId : undefined);
   return <div className="grid gap-5">
     <Panel result={assignments}>{rows => rows.length ? <Choose label="Phân công" value={assignment}
       options={rows.map(row => ({ id: row.id, name: row.className + ' · ' + row.subjectName }))} onChange={setAssignment} />
       : <p>Chưa có phân công giảng dạy.</p>}</Panel>
     <Panel result={schools}>{rows => <Choose label="Trường" value={school}
       options={rows.map(row => ({ id: row.schoolId, name: row.name }))} onChange={setSchool} />}</Panel>
+    {noticeSchool && hasPermission('teaching_schedule.view') && <ScheduleNotices schoolId={noticeSchool} />}
     {selectedAssignment && <TeachingClass key={assignment} id={assignment} schoolId={selectedAssignment.schoolId} />}
     {school && <TeacherSchool key={school} id={school} />}
     <TeacherNotifications />
