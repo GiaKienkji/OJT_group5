@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,22 +28,17 @@ public sealed partial class DepartmentTeachingController
         var department = await Departments().SingleOrDefaultAsync(row => row.Id == departmentId, ct);
         if (department is null) return NotFound();
         var id = Guid.NewGuid();
-        var description = JsonSerializer.Serialize(new
-        {
-            kind = "teaching_assignment_proposal",
-            assignmentId = input.AssignmentId,
-            proposedStaffId = input.StaffId,
-            weeklyPeriods = input.WeeklyPeriods,
-            reason = input.Reason.Trim()
-        });
 
         var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
             WITH submitted AS (
                 INSERT INTO public.workflow_requests
                     (id, school_id, requester_id, request_type, subject, description, staff_id, status, submitted_at)
                 SELECT {id}, {department.SchoolId}, {ActorId}, 'other',
-                       concat('Đề xuất phân công giảng dạy: ', c.name, ' · ', s.name),
-                       {description}, candidate.id, 'submitted', now()
+                       concat('Đề xuất phân công giảng dạy: ', c.name, ' · ', s.subject_name),
+                       jsonb_build_object('kind', 'teaching_assignment_proposal', 'assignmentId', ta.id,
+                           'proposedStaffId', candidate.id, 'weeklyPeriods', {input.WeeklyPeriods},
+                           'revision', ta.xmin::text::bigint, 'reason', {input.Reason.Trim()})::text,
+                       candidate.id, 'submitted', now()
                 FROM public.teaching_assignments ta
                 JOIN public.classes c ON c.id = ta.class_id AND c.school_id = {department.SchoolId}
                 JOIN public.subjects s ON s.id = ta.subject_id

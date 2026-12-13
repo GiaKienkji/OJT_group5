@@ -22,7 +22,7 @@ public sealed partial class DepartmentTeachingController(SomsDbContext db) : Con
             SELECT d.id AS "DepartmentId", d.name AS "DepartmentName",
                    teacher.id AS "StaffId", teacher.full_name AS "TeacherName",
                    assignment.id AS "AssignmentId", class.name AS "ClassName",
-                   subject.name AS "SubjectName", assignment.semester_id AS "SemesterId",
+                   subject.subject_name AS "SubjectName", assignment.semester_id AS "SemesterId",
                    assignment.weekly_periods AS "WeeklyPeriods"
             FROM public.departments d
             JOIN public.schools sc ON sc.id = d.school_id AND sc.status = 'active'

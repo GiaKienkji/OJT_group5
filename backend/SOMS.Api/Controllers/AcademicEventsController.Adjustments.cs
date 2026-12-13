@@ -258,7 +258,44 @@ public sealed partial class AcademicEventsController
                 UPDATE public.schedule_change_requests SET status = 'completed' WHERE id = {source} AND school_id = {school}
                 """, ct);
         await Audit(school, "academic_schedule_adjustments", row.Id, "UPDATE", details, ct);
+        var staffIds = before.Concat(after).Select(item => item.StaffId).OfType<Guid>().Distinct().ToArray();
+        await PublishAdjustmentNotice(school, row, classIds, staffIds, ct);
         return null;
+    }
+
+    private async Task PublishAdjustmentNotice(Guid school, AdjustmentRow row, Guid[] classIds, Guid[] staffIds,
+        CancellationToken ct)
+    {
+        var today = await SchoolToday(school, ct);
+        var recipients = await Db.Database.SqlQuery<Guid>($"""
+            WITH affected_students AS (
+                SELECT s.id, s.user_id
+                FROM public.class_enrollments e
+                JOIN public.students s ON s.id = e.student_id AND s.school_id = {school}
+                WHERE e.class_id = ANY({classIds}) AND e.enrolled_on <= {row.OnDate}
+                    AND (e.left_on IS NULL OR e.left_on > {row.OnDate})
+            ), candidates AS (
+                SELECT user_id, {PermissionCodes.StudentTimetableView} AS permission FROM affected_students
+                UNION
+                SELECT g.user_id, {PermissionCodes.ParentAcademicsView}
+                FROM affected_students s
+                JOIN public.student_guardians sg ON sg.student_id = s.id
+                    AND sg.verified_at IS NOT NULL AND sg.can_view_academics
+                JOIN public.guardians g ON g.id = sg.guardian_id AND g.school_id = {school}
+                UNION
+                SELECT t.user_id, {PermissionCodes.TeachingScheduleView}
+                FROM public.staff t WHERE t.school_id = {school} AND t.id = ANY({staffIds})
+            )
+            SELECT DISTINCT c.user_id AS "Value" FROM candidates c
+            JOIN public.school_memberships m ON m.school_id = {school} AND m.user_id = c.user_id
+            JOIN public.role_permissions rp ON rp.role_code = m.role_code AND rp.permission_code = c.permission
+            WHERE m.status = 'active' AND (m.valid_from IS NULL OR m.valid_from <= {today})
+                AND (m.valid_to IS NULL OR m.valid_to >= {today})
+            """).ToArrayAsync(ct);
+        var payload = JsonSerializer.Serialize(new { adjustmentId = row.Id, onDate = row.OnDate });
+        await notifications.PublishInAppAsync(row.Id, recipients, "academic_schedule_adjustment",
+            "Lịch học đã được điều chỉnh",
+            $"Lịch ngày {row.OnDate:dd/MM/yyyy} đã thay đổi. Vui lòng kiểm tra thời khóa biểu cập nhật.", payload, ct);
     }
 
     private static ScheduleOccurrence Move(ScheduleOccurrence lesson, ScheduleOccurrence target) =>

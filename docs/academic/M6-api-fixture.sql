@@ -8,6 +8,7 @@ CREATE TABLE public.departments (
     UNIQUE (school_id, code)
 );
 ALTER TABLE public.departments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.staff ADD COLUMN department_id uuid REFERENCES public.departments(id);
 
 CREATE TABLE public.substitutions (
     id uuid PRIMARY KEY,
@@ -29,11 +30,22 @@ CREATE TABLE public.exam_schedules (
     status text NOT NULL
 );
 CREATE TABLE public.attendance_sessions (
-    id uuid PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     teaching_assignment_id uuid NOT NULL REFERENCES public.teaching_assignments(id),
     slot_id uuid REFERENCES public.timetable_slots(id),
     session_date date NOT NULL,
-    status text NOT NULL
+    taken_by uuid REFERENCES public.profiles(id),
+    status text NOT NULL DEFAULT 'draft',
+    finalized_at timestamptz,
+    UNIQUE (teaching_assignment_id, session_date, slot_id)
+);
+CREATE TABLE public.attendance_records (
+    session_id uuid NOT NULL REFERENCES public.attendance_sessions(id),
+    student_id uuid NOT NULL REFERENCES public.students(id),
+    status text NOT NULL,
+    note text,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (session_id, student_id)
 );
 CREATE TABLE public.workflow_requests (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -53,6 +65,7 @@ CREATE TABLE public.workflow_requests (
 CREATE TABLE public.schedule_change_requests (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     school_id uuid NOT NULL REFERENCES public.schools(id),
+    requester_id uuid REFERENCES public.profiles(id),
     slot_id uuid REFERENCES public.timetable_slots(id),
     proposed_date date,
     request_type text NOT NULL,
@@ -83,12 +96,19 @@ CREATE TABLE public.assessments (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     teaching_assignment_id uuid NOT NULL REFERENCES public.teaching_assignments(id),
     name text NOT NULL,
-    assessed_on date
+    kind text NOT NULL DEFAULT 'regular',
+    assessed_on date,
+    max_score numeric NOT NULL DEFAULT 10,
+    weight numeric NOT NULL DEFAULT 1,
+    status text NOT NULL DEFAULT 'open'
 );
 CREATE TABLE public.grades (
     assessment_id uuid NOT NULL REFERENCES public.assessments(id),
     student_id uuid NOT NULL REFERENCES public.students(id),
     score numeric,
+    feedback text,
+    entered_by uuid REFERENCES public.profiles(id),
+    updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (assessment_id, student_id)
 );
 CREATE TABLE public.guardians (
@@ -99,7 +119,19 @@ CREATE TABLE public.guardians (
 CREATE TABLE public.student_guardians (
     student_id uuid NOT NULL REFERENCES public.students(id),
     guardian_id uuid NOT NULL REFERENCES public.guardians(id),
+    relationship text NOT NULL CHECK (relationship IN ('mother', 'father', 'guardian', 'other')),
+    is_primary boolean NOT NULL DEFAULT false,
     can_view_academics boolean NOT NULL,
     verified_at timestamptz,
     PRIMARY KEY (student_id, guardian_id)
+);
+CREATE TABLE public.notifications (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    title text NOT NULL,
+    message text NOT NULL,
+    kind text NOT NULL DEFAULT 'info',
+    payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+    read_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now()
 );

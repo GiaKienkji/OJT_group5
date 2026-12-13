@@ -58,12 +58,13 @@ export const ManagementRoutes: React.FC = () => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const handleNavigate = (tab: string, id?: string) => {
+  const handleNavigate = (tab: string, id?: string, query?: URLSearchParams) => {
     setCurrentTab(tab);
     setTargetId(id);
 
-    const targetUrl = tabToPathMap[tab] || '/management/dashboard';
-    if (window.location.pathname !== targetUrl) {
+    const path = tabToPathMap[tab] || '/management/dashboard';
+    const targetUrl = query ? `${path}?${query}` : path;
+    if (window.location.pathname + window.location.search !== targetUrl) {
       window.history.pushState(null, '', targetUrl);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -126,7 +127,7 @@ export const ManagementRoutes: React.FC = () => {
 
     switch (currentTab) {
       case 'approvals':
-        return <ApprovalCenterPage initialRequestId={targetId} />;
+        return <ApprovalCenterPage initialRequestId={targetId} onOpenTimetable={query => handleNavigate('timetables', undefined, query)} />;
       case 'timetables':
         return <TimetablesPage />;
       case 'adjustments':

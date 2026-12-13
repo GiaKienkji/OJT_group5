@@ -89,7 +89,7 @@ INSERT INTO public.staff (id, school_id, user_id, employee_code, full_name, kind
 SELECT pg_temp.tv2_id('staff-' || key), pg_temp.tv2_id('school'), pg_temp.tv2_id(key), upper(key), full_name, 'teacher'
 FROM tv2_accounts WHERE role_code = 'teacher'
 ON CONFLICT (id) DO NOTHING;
-INSERT INTO public.subjects (id, school_id, code, name)
+INSERT INTO public.subjects (id, school_id, subject_code, subject_name)
 VALUES (pg_temp.tv2_id('math'), pg_temp.tv2_id('school'), 'TV2-TOAN', 'Toán Demo'),
        (pg_temp.tv2_id('literature'), pg_temp.tv2_id('school'), 'TV2-VAN', 'Văn Demo')
 ON CONFLICT (id) DO NOTHING;

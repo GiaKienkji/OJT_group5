@@ -13,7 +13,7 @@ type Slot = EntryInput & {
   id: string; classId: string; classCode: string; staffId: string; teacherName: string;
   subjectName: string; roomCode: string; startsAt: string; endsAt: string;
 };
-type Detail = { version: Version; items: Slot[] };
+type Detail = { version: Version; items: Slot[]; rejectionReason?: string | null };
 type Options = {
   assignments: { id: string; classId: string; classCode: string; subjectName: string; teacherName: string }[];
   rooms: { id: string; code: string }[];
@@ -52,6 +52,7 @@ export function TimetablesPage() {
   const [suggestions, setSuggestions] = useState<{ suggestions: Suggestion[]; excluded: { reason: string; count: number }[];
     filledAssignments: number; remainingPeriods: number; workloadConfigured: boolean } | null>(null);
   const [effectiveFrom, setEffectiveFrom] = useState('');
+  const [rejectionReason, setRejectionReason] = useState('');
   const [filter, setFilter] = useState(() => {
     const classId = new URLSearchParams(window.location.search).get('classId');
     return classId ? `class:${classId}` : '';
@@ -145,7 +146,7 @@ export function TimetablesPage() {
 
   function clearVersion(id: string) {
     setVersionId(id); setDetail(null); setEntry(null); setChecked(null); setSuggestions(null);
-    setNotice(''); setError(''); setEffectiveFrom(''); setHighlight(''); setHighlightedAssignment('');
+    setNotice(''); setError(''); setEffectiveFrom(''); setRejectionReason(''); setHighlight(''); setHighlightedAssignment('');
   }
 
   async function action<T>(run: () => Promise<T>, apply: (data: T) => void) {
@@ -208,7 +209,8 @@ export function TimetablesPage() {
 
   function changeVersion(operation: 'submit' | 'approve' | 'reject' | 'publish', caption: string) {
     if (!detail) return;
-    const input = { revision: detail.version.revision, effectiveFrom: effectiveFrom || undefined };
+    const input = { revision: detail.version.revision, effectiveFrom: effectiveFrom || undefined,
+      reason: operation === 'reject' ? rejectionReason.trim() : undefined };
     void action(() => requestDetail(`timetables/${versionId}/${operation}?${scope}`, 'POST', input), data => {
       replaceDetail(data);
       setRefresh(value => value + 1);
@@ -340,8 +342,13 @@ export function TimetablesPage() {
         {editable && <button className={field} disabled={busy} onClick={() => changeVersion('submit', 'Đã gửi duyệt.')}>Gửi duyệt</button>}
         {underReview && canApprove && !author && <>
           {!approved && <button className={field} disabled={busy} onClick={() => changeVersion('approve', 'Đã duyệt phiên bản.')}>Duyệt</button>}
-          <button className={field} disabled={busy} onClick={() => changeVersion('reject', 'Đã trả về bản nháp.')}>Trả về bản nháp</button>
+          {!approved && <label className="grid gap-1">Lý do từ chối
+            <input className={field} value={rejectionReason} maxLength={1000} onChange={event => setRejectionReason(event.target.value)} />
+          </label>}
+          {!approved && <button className={field} disabled={busy || !rejectionReason.trim()}
+            onClick={() => changeVersion('reject', 'Đã trả về bản nháp.')}>Trả về bản nháp</button>}
         </>}
+        {detail.rejectionReason && <p>Lý do trả về gần nhất · {detail.rejectionReason}</p>}
         {approved && <p className="pb-2">Đã duyệt nội dung phiên bản.</p>}
         {approved && canPublish && <>
           <label className="grid gap-1">Ngày bắt đầu hiệu lực

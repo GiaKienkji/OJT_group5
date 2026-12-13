@@ -59,7 +59,7 @@ public sealed partial class DepartmentTeachingController
 
         var rows = await db.Database.SqlQuery<GradeProgress>($"""
             SELECT ta.id AS "AssignmentId", st.full_name AS "TeacherName", c.name AS "ClassName",
-                   s.name AS "SubjectName", count(DISTINCT a.id)::integer AS "Assessments",
+                   s.subject_name AS "SubjectName", count(DISTINCT a.id)::integer AS "Assessments",
                    count(g.score)::integer AS "EnteredScores",
                    round(avg(g.score / NULLIF(a.max_score, 0) * 10), 2) AS "MeanOutOfTen"
             FROM public.teaching_assignments ta
@@ -69,7 +69,7 @@ public sealed partial class DepartmentTeachingController
             LEFT JOIN public.assessments a ON a.teaching_assignment_id = ta.id
             LEFT JOIN public.grades g ON g.assessment_id = a.id
             WHERE st.department_id = {departmentId} AND ta.status = 'active'
-            GROUP BY ta.id, st.full_name, c.name, s.name
+            GROUP BY ta.id, st.full_name, c.name, s.subject_name
             """).OrderBy(row => row.TeacherName).ThenBy(row => row.ClassName).ToListAsync(ct);
         if (!csv) return Ok(rows);
 

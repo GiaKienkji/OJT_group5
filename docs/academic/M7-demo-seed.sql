@@ -41,7 +41,7 @@ ON CONFLICT (code) DO NOTHING;
 INSERT INTO public.permissions (code, description)
 SELECT code, code FROM unnest(ARRAY['academic.manage', 'classes.manage', 'students.manage', 'subjects.manage',
     'teaching_assignments.manage', 'homeroom.assign', 'timetables.draft', 'timetables.approve', 'timetables.publish',
-    'scheduling.manage', 'scheduling.approve', 'exams.manage', 'teaching_schedule.view', 'student_timetable.view', 'parent_academics.view']) AS p(code)
+    'scheduling.manage', 'scheduling.approve', 'workflow.approve', 'exams.manage', 'teaching_schedule.view', 'student_timetable.view', 'parent_academics.view']) AS p(code)
 ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO public.role_permissions (role_code, permission_code)
@@ -50,6 +50,7 @@ SELECT 'academic_affairs', code FROM unnest(ARRAY['academic.manage', 'classes.ma
     'exams.manage']) AS p(code)
 UNION ALL SELECT 'school_management', 'timetables.approve'
 UNION ALL SELECT 'school_management', 'scheduling.approve'
+UNION ALL SELECT 'school_management', 'workflow.approve'
 UNION ALL SELECT 'school_management', 'academic.manage'
 UNION ALL SELECT 'teacher', 'teaching_schedule.view'
 UNION ALL SELECT 'student', 'student_timetable.view'
@@ -103,5 +104,35 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.period_definitions (id, school_id, period_no, starts_at, ends_at)
 VALUES ('60760000-0000-0000-0000-000000000051', '60760000-0000-0000-0000-000000000001', 1, '07:00', '08:00'),
        ('60760000-0000-0000-0000-000000000052', '60760000-0000-0000-0000-000000000001', 2, '07:30', '08:30')
+ON CONFLICT (id) DO NOTHING;
+
+-- An independent class with a complete set of FK-linked demo records.
+INSERT INTO public.classes (id, school_id, academic_year_id, grade_level_id, code, name, capacity)
+VALUES ('60760000-0000-0000-0000-000000000061', '60760000-0000-0000-0000-000000000001',
+        '60760000-0000-0000-0000-000000000020', '60760000-0000-0000-0000-000000000030',
+        'TV2-SEED', 'Lớp mẫu Giáo vụ', 30)
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.students (id, school_id, student_code, full_name)
+VALUES ('60760000-0000-0000-0000-000000000062', '60760000-0000-0000-0000-000000000001',
+        'TV2-HS-MAU', 'Học sinh dữ liệu mẫu')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.subjects (id, school_id, subject_code, subject_name)
+VALUES ('60760000-0000-0000-0000-000000000063', '60760000-0000-0000-0000-000000000001',
+        'TV2-MON-MAU', 'Môn học dữ liệu mẫu')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.academic_class_subjects (class_id, semester_id, subject_id, weekly_periods)
+SELECT c.id, t.id, s.id, 1
+FROM public.classes c JOIN public.semesters t ON t.academic_year_id = c.academic_year_id
+JOIN public.subjects s ON s.school_id = c.school_id
+WHERE c.id = '60760000-0000-0000-0000-000000000061'
+  AND t.id = '60760000-0000-0000-0000-000000000022' AND s.subject_code = 'TV2-MON-MAU'
+ON CONFLICT DO NOTHING;
+INSERT INTO public.teaching_assignments (id, class_id, semester_id, subject_id, staff_id, weekly_periods, status)
+SELECT '60760000-0000-0000-0000-000000000064', curriculum.class_id, curriculum.semester_id,
+       curriculum.subject_id, st.id, 1, 'active'
+FROM public.academic_class_subjects curriculum
+JOIN public.staff st ON st.school_id = '60760000-0000-0000-0000-000000000001' AND st.employee_code = 'GVDEMO1'
+WHERE curriculum.class_id = '60760000-0000-0000-0000-000000000061'
+  AND curriculum.semester_id = '60760000-0000-0000-0000-000000000022'
 ON CONFLICT (id) DO NOTHING;
 COMMIT;

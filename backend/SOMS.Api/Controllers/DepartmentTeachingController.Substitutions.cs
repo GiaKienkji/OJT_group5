@@ -68,7 +68,7 @@ public sealed partial class DepartmentTeachingController
         db.Database.SqlQuery<DepartmentSlot>($"""
             SELECT slot.id AS "Id", ta.staff_id AS "OriginalStaffId", slot.weekday::integer AS "Weekday",
                    slot.period_id AS "PeriodId",
-                   concat(c.name, ' · ', subject.name, ' · Tiết ', p.period_no, ' · ', p.shift) AS "Label"
+                   concat(c.name, ' · ', subject.subject_name, ' · Tiết ', p.period_no, ' · ', p.shift) AS "Label"
             FROM public.timetable_slots slot
             JOIN public.timetable_versions v ON v.id = slot.version_id AND v.status = 'published'
             JOIN public.teaching_assignments ta ON ta.id = slot.teaching_assignment_id AND ta.semester_id = v.semester_id

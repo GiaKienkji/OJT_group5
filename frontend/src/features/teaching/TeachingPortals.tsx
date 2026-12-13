@@ -247,6 +247,7 @@ function TeachingClass({ id, schoolId }: { id: string; schoolId: string }) {
     const form = new FormData(event.currentTarget);
     void mutation.save(base + '/assessments', 'POST', {
       name: form.get('name'), kind: form.get('kind'), maxScore: Number(form.get('maxScore')), weight: Number(form.get('weight')),
+      assessedOn: form.get('assessedOn') || null,
     });
   }
   return <div className="grid gap-5">
@@ -266,6 +267,7 @@ function TeachingClass({ id, schoolId }: { id: string; schoolId: string }) {
         </select>
         <input className={control} aria-label="Điểm tối đa" name="maxScore" type="number" step=".01" min=".01" max="999.99" defaultValue="10" required />
         <input className={control} aria-label="Hệ số" name="weight" type="number" step=".01" min=".01" max="100" defaultValue="1" required />
+        <label>Ngày đánh giá <input className={control} name="assessedOn" type="date" /></label>
         <button className={button} disabled={mutation.busy}>Tạo cột điểm</button>
       </form>
       <Panel result={book}>{data => data.assessments.map(assessment => <details key={assessment.id}>

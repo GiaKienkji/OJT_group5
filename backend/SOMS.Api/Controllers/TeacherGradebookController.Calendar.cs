@@ -114,7 +114,7 @@ public sealed partial class TeacherGradebookController
             ORDER BY st.full_name, st.id
             """).ToListAsync(ct);
         var grades = await db.Database.SqlQuery<HomeroomGradeSummary>($"""
-            SELECT st.id AS "StudentId", st.full_name AS "Name", s.name AS "SubjectName",
+            SELECT st.id AS "StudentId", st.full_name AS "Name", s.subject_name AS "SubjectName",
                    ta.semester_id AS "SemesterId", term.name AS "SemesterName",
                    round(sum(g.score / a.max_score * 10 * a.weight) / sum(a.weight), 2) AS "MeanOutOfTen"
             FROM public.grades g
@@ -128,7 +128,7 @@ public sealed partial class TeacherGradebookController
                 WHERE e.class_id = {classId} AND e.student_id = st.id AND e.status = 'active'
             )
             GROUP BY st.id, s.id, ta.semester_id, term.name
-            ORDER BY st.full_name, term.name, s.name
+            ORDER BY st.full_name, term.name, s.subject_name
             """).ToListAsync(ct);
         return Ok(new { attendance, grades });
     }
@@ -152,7 +152,7 @@ public sealed partial class TeacherGradebookController
         var staff = await TeachingSchools().SingleOrDefaultAsync(row => row.SchoolId == schoolId, ct);
         if (staff is null) return NotFound();
         return Ok(await db.Database.SqlQuery<TeacherSubstitution>($"""
-            SELECT s.id AS "Id", s.on_date AS "Date", c.name AS "ClassName", subject.name AS "SubjectName",
+            SELECT s.id AS "Id", s.on_date AS "Date", c.name AS "ClassName", subject.subject_name AS "SubjectName",
                    p.period_no::integer AS "Period", p.shift AS "Shift", s.status AS "Status",
                    (to_jsonb(s) ->> 'tv3_acknowledged_at')::timestamptz AS "AcknowledgedAt"
             FROM public.substitutions s

@@ -80,6 +80,8 @@ export function AcademicReportsPage() {
       const query = new URLSearchParams({ schoolId });
       for (const [key, value] of data) if (value) query.set(key, String(value));
       const progressQuery = new URLSearchParams(query);
+      const year = initialScope.get('academicYearId');
+      if (year && !semesterId && !classId) progressQuery.set('academicYearId', year);
       progressQuery.delete('teacherId');
       try {
         const [progress, schedule] = await Promise.all([
@@ -89,8 +91,8 @@ export function AcademicReportsPage() {
       } catch (err) { setError((err as Error).message); }
       finally { setBusy(false); }
     }}>
-      <label className="grid gap-1">Từ ngày <input className={field} required type="date" name="from" defaultValue={today} /></label>
-      <label className="grid gap-1">Đến ngày <input className={field} required type="date" name="to" defaultValue={today} /></label>
+      <label className="grid gap-1">Từ ngày <input className={field} required type="date" name="from" defaultValue={initialScope.get('from') ?? today} /></label>
+      <label className="grid gap-1">Đến ngày <input className={field} required type="date" name="to" defaultValue={initialScope.get('to') ?? today} /></label>
       <label className="grid min-w-32 gap-1">Học kỳ
         <select className={field} name="semesterId" value={semesterId} onChange={e => chooseSemester(e.target.value)}>
           <option value="">Tất cả</option>{semesters.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}

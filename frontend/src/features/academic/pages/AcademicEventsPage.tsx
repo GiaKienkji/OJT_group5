@@ -144,6 +144,7 @@ function Exams({ school }: { school: SchoolDay }) {
     <div className="flex flex-wrap items-end gap-3">
       <label className="grid gap-1">Học kỳ kiểm tra<select className={field} value={semesterId} disabled={busy} onChange={event => {
         const year = semesters.find(item => item.id === semesterId)?.academicYearId;
+        if (event.target.value === semesterId) return;
         const next = semesters.find(item => item.id === event.target.value);
         if (next?.academicYearId !== year) setClassFilter('');
         setSemesterId(event.target.value); setResources(null); setItems([]); setEdit(null); setNotice(''); setStatusFilter('');

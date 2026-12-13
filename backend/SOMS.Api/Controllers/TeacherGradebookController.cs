@@ -11,7 +11,7 @@ namespace SOMS.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/teacher")]
-public sealed partial class TeacherGradebookController(SomsDbContext db) : ControllerBase
+public sealed partial class TeacherGradebookController(SomsDbContext db, TimeProvider clock) : ControllerBase
 {
     private Guid ActorId => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
         ? id : Guid.Empty;
@@ -20,7 +20,7 @@ public sealed partial class TeacherGradebookController(SomsDbContext db) : Contr
     {
         return db.Database.SqlQuery<TeacherAssignment>($"""
             SELECT a.id AS "Id", c.id AS "ClassId", c.name AS "ClassName",
-                   s.name AS "SubjectName", a.semester_id AS "SemesterId", c.school_id AS "SchoolId"
+                   s.subject_name AS "SubjectName", a.semester_id AS "SemesterId", c.school_id AS "SchoolId"
             FROM public.teaching_assignments a
             JOIN public.staff st ON st.id = a.staff_id
             JOIN public.classes c ON c.id = a.class_id AND c.school_id = st.school_id
