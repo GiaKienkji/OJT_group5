@@ -44,12 +44,16 @@ CREATE TABLE public.student_notes (
 CREATE TABLE public.conversations (id uuid PRIMARY KEY, school_id uuid, student_id uuid);
 CREATE TABLE public.conversation_members (conversation_id uuid REFERENCES public.conversations, user_id uuid, PRIMARY KEY(conversation_id, user_id));
 CREATE TABLE public.messages (id uuid PRIMARY KEY, conversation_id uuid REFERENCES public.conversations, sender_id uuid, body text, sent_at timestamptz DEFAULT now(), deleted_at timestamptz);
-CREATE TABLE public.workflow_requests (id uuid PRIMARY KEY, school_id uuid, requester_id uuid, request_type text, subject text, description text, staff_id uuid, status text, submitted_at timestamptz, starts_on date, ends_on date);
+CREATE TABLE public.workflow_requests (id uuid PRIMARY KEY, school_id uuid, requester_id uuid, request_type text, subject text, description text, staff_id uuid, student_id uuid, status text, submitted_at timestamptz, starts_on date, ends_on date, updated_at timestamptz, decided_at timestamptz);
 CREATE TABLE public.workflow_events (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(), request_id uuid REFERENCES public.workflow_requests,
     actor_id uuid, event_type text, old_status text, new_status text, note text
 );
-CREATE TABLE public.approval_steps (request_id uuid REFERENCES public.workflow_requests, step_no integer, assigned_role_code text, status text);
+CREATE TABLE public.approval_steps (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), request_id uuid REFERENCES public.workflow_requests,
+    step_no integer, assigned_role_code text, assigned_user_id uuid, status text, acted_by uuid,
+    acted_at timestamptz, comment text, UNIQUE (request_id, step_no)
+);
 CREATE TABLE public.meetings (id uuid PRIMARY KEY, school_id uuid, class_id uuid, department_id uuid, title text, starts_at timestamptz, ends_at timestamptz, organizer_id uuid, location text);
 CREATE TABLE public.meeting_rsvps (meeting_id uuid REFERENCES public.meetings, user_id uuid, response text DEFAULT 'pending', responded_at timestamptz, PRIMARY KEY (meeting_id, user_id));
 CREATE TABLE public.notifications (

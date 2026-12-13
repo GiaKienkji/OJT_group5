@@ -193,6 +193,31 @@ public sealed class Tv3PostgresTests
             Assert.Contains(new ClassNote(Student, "support", "Fixture support note"), classNotes);
             Assert.Contains(new ClassNote(Student, "behavior", "Fixture behavior note"), classNotes);
 
+            var leaveRequestId = Guid.NewGuid();
+            await Execute(postgres, $"""
+                INSERT INTO public.workflow_requests
+                    (id, school_id, requester_id, request_type, subject, student_id, status, submitted_at)
+                VALUES ('{leaveRequestId}', '{School}', '{Parent}', 'student_leave', 'Fixture student leave', '{Student}', 'submitted', now());
+                INSERT INTO public.approval_steps (request_id, step_no, assigned_role_code, assigned_user_id, status)
+                VALUES ('{leaveRequestId}', 1, 'teacher', '{Teacher}', 'pending');
+                """);
+            var homeroomLeaves = homeroomPath + "/leave-requests";
+            var leaveDecision = homeroomLeaves + $"/{leaveRequestId}/decision";
+            Assert.Equal(leaveRequestId, Assert.Single((await teacher.GetFromJsonAsync<Identifier[]>(homeroomLeaves))!).Id);
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PutAsJsonAsync(leaveDecision, new { decision = "approved" })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PutAsJsonAsync(leaveDecision, new { decision = "pending" })).StatusCode);
+            var acceptedLeave = await teacher.PutAsJsonAsync(leaveDecision, new { decision = "approved", comment = "Fixture evidence reviewed" });
+            Assert.Equal(HttpStatusCode.OK, acceptedLeave.StatusCode);
+            Assert.Equal("approved", (await acceptedLeave.Content.ReadFromJsonAsync<LeaveDecisionResult>())!.Status);
+            Assert.Equal(HttpStatusCode.Conflict, (await teacher.PutAsJsonAsync(leaveDecision, new { decision = "rejected" })).StatusCode);
+            await using var auditedLeave = new NpgsqlCommand("""
+                SELECT actor_id FROM public.workflow_events
+                WHERE request_id = @request AND old_status = 'submitted' AND new_status = 'approved'
+                  AND note = 'Fixture evidence reviewed'
+                """, postgres);
+            auditedLeave.Parameters.AddWithValue("request", leaveRequestId);
+            Assert.Equal(Teacher, (Guid)(await auditedLeave.ExecuteScalarAsync())!);
+
             var noticePath = homeroomPath + "/notifications";
             var familyNotice = new { title = "Fixture homeroom notice", message = "Notice for verified guardian" };
             Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PostAsJsonAsync(noticePath, familyNotice)).StatusCode);
@@ -464,6 +489,7 @@ public sealed class Tv3PostgresTests
     public sealed record GradebookRoster(Identifier[] Roster);
     public sealed record HomeroomProfile(Guid Id, string Code, string Status);
     public sealed record NoticeRecipients(int Recipients);
+    public sealed record LeaveDecisionResult(string Status);
     public sealed record FamilyNotice(Guid Id, string Title, DateTimeOffset? ReadAt);
     public sealed record ClassNote(Guid StudentId, string Kind, string Body);
     public sealed record DepartmentMeeting(int Invited);
