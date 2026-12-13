@@ -98,6 +98,24 @@ export const ParentAttendancePage: React.FC = () => {
     e.preventDefault();
     if (!selectedChild || !formReason.trim()) return;
 
+    const effectiveEndDate = formEndDate || formStartDate;
+    if (formStartDate && effectiveEndDate && effectiveEndDate < formStartDate) {
+      studentToast('Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu nghỉ học.', 'warning');
+      return;
+    }
+
+    if (formAttachmentFile) {
+      if (formAttachmentFile.size > 5 * 1024 * 1024) {
+        studentToast('Tệp minh chứng vượt quá giới hạn tối đa 5MB.', 'warning');
+        return;
+      }
+      const lowerName = formAttachmentFile.name.toLowerCase();
+      if (!/\.(pdf|jpg|jpeg|png|webp)$/.test(lowerName)) {
+        studentToast('Chỉ hỗ trợ định dạng tệp PDF, JPG, PNG hoặc WEBP.', 'warning');
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     try {
       // Format start and end dates to DD/MM/YYYY
@@ -140,6 +158,21 @@ export const ParentAttendancePage: React.FC = () => {
   };
 
   const [isConfirmingLeave, setIsConfirmingLeave] = useState(false);
+  const [isCancellingLeave, setIsCancellingLeave] = useState(false);
+
+  const handleCancelLeaveRequest = async (requestId: string) => {
+    setIsCancellingLeave(true);
+    try {
+      const updated = await parentApi.cancelLeaveRequest(requestId);
+      setLeaveRequests(prev => prev.map(r => r.id === requestId ? updated : r));
+      setSelectedLeaveDetail(updated);
+      studentToast('Đã hủy đơn xin nghỉ học.', 'success');
+    } catch (err: any) {
+      studentToast(err?.message || 'Không thể hủy đơn xin nghỉ học.', 'error');
+    } finally {
+      setIsCancellingLeave(false);
+    }
+  };
 
   const handleConfirmLeaveByParent = async (requestId: string) => {
     setIsConfirmingLeave(true);
@@ -1160,6 +1193,11 @@ export const ParentAttendancePage: React.FC = () => {
                       Từ chối
                     </span>
                   )}
+                  {selectedLeaveDetail.status === 'cancelled' && (
+                    <span className="px-2.5 py-0.5 rounded-full font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                      Đã hủy
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1204,6 +1242,19 @@ export const ParentAttendancePage: React.FC = () => {
                 <div className="flex items-center gap-1.5 text-xs text-emerald-700 font-bold bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>Phụ huynh đã ký xác nhận trực tuyến {selectedLeaveDetail.confirmedAt ? `(${selectedLeaveDetail.confirmedAt})` : ''}</span>
+                </div>
+              )}
+
+              {(selectedLeaveDetail.status === 'pending' || selectedLeaveDetail.status === 'submitted') && (
+                <div className="flex justify-end pt-1">
+                  <button
+                    type="button"
+                    disabled={isCancellingLeave}
+                    onClick={() => handleCancelLeaveRequest(selectedLeaveDetail.id)}
+                    className="px-3.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    {isCancellingLeave ? 'Đang hủy...' : 'Hủy đơn xin nghỉ'}
+                  </button>
                 </div>
               )}
 

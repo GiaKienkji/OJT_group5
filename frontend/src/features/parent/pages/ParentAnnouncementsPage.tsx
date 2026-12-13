@@ -191,7 +191,7 @@ export const ParentAnnouncementsPage: React.FC = () => {
         @media print{.no-print{display:none;}}
       </style></head><body>
       <div class="hdr">
-        <div><strong>TRƯỜNG THPT CHUYÊN “HỌC LẠI”</strong><br><small>Hệ thống SOMS – Cổng Phụ huynh</small></div>
+        <div><strong>HỆ THỐNG QUẢN LÝ TRƯỜNG HỌC SOMS</strong><br><small>Cổng thông tin Phụ huynh</small></div>
         <button class="no-print" onclick="window.print()" style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">🖨️ In / Lưu PDF</button>
       </div>
       <h1>${esc(item.title)}</h1>
@@ -235,8 +235,12 @@ export const ParentAnnouncementsPage: React.FC = () => {
         const todayVi = now.toLocaleDateString('vi-VN');
         if (!pubLower.includes('hôm nay') && !pubLower.includes(todayVi)) return false;
       } else if (filterTime === 'this_week') {
-        if (!pubLower.includes('hôm nay') && !pubLower.includes('hôm qua') && !pubLower.includes(curMonthStr) && !pubLower.includes(curMonthNoPad)) {
-          return false;
+        if (!pubLower.includes('hôm nay') && !pubLower.includes('hôm qua')) {
+          const match = a.publishedAt.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+          if (!match) return false;
+          const d = new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]));
+          const diffDays = (now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24);
+          if (diffDays < -1 || diffDays > 7) return false;
         }
       } else if (filterTime === 'this_month') {
         if (!pubLower.includes('hôm nay') && !pubLower.includes('hôm qua') && !pubLower.includes(curMonthStr) && !pubLower.includes(curMonthNoPad)) {
@@ -383,7 +387,7 @@ export const ParentAnnouncementsPage: React.FC = () => {
                   <option value="all">Thời gian: Tất cả</option>
                   <option value="today">Hôm nay</option>
                   <option value="this_week">Tuần này</option>
-                  <option value="this_month">Tháng 11/2026</option>
+                  <option value="this_month">Tháng này</option>
                 </select>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>

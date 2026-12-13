@@ -19,7 +19,7 @@ const ParentLayoutContent: React.FC<ParentLayoutProps> = ({
   currentRoute,
   onNavigate,
   children,
-  unreadCount = 1
+  unreadCount = 0
 }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -37,7 +37,7 @@ const ParentLayoutContent: React.FC<ParentLayoutProps> = ({
     const syncUnread = async () => {
       try {
         const list = await parentApi.getAnnouncements(selectedChild?.studentId);
-        if (mounted && list.length > 0) {
+        if (mounted) {
           setLiveUnreadCount(list.filter((a) => !a.isRead).length);
         }
       } catch {

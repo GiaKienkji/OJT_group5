@@ -3,13 +3,18 @@ import { StudentLayout } from '../layouts/StudentLayout';
 import { StudentAnnouncementsProvider } from '../context/StudentAnnouncementsContext';
 import { StudentDashboardPage } from '../pages/StudentDashboardPage';
 import { StudentProfilePage } from '../pages/StudentProfilePage';
-import { PublishedSchedulePage } from '../../academic/pages/PublishedSchedulePage';
+import { StudentTimetablePage } from '../pages/StudentTimetablePage';
 import { StudentAttendancePage } from '../pages/StudentAttendancePage';
 import { StudentGradesPage } from '../pages/StudentGradesPage';
+import { StudentExamsPage } from '../pages/StudentExamsPage';
 import { StudentAnnouncementsPage } from '../pages/StudentAnnouncementsPage';
 import { StudentFeesPage } from '../pages/StudentFeesPage';
 import { StudentProceduresPage } from '../pages/StudentProceduresPage';
 import { StudentSupportPage } from '../pages/StudentSupportPage';
+import { StudentAssignmentsPage } from '../pages/StudentAssignmentsPage';
+import { StudentMaterialsPage } from '../pages/StudentMaterialsPage';
+import { StudentMessagesPage } from '../pages/StudentMessagesPage';
+import { StudentClubsPage } from '../pages/StudentClubsPage';
 import { useAuth } from '../../../context/AuthContext';
 import { ShieldAlert } from 'lucide-react';
 
@@ -92,7 +97,13 @@ export const StudentRoutes: React.FC = () => {
         return <StudentProfilePage />;
 
       case '/student/timetable':
-        return <PublishedSchedulePage />;
+        return <StudentTimetablePage />;
+
+      case '/student/assignments':
+        return <StudentAssignmentsPage />;
+
+      case '/student/materials':
+        return <StudentMaterialsPage />;
 
       case '/student/attendance':
         return <StudentAttendancePage />;
@@ -101,10 +112,16 @@ export const StudentRoutes: React.FC = () => {
         return <StudentGradesPage />;
 
       case '/student/exams':
-        return <PublishedSchedulePage key="student-exams" examsOnly />;
+        return <StudentExamsPage />;
 
       case '/student/announcements':
         return <StudentAnnouncementsPage />;
+
+      case '/student/messages':
+        return <StudentMessagesPage />;
+
+      case '/student/clubs':
+        return <StudentClubsPage />;
 
       case '/student/fees':
         return <StudentFeesPage />;

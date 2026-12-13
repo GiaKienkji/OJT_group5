@@ -428,7 +428,7 @@ export interface ParentLeaveRequest {
   totalDays: number;
   reason: string;
   attachmentUrl?: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'submitted' | 'approved' | 'rejected' | 'cancelled';
   statusTextVi: string;
   createdAt: string;
   decidedAt?: string;

@@ -2992,6 +2992,95 @@ public class ParentPortalService : IParentPortalService
         };
     }
 
+    public async Task<(bool Success, string? Error, ParentLeaveRequestDto? Request)> CancelLeaveRequestAsync(
+        Guid userId,
+        string requestId,
+        CancellationToken ct = default)
+    {
+        if (userId == Guid.Empty || string.IsNullOrWhiteSpace(requestId))
+        {
+            return (false, "NOT_FOUND", null);
+        }
+
+        var linkedChildren = await GetLinkedChildrenAsync(userId, ct);
+        var linkedIds = linkedChildren.Select(c => c.StudentId).ToHashSet();
+
+        lock (_inMemoryLeaveRequests)
+        {
+            var existing = _inMemoryLeaveRequests.FirstOrDefault(r => string.Equals(r.Id.ToString(), requestId.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (existing != null)
+            {
+                if (existing.StudentId != Guid.Empty && !linkedIds.Contains(existing.StudentId))
+                {
+                    return (false, "FORBIDDEN", null);
+                }
+
+                var st = existing.Status?.Trim().ToLowerInvariant() ?? string.Empty;
+                if (st is not ("pending" or "submitted"))
+                {
+                    return (false, "INVALID_STATUS", existing);
+                }
+
+                existing.Status = "cancelled";
+                existing.StatusTextVi = "Đã hủy";
+                existing.ResponseNote = "Phụ huynh đã hủy đơn xin nghỉ học.";
+                return (true, null, existing);
+            }
+        }
+
+        if (Guid.TryParse(requestId.Trim(), out var reqGuid))
+        {
+            try
+            {
+                var conn = _dbContext.Database.GetDbConnection();
+                if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+                await using var checkCmd = conn.CreateCommand();
+                checkCmd.CommandText = "SELECT student_id, status FROM public.student_leave_requests WHERE id = @id LIMIT 1;";
+                var pId = checkCmd.CreateParameter(); pId.ParameterName = "id"; pId.Value = reqGuid; checkCmd.Parameters.Add(pId);
+
+                Guid dbStudentId = Guid.Empty;
+                string? dbStatus = null;
+                await using (var rdr = await checkCmd.ExecuteReaderAsync(ct))
+                {
+                    if (await rdr.ReadAsync(ct))
+                    {
+                        dbStudentId = !rdr.IsDBNull(0) ? rdr.GetGuid(0) : Guid.Empty;
+                        dbStatus = !rdr.IsDBNull(1) ? rdr.GetString(1) : string.Empty;
+                    }
+                }
+
+                if (dbStatus == null) return (false, "NOT_FOUND", null);
+                if (dbStudentId != Guid.Empty && !linkedIds.Contains(dbStudentId)) return (false, "FORBIDDEN", null);
+
+                var normalized = dbStatus.Trim().ToLowerInvariant();
+                if (normalized is not ("pending" or "submitted"))
+                {
+                    return (false, "INVALID_STATUS", null);
+                }
+
+                await using var updCmd = conn.CreateCommand();
+                updCmd.CommandText = "UPDATE public.student_leave_requests SET status = 'cancelled', status_text_vi = 'Đã hủy' WHERE id = @id;";
+                var pUpdId = updCmd.CreateParameter(); pUpdId.ParameterName = "id"; pUpdId.Value = reqGuid; updCmd.Parameters.Add(pUpdId);
+                await updCmd.ExecuteNonQueryAsync(ct);
+
+                return (true, null, new ParentLeaveRequestDto
+                {
+                    Id = reqGuid,
+                    StudentId = dbStudentId,
+                    Status = "cancelled",
+                    StatusTextVi = "Đã hủy"
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to cancel leave request {RequestId} in DB.", requestId);
+            }
+        }
+
+        return (false, "NOT_FOUND", null);
+    }
+
     private static List<ParentProcedureTimelineStepDto> BuildProcedureTimeline(
         string createdAtFormatted,
         bool requiresConfirm,

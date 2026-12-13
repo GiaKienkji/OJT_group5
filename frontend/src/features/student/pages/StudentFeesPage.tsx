@@ -36,6 +36,7 @@ import {
   Download
 } from 'lucide-react';
 import { studentApi } from '../services/studentApi';
+import { useStudentProfile } from '../hooks/useStudentProfile';
 import { studentToast } from '../components/StudentFeedbackHost';
 import { CreatePaymentResponse, StudentFeeExemptionRequest, CreateFeeExemptionInput } from '../types/student.types';
 
@@ -74,6 +75,9 @@ export const StudentFeesPage: React.FC = () => {
   // Modals state
   const [selectedFeeForPayment, setSelectedFeeForPayment] = useState<FeeItemView | null>(null);
   const [selectedFeeForReceipt, setSelectedFeeForReceipt] = useState<FeeItemView | null>(null);
+  const { profile: studentProfile } = useStudentProfile();
+  const receiptStudentName = studentProfile?.fullName || 'Học sinh';
+  const receiptStudentMeta = `${studentProfile?.studentCode || '—'}${studentProfile?.className ? ` – Lớp ${studentProfile.className}` : ''}`;
   const [selectedNotice, setSelectedNotice] = useState<RelatedNotice | null>(null);
   const [showPaymentGuideModal, setShowPaymentGuideModal] = useState<boolean>(false);
   const [showReceiptTemplateModal, setShowReceiptTemplateModal] = useState<boolean>(false);
@@ -1481,11 +1485,11 @@ export const StudentFeesPage: React.FC = () => {
               </div>
               <div className="flex items-center justify-between py-1 border-b border-slate-50">
                 <span className="text-slate-400">Họ và tên học sinh:</span>
-                <span className="font-bold text-slate-900">Nguyễn Minh Anh</span>
+                <span className="font-bold text-slate-900">{receiptStudentName}</span>
               </div>
               <div className="flex items-center justify-between py-1 border-b border-slate-50">
                 <span className="text-slate-400">Mã số học sinh / Lớp:</span>
-                <span className="font-mono font-bold text-slate-900">HS230145 – Lớp 11A1</span>
+                <span className="font-mono font-bold text-slate-900">{receiptStudentMeta}</span>
               </div>
               <div className="flex items-center justify-between py-1 border-b border-slate-50">
                 <span className="text-slate-400">Khoản thu:</span>

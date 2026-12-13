@@ -335,9 +335,15 @@ export const StudentSupportPage: React.FC<StudentSupportPageProps> = ({ onNaviga
 
     setIsSendingReply(true);
     try {
+      let uploadedFileName: string | undefined;
+      if (replyAttachment) {
+        const uploaded = await studentApi.uploadFile(replyAttachment, 'support');
+        uploadedFileName = uploaded.fileName || replyAttachment.name;
+      }
+
       const newMsg = await studentApi.addSupportRequestMessage(selectedTicket.id, {
         message: replyText.trim(),
-        attachmentFileName: replyAttachment?.name
+        attachmentFileName: uploadedFileName
       });
 
       const updatedMessages = [...(selectedTicket.messages || []), newMsg];
@@ -353,26 +359,8 @@ export const StudentSupportPage: React.FC<StudentSupportPageProps> = ({ onNaviga
       setReplyText('');
       setReplyAttachment(null);
       showToast('Đã gửi phản hồi vào tiến trình trao đổi!');
-    } catch {
-      // Local optimistic fallback
-      const fallbackMsg = {
-        id: 'msg-' + Date.now(),
-        senderRole: 'student',
-        senderName: 'Nguyễn Minh Anh (11A1)',
-        message: replyText.trim(),
-        createdAt: new Date().toISOString(),
-        attachmentFileName: replyAttachment?.name
-      };
-      const updatedMessages = [...(selectedTicket.messages || []), fallbackMsg];
-      const updatedTicket: SupportRequest = {
-        ...selectedTicket,
-        messages: updatedMessages
-      };
-      setSelectedTicket(updatedTicket);
-      setRequests(prev => prev.map(t => t.id === updatedTicket.id ? updatedTicket : t));
-      setReplyText('');
-      setReplyAttachment(null);
-      showToast('Đã gửi phản hồi vào tiến trình trao đổi!');
+    } catch (err: any) {
+      studentToast(err?.message || 'Không thể gửi phản hồi lúc này. Vui lòng thử lại.', 'error');
     } finally {
       setIsSendingReply(false);
     }
@@ -395,24 +383,8 @@ export const StudentSupportPage: React.FC<StudentSupportPageProps> = ({ onNaviga
       setRequests(prev => prev.map(t => t.id === closed.id ? closed : t));
       setIsRatingModalOpen(false);
       showToast('Cảm ơn em đã đánh giá! Yêu cầu hỗ trợ đã được đóng hoàn tất.');
-    } catch {
-      // Local fallback
-      const updated: SupportRequest = {
-        ...selectedTicket,
-        status: 'completed',
-        statusTextVi: 'Đã hoàn tất',
-        decidedAt: new Date().toISOString(),
-        rating: {
-          ratingScore,
-          tags: selectedRatingTags,
-          feedback: ratingFeedback.trim() || undefined,
-          ratedAt: new Date().toISOString()
-        }
-      };
-      setSelectedTicket(updated);
-      setRequests(prev => prev.map(t => t.id === updated.id ? updated : t));
-      setIsRatingModalOpen(false);
-      showToast('Cảm ơn em đã đánh giá! Yêu cầu hỗ trợ đã được đóng hoàn tất.');
+    } catch (err: any) {
+      studentToast(err?.message || 'Không thể đóng và đánh giá yêu cầu lúc này. Vui lòng thử lại.', 'error');
     } finally {
       setIsSubmittingRating(false);
     }
@@ -434,26 +406,8 @@ export const StudentSupportPage: React.FC<StudentSupportPageProps> = ({ onNaviga
       setIsReopenModalOpen(false);
       setReopenReason('');
       showToast('Đã gửi yêu cầu giải thích thêm tới phòng ban phụ trách!');
-    } catch {
-      // Local fallback
-      const reopenedMsg = {
-        id: 'msg-' + Date.now(),
-        senderRole: 'student',
-        senderName: 'Nguyễn Minh Anh (11A1)',
-        message: `[Yêu cầu giải thích thêm / Mở lại phiếu]: ${reopenReason.trim()}`,
-        createdAt: new Date().toISOString()
-      };
-      const updated: SupportRequest = {
-        ...selectedTicket,
-        status: 'processing',
-        statusTextVi: 'Đang xử lý lại',
-        messages: [...(selectedTicket.messages || []), reopenedMsg]
-      };
-      setSelectedTicket(updated);
-      setRequests(prev => prev.map(t => t.id === updated.id ? updated : t));
-      setIsReopenModalOpen(false);
-      setReopenReason('');
-      showToast('Đã gửi yêu cầu giải thích thêm tới phòng ban phụ trách!');
+    } catch (err: any) {
+      studentToast(err?.message || 'Không thể mở lại yêu cầu lúc này. Vui lòng thử lại.', 'error');
     } finally {
       setIsSubmittingReopen(false);
     }
@@ -469,35 +423,24 @@ export const StudentSupportPage: React.FC<StudentSupportPageProps> = ({ onNaviga
 
     setIsSubmitting(true);
     try {
+      let uploadedFileName: string | undefined;
+      if (attachedFile) {
+        const uploaded = await studentApi.uploadFile(attachedFile, 'support');
+        uploadedFileName = uploaded.fileName || attachedFile.name;
+      }
+
       const input: CreateSupportRequestInput = {
         department: formDepartment,
         requestType: formRequestType,
         priority: formPriority,
         subject: formSubject.trim(),
         description: formDescription.trim(),
-        attachmentFileName: attachedFile ? attachedFile.name : undefined
+        attachmentFileName: uploadedFileName
       };
 
       const created = await studentApi.createSupportRequest(input);
       if (created) {
         setRequests(prev => [created, ...prev]);
-      } else {
-        // Fallback local creation
-        const newTicket: SupportRequest = {
-          id: 'ticket-' + Date.now(),
-          requestCode: `HT00${33 + requests.length - 3}`,
-          requestType: formRequestType,
-          requestTypeTextVi: formRequestType === 'exam' ? 'Lịch thi & Kiểm tra' : formRequestType === 'technical' ? 'Hệ thống & Kỹ thuật' : formRequestType === 'fee' ? 'Khoản thu & Học phí' : 'Hồ sơ cá nhân',
-          subject: formSubject.trim(),
-          description: formDescription.trim(),
-          department: formDepartment,
-          priority: formPriority,
-          status: 'processing',
-          statusTextVi: 'Đang xử lý',
-          createdAt: new Date().toISOString(),
-          attachmentFileName: attachedFile?.name
-        };
-        setRequests(prev => [newTicket, ...prev]);
       }
 
       setIsCreateModalOpen(false);
@@ -505,9 +448,8 @@ export const StudentSupportPage: React.FC<StudentSupportPageProps> = ({ onNaviga
       setFormDescription('');
       setAttachedFile(null);
       showToast('Gửi yêu cầu hỗ trợ thành công! Nhà trường sẽ phản hồi trong thời gian sớm nhất.');
-    } catch {
-      showToast('Gửi yêu cầu thành công!');
-      setIsCreateModalOpen(false);
+    } catch (err: any) {
+      studentToast(err?.message || 'Không thể gửi yêu cầu hỗ trợ lúc này. Vui lòng thử lại.', 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -620,6 +562,14 @@ export const StudentSupportPage: React.FC<StudentSupportPageProps> = ({ onNaviga
             <p className="text-slate-600 text-xs sm:text-sm mt-1 font-medium">
               Gửi yêu cầu, tra cứu hướng dẫn và nhận trợ giúp từ nhà trường.
             </p>
+            <button
+              type="button"
+              onClick={() => setIsGuideModalOpen(true)}
+              className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-blue-50 text-blue-700 border border-blue-200/80 text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Hướng dẫn sử dụng cổng SOMS</span>
+            </button>
           </div>
         </div>
 
@@ -1618,7 +1568,7 @@ export const StudentSupportPage: React.FC<StudentSupportPageProps> = ({ onNaviga
             {/* Footer */}
             <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between shrink-0">
               <span className="text-[11px] text-slate-400">
-                THPT Chuyên “Học Lại” • Cổng Hỗ trợ Học sinh
+                Hệ thống SOMS • Cổng Hỗ trợ Học sinh
               </span>
               <button
                 type="button"
@@ -2036,7 +1986,7 @@ export const StudentSupportPage: React.FC<StudentSupportPageProps> = ({ onNaviga
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-900 text-sm">Danh bạ liên hệ nhà trường</h3>
-                  <p className="text-[11px] text-slate-500">Trường THPT Chuyên “Học Lại”</p>
+                  <p className="text-[11px] text-slate-500">Văn phòng Nhà trường – Hệ thống SOMS</p>
                 </div>
               </div>
               <button

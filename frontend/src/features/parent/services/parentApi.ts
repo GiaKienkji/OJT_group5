@@ -1402,60 +1402,40 @@ export const parentApi = {
   },
 
   async createLeaveRequest(input: CreateLeaveRequestInput): Promise<ParentLeaveRequest> {
-    try {
-      const res = await fetch('/api/parent/leave-requests', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(input)
-      });
-      if (res.ok) return await res.json();
-    } catch {
-      // Fallback
+    const res = await fetch('/api/parent/leave-requests', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(input)
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData?.message || 'Không thể gửi đơn xin nghỉ học.');
     }
-    const isPrimary = input.studentId !== '22222222-2222-2222-2222-222222222222';
-    return {
-      id: String(Date.now()),
-      studentId: input.studentId,
-      studentName: isPrimary ? 'Nguyễn Minh Anh' : 'Nguyễn Hải Đăng',
-      className: isPrimary ? '11A1' : '8A2',
-      startDate: input.startDate,
-      endDate: input.endDate,
-      totalDays: 1,
-      reason: input.reason,
-      attachmentUrl: input.attachmentUrl,
-      status: 'pending',
-      statusTextVi: 'Chờ duyệt',
-      createdAt: 'Vừa xong',
-      responseNote: 'Đã gửi thành công đến giáo viên chủ nhiệm.'
-    };
+    return await res.json();
   },
 
   async confirmLeaveRequest(requestId: string): Promise<ParentLeaveRequest> {
-    try {
-      const res = await fetch(`/api/parent/leave-requests/${requestId}/confirm`, {
-        method: 'PUT',
-        headers: getAuthHeaders()
-      });
-      if (res.ok) return await res.json();
-    } catch {
-      // Fallback
+    const res = await fetch(`/api/parent/leave-requests/${requestId}/confirm`, {
+      method: 'PUT',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData?.message || 'Không thể ký xác nhận đơn xin nghỉ học.');
     }
-    return {
-      id: requestId,
-      studentId: '11111111-1111-1111-1111-111111111111',
-      studentName: 'Nguyễn Minh Anh',
-      className: '11A1',
-      startDate: '14/11/2026',
-      endDate: '14/11/2026',
-      totalDays: 1,
-      reason: 'Đơn xin nghỉ phép',
-      status: 'pending',
-      statusTextVi: 'Chờ duyệt',
-      createdAt: 'Hôm nay',
-      isConfirmedByParent: true,
-      confirmedAt: 'Vừa xong',
-      responseNote: 'Phụ huynh đã ký xác nhận trực tuyến trên ứng dụng'
-    };
+    return await res.json();
+  },
+
+  async cancelLeaveRequest(requestId: string): Promise<ParentLeaveRequest> {
+    const res = await fetch(`/api/parent/leave-requests/${requestId}/cancel`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData?.message || 'Không thể hủy đơn xin nghỉ học.');
+    }
+    return await res.json();
   },
 
   async getTeacherConversations(studentId?: string): Promise<TeacherConversationItem[]> {

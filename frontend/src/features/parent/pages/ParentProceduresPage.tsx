@@ -83,6 +83,8 @@ export const ParentProceduresPage: React.FC<ParentProceduresPageProps> = ({ onNa
       const updated = await parentApi.confirmChildProcedure(selectedChild.studentId, proc.procedureKey);
       setProcedures((prev) => prev.map((p) => (p.procedureKey === proc.procedureKey ? updated : p)));
       markParentConfirmed(proc.procedureKey, 'Phụ huynh');
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Không thể ký xác nhận thủ tục lúc này. Vui lòng thử lại.');
     } finally {
       setConfirmingKey(null);
     }
