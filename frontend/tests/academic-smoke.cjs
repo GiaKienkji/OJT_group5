@@ -433,6 +433,10 @@ async function run() {
     await studentPage.reload();
     await study.getByRole('cell', { name: 'Dạy thay', exact: true }).waitFor();
     await study.getByRole('cell', { name: 'Kiểm tra', exact: true }).waitFor();
+    await studentPage.goto(new URL('/student/exams', base).href);
+    await study.getByRole('heading', { name: 'Lịch kiểm tra công bố', exact: true }).waitFor();
+    await study.getByRole('cell', { name: subjectName, exact: true }).waitFor();
+    assert.equal(await study.getByRole('cell', { name: 'Dạy thay', exact: true }).count(), 0);
     console.log('Portal học sinh hiển thị tiết dạy thay và ca kiểm tra đã công bố.');
 
     page = academic;
