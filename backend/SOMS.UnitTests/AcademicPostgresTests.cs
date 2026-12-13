@@ -460,10 +460,12 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         SignIn(teacherApi, teacherAccount, key);
         var teacherSchoolPath = $"/api/teacher/schools/{school}";
         var sourceResponse = await teacherApi.PostAsJsonAsync($"{teacherSchoolPath}/schedule-changes",
-            new { slotId = lesson.Id, proposedDate = today, reason = "Đổi tiết thử" });
+            new { slotId = lesson.Id, proposedDate = today.AddDays(1), reason = "Đổi tiết thử" });
         Assert.Equal(HttpStatusCode.Created, sourceResponse.StatusCode);
         var swapId = (await sourceResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-        var sources = $"/api/academic/schedule-requests?onDate={today:yyyy-MM-dd}";
+        Assert.Equal(HttpStatusCode.BadRequest, (await teacherApi.PostAsJsonAsync($"{teacherSchoolPath}/schedule-changes",
+            new { slotId = lesson.Id, proposedDate = today.AddDays(-1), reason = "Ngày đã qua" })).StatusCode);
+        var sources = $"/api/academic/schedule-requests?onDate={today.AddDays(1):yyyy-MM-dd}";
         Assert.Equal(swapId, Assert.Single((await api.GetFromJsonAsync<JsonElement[]>(sources))!).GetProperty("id").GetGuid());
 
         var leaveResponse = await teacherApi.PostAsJsonAsync($"{teacherSchoolPath}/requests/leave",
@@ -582,9 +584,32 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         Assert.Empty((await externalStudent.GetFromJsonAsync<JsonElement[]>("/api/academic/schedule/notices"))!);
         Assert.Equal(new[] { account, parentAccount, teacherAccount }.Order(),
             (await AdjustmentInboxRecipients(database, adjustment)).Order());
+        var cancelPath = $"/api/academic/substitutions/{substitution.Id}/cancel";
+        var cancellation = new CancelSubstitutionInput(substitution.Revision, "Giáo viên gốc đã trở lại");
+        Assert.Equal(HttpStatusCode.Forbidden, (await teacherApi.PostAsJsonAsync(cancelPath, cancellation)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.PostAsJsonAsync($"{cancelPath}?schoolId={otherSchool}", cancellation)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await api.PostAsJsonAsync(cancelPath, cancellation)).StatusCode);
         await Execute(database, $"UPDATE public.workflow_requests SET status = 'cancelled' WHERE id = '{leaveId}'");
-        Assert.Equal(HttpStatusCode.OK, (await api.PostAsync($"/api/academic/substitutions/{substitution.Id}/cancel", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await api.PostAsJsonAsync(cancelPath, cancellation with { Revision = substitution.Revision + 1 })).StatusCode);
+        var cancellations = await Task.WhenAll(api.PostAsJsonAsync(cancelPath, cancellation), api.PostAsJsonAsync(cancelPath, cancellation));
+        Assert.Equal(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }, cancellations.Select(item => item.StatusCode).Order());
+        Assert.Equal(HttpStatusCode.Conflict, (await api.PostAsJsonAsync(cancelPath, cancellation)).StatusCode);
         Assert.Equal(secondTeacher, Assert.Single((await studentApi.GetFromJsonAsync<ScheduleOccurrence[]>(scheduleQuery))!).StaffId);
+        foreach (var portal in new[] { studentApi, parentApi, teacherApi })
+            Assert.Equal("substitution_revoked", Assert.Single((await portal.GetFromJsonAsync<JsonElement[]>(
+                "/api/academic/schedule/notices"))!).GetProperty("kind").GetString());
+        Assert.Empty((await externalStudent.GetFromJsonAsync<JsonElement[]>("/api/academic/schedule/notices"))!);
+        Assert.Equal(new[] { account, parentAccount, teacherAccount }.Order(),
+            (await AdjustmentInboxRecipients(database, adjustment, "academic_substitution_revoked")).Order());
+        var adjustmentHistory = (await api.GetFromJsonAsync<JsonElement[]>($"/api/academic/adjustments?onDate={today:yyyy-MM-dd}"))!;
+        var revoked = Assert.Single(adjustmentHistory.Where(row => row.GetProperty("id").GetGuid() == adjustment));
+        Assert.Equal("cancelled", revoked.GetProperty("status").GetString());
+        Assert.Equal(cancellation.Reason, revoked.GetProperty("revocationReason").GetString());
+        Assert.NotNull(revoked.GetProperty("details").GetString());
+        using var snapshot = JsonDocument.Parse(revoked.GetProperty("revocationDetails").GetString()!);
+        Assert.Equal(teacher, snapshot.RootElement.GetProperty("before")[0].GetProperty("staffId").GetGuid());
+        Assert.Equal(secondTeacher, snapshot.RootElement.GetProperty("after")[0].GetProperty("staffId").GetGuid());
 
         var exam = new ExamInput(origin, curriculumSubject.Id, semester, lesson.StartsAt, lesson.EndsAt, room, null);
         Assert.Equal(HttpStatusCode.Conflict, (await api.PostAsJsonAsync("/api/academic/exams", exam)).StatusCode);
@@ -734,13 +759,15 @@ public sealed class AcademicPostgresTests(WebApplicationFactory<Program> factory
         return applied.Deserialize<TeachingAssignmentRow>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
     }
 
-    private static async Task<IReadOnlyList<Guid>> AdjustmentInboxRecipients(NpgsqlConnection connection, Guid adjustment)
+    private static async Task<IReadOnlyList<Guid>> AdjustmentInboxRecipients(NpgsqlConnection connection, Guid adjustment,
+        string kind = "academic_schedule_adjustment")
     {
         await using var command = new NpgsqlCommand("""
             SELECT user_id FROM public.notifications
-            WHERE kind = 'academic_schedule_adjustment' AND payload->>'adjustmentId' = @adjustment
+            WHERE kind = @kind AND payload->>'adjustmentId' = @adjustment
             """, connection);
         command.Parameters.AddWithValue("adjustment", adjustment.ToString());
+        command.Parameters.AddWithValue("kind", kind);
         await using var reader = await command.ExecuteReaderAsync();
         var recipients = new List<Guid>();
         while (await reader.ReadAsync()) recipients.Add(reader.GetGuid(0));

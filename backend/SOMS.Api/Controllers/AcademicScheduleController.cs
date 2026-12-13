@@ -88,12 +88,20 @@ public sealed class AcademicScheduleController(SomsDbContext db, TimeProvider cl
         var guardian = await Has(PermissionCodes.ParentAcademicsView, school, ct);
         var teacher = await Has(PermissionCodes.TeachingScheduleView, school, ct);
         return Ok(await Db.Database.SqlQuery<ScheduleNotice>($"""
-            SELECT a.id AS "Id", a.on_date AS "OnDate", w.decided_at AS "PublishedAt",
-                CASE WHEN a.other_slot_id IS NULL THEN 'substitution' ELSE 'swap' END AS "Kind"
-            FROM public.academic_schedule_adjustments a JOIN public.workflow_requests w ON w.id = a.id
-            WHERE w.school_id = {school} AND w.status = 'completed' AND a.applied_details IS NOT NULL
-              AND EXISTS (
-                SELECT 1 FROM jsonb_array_elements((a.applied_details->'before') || (a.applied_details->'after')) AS event(data)
+            WITH notices AS (
+                SELECT a.id, a.on_date, w.decided_at AS published_at,
+                    CASE WHEN a.other_slot_id IS NULL THEN 'substitution' ELSE 'swap' END AS kind,
+                    a.applied_details AS details
+                FROM public.academic_schedule_adjustments a JOIN public.workflow_requests w ON w.id = a.id
+                WHERE w.school_id = {school} AND w.status = 'completed' AND a.applied_details IS NOT NULL
+                UNION ALL
+                SELECT id, on_date, revoked_at, 'substitution_revoked', details
+                FROM public.academic_substitution_revocations WHERE school_id = {school}
+            )
+            SELECT a.id AS "Id", a.on_date AS "OnDate", a.published_at AS "PublishedAt", a.kind AS "Kind"
+            FROM notices a
+            WHERE EXISTS (
+                SELECT 1 FROM jsonb_array_elements((a.details->'before') || (a.details->'after')) AS event(data)
                 WHERE ({teacher} AND EXISTS (
                     SELECT 1 FROM public.staff t WHERE t.school_id = {school} AND t.user_id = {actor}
                       AND t.id = (event.data->>'staffId')::uuid
@@ -109,7 +117,7 @@ public sealed class AcademicScheduleController(SomsDbContext db, TimeProvider cl
                       )))
                 )
               )
-            ORDER BY w.decided_at DESC, a.id LIMIT 50
+            ORDER BY a.published_at DESC, a.id LIMIT 50
             """).ToListAsync(ct));
     }
 

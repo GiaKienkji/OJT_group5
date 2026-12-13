@@ -5,7 +5,7 @@ import { ScheduleAdjustments } from './ScheduleAdjustments';
 import { schoolTime } from './PublishedSchedulePage';
 
 type SchoolDay = School & { today: string };
-type Substitute = { id: string; slotId: string; teacherName: string; classCode: string; subjectName: string; status: string };
+type Substitute = { id: string; slotId: string; teacherName: string; classCode: string; subjectName: string; status: string; revision: number };
 type Option = { id: string; code: string; name: string };
 type Semester = { id: string; academicYearId: string; name: string; startDate: string; isCurrent: boolean };
 type Resources = { classes: Option[]; subjects: Option[]; rooms: Option[]; teachers: Option[]; timezone: string };
@@ -24,7 +24,9 @@ function deviceTime(value: string) {
   return new Date(instant.getTime() - instant.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-function Substitutions({ school, date, changes }: { school: SchoolDay; date: string; changes: number }) {
+function Substitutions({ school, date, changes, onCancelled }: {
+  school: SchoolDay; date: string; changes: number; onCancelled: () => void;
+}) {
   const [rows, setRows] = useState<Substitute[]>([]);
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -47,12 +49,14 @@ function Substitutions({ school, date, changes }: { school: SchoolDay; date: str
     return () => abort.abort();
   }, [school.id, date, refresh, changes]);
 
-  async function cancel(id: string) {
+  async function cancel(item: Substitute) {
     setBusy(true); setError(''); setNotice('');
     try {
-      await academicRequest<Substitute>(`substitutions/${id}/cancel?${scope}`, { method: 'POST' });
+      await academicRequest<Substitute>(`substitutions/${item.id}/cancel?${scope}`, {
+        method: 'POST', body: JSON.stringify({ revision: item.revision }),
+      });
       setNotice('Đã hủy ca dạy thay.');
-      setRefresh(value => value + 1);
+      onCancelled();
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   }
@@ -66,7 +70,7 @@ function Substitutions({ school, date, changes }: { school: SchoolDay; date: str
       {rows.map(item => <li key={item.id} className="flex flex-wrap gap-3">
         <span>{item.classCode} · {item.subjectName} · {item.teacherName} · {labels[item.status]}</span>
         {item.status === 'confirmed' && <button className="underline" disabled={busy} onClick={() => {
-          if (window.confirm('Hủy ca dạy thay và trả lại cho giáo viên gốc?')) void cancel(item.id);
+          if (window.confirm('Hủy ca dạy thay và trả lại cho giáo viên gốc?')) void cancel(item);
         }}>Hủy dạy thay</button>}
       </li>)}
     </ul>
@@ -269,8 +273,8 @@ export function AcademicEventsPage({ mode = 'adjustments' }: { mode?: 'adjustmen
     {mode === 'adjustments' && school && (hasPermission('scheduling.manage') || hasPermission('scheduling.approve')) &&
       <ScheduleAdjustments key={school.id} schoolId={school.id} today={school.today}
         manage={hasPermission('scheduling.manage')} approve={hasPermission('scheduling.approve')}
-        applied={(date, changes) => hasPermission('scheduling.manage') && date
-          ? <Substitutions key={date} school={school} date={date} changes={changes} /> : null} />}
+        applied={(date, changes, onCancelled) => hasPermission('scheduling.manage') && date
+          ? <Substitutions key={date} school={school} date={date} changes={changes} onCancelled={onCancelled} /> : null} />}
     {mode === 'exams' && school && hasPermission('exams.manage') && <Exams key={school.id} school={school} />}
   </section>;
 }

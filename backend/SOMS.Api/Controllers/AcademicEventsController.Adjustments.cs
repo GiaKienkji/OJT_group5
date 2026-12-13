@@ -13,12 +13,13 @@ public sealed partial class AcademicEventsController
     private const string ApproveScheduling = PermissionCodes.SchedulingApprove;
 
     public record AdjustmentInput(Guid SlotId, DateOnly OnDate, Guid? OtherSlotId, Guid? SubstituteStaffId,
-        Guid? SourceRequestId, Guid? LeaveRequestId, string? Reason);
+        Guid? SourceRequestId, Guid? LeaveRequestId, string? Reason, uint? Revision = null);
     public record AdjustmentDecision(string? Reason);
     public record AdjustmentRow(Guid Id, Guid SlotId, DateOnly OnDate, Guid? OtherSlotId, Guid? SubstituteStaffId,
         Guid? SourceRequestId, Guid? LeaveRequestId, Guid RequesterId, string Status, string? Reason,
         string? Decision, Guid? DecidedBy, DateTimeOffset? DecidedAt, string? Details,
-        string RequesterName, string? ReviewerName, string? SubstituteName, DateTimeOffset CreatedAt);
+        string RequesterName, string? ReviewerName, string? SubstituteName, DateTimeOffset CreatedAt,
+        DateTimeOffset? RevokedAt, string? RevokedBy, string? RevocationReason, string? RevocationDetails, uint Revision);
     public record ScheduleRequestRow(Guid Id, string Kind, Guid? SlotId, Guid? StaffId, DateOnly? From,
         DateOnly? To, string Status, string Reason);
 
@@ -92,7 +93,8 @@ public sealed partial class AcademicEventsController
                 var old = await AdjustmentRows(school, null, id).SingleOrDefaultAsync(ct);
                 if (old == null) return NotFound();
                 if (old.RequesterId != ActorId) return Forbid();
-                if (old.Status != "draft") return Problem(statusCode: 409, title: "Chỉ sửa được phương án nháp.");
+                if (old.Status != "draft" || old.Revision != input.Revision)
+                    return Problem(statusCode: 409, title: "Phương án đã thay đổi hoặc không còn là bản nháp. Hãy tải lại.");
                 await Db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE public.workflow_requests SET description = {input.Reason}, starts_on = {input.OnDate},
                         ends_on = {input.OnDate} WHERE id = {key}
@@ -148,7 +150,8 @@ public sealed partial class AcademicEventsController
             if (row.Status == next) return Ok(row);
             if (row.Status != (submitting ? "draft" : "submitted"))
                 return Problem(statusCode: 409, title: "Trạng thái phương án đã thay đổi.");
-            if (next == "completed" && await ApplyAdjustment(school, row, ct) is IActionResult conflict)
+            if ((submitting || next == "completed") &&
+                await CheckAndApplyAdjustment(school, row, apply: !submitting, ct) is IActionResult conflict)
                 return conflict;
             if (submitting)
                 await Db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -178,7 +181,7 @@ public sealed partial class AcademicEventsController
         }, ct);
     }
 
-    private async Task<IActionResult?> ApplyAdjustment(Guid school, AdjustmentRow row, CancellationToken ct)
+    private async Task<IActionResult?> CheckAndApplyAdjustment(Guid school, AdjustmentRow row, bool apply, CancellationToken ct)
     {
         var events = await schedule.Between(school, row.OnDate, row.OnDate, ct);
         var first = events.SingleOrDefault(item => item.Kind == "lesson" && item.Id == row.SlotId);
@@ -230,13 +233,16 @@ public sealed partial class AcademicEventsController
                         && invigilators[existing.Id].Contains(staff)) && AcademicScheduleStore.Overlaps(item.StartsAt, item.EndsAt, existing));
             if (conflict != null) return ConflictWith(conflict);
         }
+        if (!apply) return null;
+
         if (other == null)
         {
             await Db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO public.substitutions (id, request_id, original_slot_id, on_date, substitute_staff_id, confirmed_by, status)
-                VALUES ({Guid.NewGuid()}, {row.SourceRequestId}, {first.Id}, {row.OnDate}, {row.SubstituteStaffId}, {ActorId}, 'confirmed')
+                INSERT INTO public.substitutions (id, request_id, original_slot_id, on_date, substitute_staff_id, confirmed_by, status, academic_adjustment_id)
+                VALUES ({Guid.NewGuid()}, {row.SourceRequestId}, {first.Id}, {row.OnDate}, {row.SubstituteStaffId}, {ActorId}, 'confirmed', {row.Id})
                 ON CONFLICT (original_slot_id, on_date) DO UPDATE SET request_id = EXCLUDED.request_id,
-                    substitute_staff_id = EXCLUDED.substitute_staff_id, confirmed_by = EXCLUDED.confirmed_by, status = 'confirmed'
+                    substitute_staff_id = EXCLUDED.substitute_staff_id, confirmed_by = EXCLUDED.confirmed_by, status = 'confirmed',
+                    academic_adjustment_id = EXCLUDED.academic_adjustment_id, tv3_acknowledged_at = NULL
                 """, ct);
         }
         else
@@ -259,12 +265,12 @@ public sealed partial class AcademicEventsController
                 """, ct);
         await Audit(school, "academic_schedule_adjustments", row.Id, "UPDATE", details, ct);
         var staffIds = before.Concat(after).Select(item => item.StaffId).OfType<Guid>().Distinct().ToArray();
-        await PublishAdjustmentNotice(school, row, classIds, staffIds, ct);
+        await PublishScheduleNotice(school, row.Id, row.Id, row.OnDate, classIds, staffIds, revoked: false, ct);
         return null;
     }
 
-    private async Task PublishAdjustmentNotice(Guid school, AdjustmentRow row, Guid[] classIds, Guid[] staffIds,
-        CancellationToken ct)
+    private async Task PublishScheduleNotice(Guid school, Guid eventId, Guid? adjustmentId, DateOnly onDate,
+        Guid[] classIds, Guid[] staffIds, bool revoked, CancellationToken ct)
     {
         var today = await SchoolToday(school, ct);
         var recipients = await Db.Database.SqlQuery<Guid>($"""
@@ -272,8 +278,8 @@ public sealed partial class AcademicEventsController
                 SELECT s.id, s.user_id
                 FROM public.class_enrollments e
                 JOIN public.students s ON s.id = e.student_id AND s.school_id = {school}
-                WHERE e.class_id = ANY({classIds}) AND e.enrolled_on <= {row.OnDate}
-                    AND (e.left_on IS NULL OR e.left_on > {row.OnDate})
+                WHERE e.class_id = ANY({classIds}) AND e.enrolled_on <= {onDate}
+                    AND (e.left_on IS NULL OR e.left_on > {onDate})
             ), candidates AS (
                 SELECT user_id, {PermissionCodes.StudentTimetableView} AS permission FROM affected_students
                 UNION
@@ -292,10 +298,11 @@ public sealed partial class AcademicEventsController
             WHERE m.status = 'active' AND (m.valid_from IS NULL OR m.valid_from <= {today})
                 AND (m.valid_to IS NULL OR m.valid_to >= {today})
             """).ToArrayAsync(ct);
-        var payload = JsonSerializer.Serialize(new { adjustmentId = row.Id, onDate = row.OnDate });
-        await notifications.PublishInAppAsync(row.Id, recipients, "academic_schedule_adjustment",
-            "Lịch học đã được điều chỉnh",
-            $"Lịch ngày {row.OnDate:dd/MM/yyyy} đã thay đổi. Vui lòng kiểm tra thời khóa biểu cập nhật.", payload, ct);
+        var payload = JsonSerializer.Serialize(new { adjustmentId, onDate, revoked });
+        await notifications.PublishInAppAsync(eventId, recipients,
+            revoked ? "academic_substitution_revoked" : "academic_schedule_adjustment",
+            revoked ? "Ca dạy thay đã được hủy" : "Lịch học đã được điều chỉnh",
+            $"Lịch ngày {onDate:dd/MM/yyyy} đã thay đổi. Vui lòng kiểm tra thời khóa biểu cập nhật.", payload, ct);
     }
 
     private static ScheduleOccurrence Move(ScheduleOccurrence lesson, ScheduleOccurrence target) =>
@@ -327,12 +334,16 @@ public sealed partial class AcademicEventsController
                 w.description AS "Reason", step.comment AS "Decision", step.acted_by AS "DecidedBy",
                 step.acted_at AS "DecidedAt", a.applied_details::text AS "Details",
                 requester.full_name AS "RequesterName", reviewer.full_name AS "ReviewerName",
-                substitute.full_name AS "SubstituteName", w.created_at AS "CreatedAt"
+                substitute.full_name AS "SubstituteName", w.created_at AS "CreatedAt", revoke.revoked_at AS "RevokedAt",
+                revoker.full_name AS "RevokedBy", revoke.reason AS "RevocationReason", revoke.details::text AS "RevocationDetails",
+                w.xmin::text::bigint AS "Revision"
             FROM public.academic_schedule_adjustments a JOIN public.workflow_requests w ON w.id = a.id
             JOIN public.profiles requester ON requester.id = w.requester_id
             LEFT JOIN public.approval_steps step ON step.request_id = w.id AND step.step_no = 1
             LEFT JOIN public.profiles reviewer ON reviewer.id = step.acted_by
             LEFT JOIN public.staff substitute ON substitute.id = a.substitute_staff_id AND substitute.school_id = w.school_id
+            LEFT JOIN public.academic_substitution_revocations revoke ON revoke.adjustment_id = a.id AND revoke.school_id = w.school_id
+            LEFT JOIN public.profiles revoker ON revoker.id = revoke.actor_id
             WHERE w.school_id = {school} AND (CAST({date} AS date) IS NULL OR a.on_date = {date})
                 AND (CAST({id} AS uuid) IS NULL OR a.id = {id})
             ORDER BY a.on_date DESC, w.created_at DESC
