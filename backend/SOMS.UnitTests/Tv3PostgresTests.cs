@@ -92,6 +92,7 @@ public sealed class Tv3PostgresTests
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
             var assessment = (await created.Content.ReadFromJsonAsync<Identifier>())!.Id;
             var gradePath = assignmentPath + $"/assessments/{assessment}/grades/{Student}";
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PutAsJsonAsync(gradePath, new { score = 8 })).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PutAsJsonAsync(gradePath, new { score = 11 })).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent, (await teacher.PutAsJsonAsync(gradePath, new { score = 8 })).StatusCode);
             await Execute(postgres, $"UPDATE public.assessments SET status='locked' WHERE id='{assessment}'");
@@ -99,6 +100,7 @@ public sealed class Tv3PostgresTests
 
             var attendancePath = assignmentPath + $"/attendance/{Slot}/{day}";
             var attendance = new { finalize = true, marks = new[] { new { studentId = Student, status = "present" } } };
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await teacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await teacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
 
@@ -263,6 +265,40 @@ public sealed class Tv3PostgresTests
                 SELECT count(*)::int FROM public.approval_steps WHERE assigned_role_code='academic_affairs' AND status='pending'
                 """, postgres);
             Assert.Equal(1, (int)(await workflow.ExecuteScalarAsync())!);
+
+            // Reassign the other teacher only after the cross-department checks above.
+            await Execute(postgres, $"UPDATE public.staff SET department_id = '{Department}' WHERE id = '{OtherStaff}'");
+            var noticesPath = departmentPath + "/notifications";
+            var notice = new { title = "Fixture department notice", message = "Check the department meeting." };
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PostAsJsonAsync(noticesPath, notice)).StatusCode);
+            var announcement = await teacher.PostAsJsonAsync(noticesPath, notice);
+            Assert.Equal(HttpStatusCode.OK, announcement.StatusCode);
+            Assert.Equal(1, (await announcement.Content.ReadFromJsonAsync<NoticeRecipients>())!.Recipients);
+
+            var meetingPath = departmentPath + "/meetings";
+            var start = DateTimeOffset.UtcNow.AddDays(2);
+            var meeting = new { title = "Fixture department meeting", startsAt = start, endsAt = start.AddHours(1) };
+            Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PostAsJsonAsync(meetingPath,
+                meeting with { endsAt = start.AddMinutes(-1) })).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await teacher.PostAsJsonAsync(meetingPath, meeting)).StatusCode);
+            Assert.Equal(1, Assert.Single((await teacher.GetFromJsonAsync<DepartmentMeeting[]>(meetingPath))!).Invited);
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.GetAsync(meetingPath)).StatusCode);
+
+            const string teacherNotices = "/api/teacher/notifications";
+            var received = (await otherTeacher.GetFromJsonAsync<TeacherNotification[]>(teacherNotices))!;
+            Assert.Contains(received, row => row.Title == meeting.title);
+            var unread = Assert.Single(received, row => row.Title == notice.title);
+            Assert.Null(unread.ReadAt);
+            var markRead = teacherNotices + $"/{unread.Id}/read";
+            Assert.Equal(HttpStatusCode.NotFound, (await teacher.PutAsync(markRead, null)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await otherTeacher.PutAsync(markRead, null)).StatusCode);
+            var read = Assert.Single((await otherTeacher.GetFromJsonAsync<TeacherNotification[]>(teacherNotices))!,
+                row => row.Id == unread.Id);
+            Assert.NotNull(read.ReadAt);
+            Assert.Equal(HttpStatusCode.NoContent, (await otherTeacher.PutAsync(markRead, null)).StatusCode);
+            var reread = Assert.Single((await otherTeacher.GetFromJsonAsync<TeacherNotification[]>(teacherNotices))!,
+                row => row.Id == unread.Id);
+            Assert.Equal(read.ReadAt, reread.ReadAt);
         }
         finally
         {
@@ -343,6 +379,9 @@ public sealed class Tv3PostgresTests
     public sealed record DepartmentGradeProgress(Guid AssignmentId, int EnteredScores, decimal MeanOutOfTen);
     public sealed record TeacherLeave(Guid Id, string Status);
     public sealed record DepartmentRequest(Guid Id, string Type, string Status);
+    public sealed record NoticeRecipients(int Recipients);
+    public sealed record DepartmentMeeting(int Invited);
+    public sealed record TeacherNotification(Guid Id, string Title, DateTimeOffset? ReadAt);
     public sealed record ChatEntry(bool IsMine);
     public sealed record MeetingSummary(int Accepted);
 

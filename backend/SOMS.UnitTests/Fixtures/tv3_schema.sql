@@ -38,7 +38,10 @@ CREATE TABLE public.workflow_events (
 CREATE TABLE public.approval_steps (request_id uuid REFERENCES public.workflow_requests, step_no integer, assigned_role_code text, status text);
 CREATE TABLE public.meetings (id uuid PRIMARY KEY, school_id uuid, class_id uuid, department_id uuid, title text, starts_at timestamptz, ends_at timestamptz, organizer_id uuid, location text);
 CREATE TABLE public.meeting_rsvps (meeting_id uuid REFERENCES public.meetings, user_id uuid, response text DEFAULT 'pending', responded_at timestamptz, PRIMARY KEY (meeting_id, user_id));
-CREATE TABLE public.notifications (user_id uuid, title text, message text, kind text, payload jsonb);
+CREATE TABLE public.notifications (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, title text, message text,
+    kind text, payload jsonb, read_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE public.tasks (
     id uuid PRIMARY KEY, school_id uuid NOT NULL, department_id uuid, created_by uuid, assigned_to uuid,
     title text NOT NULL, description text, priority text NOT NULL, status text NOT NULL,

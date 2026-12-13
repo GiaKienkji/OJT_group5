@@ -5,10 +5,10 @@ Mốc đối chiếu ban đầu: `601d070`. Ma trận phân biệt ca đã có t
 | Issue | Điểm vào và nguồn dữ liệu | Bằng chứng cần cho nghiệm thu |
 | --- | --- | --- |
 | #34 | Cổng tổ chuyên môn, `/api/department`, phân công và lịch Giáo vụ | Kiểm tra danh sách tổ, số tiết, thời khóa biểu và tiến độ điểm bằng hai tổ. Test PostgreSQL hiện kiểm tra đề xuất tạo bước chờ Giáo vụ. Cần xác minh Giáo vụ tiếp nhận trên UI. |
-| #35 | Kế hoạch, họp, nhiệm vụ, thông báo và báo cáo tổ | Test PostgreSQL kiểm tra kế hoạch, thời hạn giao việc, phản hồi, từ chối ngoài tổ và chặn cập nhật sau hoàn thành. Đã đối chiếu số điểm, trung bình và CSV. Smoke UI đạt chuỗi tổ trưởng giao → giáo viên phản hồi → tổ trưởng đọc lại và xác nhận. Còn nghiệm thu gửi thông báo tổ và lịch họp. |
+| #35 | Kế hoạch, họp, nhiệm vụ, thông báo và báo cáo tổ | Test PostgreSQL kiểm tra kế hoạch, thời hạn giao việc, phản hồi, phân quyền, người nhận thông báo và dữ liệu báo cáo/CSV. Smoke UI đạt chuỗi giao việc, phản hồi, xác nhận, tạo lịch họp và giáo viên nhận thông báo. Sẵn sàng để review trên PR #103. |
 | #36 | Cổng giáo viên, lịch, nhiệm vụ và thông báo | So sánh dashboard với lịch công bố và lịch đổi, nhiệm vụ theo tài khoản và điều hướng theo quyền. Chạy cả khi danh sách trống. |
 | #37 | Danh sách phân công, lịch kiểm tra và danh sách lớp | Đối chiếu lớp/môn có hiệu lực, học sinh và lịch thi với Giáo vụ. Dùng giáo viên có quyền ở lớp khác để xác minh phạm vi. |
-| #38 | API điểm danh, lịch sử, Giáo vụ và cổng học sinh/phụ huynh | Test hiện kiểm tra chốt và từ chối chốt lại. Cần đối chiếu kết quả tổng hợp sau khi tải lại cổng nhận và thử ghi cho lớp ngoài phân công. |
+| #38 | API điểm danh, lịch sử, Giáo vụ và cổng học sinh/phụ huynh | Test kiểm tra chốt, từ chối chốt lại và từ chối giáo viên ngoài phân công. Tổng hợp GVCN đọc đúng số ca đã chốt. Còn đối chiếu trên các cổng học sinh/phụ huynh. |
 | #39 | Sổ điểm và API đọc điểm của các cổng | Test hiện kiểm tra tạo đợt, điểm hợp lệ, vượt thang, điểm khóa và đọc ngoài phạm vi. Cần đối chiếu thống kê và kết quả hiển thị sau khi giáo viên nhập. |
 | #40 | Điểm khóa và yêu cầu `grade_change` trong `workflow_requests` | Test hiện kiểm tra chặn sửa trực tiếp. Cần xác nhận vai trò duyệt, bước phê duyệt và cơ chế áp dụng điểm mới có audit trước/sau cùng module Phê duyệt. |
 | #41 | Đơn nghỉ giáo viên, yêu cầu phê duyệt và dữ liệu Giáo vụ | Test PostgreSQL đạt các ca nộp đơn, từ chối khoảng ngày sai, giáo viên khác không thấy đơn, và tổ trưởng đúng tổ ghi nhận xét vào lịch sử. Còn nghiệm thu bước phê duyệt đến lúc Giáo vụ thấy đơn đã duyệt. |
@@ -16,7 +16,7 @@ Mốc đối chiếu ban đầu: `601d070`. Ma trận phân biệt ca đã có t
 | #43 | Thiết bị, yêu cầu mượn và sự cố dùng bảng Cơ sở vật chất | Test bổ sung kiểm tra tạo sự cố, trạng thái nguồn cập nhật, thiết bị khác trường, người báo khác và mức độ sai. Cần chạy luồng trưởng bộ phận tiếp nhận, xử lý sự cố và duyệt/trả thiết bị qua UI. |
 | #44 | Danh sách và tổng hợp lớp chủ nhiệm | Test bổ sung xác minh số ca và điểm theo kỳ, học kỳ trống, kỳ không thuộc lớp và từ chối người ngoài lớp. Cần đối chiếu hồ sơ và báo cáo qua UI. |
 | #45 | Đơn phụ huynh và bước duyệt GVCN | Cổng phụ huynh dùng `student_leave_requests` trong khi GVCN đọc `workflow_requests`. Cần chốt nguồn chung, ánh xạ trạng thái và lưu tệp có kiểm tra quyền tải. Sau đó chạy từ nộp đơn đến xem kết quả. |
-| #46 | Nhận xét, cảnh báo, thông báo, chat và lịch họp | Test hiện kiểm tra chat hai chiều, mất quyền sau khi bỏ xác minh liên kết và phụ huynh xác nhận họp. Cần chạy UI cho vụ việc, cảnh báo và xác nhận đã đọc thông báo. |
+| #46 | Nhận xét, cảnh báo, thông báo, chat và lịch họp | Test kiểm tra chat hai chiều, mất quyền sau khi bỏ xác minh liên kết và phụ huynh xác nhận họp. Smoke giáo viên xác nhận đã đọc và giữ trạng thái sau khi tải lại. Còn nghiệm thu vụ việc, cảnh báo và thông báo đến đúng phụ huynh trên UI. |
 | #47 | Swagger và hợp đồng API bên dưới | Đối chiếu schema Swagger, mã lỗi với phản hồi thực và xác nhận nguồn dữ liệu với từng module sở hữu. |
 | #48 | Suite PostgreSQL, build frontend và xuyên luồng trên UI | Lưu kết quả theo commit, tài khoản/vai trò tổng hợp, bước tái hiện, kết quả chạy lại và link demo. Ca PostgreSQL đặt biến kết nối phải xuất hiện dưới dạng đã chạy trong kết quả test. |
 

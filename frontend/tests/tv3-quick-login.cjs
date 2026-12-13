@@ -44,10 +44,36 @@ async function verifyTaskFeedback(browser) {
 
     await head.reload();
     await head.getByLabel('Tổ chuyên môn', { exact: true }).selectOption({ label: 'Tổ chuyên môn Demo' });
-    await head.getByText('Phản hồi: ' + feedback, { exact: true }).waitFor();
     const task = head.getByText(title + ' · blocked', { exact: true });
-    await task.locator('..').getByRole('button', { name: 'Xác nhận hoàn thành' }).click();
+    const taskRow = task.locator('..');
+    await taskRow.getByText('Phản hồi: ' + feedback, { exact: true }).waitFor();
+    await taskRow.getByRole('button', { name: 'Xác nhận hoàn thành' }).click();
     await head.getByText(title + ' · done', { exact: true }).waitFor();
+
+    const notice = 'Thông báo smoke ' + randomUUID();
+    const meeting = 'Họp tổ smoke ' + randomUUID();
+    await head.getByLabel('Tiêu đề thông báo tổ').fill(notice);
+    await head.getByLabel('Nội dung thông báo tổ').fill('Đọc trước tài liệu họp tổ.');
+    const sent = head.waitForResponse(response =>
+      response.url().endsWith('/notifications') && response.request().method() === 'POST');
+    await head.getByRole('button', { name: 'Gửi thông báo', exact: true }).click();
+    assert.equal((await sent).status(), 200);
+    await head.getByLabel('Tên cuộc họp').fill(meeting);
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    await head.locator('input[name="startsAt"]').fill(tomorrow + 'T09:00');
+    await head.locator('input[name="endsAt"]').fill(tomorrow + 'T10:00');
+    await head.getByRole('button', { name: 'Tạo lịch và gửi lời mời' }).click();
+    const scheduled = head.locator('article').filter({ has: head.getByRole('heading', { name: meeting }) });
+    await scheduled.getByText(/^2 lời mời/).waitFor();
+
+    await teacher.reload();
+    await teacher.getByRole('heading', { name: meeting, exact: true }).waitFor();
+    const received = teacher.locator('article').filter({ has: teacher.getByRole('heading', { name: notice }) });
+    await received.getByRole('button', { name: 'Xác nhận đã đọc' }).click();
+    await received.getByRole('button', { name: 'Xác nhận đã đọc' }).waitFor({ state: 'hidden' });
+    await teacher.reload();
+    await received.getByRole('heading', { name: notice, exact: true }).waitFor();
+    assert.equal(await received.getByRole('button', { name: 'Xác nhận đã đọc' }).count(), 0);
   } finally {
     await Promise.all([head.close(), teacher.close()]);
   }
@@ -95,7 +121,7 @@ async function run() {
     assert.equal(await page.evaluate(() => localStorage.getItem('soms_access_token')), null);
     console.log('TV3 quick login passed for eight accounts, stale session and rejected credentials.');
     await verifyTaskFeedback(browser);
-    console.log('TV3 task creation, teacher feedback and department confirmation passed.');
+    console.log('TV3 task feedback, department meeting, notice delivery and read confirmation passed.');
   } finally {
     await browser.close();
   }
