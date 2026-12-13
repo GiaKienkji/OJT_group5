@@ -931,23 +931,293 @@ public partial class StudentPortalService : IStudentPortalService
         try
         {
             await EnsureProfileExtrasTableAsync(ct);
+
+            var isDefaultSomsStudent =
+                string.Equals(profile.Email, "hocsinh@soms.edu.vn", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(profile.StudentCode, "HS230145", StringComparison.OrdinalIgnoreCase) ||
+                userId == Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+            if (isDefaultSomsStudent)
+            {
+                await using var seedCmd = conn.CreateCommand();
+                seedCmd.CommandText = @"
+                    INSERT INTO public.student_profile_extras (
+                        user_id, contact_address, gender, birth_place,
+                        national_id, national_id_issue_date, national_id_issue_place, ministry_id,
+                        permanent_address, ethnicity, religion, nationality, union_member,
+                        blood_type, health_insurance_no, health_status,
+                        policy_category, scholarship_status, clubs_and_talents,
+                        emergency_contact_name, emergency_contact_phone,
+                        previous_school, admission_score, class_room, combination, student_role,
+                        updated_at
+                    ) VALUES (
+                        @userId,
+                        'Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội',
+                        'Nữ',
+                        'TP. Hà Nội',
+                        '001308012345',
+                        '15/06/2023',
+                        'Cục Cảnh sát QLHC về TTXH',
+                        '010208014523',
+                        'Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội',
+                        'Kinh',
+                        'Không',
+                        'Việt Nam',
+                        'Đoàn viên TNCS Hồ Chí Minh (Ngày vào Đoàn: 26/03/2024)',
+                        'O+',
+                        'HS4010234567890',
+                        'Tốt, thị lực 10/10, không có bệnh lý nền',
+                        'Học sinh phổ thông',
+                        'Học bổng Khuyến khích học tập HK I',
+                        'CLB Robotics & STEM, CLB Tiếng Anh & Tranh biện',
+                        'Nguyễn Văn Hùng (Bố)',
+                        '0912 345 678',
+                        'Trường THCS Chu Văn An, Hà Nội',
+                        '43,5 / 50 điểm (Đỗ Nguyện vọng 1)',
+                        'Phòng A203 - Tầng 2 Dãy A',
+                        'Khoa học Tự nhiên (Toán, Vật lý, Hóa học, Sinh học)',
+                        'Lớp phó Học tập',
+                        now()
+                    )
+                    ON CONFLICT (user_id) DO UPDATE SET
+                        contact_address = COALESCE(NULLIF(public.student_profile_extras.contact_address, ''), EXCLUDED.contact_address),
+                        gender = COALESCE(NULLIF(public.student_profile_extras.gender, ''), EXCLUDED.gender),
+                        birth_place = COALESCE(NULLIF(public.student_profile_extras.birth_place, ''), EXCLUDED.birth_place),
+                        national_id = COALESCE(NULLIF(public.student_profile_extras.national_id, ''), EXCLUDED.national_id),
+                        national_id_issue_date = COALESCE(NULLIF(public.student_profile_extras.national_id_issue_date, ''), EXCLUDED.national_id_issue_date),
+                        national_id_issue_place = COALESCE(NULLIF(public.student_profile_extras.national_id_issue_place, ''), EXCLUDED.national_id_issue_place),
+                        ministry_id = COALESCE(NULLIF(public.student_profile_extras.ministry_id, ''), EXCLUDED.ministry_id),
+                        permanent_address = COALESCE(NULLIF(public.student_profile_extras.permanent_address, ''), EXCLUDED.permanent_address),
+                        ethnicity = COALESCE(NULLIF(public.student_profile_extras.ethnicity, ''), EXCLUDED.ethnicity),
+                        religion = COALESCE(NULLIF(public.student_profile_extras.religion, ''), EXCLUDED.religion),
+                        nationality = COALESCE(NULLIF(public.student_profile_extras.nationality, ''), EXCLUDED.nationality),
+                        union_member = COALESCE(NULLIF(public.student_profile_extras.union_member, ''), EXCLUDED.union_member),
+                        blood_type = COALESCE(NULLIF(public.student_profile_extras.blood_type, ''), EXCLUDED.blood_type),
+                        health_insurance_no = COALESCE(NULLIF(public.student_profile_extras.health_insurance_no, ''), EXCLUDED.health_insurance_no),
+                        health_status = COALESCE(NULLIF(public.student_profile_extras.health_status, ''), EXCLUDED.health_status),
+                        policy_category = COALESCE(NULLIF(public.student_profile_extras.policy_category, ''), EXCLUDED.policy_category),
+                        scholarship_status = COALESCE(NULLIF(public.student_profile_extras.scholarship_status, ''), EXCLUDED.scholarship_status),
+                        clubs_and_talents = COALESCE(NULLIF(public.student_profile_extras.clubs_and_talents, ''), EXCLUDED.clubs_and_talents),
+                        emergency_contact_name = COALESCE(NULLIF(public.student_profile_extras.emergency_contact_name, ''), EXCLUDED.emergency_contact_name),
+                        emergency_contact_phone = COALESCE(NULLIF(public.student_profile_extras.emergency_contact_phone, ''), EXCLUDED.emergency_contact_phone),
+                        previous_school = COALESCE(NULLIF(public.student_profile_extras.previous_school, ''), EXCLUDED.previous_school),
+                        admission_score = COALESCE(NULLIF(public.student_profile_extras.admission_score, ''), EXCLUDED.admission_score),
+                        class_room = COALESCE(NULLIF(public.student_profile_extras.class_room, ''), EXCLUDED.class_room),
+                        combination = COALESCE(NULLIF(public.student_profile_extras.combination, ''), EXCLUDED.combination),
+                        student_role = COALESCE(NULLIF(public.student_profile_extras.student_role, ''), EXCLUDED.student_role);";
+                var pSeedUser = seedCmd.CreateParameter();
+                pSeedUser.ParameterName = "userId";
+                pSeedUser.Value = userId;
+                seedCmd.Parameters.Add(pSeedUser);
+                await seedCmd.ExecuteNonQueryAsync(ct);
+
+                if (string.IsNullOrWhiteSpace(profile.Phone))
+                {
+                    profile.Phone = "0987 654 321";
+                    await using var phoneCmd = conn.CreateCommand();
+                    phoneCmd.CommandText = "UPDATE public.profiles SET phone = @phone WHERE id = @userId AND (phone IS NULL OR phone = '');";
+                    var pPhoneVal = phoneCmd.CreateParameter(); pPhoneVal.ParameterName = "phone"; pPhoneVal.Value = profile.Phone; phoneCmd.Parameters.Add(pPhoneVal);
+                    var pPhoneUser = phoneCmd.CreateParameter(); pPhoneUser.ParameterName = "userId"; pPhoneUser.Value = userId; phoneCmd.Parameters.Add(pPhoneUser);
+                    await phoneCmd.ExecuteNonQueryAsync(ct);
+                }
+            }
+
             await using var extraCmd = conn.CreateCommand();
-            extraCmd.CommandText = "SELECT contact_address FROM public.student_profile_extras WHERE user_id = @userId LIMIT 1;";
+            extraCmd.CommandText = @"
+                SELECT contact_address, gender, birth_place,
+                       national_id, national_id_issue_date, national_id_issue_place, ministry_id,
+                       permanent_address, ethnicity, religion, nationality, union_member,
+                       blood_type, health_insurance_no, health_status,
+                       policy_category, scholarship_status, clubs_and_talents,
+                       emergency_contact_name, emergency_contact_phone,
+                       previous_school, admission_score, class_room, combination, student_role
+                FROM public.student_profile_extras
+                WHERE user_id = @userId
+                LIMIT 1;";
             var pExtraUser = extraCmd.CreateParameter();
             pExtraUser.ParameterName = "userId";
             pExtraUser.Value = userId;
             extraCmd.Parameters.Add(pExtraUser);
 
-            var addrObj = await extraCmd.ExecuteScalarAsync(ct);
-            if (addrObj != null && addrObj != DBNull.Value && !string.IsNullOrWhiteSpace(addrObj.ToString()))
+            await using var exRdr = await extraCmd.ExecuteReaderAsync(ct);
+            if (await exRdr.ReadAsync(ct))
             {
-                profile.ContactAddress = addrObj.ToString()!;
-                profile.Address = profile.ContactAddress;
+                string ReadStr(int idx) => !exRdr.IsDBNull(idx) ? exRdr.GetString(idx) : string.Empty;
+                var contactAddr = ReadStr(0);
+                if (!string.IsNullOrWhiteSpace(contactAddr))
+                {
+                    profile.ContactAddress = contactAddr;
+                    profile.Address = contactAddr;
+                }
+                profile.Gender = ReadStr(1);
+                profile.BirthPlace = ReadStr(2);
+                profile.NationalId = ReadStr(3);
+                profile.NationalIdIssueDate = ReadStr(4);
+                profile.NationalIdIssuePlace = ReadStr(5);
+                profile.MinistryId = ReadStr(6);
+                profile.PermanentAddress = ReadStr(7);
+                profile.Ethnicity = ReadStr(8);
+                profile.Religion = ReadStr(9);
+                profile.Nationality = ReadStr(10);
+                profile.UnionMember = ReadStr(11);
+                profile.BloodType = ReadStr(12);
+                profile.HealthInsuranceNo = ReadStr(13);
+                profile.HealthStatus = ReadStr(14);
+                profile.PolicyCategory = ReadStr(15);
+                profile.ScholarshipStatus = ReadStr(16);
+                profile.ClubsAndTalents = ReadStr(17);
+                profile.EmergencyContactName = ReadStr(18);
+                profile.EmergencyContactPhone = ReadStr(19);
+                profile.PreviousSchool = ReadStr(20);
+                profile.AdmissionScore = ReadStr(21);
+                profile.ClassRoom = ReadStr(22);
+                profile.Combination = ReadStr(23);
+                profile.StudentRole = ReadStr(24);
             }
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Không thể đọc địa chỉ liên hệ mở rộng cho user {UserId}", userId);
+            _logger.LogDebug(ex, "Không thể đọc thông tin hồ sơ mở rộng cho user {UserId}", userId);
+        }
+
+        // Load verified guardians from DB
+        if (profile.Id != Guid.Empty)
+        {
+            try
+            {
+                await using var gCmd = conn.CreateCommand();
+                gCmd.CommandText = @"
+                    SELECT sg.relationship, COALESCE(p.full_name, '') AS full_name,
+                           COALESCE(p.phone, '') AS phone, COALESCE(u.email, '') AS email,
+                           sg.is_primary
+                    FROM public.student_guardians sg
+                    JOIN public.guardians g ON g.id = sg.guardian_id
+                    LEFT JOIN public.profiles p ON p.id = g.user_id
+                    LEFT JOIN auth.users u ON u.id = g.user_id
+                    WHERE sg.student_id = @studentId AND sg.verified_at IS NOT NULL
+                    ORDER BY sg.is_primary DESC;";
+                var pgStudent = gCmd.CreateParameter();
+                pgStudent.ParameterName = "studentId";
+                pgStudent.Value = profile.Id;
+                gCmd.Parameters.Add(pgStudent);
+
+                await using var gRdr = await gCmd.ExecuteReaderAsync(ct);
+                while (await gRdr.ReadAsync(ct))
+                {
+                    var rawRel = !gRdr.IsDBNull(0) ? gRdr.GetString(0).Trim().ToLowerInvariant() : string.Empty;
+                    var relVi = rawRel switch
+                    {
+                        "father" or "dad" or "bo" or "cha" => "Cha",
+                        "mother" or "mom" or "me" => "Mẹ",
+                        "guardian" or "nguoi_giam_ho" => "Người giám hộ",
+                        _ => !string.IsNullOrWhiteSpace(rawRel) ? rawRel : "Phụ huynh"
+                    };
+                    profile.Guardians.Add(new StudentGuardianDto
+                    {
+                        Relationship = relVi,
+                        FullName = !gRdr.IsDBNull(1) ? gRdr.GetString(1) : string.Empty,
+                        Phone = !gRdr.IsDBNull(2) ? gRdr.GetString(2) : string.Empty,
+                        Email = !gRdr.IsDBNull(3) ? gRdr.GetString(3) : null,
+                        IsPrimaryContact = !gRdr.IsDBNull(4) && gRdr.GetBoolean(4)
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Không thể đọc danh sách phụ huynh cho student {StudentId}", profile.Id);
+            }
+        }
+
+        // Attach profile update requests submitted in session
+        lock (_syncLock)
+        {
+            profile.UpdateRequests = _mockUpdateRequests.ToList();
+        }
+
+        // Populate rich sub-collections for seeded student if not present
+        if (string.Equals(profile.Email, "hocsinh@soms.edu.vn", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(profile.StudentCode, "HS230145", StringComparison.OrdinalIgnoreCase))
+        {
+            if (profile.Guardians.Count == 0)
+            {
+                profile.Guardians.Add(new StudentGuardianDto
+                {
+                    Relationship = "Cha",
+                    FullName = "Nguyễn Văn Hùng",
+                    Phone = "0912 345 678",
+                    Email = "phuhuynh@soms.edu.vn",
+                    Address = "Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội",
+                    Occupation = "Kỹ sư xây dựng",
+                    IsPrimaryContact = true
+                });
+                profile.Guardians.Add(new StudentGuardianDto
+                {
+                    Relationship = "Mẹ",
+                    FullName = "Trần Thị Lan",
+                    Phone = "0988 765 432",
+                    Email = "lan.tt@gmail.com",
+                    Address = "Số 36, ngõ 105 đường Nguyễn Trãi, P. Thanh Xuân, TP. Hà Nội",
+                    Occupation = "Kế toán trưởng",
+                    IsPrimaryContact = false
+                });
+            }
+
+            if (profile.AcademicHistory.Count == 0)
+            {
+                profile.AcademicHistory.Add(new AcademicHistoryItemDto
+                {
+                    AcademicYear = "2024 – 2025",
+                    ClassName = "10A1",
+                    SchoolName = !string.IsNullOrWhiteSpace(profile.SchoolName) ? profile.SchoolName : "Trường THPT Chuyên “Học Lại”",
+                    Status = "Hoàn thành",
+                    Gpa = 8.8,
+                    AcademicRank = "Tốt",
+                    ConductRank = "Tốt",
+                    Notes = "Học sinh Giỏi toàn diện, Giải Nhì HSG cấp Trường môn Toán"
+                });
+            }
+
+            if (profile.Awards.Count == 0)
+            {
+                profile.Awards.Add(new StudentAwardDto
+                {
+                    Title = "Học sinh Xuất sắc Học kỳ I",
+                    AcademicYear = !string.IsNullOrWhiteSpace(profile.AcademicYear) ? profile.AcademicYear : "2025 – 2026",
+                    Issuer = "Hiệu trưởng nhà trường",
+                    Type = "award",
+                    DateAchieved = "15/01/2026"
+                });
+                profile.Awards.Add(new StudentAwardDto
+                {
+                    Title = "Giải Nhì Kỳ thi Học sinh Giỏi môn Toán cấp Trường",
+                    AcademicYear = "2024 – 2025",
+                    Issuer = "Ban Giám hiệu & Tổ Toán – Tin",
+                    Type = "commendation",
+                    DateAchieved = "20/04/2025"
+                });
+            }
+
+            if (profile.Documents.Count == 0)
+            {
+                profile.Documents.Add(new StudentDocumentDto
+                {
+                    DocumentName = "Bản sao Giấy khai sinh (có chứng thực)",
+                    DocumentType = "Hồ sơ nhập học",
+                    VerifiedDate = "05/09/2023",
+                    Status = "verified",
+                    FileSize = "1.2 MB",
+                    FileUrl = "#"
+                });
+                profile.Documents.Add(new StudentDocumentDto
+                {
+                    DocumentName = "Học bạ THCS bản chính",
+                    DocumentType = "Hồ sơ học tập",
+                    VerifiedDate = "05/09/2023",
+                    Status = "verified",
+                    FileSize = "3.4 MB",
+                    FileUrl = "#"
+                });
+            }
         }
 
         return profile;
@@ -5270,7 +5540,31 @@ public partial class StudentPortalService : IStudentPortalService
                     user_id UUID PRIMARY KEY,
                     contact_address TEXT NULL,
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-                );";
+                );
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS gender TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS birth_place TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS national_id TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS national_id_issue_date TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS national_id_issue_place TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS ministry_id TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS permanent_address TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS ethnicity TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS religion TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS nationality TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS union_member TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS blood_type TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS health_insurance_no TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS health_status TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS policy_category TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS scholarship_status TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS clubs_and_talents TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS emergency_contact_name TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS emergency_contact_phone TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS previous_school TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS admission_score TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS class_room TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS combination TEXT NULL;
+                ALTER TABLE public.student_profile_extras ADD COLUMN IF NOT EXISTS student_role TEXT NULL;";
             await cmd.ExecuteNonQueryAsync(ct);
             _profileExtrasTableEnsured = true;
         }
