@@ -97,6 +97,11 @@ async function run() {
         for (const [index, status] of statuses.entries()) {
           assert.equal(status, 200, label + ' ' + endpoints[index]);
         }
+        if (label === 'Chủ nhiệm') {
+          await page.getByText('Chưa có phân công giảng dạy.', { exact: true }).waitFor();
+          await page.getByLabel('Trường', { exact: true }).selectOption({ label: 'Trường Giáo vụ Demo' });
+          await page.getByText('Chưa có nhiệm vụ được giao.', { exact: true }).waitFor();
+        }
       } finally {
         await page.close();
       }

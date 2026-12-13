@@ -391,7 +391,7 @@ function TeacherSchool({ id }: { id: string }) {
     </form>
     <Panel result={requests}>{rows => rows.map(row => <p key={row.id}>{row.subject} · {row.status}</p>)}</Panel>
     <h2 className="font-bold">Nhiệm vụ được giao</h2>
-    <Panel result={tasks}>{rows => rows.map(task => <div className="flex flex-wrap items-center gap-2" key={task.id}>
+    <Panel result={tasks}>{rows => rows.length ? rows.map(task => <div className="flex flex-wrap items-center gap-2" key={task.id}>
       <span>{task.title} · {task.status}</span>
       {['todo', 'in_progress', 'blocked'].includes(task.status) && <form className="flex flex-wrap gap-2" onSubmit={event => {
         event.preventDefault();
@@ -405,7 +405,7 @@ function TeacherSchool({ id }: { id: string }) {
         <button className={button} value="in_progress" disabled={mutation.busy}>Đang thực hiện</button>
         <button className={button} value="blocked" disabled={mutation.busy}>Báo vướng mắc</button>
       </form>}
-    </div>)}</Panel>
+    </div>) : <p>Chưa có nhiệm vụ được giao.</p>}</Panel>
     <h2 className="font-bold">Lớp chủ nhiệm</h2>
     <Panel result={classes}>{rows => rows.length ? <Choose label="Lớp chủ nhiệm" value={classId} options={rows} onChange={id => {
       setClassId(id);
@@ -532,8 +532,9 @@ export function TeacherPortal() {
   const [school, setSchool] = useState('');
   const selectedAssignment = assignments?.data?.find(row => row.id === assignment);
   return <div className="grid gap-5">
-    <Panel result={assignments}>{rows => <Choose label="Phân công" value={assignment}
-      options={rows.map(row => ({ id: row.id, name: row.className + ' · ' + row.subjectName }))} onChange={setAssignment} />}</Panel>
+    <Panel result={assignments}>{rows => rows.length ? <Choose label="Phân công" value={assignment}
+      options={rows.map(row => ({ id: row.id, name: row.className + ' · ' + row.subjectName }))} onChange={setAssignment} />
+      : <p>Chưa có phân công giảng dạy.</p>}</Panel>
     <Panel result={schools}>{rows => <Choose label="Trường" value={school}
       options={rows.map(row => ({ id: row.schoolId, name: row.name }))} onChange={setSchool} />}</Panel>
     {selectedAssignment && <TeachingClass key={assignment} id={assignment} schoolId={selectedAssignment.schoolId} />}

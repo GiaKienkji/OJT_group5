@@ -47,7 +47,13 @@ async function showScheduleForDay(schedule, date) {
   const dates = schedule.locator('input[type="date"]');
   await dates.nth(0).fill(date);
   await dates.nth(1).fill(date);
+  const loaded = schedule.page().waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/academic/schedule'
+      && url.searchParams.get('from') === date && url.searchParams.get('to') === date;
+  });
   await button(schedule, 'Xem lịch').click();
+  assert.equal((await loaded).status(), 200);
 }
 async function login(browser, email) {
   const page = await browser.newPage({ timezoneId: 'Asia/Ho_Chi_Minh' });
@@ -297,7 +303,8 @@ async function run() {
     await studentPage.goto(new URL('/student/timetable', base).href);
     const study = studentPage.getByRole('region', { name: 'Lịch công bố' });
     await showScheduleForDay(study, tomorrow);
-    await study.getByRole('cell', { name: subjectName, exact: true }).waitFor();
+    const tomorrowRows = study.getByRole('row').filter({ has: study.getByRole('rowheader', { name: tomorrow, exact: true }) });
+    await tomorrowRows.getByRole('cell', { name: subjectName, exact: true }).waitFor();
 
     page = academic;
     await button(academic, 'Tổng quan').click();
@@ -370,7 +377,7 @@ async function run() {
     await showScheduleForDay(study, tomorrow);
     await study.getByRole('cell', { name: 'Dạy thay', exact: true }).waitFor();
     await study.getByRole('cell', { name: 'Kiểm tra', exact: true }).waitFor();
-    assert.equal(await study.getByRole('cell', { name: subjectName, exact: true }).count(), 2);
+    assert.equal(await tomorrowRows.getByRole('cell', { name: subjectName, exact: true }).count(), 2);
     console.log('Portal học sinh hiển thị tiết dạy thay và ca kiểm tra đã công bố.');
   } catch (error) {
     console.error(error.message);
