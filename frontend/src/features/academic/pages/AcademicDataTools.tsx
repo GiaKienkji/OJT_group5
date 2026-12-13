@@ -94,38 +94,45 @@ export function StudentImport({ schoolId, onImported }: { schoolId: string; onIm
 export function GradeLevelManager({ schoolId, grades, allowedGrades, refresh }: {
   schoolId: string; grades: Grade[]; allowedGrades: number[]; refresh: () => void;
 }) {
+  const [editing, setEditing] = useState<Grade | null>(null);
   const [grade, setGrade] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const availableGrades = allowedGrades.filter(number => grades.every(item => item.gradeNumber !== number));
 
-  async function addGrade() {
+  async function saveGrade() {
     if (grade == null || !availableGrades.includes(grade) || busy) return;
     setBusy(true); setError('');
     try {
-      await academicRequest(`grade-levels?schoolId=${schoolId}`, {
-        method: 'POST', body: JSON.stringify({ gradeNumber: grade }),
+      const endpoint = editing ? `grade-levels/${editing.id}` : 'grade-levels';
+      await academicRequest(`${endpoint}?schoolId=${schoolId}`, {
+        method: editing ? 'PUT' : 'POST', body: JSON.stringify({ gradeNumber: grade }),
       });
-      setGrade(null); refresh();
+      setEditing(null); setGrade(null); refresh();
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   }
   return <details className="academic-surface academic-grade-manager">
     <summary>Khối lớp của trường</summary>
     {grades.length > 0 ? <ul className="flex flex-wrap gap-2" aria-label="Khối lớp hiện có">
-      {grades.map(item => <li key={item.id} className="rounded-lg bg-teal-50 px-3 py-1.5 text-sm font-semibold text-teal-800">
+      {grades.map(item => <li key={item.id} className="flex items-center gap-2 rounded-lg bg-teal-50 px-3 py-1.5 text-sm font-semibold text-teal-800">
         Khối {item.gradeNumber}
+        {availableGrades.length > 0 && <button type="button" className="underline" disabled={busy}
+          aria-label={`Sửa khối ${item.gradeNumber}`}
+          onClick={() => { setEditing(item); setGrade(null); setError(''); }}>Sửa</button>}
       </li>)}
     </ul> : <p className="text-sm text-slate-600">Trường chưa có khối lớp.</p>}
-    {availableGrades.length > 0 && <form className="academic-grade-form" onSubmit={event => { event.preventDefault(); void addGrade(); }}>
-      <label className="grid">Khối muốn thêm
+    {availableGrades.length > 0 && <form className="academic-grade-form" onSubmit={event => { event.preventDefault(); void saveGrade(); }}>
+      <label className="grid">{editing ? `Đổi khối ${editing.gradeNumber} thành` : 'Khối muốn thêm'}
         <select className={field} required disabled={busy} value={grade ?? ''}
           onChange={event => setGrade(event.target.value ? Number(event.target.value) : null)}>
           <option value="">Chọn khối lớp</option>
           {availableGrades.map(number => <option key={number} value={number}>Khối {number}</option>)}
         </select>
       </label>
-      <button className="academic-primary" disabled={busy || grade == null}>Thêm khối</button>
+      <button className="academic-primary" disabled={busy || grade == null}>{editing ? 'Lưu khối' : 'Thêm khối'}</button>
+      {editing && <button type="button" className="academic-secondary" disabled={busy}
+        onClick={() => { setEditing(null); setGrade(null); setError(''); }}>Hủy sửa</button>}
     </form>}
     {error && <p role="alert">{error}</p>}
   </details>;
