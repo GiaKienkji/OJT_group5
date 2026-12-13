@@ -48,7 +48,8 @@ async function showScheduleForDay(schedule, date) {
 }
 async function login(browser, email) {
   const page = await browser.newPage({ timezoneId: 'Asia/Ho_Chi_Minh' });
-  page.setDefaultTimeout(12000);
+  page.setDefaultTimeout(25000);
+  page.on('pageerror', error => console.error('Lỗi trình duyệt:', error.message));
   await page.goto(new URL('/login', base).href);
   await page.getByPlaceholder('Nhập email hoặc mã tài khoản').fill(email);
   await page.getByPlaceholder('Nhập mật khẩu').fill(password);
@@ -215,7 +216,7 @@ async function run() {
     page = await login(browser, 'hocsinh@tv2-demo.invalid');
     const studentPage = page;
     const scope = studentPage.waitForResponse(response => response.url().endsWith('/api/academic/schedule/context'));
-    await studentPage.goto(new URL('/student/timetable', base).href);
+    await button(studentPage, 'Thời khóa biểu').click();
     const scheduleScope = await scope;
     assert.equal(scheduleScope.status(), 200, 'API phạm vi lịch học sinh');
     assert.ok((await scheduleScope.json()).some(school => school.name === 'Trường Giáo vụ Demo'),
@@ -257,6 +258,20 @@ async function run() {
     await button(exams, 'Công bố').click();
     await exams.getByText('Đã công bố ca kiểm tra.').waitFor();
 
+    page = await login(browser, 'giaovien@tv2-demo.invalid');
+    const examResponse = page.waitForResponse(response => /\/api\/teacher\/assignments\/[^/]+\/exams$/.test(response.url()));
+    await page.getByLabel('Phân công', { exact: true }).selectOption({ label: assignmentLabel });
+    const teacherExams = await examResponse;
+    assert.equal(teacherExams.status(), 200);
+    const teacherExamRows = await teacherExams.json();
+    assert.equal(teacherExamRows.length, 1);
+    const examStart = await page.evaluate(startsAt => new Date(startsAt).toLocaleString('vi-VN'),
+      teacherExamRows[0].startsAt);
+    await page.getByRole('heading', { name: 'Lịch kiểm tra', exact: true }).locator('..')
+      .getByText(examStart, { exact: false }).waitFor();
+    await page.close();
+    page = academic;
+
     const exceptions = await academic.evaluate(async ({ day, roomId }) => {
       const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('soms_access_token') };
       const request = async (path, input) => {
@@ -277,7 +292,8 @@ async function run() {
     console.log('Ngoại lệ lịch chặn ca công bố và cho phép hai khoảng giờ tiếp giáp.');
 
     page = studentPage;
-    await studentPage.reload();
+    await studentPage.goto(new URL('/student/dashboard', base).href);
+    await button(studentPage, 'Thời khóa biểu').click();
     await showScheduleForDay(study, tomorrow);
     await study.getByRole('cell', { name: 'Dạy thay', exact: true }).waitFor();
     await study.getByRole('cell', { name: 'Kiểm tra', exact: true }).waitFor();

@@ -36,6 +36,7 @@ public sealed class Tv3PostgresTests
     private static readonly Guid EmptySemester = Guid.NewGuid();
     private static readonly Guid OtherTeacher = Guid.NewGuid();
     private static readonly Guid OtherStaff = Guid.NewGuid();
+    private static readonly Guid PublishedExam = Guid.NewGuid();
     private static readonly Guid OtherDepartment = Guid.NewGuid();
 
     [Tv3PostgresFact]
@@ -83,8 +84,16 @@ public sealed class Tv3PostgresTests
             using var otherTeacher = Actor(factory, OtherTeacher);
 
             var assignmentPath = $"/api/teacher/assignments/{Assignment}";
+            var assigned = Assert.Single((await teacher.GetFromJsonAsync<Identifier[]>("/api/teacher/assignments"))!);
+            Assert.Equal(Assignment, assigned.Id);
+            Assert.Empty((await otherTeacher.GetFromJsonAsync<Identifier[]>("/api/teacher/assignments"))!);
+            var exams = Assert.Single((await teacher.GetFromJsonAsync<Identifier[]>(assignmentPath + "/exams"))!);
+            Assert.Equal(PublishedExam, exams.Id);
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.GetAsync(assignmentPath + "/exams")).StatusCode);
             var initial = await teacher.GetAsync(assignmentPath + "/gradebook");
             Assert.Equal(HttpStatusCode.OK, initial.StatusCode);
+            var gradebookRoster = (await initial.Content.ReadFromJsonAsync<GradebookRoster>())!;
+            Assert.Equal(Student, Assert.Single(gradebookRoster.Roster).Id);
             Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(assignmentPath + "/gradebook")).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.GetAsync(assignmentPath + "/gradebook")).StatusCode);
             var created = await teacher.PostAsJsonAsync(assignmentPath + "/assessments",
@@ -338,6 +347,10 @@ public sealed class Tv3PostgresTests
             INSERT INTO students VALUES ('{Student}', '{School}', 'Fixture student');
             INSERT INTO class_enrollments VALUES ('{Class}', '{Student}', 'active', DATE '{day}' - 1, NULL);
             INSERT INTO subjects VALUES ('{subject}', 'Fixture subject');
+            INSERT INTO exam_schedules (id, class_id, subject_id, semester_id, starts_at, ends_at, status) VALUES
+                ('{PublishedExam}', '{Class}', '{subject}', '{Semester}', now(), now() + interval '1 hour', 'published'),
+                (gen_random_uuid(), '{Class}', '{subject}', '{Semester}', now(), now() + interval '2 hours', 'draft'),
+                (gen_random_uuid(), '{Class}', '{subject}', '{EmptySemester}', now(), now() + interval '3 hours', 'published');
             INSERT INTO teaching_assignments VALUES ('{Assignment}', '{Class}', '{subject}', '{Semester}', '{Staff}', 'active', 2);
             INSERT INTO timetable_versions VALUES ('{version}', '{Semester}', 'published');
             INSERT INTO period_definitions VALUES ('{period}', 1, 'morning');
@@ -379,6 +392,7 @@ public sealed class Tv3PostgresTests
     public sealed record DepartmentGradeProgress(Guid AssignmentId, int EnteredScores, decimal MeanOutOfTen);
     public sealed record TeacherLeave(Guid Id, string Status);
     public sealed record DepartmentRequest(Guid Id, string Type, string Status);
+    public sealed record GradebookRoster(Identifier[] Roster);
     public sealed record NoticeRecipients(int Recipients);
     public sealed record DepartmentMeeting(int Invited);
     public sealed record TeacherNotification(Guid Id, string Title, DateTimeOffset? ReadAt);
