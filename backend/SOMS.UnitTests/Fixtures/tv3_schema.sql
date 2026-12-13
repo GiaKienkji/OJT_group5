@@ -7,7 +7,10 @@ CREATE TABLE public.academic_years (id uuid PRIMARY KEY, school_id uuid, status 
 CREATE TABLE public.semesters (id uuid PRIMARY KEY, academic_year_id uuid, start_date date, end_date date, name text NOT NULL);
 CREATE TABLE public.classes (id uuid PRIMARY KEY, school_id uuid, academic_year_id uuid, name text, homeroom_staff_id uuid);
 CREATE TABLE public.academic_homeroom_assignments (class_id uuid, staff_id uuid, starts_on date, ends_before date);
-CREATE TABLE public.students (id uuid PRIMARY KEY, school_id uuid, full_name text);
+CREATE TABLE public.students (
+    id uuid PRIMARY KEY, school_id uuid, full_name text, student_code text NOT NULL,
+    status text NOT NULL DEFAULT 'enrolled'
+);
 CREATE TABLE public.class_enrollments (class_id uuid, student_id uuid, status text, enrolled_on date, left_on date);
 CREATE TABLE public.subjects (id uuid PRIMARY KEY, subject_name text);
 CREATE TABLE public.exam_schedules (

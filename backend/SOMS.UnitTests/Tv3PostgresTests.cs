@@ -113,7 +113,11 @@ public sealed class Tv3PostgresTests
             Assert.Equal(HttpStatusCode.OK, (await teacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await teacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
 
-            var summaryPath = $"/api/teacher/schools/{School}/homeroom/{Class}/summary";
+            var homeroomPath = $"/api/teacher/schools/{School}/homeroom/{Class}";
+            var homeroomRoster = await teacher.GetFromJsonAsync<HomeroomProfile[]>(homeroomPath + "/students");
+            Assert.Equal(new HomeroomProfile(Student, "TV3-001", "enrolled"), Assert.Single(homeroomRoster!));
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.GetAsync(homeroomPath + "/students")).StatusCode);
+            var summaryPath = homeroomPath + "/summary";
             var summary = (await teacher.GetFromJsonAsync<HomeroomSummary>(summaryPath))!;
             Assert.Equal(2, summary.Semesters.Length);
             Assert.Equal(1, Assert.Single(summary.Attendance).Present);
@@ -344,7 +348,8 @@ public sealed class Tv3PostgresTests
             INSERT INTO semesters VALUES ('{Semester}', '{year}', DATE '{day}' - 10, DATE '{day}' + 10, 'Current term'),
                 ('{EmptySemester}', '{year}', DATE '{day}' + 11, DATE '{day}' + 21, 'Next term');
             INSERT INTO classes VALUES ('{Class}', '{School}', '{year}', 'Fixture class', '{Staff}');
-            INSERT INTO students VALUES ('{Student}', '{School}', 'Fixture student');
+            INSERT INTO students (id, school_id, full_name, student_code)
+            VALUES ('{Student}', '{School}', 'Fixture student', 'TV3-001');
             INSERT INTO class_enrollments VALUES ('{Class}', '{Student}', 'active', DATE '{day}' - 1, NULL);
             INSERT INTO subjects VALUES ('{subject}', 'Fixture subject');
             INSERT INTO exam_schedules (id, class_id, subject_id, semester_id, starts_at, ends_at, status) VALUES
@@ -393,6 +398,7 @@ public sealed class Tv3PostgresTests
     public sealed record TeacherLeave(Guid Id, string Status);
     public sealed record DepartmentRequest(Guid Id, string Type, string Status);
     public sealed record GradebookRoster(Identifier[] Roster);
+    public sealed record HomeroomProfile(Guid Id, string Code, string Status);
     public sealed record NoticeRecipients(int Recipients);
     public sealed record DepartmentMeeting(int Invited);
     public sealed record TeacherNotification(Guid Id, string Title, DateTimeOffset? ReadAt);

@@ -75,6 +75,10 @@ function useMutation() {
 
 type Assignment = { id: string; className: string; subjectName: string; schoolId: string };
 type Person = { id: string; name: string };
+type HomeroomStudent = Person & { code: string; status: string };
+const studentStatuses: Record<string, string> = {
+  enrolled: 'Đang học', transferred: 'Đã chuyển trường', graduated: 'Đã tốt nghiệp', withdrawn: 'Đã thôi học',
+};
 type Assessment = { id: string; name: string; maxScore: number; status: string };
 type Gradebook = {
   roster: Person[]; assessments: Assessment[];
@@ -355,7 +359,7 @@ function TeacherSchool({ id }: { id: string }) {
   const [asset, setAsset] = useState('');
   const [classId, setClassId] = useState('');
   const [semesterId, setSemesterId] = useState('');
-  const students = useData<Person[]>(classId ? base + '/homeroom/' + classId + '/students' : undefined);
+  const students = useData<HomeroomStudent[]>(classId ? base + '/homeroom/' + classId + '/students' : undefined);
   const leavePath = base + '/homeroom/' + classId + '/leave-requests';
   const leave = useData<Leave[]>(classId ? leavePath : undefined, mutation.revision);
   const summaryPath = base + '/homeroom/' + classId + '/summary';
@@ -408,7 +412,14 @@ function TeacherSchool({ id }: { id: string }) {
       setSemesterId('');
     }} /> : <p>Chưa có lớp chủ nhiệm.</p>}</Panel>
     {classId && <>
-      <Panel result={students}>{rows => <ul>{rows.map(row => <li key={row.id}>{row.name}</li>)}</ul>}</Panel>
+      <Panel result={students}>{rows => rows.length ? <table className="w-full text-left text-sm">
+        <caption className="text-left font-semibold">Hồ sơ lớp chủ nhiệm</caption>
+        <thead><tr><th scope="col">Mã học sinh</th><th scope="col">Họ và tên</th><th scope="col">Trạng thái</th></tr></thead>
+        <tbody>{rows.map(row => <tr key={row.id}>
+          <td>{row.code}</td><th scope="row" className="font-normal">{row.name}</th>
+          <td>{studentStatuses[row.status] ?? row.status}</td>
+        </tr>)}</tbody>
+      </table> : <p>Lớp chưa có học sinh.</p>}</Panel>
       <Panel result={summary}>{data => <>
         <label>Học kỳ <select className={control} value={semesterId} onChange={event => setSemesterId(event.target.value)}>
           <option value="">Tất cả học kỳ</option>

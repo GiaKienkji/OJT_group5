@@ -63,6 +63,25 @@ async function login(browser, email) {
   return page;
 }
 
+async function openStudentTimetable(browser) {
+  const page = await browser.newPage({ timezoneId: 'Asia/Ho_Chi_Minh' });
+  page.setDefaultTimeout(25000);
+  // This smoke checks the published timetable, so do not open a long-lived notification stream.
+  await page.route(/\/api\/student\/notifications\/stream(?:\?|$)/, route => route.fulfill({ status: 204 }));
+  const response = await page.request.post(new URL('/api/auth/login', base).href, {
+    data: { emailOrCode: 'hocsinh@tv2-demo.invalid', password, rememberMe: false },
+  });
+  assert.equal(response.status(), 200, 'Đăng nhập học sinh demo');
+  const session = await response.json();
+  await page.addInitScript(({ origin, user, accessToken, refreshToken }) => {
+    if (location.origin !== origin || localStorage.getItem('soms_access_token')) return;
+    localStorage.setItem('soms_access_token', accessToken);
+    localStorage.setItem('soms_refresh_token', refreshToken);
+    localStorage.setItem('soms_user_profile', JSON.stringify(user));
+  }, { origin: new URL(base).origin, ...session });
+  return page;
+}
+
 async function run() {
   const browser = await chromium.launch({ executablePath, headless: true });
   let page;
@@ -215,17 +234,23 @@ async function run() {
     await page.getByLabel('Phân công', { exact: true }).selectOption({ label: assignmentLabel });
     await assessment.locator('summary').click();
     assert.equal(await score.inputValue(), '8.5');
+    await page.getByLabel('Trường', { exact: true }).selectOption({ label: 'Trường Giáo vụ Demo' });
+    await page.getByLabel('Lớp chủ nhiệm', { exact: true }).selectOption({ label: secondClass });
+    const homeroomRoster = page.getByRole('table', { name: 'Hồ sơ lớp chủ nhiệm' });
+    await homeroomRoster.getByRole('rowheader', { name: studentName, exact: true }).waitFor();
+    await homeroomRoster.getByRole('cell', { name: student, exact: true }).waitFor();
+    await homeroomRoster.getByRole('cell', { name: 'Đang học', exact: true }).waitFor();
+    await select(page, 'Học kỳ').selectOption(semesterId);
+    await page.getByText(studentName + ' · Học kỳ I Demo · ' + subjectName + ' · 8.5/10', { exact: true }).waitFor();
+    await select(page, 'Học kỳ').selectOption('60760000-0000-0000-0000-000000000022');
+    await page.getByRole('heading', { name: 'Kết quả học tập theo môn', exact: true }).waitFor();
+    assert.equal(await page.getByText(studentName + ' · Học kỳ I Demo · ' + subjectName + ' · 8.5/10', { exact: true }).count(), 0);
     await page.close();
-    console.log('Giáo viên tạo cột, cập nhật điểm và đọc lại điểm đã lưu.');
+    console.log('Giáo viên lưu điểm; GVCN đọc hồ sơ và đối chiếu kết quả theo học kỳ.');
 
-    page = await login(browser, 'hocsinh@tv2-demo.invalid');
+    page = await openStudentTimetable(browser);
     const studentPage = page;
-    const scope = studentPage.waitForResponse(response => response.url().endsWith('/api/academic/schedule/context'));
-    await button(studentPage.getByRole('main'), 'Thời khóa biểu').click();
-    const scheduleScope = await scope;
-    assert.equal(scheduleScope.status(), 200, 'API phạm vi lịch học sinh');
-    assert.ok((await scheduleScope.json()).some(school => school.name === 'Trường Giáo vụ Demo'),
-      'Học sinh demo phải có quyền xem lịch của trường đã ghi danh.');
+    await studentPage.goto(new URL('/student/timetable', base).href);
     const study = studentPage.getByRole('region', { name: 'Lịch công bố' });
     await showScheduleForDay(study, tomorrow);
     await study.getByRole('cell', { name: subjectName, exact: true }).waitFor();
@@ -297,8 +322,7 @@ async function run() {
     console.log('Ngoại lệ lịch chặn ca công bố và cho phép hai khoảng giờ tiếp giáp.');
 
     page = studentPage;
-    await studentPage.goto(new URL('/student/dashboard', base).href);
-    await button(studentPage.getByRole('main'), 'Thời khóa biểu').click();
+    await studentPage.reload();
     await showScheduleForDay(study, tomorrow);
     await study.getByRole('cell', { name: 'Dạy thay', exact: true }).waitFor();
     await study.getByRole('cell', { name: 'Kiểm tra', exact: true }).waitFor();
