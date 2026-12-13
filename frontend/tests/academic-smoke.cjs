@@ -306,7 +306,11 @@ async function run() {
     console.log('Portal học sinh hiển thị tiết dạy thay và ca kiểm tra đã công bố.');
   } catch (error) {
     console.error(error.message);
-    if (page) console.error('Trang lỗi: ' + new URL(page.url()).pathname);
+    if (page) {
+      console.error('Trang lỗi: ' + new URL(page.url()).pathname);
+      const calendar = page.getByRole('region', { name: 'Lịch công bố' });
+      if (await calendar.count()) console.error('Trạng thái lịch:', (await calendar.innerText()).slice(0, 500));
+    }
     process.exitCode = 1;
   } finally {
     await browser.close();
