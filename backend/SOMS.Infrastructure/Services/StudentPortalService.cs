@@ -5617,6 +5617,12 @@ public partial class StudentPortalService : IStudentPortalService
         return avatarUrl;
     }
 
+    private static readonly ConcurrentDictionary<Guid, (int FailedCount, DateTime? LockedUntilUtc)> _passwordChangeAttempts = new();
+    private static readonly string[] _blockedWeakSubstrings =
+    [
+        "123456", "password", "qwerty", "abc123", "admin123", "iloveyou", "letmein", "welcome"
+    ];
+
     public async Task<bool> ChangePasswordAsync(Guid userId, ChangePasswordRequest input, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(input.CurrentPassword))
@@ -5624,23 +5630,93 @@ public partial class StudentPortalService : IStudentPortalService
             throw new ArgumentException("Vui lòng nhập mật khẩu hiện tại.");
         }
 
-        if (string.IsNullOrWhiteSpace(input.NewPassword) || input.NewPassword.Length < 6)
+        if (_passwordChangeAttempts.TryGetValue(userId, out var attemptState) &&
+            attemptState.LockedUntilUtc.HasValue &&
+            attemptState.LockedUntilUtc.Value > DateTime.UtcNow)
         {
-            throw new ArgumentException("Mật khẩu mới phải có ít nhất 6 ký tự.");
+            var remainSeconds = Math.Max(1, (int)Math.Ceiling((attemptState.LockedUntilUtc.Value - DateTime.UtcNow).TotalSeconds));
+            var remainMinutes = (int)Math.Ceiling(remainSeconds / 60.0);
+            throw new ArgumentException($"Bạn đã nhập sai mật khẩu hiện tại quá nhiều lần. Vui lòng thử lại sau {remainMinutes} phút.");
         }
 
-        if (string.Equals(input.CurrentPassword, input.NewPassword, StringComparison.Ordinal))
+        var newPwd = input.NewPassword ?? string.Empty;
+        if (newPwd.Length < 8 || newPwd.Length > 64)
+        {
+            throw new ArgumentException("Mật khẩu mới phải có từ 8 đến 64 ký tự.");
+        }
+
+        if (newPwd.Any(char.IsWhiteSpace))
+        {
+            throw new ArgumentException("Mật khẩu mới không được chứa khoảng trắng.");
+        }
+
+        if (!newPwd.Any(char.IsUpper))
+        {
+            throw new ArgumentException("Mật khẩu mới phải chứa ít nhất 1 chữ cái in hoa (A-Z).");
+        }
+
+        if (!newPwd.Any(char.IsLower))
+        {
+            throw new ArgumentException("Mật khẩu mới phải chứa ít nhất 1 chữ cái thường (a-z).");
+        }
+
+        if (!newPwd.Any(char.IsDigit))
+        {
+            throw new ArgumentException("Mật khẩu mới phải chứa ít nhất 1 chữ số (0-9).");
+        }
+
+        if (!newPwd.Any(ch => !char.IsLetterOrDigit(ch)))
+        {
+            throw new ArgumentException("Mật khẩu mới phải chứa ít nhất 1 ký tự đặc biệt (ví dụ: @, #, $, !, %...).");
+        }
+
+        var lowerPwd = newPwd.ToLowerInvariant();
+        if (_blockedWeakSubstrings.Any(weak => lowerPwd.Contains(weak, StringComparison.Ordinal)))
+        {
+            throw new ArgumentException("Mật khẩu mới chứa chuỗi ký tự quá phổ biến, dễ đoán. Vui lòng chọn mật khẩu mạnh hơn.");
+        }
+
+        if (string.Equals(input.CurrentPassword, newPwd, StringComparison.Ordinal))
         {
             throw new ArgumentException("Mật khẩu mới phải khác mật khẩu hiện tại.");
+        }
+
+        var profile = await GetProfileAsync(userId, ct);
+        if (profile != null)
+        {
+            if (!string.IsNullOrWhiteSpace(profile.StudentCode) &&
+                profile.StudentCode.Length >= 4 &&
+                lowerPwd.Contains(profile.StudentCode.Trim().ToLowerInvariant(), StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Mật khẩu mới không được chứa mã học sinh.");
+            }
+
+            var emailPrefix = profile.Email?.Split('@').FirstOrDefault()?.Trim().ToLowerInvariant();
+            if (!string.IsNullOrWhiteSpace(emailPrefix) &&
+                emailPrefix.Length >= 4 &&
+                lowerPwd.Contains(emailPrefix, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Mật khẩu mới không được chứa tên tài khoản / email của bạn.");
+            }
         }
 
         var isCurrentValid = await VerifyProfilePasswordAsync(userId, input.CurrentPassword, ct);
         if (!isCurrentValid)
         {
-            throw new ArgumentException("Mật khẩu hiện tại không chính xác.");
+            var nextCount = attemptState.FailedCount + 1;
+            if (nextCount >= 5)
+            {
+                _passwordChangeAttempts[userId] = (nextCount, DateTime.UtcNow.AddMinutes(5));
+                throw new ArgumentException("Mật khẩu hiện tại không chính xác quá 5 lần. Chức năng đổi mật khẩu tạm khóa trong 5 phút.");
+            }
+
+            _passwordChangeAttempts[userId] = (nextCount, null);
+            throw new ArgumentException($"Mật khẩu hiện tại không chính xác (còn {5 - nextCount} lần thử).");
         }
 
-        var newHash = BCrypt.Net.BCrypt.HashPassword(input.NewPassword);
+        _passwordChangeAttempts.TryRemove(userId, out _);
+
+        var newHash = BCrypt.Net.BCrypt.HashPassword(newPwd, workFactor: 11);
         var conn = _dbContext.Database.GetDbConnection();
         if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
