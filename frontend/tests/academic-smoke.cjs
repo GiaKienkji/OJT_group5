@@ -303,7 +303,9 @@ async function run() {
     await studentPage.goto(new URL('/student/timetable', base).href);
     const study = studentPage.getByRole('region', { name: 'Lịch công bố' });
     await showScheduleForDay(study, tomorrow);
-    const tomorrowRows = study.getByRole('row').filter({ has: study.getByRole('rowheader', { name: tomorrow, exact: true }) });
+    const tomorrowRows = study.getByRole('row').filter({
+      has: studentPage.getByRole('rowheader', { name: tomorrow, exact: true }),
+    });
     await tomorrowRows.getByRole('cell', { name: subjectName, exact: true }).waitFor();
 
     page = academic;
