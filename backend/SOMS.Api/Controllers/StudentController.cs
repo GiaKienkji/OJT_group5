@@ -217,7 +217,7 @@ public class StudentController : ControllerBase
         }
         if (int.TryParse(trimmed, out var m)) return m >= 1 && m <= 12;
         if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^\d{4}-(0[1-9]|1[0-2])$")) return true;
-        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^Tháng\s*(0?[1-9]|1[0-2])(\/\d{4})?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^(Tháng\s*)?(0?[1-9]|1[0-2])(\/\d{4})?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
         return false;
     }
 

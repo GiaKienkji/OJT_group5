@@ -102,8 +102,8 @@ public sealed partial class TeacherGradebookController
                 return BadRequest("Hãy điểm danh đủ học sinh trước khi chốt.");
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO public.attendance_sessions (teaching_assignment_id, session_date, slot_id, taken_by)
-                VALUES ({assignmentId}, {date}, {slotId}, {ActorId})
+                INSERT INTO public.attendance_sessions (teaching_assignment_id, session_date, slot_id, taken_by, status)
+                VALUES ({assignmentId}, {date}, {slotId}, {ActorId}, 'draft')
                 ON CONFLICT (teaching_assignment_id, session_date, slot_id) DO NOTHING
                 """, token);
             var sessions = await db.Database.SqlQuery<AttendanceSession>($"""

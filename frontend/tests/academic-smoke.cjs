@@ -6,6 +6,7 @@ const password = process.env.SOMS_ACADEMIC_DEMO_PASSWORD;
 const executablePath = process.env.SOMS_CHROME_BIN;
 if (!password || !executablePath) throw new Error('Set SOMS_ACADEMIC_DEMO_PASSWORD and SOMS_CHROME_BIN for the isolated demo.');
 const { chromium } = require(process.env.SOMS_PLAYWRIGHT_MODULE ?? 'playwright-core');
+const { Client } = require(process.env.SOMS_PG_MODULE ?? 'pg');
 
 const semesterId = '60760000-0000-0000-0000-000000000021';
 const linkedAccountId = '60760000-0000-0000-0000-000000000014';
@@ -27,6 +28,8 @@ const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', y
   .reduce((parts, part) => ({ ...parts, [part.type]: part.value }), {});
 const tomorrow = new Date(Date.UTC(Number(today.year), Number(today.month) - 1, Number(today.day) + 1))
   .toISOString().slice(0, 10);
+const attendanceDay = `${today.year}-${today.month}-${today.day}`;
+const attendanceNote = 'Điểm danh smoke ' + code;
 
 function button(scope, name) {
   return scope.getByRole('button', { name, exact: true });
@@ -61,6 +64,29 @@ async function login(browser, email) {
   await button(page.locator('form'), 'Đăng nhập').click();
   await page.waitForURL(url => url.pathname.endsWith('/dashboard'));
   return page;
+}
+
+async function linkAttendanceGuardian() {
+  const host = process.env.PGHOST ?? '127.0.0.1';
+  assert.ok(['127.0.0.1', 'localhost'].includes(host), 'Fixture phụ huynh phải chạy trên loopback.');
+  const db = new Client({ host, database: 'academic_m0_test' });
+  await db.connect();
+  try {
+    const guardianId = '60760000-0000-0000-0000-000000000061';
+    const parentId = '60760000-0000-0000-0000-000000000015';
+    await db.query(`
+      INSERT INTO public.guardians (id, school_id, user_id, full_name)
+      SELECT $1, school_id, $2, 'Phụ huynh Demo' FROM public.students WHERE user_id = $3
+      ON CONFLICT (id) DO NOTHING`, [guardianId, parentId, linkedAccountId]);
+    const link = await db.query(`
+      INSERT INTO public.student_guardians (student_id, guardian_id, can_view_academics, is_primary, verified_at)
+      SELECT id, $1, true, true, now() FROM public.students WHERE user_id = $2
+      ON CONFLICT (student_id, guardian_id) DO UPDATE SET can_view_academics = true, verified_at = now()`,
+      [guardianId, linkedAccountId]);
+    assert.equal(link.rowCount, 1, 'Liên kết phụ huynh với học sinh demo');
+  } finally {
+    await db.end();
+  }
 }
 
 async function run() {
@@ -126,12 +152,14 @@ async function run() {
     await button(assignments, 'Tìm môn').click();
     await select(assignments, 'Môn để thêm').selectOption({ label: `${subject} · ${subjectName}` });
     await button(assignments, 'Thêm vào chương trình').click();
+    await assignments.getByLabel(`${subject} · ${subjectName} (tiết/tuần)`).fill('2');
     await button(assignments, 'Lưu chương trình').click();
     await assignments.getByText('Đã lưu chương trình.').waitFor();
     await button(assignments, 'Thêm phân công').click();
     const assignmentForm = assignments.locator('form').filter({ hasText: 'Lưu phân công' });
     await select(assignmentForm, 'Môn học').selectOption({ label: subjectName });
     await select(assignmentForm, 'Giáo viên').selectOption({ label: 'GVDEMO1 · Giáo viên Demo' });
+    await assignmentForm.getByLabel('Số tiết mỗi tuần').fill('2');
     await select(assignmentForm, 'Trạng thái').selectOption('active');
     await button(assignments, 'Lưu phân công').click();
     await assignments.getByText('Đã lưu phân công.').waitFor();
@@ -166,6 +194,13 @@ async function run() {
     const form = academic.locator('form').filter({ hasText: 'Lưu ô lịch' });
     await select(form, 'Phân công').selectOption({ label: `${secondClass} · ${subjectName} · Giáo viên Demo` });
     await select(form, 'Ngày trong tuần').selectOption(weekday(tomorrow));
+    await select(form, 'Tiết').selectOption('60760000-0000-0000-0000-000000000051');
+    await select(form, 'Phòng').selectOption({ label: 'P101' });
+    await button(form, 'Lưu ô lịch').click();
+    await academic.getByText('Đã lưu ô lịch.').waitFor();
+    await button(academic, 'Thêm ô lịch').click();
+    await select(form, 'Phân công').selectOption({ label: `${secondClass} · ${subjectName} · Giáo viên Demo` });
+    await select(form, 'Ngày trong tuần').selectOption(weekday(attendanceDay));
     await select(form, 'Tiết').selectOption('60760000-0000-0000-0000-000000000051');
     await select(form, 'Phòng').selectOption({ label: 'P101' });
     await button(form, 'Lưu ô lịch').click();
@@ -215,6 +250,25 @@ async function run() {
     await page.getByLabel('Phân công', { exact: true }).selectOption({ label: assignmentLabel });
     await assessment.locator('summary').click();
     assert.equal(await score.inputValue(), '8.5');
+    const attendance = await page.evaluate(async ({ label, date, weekday, note }) => {
+      const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('soms_access_token') };
+      const fetchJson = async path => {
+        const response = await fetch(path, { headers });
+        if (!response.ok) throw new Error(`GET ${path} trả ${response.status}`);
+        return response.json();
+      };
+      const assignments = await fetchJson('/api/teacher/assignments');
+      const assignment = assignments.find(row => row.className + ' · ' + row.subjectName === label);
+      const root = '/api/teacher/assignments/' + assignment.id + '/attendance';
+      const slots = await fetchJson('/api/teacher/assignments/' + assignment.id + '/schedule');
+      const slot = slots.find(row => row.weekday === Number(weekday));
+      const roster = await fetchJson(root + '/roster/' + date);
+      const path = root + '/' + slot.id + '/' + date;
+      const marks = roster.map(row => ({ studentId: row.id, status: 'late', note }));
+      const response = await fetch(path, { method: 'PUT', headers, body: JSON.stringify({ finalize: true, marks }) });
+      return { status: response.status, body: await response.text() };
+    }, { label: assignmentLabel, date: attendanceDay, weekday: weekday(attendanceDay), note: attendanceNote });
+    assert.equal(attendance.status, 200, JSON.stringify(attendance.body));
     await page.getByLabel('Trường', { exact: true }).selectOption({ label: 'Trường Giáo vụ Demo' });
     await page.getByLabel('Lớp chủ nhiệm', { exact: true }).selectOption({ label: secondClass });
     const homeroomRoster = page.getByRole('table', { name: 'Hồ sơ lớp chủ nhiệm' });
@@ -229,8 +283,17 @@ async function run() {
     await page.close();
     console.log('Giáo viên lưu điểm; GVCN đọc hồ sơ và đối chiếu kết quả theo học kỳ.');
 
+    await linkAttendanceGuardian();
+    page = await login(browser, 'phuhuynh@tv2-demo.invalid');
+    await page.goto(new URL('/parent/attendance', base).href);
+    await page.getByText(attendanceNote, { exact: true }).first().waitFor();
+    await page.close();
+
     page = await login(browser, 'hocsinh@tv2-demo.invalid');
     const studentPage = page;
+    await studentPage.goto(new URL('/student/attendance', base).href);
+    await studentPage.getByText(attendanceNote, { exact: true }).first().waitFor();
+    console.log('Cổng học sinh và phụ huynh hiển thị ca điểm danh giáo viên đã chốt.');
     await studentPage.goto(new URL('/student/timetable', base).href);
     const study = studentPage.getByRole('region', { name: 'Lịch công bố' });
     await showScheduleForDay(study, tomorrow);

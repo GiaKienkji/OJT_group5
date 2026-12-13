@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using SOMS.Application.Modules.ParentPortal.Interfaces;
+using SOMS.Application.Modules.StudentPortal.Interfaces;
 using SOMS.Infrastructure.Data;
 
 namespace SOMS.UnitTests;
@@ -26,6 +27,7 @@ public sealed class Tv3PostgresTests
     private static readonly Guid Other = Guid.NewGuid();
     private static readonly Guid Class = Guid.NewGuid();
     private static readonly Guid Student = Guid.NewGuid();
+    private static readonly Guid StudentUser = Guid.NewGuid();
     private static readonly Guid Assignment = Guid.NewGuid();
     private static readonly Guid Slot = Guid.NewGuid();
     private static readonly Guid Substitute = Guid.NewGuid();
@@ -113,15 +115,22 @@ public sealed class Tv3PostgresTests
             Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
             await using var parentScope = factory.Services.CreateAsyncScope();
             var parentPortal = parentScope.ServiceProvider.GetRequiredService<IParentPortalService>();
+            var studentPortal = parentScope.ServiceProvider.GetRequiredService<IStudentPortalService>();
             Assert.Equal(HttpStatusCode.OK, (await teacher.PutAsJsonAsync(attendancePath,
                 attendance with { finalize = false })).StatusCode);
             Assert.Equal(0, (await parentPortal.GetChildAttendanceAsync(Parent, Student)).TotalSessions);
+            Assert.Equal(0, (await studentPortal.GetAttendanceAsync(StudentUser)).TotalSessions);
             Assert.Equal(HttpStatusCode.OK, (await teacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await teacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
             var publishedAttendance = await parentPortal.GetChildAttendanceAsync(Parent, Student);
             Assert.Equal(1, publishedAttendance.TotalSessions);
             Assert.Equal(1, publishedAttendance.PresentCount);
             Assert.Equal("present", Assert.Single(publishedAttendance.RecentRecords).Status);
+            var studentAttendance = await studentPortal.GetAttendanceAsync(StudentUser, month: day[..7]);
+            Assert.Equal(1, studentAttendance.PresentCount);
+            Assert.Equal("Fixture subject", Assert.Single(studentAttendance.DailyDetails).SubjectList);
+            Assert.Equal(0, (await studentPortal.GetAttendanceAsync(StudentUser, semester: "hk2")).TotalSessions);
+            Assert.Equal(0, (await studentPortal.GetAttendanceAsync(Other)).TotalSessions);
             Assert.Equal(0, (await parentPortal.GetChildAttendanceAsync(Parent, Student, "Học kỳ II")).TotalSessions);
             Assert.Equal(0, (await parentPortal.GetChildAttendanceAsync(Other, Student)).TotalSessions);
 
@@ -360,8 +369,8 @@ public sealed class Tv3PostgresTests
             INSERT INTO semesters VALUES ('{Semester}', '{year}', DATE '{day}' - 10, DATE '{day}' + 10, 'Current term', 1),
                 ('{EmptySemester}', '{year}', DATE '{day}' + 11, DATE '{day}' + 21, 'Next term', 2);
             INSERT INTO classes VALUES ('{Class}', '{School}', '{year}', 'Fixture class', '{Staff}');
-            INSERT INTO students (id, school_id, full_name, student_code)
-            VALUES ('{Student}', '{School}', 'Fixture student', 'TV3-001');
+            INSERT INTO students (id, school_id, full_name, student_code, user_id)
+            VALUES ('{Student}', '{School}', 'Fixture student', 'TV3-001', '{StudentUser}');
             INSERT INTO class_enrollments VALUES ('{Class}', '{Student}', 'active', DATE '{day}' - 1, NULL);
             INSERT INTO subjects VALUES ('{subject}', 'Fixture subject');
             INSERT INTO exam_schedules (id, class_id, subject_id, semester_id, starts_at, ends_at, status) VALUES

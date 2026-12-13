@@ -103,6 +103,8 @@ CREATE TABLE public.student_guardians (
     student_id uuid NOT NULL REFERENCES public.students(id),
     guardian_id uuid NOT NULL REFERENCES public.guardians(id),
     can_view_academics boolean NOT NULL,
+    relationship text NOT NULL DEFAULT 'parent',
+    is_primary boolean NOT NULL DEFAULT false,
     verified_at timestamptz,
     PRIMARY KEY (student_id, guardian_id)
 );

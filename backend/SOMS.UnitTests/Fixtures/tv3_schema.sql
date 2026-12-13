@@ -9,7 +9,7 @@ CREATE TABLE public.classes (id uuid PRIMARY KEY, school_id uuid, academic_year_
 CREATE TABLE public.academic_homeroom_assignments (class_id uuid, staff_id uuid, starts_on date, ends_before date);
 CREATE TABLE public.students (
     id uuid PRIMARY KEY, school_id uuid, full_name text, student_code text NOT NULL,
-    status text NOT NULL DEFAULT 'enrolled'
+    status text NOT NULL DEFAULT 'enrolled', user_id uuid
 );
 CREATE TABLE public.class_enrollments (class_id uuid, student_id uuid, status text, enrolled_on date, left_on date);
 CREATE TABLE public.subjects (id uuid PRIMARY KEY, subject_name text);
