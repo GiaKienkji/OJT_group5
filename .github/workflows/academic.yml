@@ -61,9 +61,11 @@ jobs:
           for migration in supabase/migrations/*.sql; do
             psql -X -1 -v ON_ERROR_STOP=1 -d academic_m0_test -f "$migration"
           done
+          psql -X -v ON_ERROR_STOP=1 -d academic_m0_test -f docs/academic/check-data-contract.sql
       - name: Backend tests
         env:
           DOTNET_USE_POLLING_FILE_WATCHER: 'true'
+          ASPNETCORE_HOSTBUILDER__RELOADCONFIGONCHANGE: 'false'
         run: dotnet test backend/SOMS.sln --nologo
       - name: Frontend build
         working-directory: frontend
@@ -74,9 +76,13 @@ jobs:
           Swagger__Enabled: 'true'
         run: |
           # The seed requires PostgreSQL to see its own loopback address.
-          docker exec -i --env PGPASSWORD --env SOMS_ACADEMIC_DEMO_PASSWORD "$POSTGRES_CONTAINER_ID" \
-            psql -X -h 127.0.0.1 -p 5432 -U "$PGUSER" -v ON_ERROR_STOP=1 -d academic_m0_test \
-            < docs/academic/M7-demo-seed.sql
+          for attempt in 1 2; do
+            docker exec -i --env PGPASSWORD --env SOMS_ACADEMIC_DEMO_PASSWORD "$POSTGRES_CONTAINER_ID" \
+              psql -X -h 127.0.0.1 -p 5432 -U "$PGUSER" -v ON_ERROR_STOP=1 -d academic_m0_test \
+              < docs/academic/M7-demo-seed.sql
+          done
+          # The day-of-run attendance slot must already be due in any school time zone.
+          psql -X -v ON_ERROR_STOP=1 -d academic_m0_test -c "UPDATE public.period_definitions SET starts_at = '00:00:00', ends_at = '00:00:01' WHERE id = '60760000-0000-0000-0000-000000000052'"
           npm install --prefix "$RUNNER_TEMP/tv2-browser" --no-audit --no-fund playwright-core@1.56.1 pg@8.16.3
           export SOMS_PLAYWRIGHT_MODULE="$RUNNER_TEMP/tv2-browser/node_modules/playwright-core"
           export SOMS_CHROME_BIN="$(command -v google-chrome)"
@@ -98,7 +104,7 @@ jobs:
             (.paths["/api/parent/homeroom-notices/{noticeId}/read"].put.responses | has("204") and has("404")) and
             (.paths["/api/parent/leave-requests/{id}/attachment"].get.responses | has("200") and has("404")) and
             (.paths["/api/approvals/student-leave/{requestId}"].get.responses | has("200") and has("403")) and
-            (.paths["/api/approvals/teacher-leave/{requestId}/decision"].post.responses | has("204") and has("409")) and
+            (.paths["/api/academic/teacher-leave/{id}/decision"].post.responses | has("200") and has("409")) and
             (.paths["/api/teacher/schools/{schoolId}/homeroom/{classId}/leave-requests/{requestId}/attachment"].get.responses | has("200") and has("404")) and
             (.paths["/api/teacher/schools/{schoolId}/homeroom/{classId}/leave-requests/{requestId}/decision"].put.responses | has("200") and has("409"))
           '

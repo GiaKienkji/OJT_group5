@@ -49,19 +49,12 @@ public sealed partial class TeacherGradebookController
 
         var id = Guid.NewGuid();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            WITH submitted AS (
             INSERT INTO public.workflow_requests
                 (id, school_id, requester_id, request_type, subject, description,
                  staff_id, starts_on, ends_on, status, submitted_at)
             VALUES ({id}, {schoolId}, {ActorId}, 'teacher_leave', {input.Subject.Trim()},
                     {input.Reason.Trim()}, {staff.StaffId}, {input.StartsOn}, {input.EndsOn}, 'submitted', now())
-            RETURNING id
-            ), review AS (
-                INSERT INTO public.approval_steps (request_id, step_no, assigned_role_code, status)
-                SELECT id, 1, 'school_management', 'pending' FROM submitted
-            )
-            INSERT INTO public.workflow_events (request_id, actor_id, event_type, new_status)
-            SELECT id, {ActorId}, 'submitted', 'submitted' FROM submitted
+            ON CONFLICT (id) DO NOTHING
             """, ct);
         return StatusCode(201, new { id });
     }
@@ -117,23 +110,12 @@ public sealed partial class TeacherGradebookController
         if (input.Status is not ("in_progress" or "blocked"))
             return BadRequest("Trạng thái tiến độ không hợp lệ.");
         if (!await TeachingSchools().AnyAsync(school => school.SchoolId == schoolId, ct)) return NotFound();
-        var note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
-        var commentId = Guid.NewGuid();
-        var updated = await db.Database.SqlQuery<Guid>($"""
-            WITH updated AS (
-                UPDATE public.tasks SET status = {input.Status}
-                WHERE id = {taskId} AND school_id = {schoolId} AND assigned_to = {ActorId}
-                  AND status IN ('todo', 'in_progress', 'blocked')
-                RETURNING id
-            ), feedback AS (
-                INSERT INTO public.task_comments (id, task_id, author_id, body, created_at)
-                SELECT {commentId}, id, {ActorId}, {note}::text, now()
-                FROM updated WHERE {note}::text IS NOT NULL
-                ON CONFLICT (id) DO NOTHING
-            )
-            SELECT id AS "Value" FROM updated
-            """).ToListAsync(ct);
-        return updated.Count == 0 ? NotFound() : NoContent();
+        var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE public.tasks SET status = {input.Status}
+            WHERE id = {taskId} AND school_id = {schoolId} AND assigned_to = {ActorId}
+              AND status IN ('todo', 'in_progress', 'blocked')
+            """, ct);
+        return affected == 0 ? NotFound() : NoContent();
     }
 
     public sealed record TeacherSchool(Guid SchoolId, Guid StaffId, string Name);
@@ -143,7 +125,7 @@ public sealed partial class TeacherGradebookController
         string Status, DateOnly? StartsOn, DateOnly? EndsOn, DateTimeOffset? SubmittedAt);
     public sealed record TeacherTaskRow(Guid Id, string Title, string? Description, string Priority,
         string Status, DateTimeOffset? DueAt, DateTimeOffset? CompletedAt);
-    public sealed record TaskProgress([Required] string Status, [StringLength(2000)] string? Note);
+    public sealed record TaskProgress([Required] string Status);
     public sealed record GradeChangeInput(Guid AssessmentId, Guid StudentId, decimal ProposedScore,
         [Required, StringLength(2000)] string Reason);
 }

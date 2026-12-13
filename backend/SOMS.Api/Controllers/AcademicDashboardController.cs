@@ -25,11 +25,13 @@ public sealed class AcademicDashboardController(SomsDbContext db, TimeProvider c
                                orderby semester.StartDate descending, semester.Ordinal
                                select new SemesterOption(semester.Id, year.Id, semester.Name, semester.Ordinal,
                                    semester.StartDate, semester.EndDate, semester.Status, false)).ToListAsync(ct);
-        return Ok(new { years, semesters });
+        var classes = await Db.Set<SchoolClass>().Where(row => row.SchoolId == school && row.Status == "active")
+            .OrderBy(row => row.Code).Select(row => new { row.Id, row.Code, row.AcademicYearId }).ToListAsync(ct);
+        return Ok(new { years, semesters, classes });
     }
 
     [HttpGet]
-    public async Task<IActionResult> Summary(Guid? schoolId, Guid? academicYearId, Guid? semesterId, CancellationToken ct)
+    public async Task<IActionResult> Summary(Guid? schoolId, Guid? academicYearId, Guid? semesterId, Guid? classId, CancellationToken ct)
     {
         var (school, error) = await ResolveSchool(schoolId, PermissionCodes.AcademicManage, ct);
         if (error != null) return error;
@@ -47,11 +49,21 @@ public sealed class AcademicDashboardController(SomsDbContext db, TimeProvider c
             if (semester == null) return NotFound();
             academicYearId ??= semester.AcademicYearId;
         }
-        var semesterIds = await scopedSemesters.Select(row => row.Id).ToArrayAsync(ct);
+        if (classId.HasValue)
+        {
+            var classYear = await Db.Set<SchoolClass>()
+                .Where(row => row.Id == classId && row.SchoolId == school && row.Status == "active")
+                .Select(row => (Guid?)row.AcademicYearId).SingleOrDefaultAsync(ct);
+            if (!classYear.HasValue || (academicYearId.HasValue && academicYearId != classYear))
+                return NotFound();
+            academicYearId = classYear;
+        }
+        var terms = await scopedSemesters.ToListAsync(ct);
+        var semesterIds = terms.Select(row => row.Id).ToArray();
         var classes = Db.Set<SchoolClass>().Where(row => row.SchoolId == school && row.Status == "active"
-            && (!academicYearId.HasValue || row.AcademicYearId == academicYearId));
+            && (!academicYearId.HasValue || row.AcademicYearId == academicYearId) && (!classId.HasValue || row.Id == classId));
         var students = Db.Set<Student>().Where(row => row.SchoolId == school && row.Status == "enrolled");
-        if (academicYearId.HasValue)
+        if (academicYearId.HasValue || classId.HasValue)
         {
             students = students.Where(student =>
                 Db.Set<ClassEnrollment>().Any(enrollment => enrollment.StudentId == student.Id
@@ -67,7 +79,10 @@ public sealed class AcademicDashboardController(SomsDbContext db, TimeProvider c
                                    && item.Status == "active").Sum(item => (int)item.WeeklyPeriods) < curriculum.WeeklyPeriods
                            select curriculum).CountAsync(ct);
         var drafts = (await Db.Database.SqlQuery<long>($"""
-            SELECT count(*) FROM public.timetable_versions WHERE semester_id = ANY({semesterIds}) AND status = 'draft'
+            SELECT count(*) FROM public.timetable_versions v WHERE semester_id = ANY({semesterIds}) AND status = 'draft'
+              AND (CAST({classId} AS uuid) IS NULL OR EXISTS (
+                SELECT 1 FROM public.timetable_slots sl JOIN public.teaching_assignments ta ON ta.id = sl.teaching_assignment_id
+                WHERE sl.version_id = v.id AND ta.class_id = {classId}))
             """).ToListAsync(ct)).Single();
         var conflictVersions = await Db.Database.SqlQuery<ConflictVersion>($"""
             SELECT DISTINCT v.id AS "Id", v.semester_id AS "SemesterId", v.version_no AS "VersionNo"
@@ -79,6 +94,7 @@ public sealed class AcademicDashboardController(SomsDbContext db, TimeProvider c
             JOIN public.teaching_assignments a1 ON a1.id = s1.teaching_assignment_id
             JOIN public.teaching_assignments a2 ON a2.id = s2.teaching_assignment_id
             WHERE v.semester_id = ANY({semesterIds}) AND v.status = 'draft'
+              AND (CAST({classId} AS uuid) IS NULL OR a1.class_id = {classId} OR a2.class_id = {classId})
               AND p1.starts_at < p2.ends_at AND p2.starts_at < p1.ends_at
               AND (s1.room_id = s2.room_id OR a1.class_id = a2.class_id OR a1.staff_id = a2.staff_id)
             ORDER BY v.semester_id, v.version_no
@@ -103,14 +119,20 @@ public sealed class AcademicDashboardController(SomsDbContext db, TimeProvider c
             WHERE w.school_id = {school} AND a.on_date BETWEEN {from} AND {to}
                 AND w.status IN ('draft', 'submitted') AND a.other_slot_id IS NOT NULL
             """).ToListAsync(ct)).ToHashSet();
-        var substitutionDays = lessons.Where(item => semesterIds.Contains(item.SemesterId) && item.StaffId == item.OriginalStaffId
+        var substitutionDays = lessons.Where(item => (!classId.HasValue || item.ClassId == classId) && semesterIds.Contains(item.SemesterId) && item.StaffId == item.OriginalStaffId
             && item.StartsAt > UtcNow && !planned.Contains(new(item.Id, item.OnDate))
             && leaves.Any(leave => leave.StaffId == item.StaffId && leave.StartsOn <= item.OnDate
                 && (leave.EndsOn == null || leave.EndsOn >= item.OnDate)))
             .GroupBy(item => item.OnDate).OrderBy(group => group.Key)
             .Select(group => new { date = group.Key, count = group.Count() }).ToArray();
+        var progressEnd = terms.Count == 0 ? from : terms.Max(term => term.EndDate);
+        if (progressEnd > from) progressEnd = from;
+        var progressStart = progressEnd.AddDays(-29);
+        if (terms.Count > 0 && terms.Min(term => term.StartDate) > progressStart)
+            progressStart = terms.Min(term => term.StartDate);
         return Ok(new
         {
+            progressFrom = progressStart, progressTo = progressEnd,
             students = await students.CountAsync(ct), classes = await classes.CountAsync(ct), unmetAssignments = unmet,
             drafts, conflictedDrafts = conflictVersions.Count, conflictVersions,
             needsSubstitute = substitutionDays.Sum(item => item.count), substitutionDays

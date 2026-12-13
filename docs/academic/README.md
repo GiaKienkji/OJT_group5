@@ -2,7 +2,7 @@
 
 Xem [bàn giao phần còn lại của Giáo vụ](TV2-completion.md) để nghiệm thu đổi tiết/dạy thay có phê duyệt, nhập/xuất CSV, báo cáo và demo trên Supabase nhóm.
 
-Module dùng ASP.NET, React và PostgreSQL. Hai migration đã được áp lên Supabase nhóm ngày 19/11/2026. Xem [bàn giao và kiểm thử hosted](hosted-handoff.md) để chạy ứng dụng với database nhóm. Hai migration trong thư mục `supabase/migrations` bổ sung chương trình lớp, lịch sử GVCN và metadata duyệt/hiệu lực phiên bản. Chạy hai migration theo thứ tự tên file sau khi chuẩn bị schema hiện hữu. Chuỗi kết nối ASP.NET dùng `ConnectionStrings__DefaultConnection` và giữ ngoài repo. Backend ưu tiên cấu hình môi trường tiến trình hơn file Development `.env`.
+Module dùng ASP.NET, React và PostgreSQL. Hai migration đã được áp lên Supabase nhóm ngày 19/11/2026. Xem [bàn giao và kiểm thử hosted](hosted-handoff.md) để chạy ứng dụng với database nhóm. Áp toàn bộ migration trong `supabase/migrations` theo thứ tự tên file sau khi dựng baseline. Chạy seed sau migration và chạy lại lần hai để kiểm tra khả năng tái thực hiện. Chuỗi kết nối ASP.NET dùng `ConnectionStrings__DefaultConnection` và giữ ngoài repo. Backend ưu tiên cấu hình môi trường tiến trình hơn file Development `.env`.
 
 ## PostgreSQL thử và test backend
 
@@ -23,7 +23,7 @@ Test integration chạy xuyên HTTP với JWT, hai trường và thời gian c�
 ## Demo trình duyệt
 
 1. Dùng fixture mới đã áp dụng migration. Cài dependency frontend theo lockfile. Dùng một mật khẩu tạm dành riêng cho fixture và đặt trong biến môi trường `SOMS_ACADEMIC_DEMO_PASSWORD` của phiên PowerShell.
-2. Chạy `psql -X -d academic_m0_test -v ON_ERROR_STOP=1 -f docs/academic/M7-demo-seed.sql`. Seed chạy lặp được, tự tạo hai trường, tài khoản Giáo vụ, BGH, giáo viên, học sinh và phụ huynh, năm học, học kỳ, khối, giáo viên, phòng và tiết. Hậu tố email demo là `@tv2-demo.invalid`.
+2. Chạy `psql -X -d academic_m0_test -v ON_ERROR_STOP=1 -f docs/academic/M7-demo-seed.sql`. Seed chạy lặp được, tự tạo hai trường, tài khoản Giáo vụ, BGH, giáo viên, học sinh và phụ huynh, năm học, học kỳ, khối, giáo viên, phòng và tiết. Lớp TV2-SEED, học sinh, môn và phân công mẫu dùng ID cố định. Phân công mẫu nằm ở học kỳ II để kịch bản xếp lịch học kỳ I tự tạo dữ liệu. Hậu tố email demo là `@tv2-demo.invalid`.
 3. Chạy backend với `ConnectionStrings__DefaultConnection` trỏ fixture, `ASPNETCORE_ENVIRONMENT=Testing` và `dotnet run --project backend/SOMS.Api --no-launch-profile -- --urls http://127.0.0.1:5062`. Chạy Vite trong `frontend` bằng `npm run dev`. Swagger chạy trong Development ở `/swagger`.
 4. Với Chrome và Playwright Core, đặt `SOMS_CHROME_BIN` là đường dẫn Chrome và `SOMS_PLAYWRIGHT_MODULE` là đường dẫn module nếu cài Playwright Core riêng. Chạy `node frontend/tests/academic-smoke.cjs` từ repo. Dùng DB fixture mới cho mỗi lần chạy toàn luồng để chương trình và lịch còn rỗng.
 5. Trình duyệt đăng nhập Giáo vụ, tạo lớp/học sinh, liên kết tài khoản, ghi danh và chuyển lớp. Sau đó tạo môn, cấu hình chương trình, phân công GV/GVCN, lập lịch nháp, đăng nhập BGH duyệt, công bố bằng tài khoản Giáo vụ, bố trí dạy thay và công bố kiểm tra. Đăng nhập học sinh để xác nhận lịch thực tế.

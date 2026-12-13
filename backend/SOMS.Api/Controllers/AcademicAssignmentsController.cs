@@ -10,15 +10,14 @@ using SOMS.Infrastructure.Data;
 namespace SOMS.Api.Controllers;
 
 [Route("api/academic")]
-public sealed class AcademicAssignmentsController(SomsDbContext db, TimeProvider clock) : AcademicControllerBase(db, clock)
+public sealed partial class AcademicAssignmentsController(SomsDbContext db, TimeProvider clock) : AcademicControllerBase(db, clock)
 {
     private const string Teaching = PermissionCodes.TeachingAssignmentsManage;
     private const string Homeroom = PermissionCodes.HomeroomAssign;
     private const string Subjects = PermissionCodes.SubjectsManage;
-    private static readonly JsonSerializerOptions ProposalJson = new(JsonSerializerDefaults.Web);
 
     [HttpGet("teaching-assignment-proposals")]
-    [ProducesResponseType<AssignmentProposal[]>(StatusCodes.Status200OK)]
+    [ProducesResponseType<AcademicAssignmentProposal[]>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -45,14 +44,14 @@ public sealed class AcademicAssignmentsController(SomsDbContext db, TimeProvider
             ORDER BY w.submitted_at DESC NULLS LAST, w.id
             """).ToListAsync(ct);
 
-        var proposals = new List<AssignmentProposal>();
+        var proposals = new List<AcademicAssignmentProposal>();
         foreach (var row in rows)
         {
             try
             {
                 var details = JsonSerializer.Deserialize<ProposalDetails>(row.Description, ProposalJson);
                 if (details is { Kind: "teaching_assignment_proposal", Reason: not null })
-                    proposals.Add(new AssignmentProposal(row.Id, row.Subject, row.TeacherName, details.WeeklyPeriods, details.Reason));
+                    proposals.Add(new AcademicAssignmentProposal(row.Id, row.Subject, row.TeacherName, details.WeeklyPeriods, details.Reason));
             }
             catch (JsonException)
             {
@@ -64,7 +63,7 @@ public sealed class AcademicAssignmentsController(SomsDbContext db, TimeProvider
 
     private sealed record PendingProposal(Guid Id, string Subject, string Description, string TeacherName);
     private sealed record ProposalDetails(string Kind, int WeeklyPeriods, string Reason);
-    public sealed record AssignmentProposal(Guid Id, string Subject, string TeacherName, int WeeklyPeriods, string Reason);
+    public sealed record AcademicAssignmentProposal(Guid Id, string Subject, string TeacherName, int WeeklyPeriods, string Reason);
 
     [HttpGet("teachers/context")]
     public async Task<IActionResult> TeacherContext(CancellationToken ct)
@@ -157,6 +156,12 @@ public sealed class AcademicAssignmentsController(SomsDbContext db, TimeProvider
                 || input.Subjects.Any(row => active.GetValueOrDefault(row.SubjectId) > row.WeeklyPeriods))
                 return Problem(statusCode: 409, title: "Chương trình phải giữ đủ số tiết đã phân công.");
 
+            var before = current.Values.OrderBy(row => row.SubjectId)
+                .Select(row => new ClassSubjectInput(row.SubjectId, row.WeeklyPeriods)).ToArray();
+            var after = input.Subjects.OrderBy(row => row.SubjectId).ToArray();
+            if (before.SequenceEqual(after))
+                return Ok(await CurriculumRows(school, classId, input.SemesterId).ToListAsync(ct));
+
             Db.RemoveRange(current.Values.Where(row => !ids.Contains(row.SubjectId)));
             foreach (var item in input.Subjects)
             {
@@ -169,6 +174,13 @@ public sealed class AcademicAssignmentsController(SomsDbContext db, TimeProvider
                     });
             }
             await Db.SaveChangesAsync(ct);
+            var beforeJson = JsonSerializer.Serialize(new { input.SemesterId, Subjects = before });
+            var afterJson = JsonSerializer.Serialize(new { input.SemesterId, Subjects = after });
+            await Db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO public.audit_logs (school_id, actor_id, table_name, row_id, operation, before_data, after_data)
+                VALUES ({school}, {ActorId}, 'academic_class_subjects', {classId.ToString()}, 'UPDATE',
+                        CAST({beforeJson} AS jsonb), CAST({afterJson} AS jsonb))
+                """, ct);
             return Ok(await CurriculumRows(school, classId, input.SemesterId).ToListAsync(ct));
         }, ct);
     }
@@ -219,65 +231,72 @@ public sealed class AcademicAssignmentsController(SomsDbContext db, TimeProvider
         if (input.Status is not ("draft" or "active"))
             return Problem(statusCode: 400, title: "Chọn trạng thái nháp hoặc hoạt động.");
 
-        return await InTransaction(async () =>
+        return await InTransaction(() => StoreAssignment(id, input, school, queueActivation: true, ct), ct);
+    }
+
+    private async Task<IActionResult> StoreAssignment(Guid? id, TeachingAssignmentInput input, Guid school,
+        bool queueActivation, CancellationToken ct)
+    {
+        await LockSchoolSchedule(school, ct);
+        if (await LockClasses(school, [input.ClassId], ct) == 0) return NotFound();
+        var row = id.HasValue
+            ? await ScopedAssignments(school).SingleOrDefaultAsync(item => item.Id == id, ct)
+            : new TeachingAssignment { Id = Guid.NewGuid(), ClassId = input.ClassId };
+        if (row == null) return NotFound();
+        if (id.HasValue && (row.ClassId != input.ClassId || row.SemesterId != input.SemesterId))
+            return Problem(statusCode: 400, title: "Lớp và học kỳ của phân công đã tạo không thể thay đổi.");
+        if (id.HasValue && (row.Revision != input.Revision || await HasSlots(row.Id, ct)))
+            return Problem(statusCode: 409, title: "Phân công đã thay đổi hoặc đang được dùng trong thời khóa biểu.");
+
+        var semester = await SchoolSemester(school, input.SemesterId, ct);
+        var schoolClass = await Db.Set<SchoolClass>().SingleAsync(item => item.Id == input.ClassId, ct);
+        if (semester == null || semester.AcademicYearId != schoolClass.AcademicYearId)
+            return Problem(statusCode: 400, title: "Chọn học kỳ thuộc năm học của lớp.");
+        if (schoolClass.Status != "active" || semester.Status == "closed")
+            return Problem(statusCode: 409, title: "Lớp hoặc học kỳ đã đóng.");
+
+        var curriculum = await Db.Set<ClassSubject>().SingleOrDefaultAsync(item => item.ClassId == input.ClassId
+            && item.SemesterId == input.SemesterId && item.SubjectId == input.SubjectId, ct);
+        var subject = await Db.Database.SqlQuery<Guid>($"""
+            SELECT id FROM public.subjects
+            WHERE id = {input.SubjectId} AND school_id = {school} AND is_active FOR SHARE
+            """).ToListAsync(ct);
+        if (curriculum == null || subject.Count == 0)
+            return Problem(statusCode: 400, title: "Chọn môn đang hoạt động trong chương trình lớp.");
+        if (!await EligibleTeachers(school, semester.StartDate, semester.EndDate).AnyAsync(item => item.Id == input.StaffId, ct))
+            return Problem(statusCode: 400, title: "Giáo viên phải thuộc trường và còn hiệu lực trong học kỳ.");
+
+        if (input.Status == "active")
         {
-            await LockSchoolSchedule(school, ct);
-            if (await LockClasses(school, [input.ClassId], ct) == 0) return NotFound();
-            var row = id.HasValue
-                ? await ScopedAssignments(school).SingleOrDefaultAsync(item => item.Id == id, ct)
-                : new TeachingAssignment { Id = Guid.NewGuid(), ClassId = input.ClassId };
-            if (row == null) return NotFound();
-            if (id.HasValue && (row.ClassId != input.ClassId || row.SemesterId != input.SemesterId))
-                return Problem(statusCode: 400, title: "Lớp và học kỳ của phân công đã tạo không thể thay đổi.");
-            if (id.HasValue && (row.Revision != input.Revision || await HasSlots(row.Id, ct)))
-                return Problem(statusCode: 409, title: "Phân công đã thay đổi hoặc đang được dùng trong thời khóa biểu.");
+            var allocated = await Db.Set<TeachingAssignment>().Where(item => item.Id != row.Id && item.ClassId == input.ClassId
+                && item.SemesterId == input.SemesterId && item.SubjectId == input.SubjectId && item.Status == "active")
+                .SumAsync(item => (int)item.WeeklyPeriods, ct);
+            if (allocated + input.WeeklyPeriods > curriculum.WeeklyPeriods)
+                return Problem(statusCode: 409, title: "Số tiết phân công vượt số tiết trong chương trình lớp.");
+            if (queueActivation)
+                return await SubmitAssignment(id, input, school, ct);
+        }
+        else if (row.Status == "active")
+            return Problem(statusCode: 409, title: "Hãy trình duyệt khi thay đổi phân công đang hoạt động.");
 
-            var semester = await SchoolSemester(school, input.SemesterId, ct);
-            var schoolClass = await Db.Set<SchoolClass>().SingleAsync(item => item.Id == input.ClassId, ct);
-            if (semester == null || semester.AcademicYearId != schoolClass.AcademicYearId)
-                return Problem(statusCode: 400, title: "Chọn học kỳ thuộc năm học của lớp.");
-            if (schoolClass.Status != "active" || semester.Status == "closed")
-                return Problem(statusCode: 409, title: "Lớp hoặc học kỳ đã đóng.");
+        row.SemesterId = input.SemesterId;
+        row.SubjectId = input.SubjectId;
+        row.StaffId = input.StaffId;
+        row.WeeklyPeriods = input.WeeklyPeriods;
+        row.Status = input.Status;
+        if (!id.HasValue) Db.Add(row);
+        try
+        {
+            await Db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return Problem(statusCode: 409, title: "Giáo viên đã có phân công cho lớp, môn và học kỳ này.");
+        }
 
-            var curriculum = await Db.Set<ClassSubject>().SingleOrDefaultAsync(item => item.ClassId == input.ClassId
-                && item.SemesterId == input.SemesterId && item.SubjectId == input.SubjectId, ct);
-            var subject = await Db.Database.SqlQuery<Guid>($"""
-                SELECT id FROM public.subjects
-                WHERE id = {input.SubjectId} AND school_id = {school} AND is_active FOR SHARE
-                """).ToListAsync(ct);
-            if (curriculum == null || subject.Count == 0)
-                return Problem(statusCode: 400, title: "Chọn môn đang hoạt động trong chương trình lớp.");
-            if (!await EligibleTeachers(school, semester.StartDate, semester.EndDate).AnyAsync(item => item.Id == input.StaffId, ct))
-                return Problem(statusCode: 400, title: "Giáo viên phải thuộc trường và còn hiệu lực trong học kỳ.");
-
-            if (input.Status == "active")
-            {
-                var allocated = await Db.Set<TeachingAssignment>().Where(item => item.Id != row.Id && item.ClassId == input.ClassId
-                    && item.SemesterId == input.SemesterId && item.SubjectId == input.SubjectId && item.Status == "active")
-                    .SumAsync(item => (int)item.WeeklyPeriods, ct);
-                if (allocated + input.WeeklyPeriods > curriculum.WeeklyPeriods)
-                    return Problem(statusCode: 409, title: "Số tiết phân công vượt số tiết trong chương trình lớp.");
-            }
-
-            row.SemesterId = input.SemesterId;
-            row.SubjectId = input.SubjectId;
-            row.StaffId = input.StaffId;
-            row.WeeklyPeriods = input.WeeklyPeriods;
-            row.Status = input.Status;
-            if (!id.HasValue) Db.Add(row);
-            try
-            {
-                await Db.SaveChangesAsync(ct);
-            }
-            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-            {
-                return Problem(statusCode: 409, title: "Giáo viên đã có phân công cho lớp, môn và học kỳ này.");
-            }
-
-            var result = await AssignmentRows(school, Db.Set<TeachingAssignment>().Where(item => item.Id == row.Id)).SingleAsync(ct);
-            return id.HasValue ? Ok(result) : CreatedAtAction(nameof(Assignments),
-                new { classId = input.ClassId, semesterId = input.SemesterId, schoolId = school }, result);
-        }, ct);
+        var result = await AssignmentRows(school, Db.Set<TeachingAssignment>().Where(item => item.Id == row.Id)).SingleAsync(ct);
+        return id.HasValue ? Ok(result) : CreatedAtAction(nameof(Assignments),
+            new { classId = input.ClassId, semesterId = input.SemesterId, schoolId = school }, result);
     }
 
     [HttpGet("classes/{classId:guid}/homeroom-assignments")]

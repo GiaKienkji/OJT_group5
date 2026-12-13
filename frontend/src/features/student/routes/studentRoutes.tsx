@@ -7,7 +7,6 @@ import { StudentTimetablePage } from '../pages/StudentTimetablePage';
 import { PublishedSchedulePage } from '../../academic/pages/PublishedSchedulePage';
 import { StudentAttendancePage } from '../pages/StudentAttendancePage';
 import { StudentGradesPage } from '../pages/StudentGradesPage';
-import { StudentExamsPage } from '../pages/StudentExamsPage';
 import { StudentAnnouncementsPage } from '../pages/StudentAnnouncementsPage';
 import { StudentFeesPage } from '../pages/StudentFeesPage';
 import { StudentProceduresPage } from '../pages/StudentProceduresPage';
@@ -124,7 +123,7 @@ export const StudentRoutes: React.FC = () => {
         return <StudentGradesPage />;
 
       case '/student/exams':
-        return <StudentExamsPage />;
+        return <PublishedSchedulePage key="student-exams" examsOnly />;
 
       case '/student/announcements':
         return <StudentAnnouncementsPage />;

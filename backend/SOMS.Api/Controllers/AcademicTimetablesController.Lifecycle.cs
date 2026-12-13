@@ -10,6 +10,27 @@ namespace SOMS.Api.Controllers;
 
 public sealed partial class AcademicTimetablesController
 {
+    public record QueuedTimetable(Guid VersionId, Guid SchoolId, string SchoolName, Guid SemesterId,
+        string SemesterName, string AcademicYear, int VersionNo);
+
+    [HttpGet("timetables/review-queue")]
+    public async Task<IActionResult> ReviewQueue(CancellationToken ct)
+    {
+        var schools = await GetSchools(PermissionCodes.TimetablesApprove, ct);
+        if (schools.Count == 0) return Forbid();
+        var schoolIds = schools.Select(school => school.Id).ToArray();
+        var actor = ActorId!.Value;
+        return Ok(await Db.Database.SqlQuery<QueuedTimetable>($"""
+            SELECT v.id AS "VersionId", s.id AS "SchoolId", s.name AS "SchoolName",
+                   t.id AS "SemesterId", t.name AS "SemesterName", y.name AS "AcademicYear", v.version_no AS "VersionNo"
+            FROM public.timetable_versions v JOIN public.semesters t ON t.id = v.semester_id
+            JOIN public.academic_years y ON y.id = t.academic_year_id JOIN public.schools s ON s.id = y.school_id
+            WHERE s.id = ANY({schoolIds}) AND v.status = 'pending_approval' AND v.approved_revision IS NULL
+              AND t.status <> 'closed' AND v.created_by IS DISTINCT FROM {actor} AND v.submitted_by IS DISTINCT FROM {actor}
+            ORDER BY s.name, t.start_date DESC, v.version_no DESC
+            """).ToListAsync(ct));
+    }
+
     [HttpPost("timetables/{id:guid}/submit")]
     public Task<IActionResult> Submit(Guid id, RevisionInput input, Guid? schoolId, CancellationToken ct) =>
         ChangeVersion(id, input.Revision, "submit", null, schoolId, ct);
@@ -19,15 +40,17 @@ public sealed partial class AcademicTimetablesController
         ChangeVersion(id, input.Revision, "approve", null, schoolId, ct);
 
     [HttpPost("timetables/{id:guid}/reject")]
-    public Task<IActionResult> Reject(Guid id, RevisionInput input, Guid? schoolId, CancellationToken ct) =>
-        ChangeVersion(id, input.Revision, "reject", null, schoolId, ct);
+    public Task<IActionResult> Reject(Guid id, TimetableRejectInput input, Guid? schoolId, CancellationToken ct) =>
+        string.IsNullOrWhiteSpace(input.Reason)
+            ? Task.FromResult<IActionResult>(Problem(statusCode: 400, title: "Nhập lý do từ chối."))
+            : ChangeVersion(id, input.Revision, "reject", null, schoolId, ct, input.Reason.Trim());
 
     [HttpPost("timetables/{id:guid}/publish")]
     public Task<IActionResult> Publish(Guid id, TimetablePublishInput input, Guid? schoolId, CancellationToken ct) =>
         ChangeVersion(id, input.Revision, "publish", input.EffectiveFrom, schoolId, ct);
 
     private async Task<IActionResult> ChangeVersion(Guid id, uint? revision, string action, DateOnly? effectiveFrom,
-        Guid? schoolId, CancellationToken ct)
+        Guid? schoolId, CancellationToken ct, string? rejectionReason = null)
     {
         var permission = action switch
         {
@@ -52,6 +75,8 @@ public sealed partial class AcademicTimetablesController
             var actor = ActorId!.Value;
             if (action is "approve" or "reject" && (version.CreatedBy == actor || version.SubmittedBy == actor))
                 return Forbid();
+            if (action == "reject" && version.ApprovedRevision.HasValue)
+                return Problem(statusCode: 409, title: "Phiên bản đã có quyết định duyệt.");
             if (action == "publish" && version.ApprovedRevision != version.ContentRevision)
                 return Problem(statusCode: 409, title: "Nội dung phiên bản này chưa được duyệt.");
             if (action is "submit" or "approve" or "publish")
@@ -118,7 +143,7 @@ public sealed partial class AcademicTimetablesController
 
             var changed = (await FindVersion(school, id, ct))!;
             var before = JsonSerializer.Serialize(new { version.Status, version.ContentRevision, version.ApprovedBy, version.EffectiveFrom });
-            var after = JsonSerializer.Serialize(new { action, changed.Status, changed.ContentRevision, changed.ApprovedBy, changed.EffectiveFrom });
+            var after = JsonSerializer.Serialize(new { action, changed.Status, changed.ContentRevision, changed.ApprovedBy, changed.EffectiveFrom, rejectionReason });
             await Db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO public.audit_logs (school_id, actor_id, table_name, row_id, operation, before_data, after_data)
                 VALUES ({school}, {actor}, 'timetable_versions', {id.ToString()}, 'UPDATE',

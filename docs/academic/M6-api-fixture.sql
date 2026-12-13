@@ -30,11 +30,22 @@ CREATE TABLE public.exam_schedules (
     status text NOT NULL
 );
 CREATE TABLE public.attendance_sessions (
-    id uuid PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     teaching_assignment_id uuid NOT NULL REFERENCES public.teaching_assignments(id),
     slot_id uuid REFERENCES public.timetable_slots(id),
     session_date date NOT NULL,
-    status text NOT NULL
+    taken_by uuid REFERENCES public.profiles(id),
+    status text NOT NULL DEFAULT 'draft',
+    finalized_at timestamptz,
+    UNIQUE (teaching_assignment_id, session_date, slot_id)
+);
+CREATE TABLE public.attendance_records (
+    session_id uuid NOT NULL REFERENCES public.attendance_sessions(id),
+    student_id uuid NOT NULL REFERENCES public.students(id),
+    status text NOT NULL,
+    note text,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (session_id, student_id)
 );
 CREATE TABLE public.workflow_requests (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -89,12 +100,19 @@ CREATE TABLE public.assessments (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     teaching_assignment_id uuid NOT NULL REFERENCES public.teaching_assignments(id),
     name text NOT NULL,
-    assessed_on date
+    kind text NOT NULL DEFAULT 'regular',
+    assessed_on date,
+    max_score numeric NOT NULL DEFAULT 10,
+    weight numeric NOT NULL DEFAULT 1,
+    status text NOT NULL DEFAULT 'open'
 );
 CREATE TABLE public.grades (
     assessment_id uuid NOT NULL REFERENCES public.assessments(id),
     student_id uuid NOT NULL REFERENCES public.students(id),
     score numeric,
+    feedback text,
+    entered_by uuid REFERENCES public.profiles(id),
+    updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (assessment_id, student_id)
 );
 CREATE TABLE public.guardians (
@@ -105,37 +123,15 @@ CREATE TABLE public.guardians (
 CREATE TABLE public.student_guardians (
     student_id uuid NOT NULL REFERENCES public.students(id),
     guardian_id uuid NOT NULL REFERENCES public.guardians(id),
-    can_view_academics boolean NOT NULL,
-    relationship text NOT NULL DEFAULT 'parent',
+    relationship text NOT NULL CHECK (relationship IN ('mother', 'father', 'guardian', 'other')),
     is_primary boolean NOT NULL DEFAULT false,
+    can_view_academics boolean NOT NULL,
     verified_at timestamptz,
     PRIMARY KEY (student_id, guardian_id)
 );
 
 -- Fixture tables required by the teacher and homeroom dashboards.
 ALTER TABLE public.guardians ADD COLUMN full_name text NOT NULL DEFAULT '';
-ALTER TABLE public.assessments
-    ADD COLUMN kind text NOT NULL DEFAULT 'regular',
-    ADD COLUMN status text NOT NULL DEFAULT 'open',
-    ADD COLUMN max_score numeric NOT NULL DEFAULT 10,
-    ADD COLUMN weight numeric NOT NULL DEFAULT 1;
-ALTER TABLE public.grades
-    ADD COLUMN feedback text,
-    ADD COLUMN entered_by uuid REFERENCES public.profiles(id),
-    ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now();
-ALTER TABLE public.attendance_sessions
-    ALTER COLUMN id SET DEFAULT gen_random_uuid(),
-    ADD COLUMN taken_by uuid REFERENCES public.profiles(id),
-    ADD COLUMN finalized_at timestamptz,
-    ADD UNIQUE (teaching_assignment_id, session_date, slot_id);
-CREATE TABLE public.attendance_records (
-    session_id uuid NOT NULL REFERENCES public.attendance_sessions(id),
-    student_id uuid NOT NULL REFERENCES public.students(id),
-    status text NOT NULL,
-    note text,
-    updated_at timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (session_id, student_id)
-);
 CREATE TABLE public.notifications (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id uuid NOT NULL REFERENCES public.profiles(id),

@@ -3,12 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SOMS.Application.Common.Security;
 using SOMS.Application.Modules.Academic;
+using SOMS.Application.Modules.Notifications.Interfaces;
 using SOMS.Infrastructure.Data;
 
 namespace SOMS.Api.Controllers;
 
 [Route("api/academic")]
-public sealed partial class AcademicEventsController(SomsDbContext db, TimeProvider clock, AcademicScheduleStore schedule)
+public sealed partial class AcademicEventsController(SomsDbContext db, TimeProvider clock, AcademicScheduleStore schedule,
+    ISharedNotificationService notifications)
     : AcademicControllerBase(db, clock)
 {
     private const string Scheduling = PermissionCodes.SchedulingManage;
