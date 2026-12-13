@@ -38,7 +38,7 @@ jobs:
       SOMS_ACADEMIC_TEST_DB: Host=127.0.0.1;Port=55432;Database=academic_m0_test;Username=postgres;Password=academic-ci
       SOMS_TV3_TEST_POSTGRES: Host=127.0.0.1;Port=55432;Database=postgres;Username=postgres;Password=academic-ci
       SOMS_ACADEMIC_DEMO_PASSWORD: Disposable-academic-ci-only!
-      SOMS_DEMO_URL: http://127.0.0.1:5173
+      SOMS_DEMO_URL: http://localhost:5173
       ASPNETCORE_ENVIRONMENT: Testing
       DOTNET_ENVIRONMENT: Testing
     steps:
@@ -64,6 +64,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -d academic_m0_test -f docs/academic/check-data-contract.sql
       - name: Backend tests
         env:
+          DOTNET_USE_POLLING_FILE_WATCHER: 'true'
           ASPNETCORE_HOSTBUILDER__RELOADCONFIGONCHANGE: 'false'
         run: dotnet test backend/SOMS.sln --nologo
       - name: Frontend build
@@ -72,6 +73,7 @@ jobs:
       - name: Browser smoke on an isolated fixture
         env:
           POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          Swagger__Enabled: 'true'
         run: |
           # The seed requires PostgreSQL to see its own loopback address.
           for attempt in 1 2; do
@@ -81,15 +83,32 @@ jobs:
           done
           # The day-of-run attendance slot must already be due in any school time zone.
           psql -X -v ON_ERROR_STOP=1 -d academic_m0_test -c "UPDATE public.period_definitions SET starts_at = '00:00:00', ends_at = '00:00:01' WHERE id = '60760000-0000-0000-0000-000000000052'"
-          npm install --prefix "$RUNNER_TEMP/tv2-browser" --no-audit --no-fund playwright-core@1.56.1
+          npm install --prefix "$RUNNER_TEMP/tv2-browser" --no-audit --no-fund playwright-core@1.56.1 pg@8.16.3
           export SOMS_PLAYWRIGHT_MODULE="$RUNNER_TEMP/tv2-browser/node_modules/playwright-core"
           export SOMS_CHROME_BIN="$(command -v google-chrome)"
+          export SOMS_PG_MODULE="$RUNNER_TEMP/tv2-browser/node_modules/pg"
+          export VITE_ACADEMIC_DEMO_PASSWORD="$SOMS_ACADEMIC_DEMO_PASSWORD"
           export ConnectionStrings__DefaultConnection="$SOMS_ACADEMIC_TEST_DB"
           dotnet run --project backend/SOMS.Api --no-build --no-launch-profile -- --urls http://localhost:5062 > "$RUNNER_TEMP/tv2-api.log" 2>&1 &
           api=$!
-          npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort > "$RUNNER_TEMP/tv2-vite.log" 2>&1 &
+          npm --prefix frontend run dev -- --host localhost --port 5173 --strictPort > "$RUNNER_TEMP/tv2-vite.log" 2>&1 &
           vite=$!
-          trap 'kill "$api" "$vite" 2>/dev/null || true' EXIT
+          npm --prefix frontend run preview -- --host localhost --port 4173 --strictPort > "$RUNNER_TEMP/tv2-preview.log" 2>&1 &
+          preview=$!
+          trap 'status=$?; if [ "$status" -ne 0 ]; then tail -n 80 "$RUNNER_TEMP/tv2-api.log" "$RUNNER_TEMP/tv2-vite.log" "$RUNNER_TEMP/tv2-preview.log"; fi; kill "$api" "$vite" "$preview" 2>/dev/null || true' EXIT
           curl --retry 30 --retry-connrefused --retry-delay 1 -sS -o /dev/null http://localhost:5062/api/academic/context
-          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS -o /dev/null http://127.0.0.1:5173/
-          node frontend/tests/academic-smoke.cjs
+          curl -fsS http://localhost:5062/swagger/v1/swagger.json | jq -e '
+            (.components.securitySchemes.Bearer.scheme == "bearer") and
+            (.paths["/api/academic/teaching-assignment-proposals"].get.responses["200"].content["application/json"].schema.type == "array") and
+            (.paths["/api/parent/homeroom-notices"].get.responses["200"].content["application/json"].schema.type == "array") and
+            (.paths["/api/parent/homeroom-notices/{noticeId}/read"].put.responses | has("204") and has("404")) and
+            (.paths["/api/parent/leave-requests/{id}/attachment"].get.responses | has("200") and has("404")) and
+            (.paths["/api/approvals/student-leave/{requestId}"].get.responses | has("200") and has("403")) and
+            (.paths["/api/academic/teacher-leave/{id}/decision"].post.responses | has("200") and has("409")) and
+            (.paths["/api/teacher/schools/{schoolId}/homeroom/{classId}/leave-requests/{requestId}/attachment"].get.responses | has("200") and has("404")) and
+            (.paths["/api/teacher/schools/{schoolId}/homeroom/{classId}/leave-requests/{requestId}/decision"].put.responses | has("200") and has("409"))
+          '
+          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS -o /dev/null "$SOMS_DEMO_URL/"
+          node frontend/tests/tv3-quick-login.cjs
+          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS -o /dev/null http://localhost:4173/
+          SOMS_DEMO_URL=http://localhost:4173 node frontend/tests/academic-smoke.cjs

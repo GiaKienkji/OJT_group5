@@ -13,7 +13,7 @@ using SOMS.Infrastructure.Data;
 
 namespace SOMS.Infrastructure.Services;
 
-public class StudentPortalService : IStudentPortalService
+public partial class StudentPortalService : IStudentPortalService
 {
     private readonly SomsDbContext _dbContext;
     private readonly ILogger<StudentPortalService> _logger;
@@ -1462,6 +1462,9 @@ public class StudentPortalService : IStudentPortalService
 
     public async Task<AttendanceSummaryDto> GetAttendanceAsync(Guid userId, string? semester = null, string? month = null, string? academicYear = null, CancellationToken ct = default)
     {
+        if (!_useDemoTimetable)
+            return await GetFinalizedAttendanceAsync(userId, semester, month, academicYear, ct);
+
         await EnsureAttendanceTablesExistAsync(ct);
         var year = string.IsNullOrWhiteSpace(academicYear) ? "2025 – 2026" : academicYear.Trim();
         var sem = string.IsNullOrWhiteSpace(semester) ? "Học kỳ I" : semester.Trim();

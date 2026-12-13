@@ -822,10 +822,10 @@ public class ParentPortalService : IParentPortalService
                 AND sg.can_view_academics = true
             JOIN public.students s ON s.id = sg.student_id AND s.school_id = gu.school_id
             JOIN public.attendance_records ar ON ar.student_id = s.id
-            JOIN public.attendance_sessions sess ON sess.id = ar.session_id
+            JOIN public.attendance_sessions sess ON sess.id = ar.session_id AND sess.status = 'finalized'
             JOIN public.teaching_assignments ta ON ta.id = sess.teaching_assignment_id
             JOIN public.semesters se ON se.id = ta.semester_id
-            JOIN public.academic_years ay ON ay.id = se.academic_year_id
+            JOIN public.academic_years ay ON ay.id = se.academic_year_id AND ay.school_id = s.school_id
             WHERE gu.user_id = @userId
               AND (@semOrdinal IS NULL OR se.ordinal = @semOrdinal)
             ORDER BY sess.session_date DESC
@@ -833,7 +833,8 @@ public class ParentPortalService : IParentPortalService
 
         var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
         var pStudent = cmd.CreateParameter(); pStudent.ParameterName = "studentId"; pStudent.Value = studentId; cmd.Parameters.Add(pStudent);
-        var pSem = cmd.CreateParameter(); pSem.ParameterName = "semOrdinal"; pSem.Value = semOrdinal.HasValue ? semOrdinal.Value : DBNull.Value; cmd.Parameters.Add(pSem);
+        var pSem = cmd.CreateParameter(); pSem.ParameterName = "semOrdinal"; pSem.DbType = DbType.Int32;
+        pSem.Value = semOrdinal.HasValue ? semOrdinal.Value : DBNull.Value; cmd.Parameters.Add(pSem);
 
         int present = 0, late = 0, excused = 0, unexcused = 0;
 

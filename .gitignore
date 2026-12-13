@@ -57,6 +57,7 @@ x86/
 [Bb]in/
 [Oo]bj/
 *.log
+private-uploads/
 build.log
 
 # Node & Frontend

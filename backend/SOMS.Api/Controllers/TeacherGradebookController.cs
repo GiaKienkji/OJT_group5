@@ -39,12 +39,17 @@ public sealed partial class TeacherGradebookController(SomsDbContext db, TimePro
     }
 
     [HttpGet("assignments")]
+    [ProducesResponseType(typeof(List<TeacherAssignment>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> GetAssignments(CancellationToken ct)
     {
         return Ok(await Assignments().OrderBy(row => row.ClassName).ThenBy(row => row.SubjectName).ToListAsync(ct));
     }
 
     [HttpGet("assignments/{assignmentId:guid}/gradebook")]
+    [ProducesResponseType(typeof(TeacherGradebook), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetGradebook(Guid assignmentId, CancellationToken ct)
     {
         var assignment = await Assignments().SingleOrDefaultAsync(row => row.Id == assignmentId, ct);
@@ -67,7 +72,7 @@ public sealed partial class TeacherGradebookController(SomsDbContext db, TimePro
             FROM public.grades g JOIN public.assessments a ON a.id = g.assessment_id
             WHERE a.teaching_assignment_id = {assignmentId}
             """).ToListAsync(ct);
-        return Ok(new { assignment, roster, assessments, grades });
+        return Ok(new TeacherGradebook(assignment, roster, assessments, grades));
     }
 
     [HttpPost("assignments/{assignmentId:guid}/assessments")]
@@ -137,4 +142,6 @@ public sealed partial class TeacherGradebookController(SomsDbContext db, TimePro
     public sealed record RosterStudent(Guid Id, string Name);
     public sealed record AssessmentRow(Guid Id, string Name, string Kind, DateOnly? AssessedOn, decimal MaxScore, decimal Weight, string Status);
     public sealed record GradeRow(Guid AssessmentId, Guid StudentId, decimal? Score, string? Feedback);
+    public sealed record TeacherGradebook(TeacherAssignment Assignment, IReadOnlyList<RosterStudent> Roster,
+        IReadOnlyList<AssessmentRow> Assessments, IReadOnlyList<GradeRow> Grades);
 }

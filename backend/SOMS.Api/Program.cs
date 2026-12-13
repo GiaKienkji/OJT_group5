@@ -137,6 +137,18 @@ if (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Swa
 
 var uploadsRoot = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
 Directory.CreateDirectory(uploadsRoot);
+app.Use(async (context, next) =>
+{
+    var segments = (context.Request.Path.Value ?? "").Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+    if (segments.Length >= 2
+        && segments[0].Equals("uploads", StringComparison.OrdinalIgnoreCase)
+        && segments[1].Equals("leave-requests", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+    await next(context);
+});
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadsRoot),

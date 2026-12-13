@@ -23,9 +23,19 @@ declare global {
   }
 }
 
+const demoPassword = import.meta.env.DEV ? import.meta.env.VITE_ACADEMIC_DEMO_PASSWORD : undefined;
+const demoAccounts = [
+  ['Giáo vụ', 'giaovu'],
+  ['Ban Giám hiệu', 'bgh'],
+  ['Tổ trưởng', 'totruong'],
+  ['Giáo viên', 'giaovien'],
+  ['Chủ nhiệm', 'gvcn'],
+  ['Cơ sở vật chất', 'csvc'],
+  ['Học sinh', 'hocsinh'],
+  ['Phụ huynh', 'phuhuynh'],
+];
+
 const GOOGLE_CLIENT_ID = '386497321392-cr00dan10l9teavnakijadd2j9dr2b1g.apps.googleusercontent.com';
-const ACADEMIC_DEMO_EMAIL = 'giaovu@tv2-workflow.invalid';
-const academicDemoPassword = import.meta.env.DEV ? import.meta.env.VITE_ACADEMIC_DEMO_PASSWORD || '' : '';
 
 export const LoginPage: React.FC = () => {
   const { login, loginWithGoogle } = useAuth();
@@ -36,8 +46,6 @@ export const LoginPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const googleBtnRef = useRef<HTMLDivElement>(null);
-  const passwordInputRef = useRef<HTMLInputElement>(null);
-  const needsAcademicDemoPassword = emailOrCode.trim().toLowerCase() === ACADEMIC_DEMO_EMAIL && !academicDemoPassword;
 
   // Initialize Google Identity Services
   useEffect(() => {
@@ -133,11 +141,16 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleQuickFill = (email: string, quickFillPassword = 'Soms@2026') => {
-    setEmailOrCode(email);
-    setPassword(quickFillPassword);
+  const handleQuickLogin = async (alias: string) => {
+    if (!demoPassword || isLoading) return;
+    setIsLoading(true);
     setErrorMessage(null);
-    if (!quickFillPassword) passwordInputRef.current?.focus();
+    try {
+      const result = await login(alias + '@tv2-demo.invalid', demoPassword, false);
+      if (!result.success) setErrorMessage(result.message || 'Đăng nhập thử nghiệm không thành công.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -305,12 +318,10 @@ export const LoginPage: React.FC = () => {
                     <Lock className="w-5 h-5" />
                   </div>
                   <input
-                    ref={passwordInputRef}
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Nhập mật khẩu"
-                    aria-describedby={needsAcademicDemoPassword ? 'academic-demo-password-hint' : undefined}
                     required
                     className="w-full pl-11 pr-11 py-3 bg-white border border-slate-300 rounded-xl text-slate-800 placeholder-slate-400 text-sm focus:outline-none focus:border-[#0B4F8A] focus:ring-3 focus:ring-blue-100 transition-all shadow-sm"
                   />
@@ -408,52 +419,20 @@ export const LoginPage: React.FC = () => {
               </div>
             </form>
 
-            {/* Quick-test 9 Roles Helper Pill */}
-            <div className="mt-6 pt-4 border-t border-slate-100">
-              <div className="text-[11px] font-bold text-slate-500 mb-2.5 flex items-center justify-between">
-                <span>Chọn nhanh tài khoản thử nghiệm</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { label: 'Admin', email: 'admin@soms.edu.vn', role: 'Quản trị hệ thống' },
-                  { label: 'BGH', email: 'bgh@soms.edu.vn', role: 'Ban Giám hiệu' },
-                  { label: 'Giáo vụ 1', email: 'giaovu@soms.edu.vn', role: 'Giáo vụ THPT Nguyễn Trãi' },
-                  {
-                    label: 'Giáo vụ 2', email: ACADEMIC_DEMO_EMAIL, role: 'Giáo vụ THCS Lê Quý Đôn',
-                    password: academicDemoPassword,
-                  },
-                  { label: 'Tổ trưởng', email: 'totruong@soms.edu.vn', role: 'Tổ trưởng chuyên môn' },
-                  { label: 'Giáo viên', email: 'giaovien@soms.edu.vn', role: 'Giáo viên bộ môn' },
-                  { label: 'Kế toán', email: 'ketoan@soms.edu.vn', role: 'Kế toán tài chính' },
-                  { label: 'CSVC', email: 'csvc@soms.edu.vn', role: 'Nhân viên CSVC' },
-                  { label: 'Học sinh', email: 'hocsinh@soms.edu.vn', role: 'Học sinh' },
-                  { label: 'Phụ huynh', email: 'phuhuynh@soms.edu.vn', role: 'Phụ huynh' },
-                ].map((acc) => {
-                  const isSelected = emailOrCode === acc.email;
-                  return (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      onClick={() => handleQuickFill(acc.email, acc.password)}
-                      aria-pressed={isSelected}
-                      title={`Điền thông tin ${acc.role} (${acc.email})`}
-                      className={`text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition-all cursor-pointer shadow-2xs hover:scale-105 active:scale-95 ${
-                        isSelected
-                          ? 'bg-blue-600 text-white shadow-xs ring-2 ring-blue-400/30'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      {acc.label}
+            {demoPassword && (
+              <div className="mt-6 border-t border-slate-100 pt-4">
+                <p className="mb-2.5 text-xs font-bold text-slate-500">Đăng nhập nhanh</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {demoAccounts.map(([label, alias]) => (
+                    <button key={alias} type="button" disabled={isLoading}
+                      onClick={() => void handleQuickLogin(alias)}
+                      className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-50">
+                      {label}
                     </button>
-                  );
-                })}
+                  ))}
+                </div>
               </div>
-              {needsAcademicDemoPassword && (
-                <p id="academic-demo-password-hint" role="status" className="mt-2 text-xs text-slate-600">
-                  Nhập mật khẩu đã được cấp cho tài khoản Giáo vụ 2.
-                </p>
-              )}
-            </div>
+            )}
 
             {/* Security Badge Footer Notice */}
             <div className="mt-5 pt-3 flex items-center justify-center gap-1.5 text-xs text-slate-500 text-center font-medium">

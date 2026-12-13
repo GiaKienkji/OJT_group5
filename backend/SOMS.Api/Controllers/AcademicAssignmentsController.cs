@@ -16,6 +16,55 @@ public sealed partial class AcademicAssignmentsController(SomsDbContext db, Time
     private const string Homeroom = PermissionCodes.HomeroomAssign;
     private const string Subjects = PermissionCodes.SubjectsManage;
 
+    [HttpGet("teaching-assignment-proposals")]
+    [ProducesResponseType<AcademicAssignmentProposal[]>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> AssignmentProposals(Guid? schoolId, CancellationToken ct)
+    {
+        var (school, error) = await ResolveSchool(schoolId, Teaching, ct);
+        if (error != null) return error;
+
+        var rows = await Db.Database.SqlQuery<PendingProposal>($"""
+            SELECT w.id AS "Id", w.subject AS "Subject", w.description AS "Description",
+                   st.full_name AS "TeacherName"
+            FROM public.workflow_requests w
+            JOIN public.staff st ON st.id = w.staff_id AND st.school_id = w.school_id
+            WHERE w.school_id = {school} AND w.request_type = 'other' AND w.status IN ('submitted', 'in_review')
+              AND w.subject LIKE 'Đề xuất phân công giảng dạy: %' AND w.description IS NOT NULL
+              AND EXISTS (
+                  SELECT 1 FROM public.approval_steps step
+                  WHERE step.request_id = w.id AND step.status = 'pending' AND step.assigned_role_code = 'academic_affairs'
+                    AND NOT EXISTS (
+                        SELECT 1 FROM public.approval_steps earlier
+                        WHERE earlier.request_id = w.id AND earlier.status = 'pending' AND earlier.step_no < step.step_no
+                    )
+              )
+            ORDER BY w.submitted_at DESC NULLS LAST, w.id
+            """).ToListAsync(ct);
+
+        var proposals = new List<AcademicAssignmentProposal>();
+        foreach (var row in rows)
+        {
+            try
+            {
+                var details = JsonSerializer.Deserialize<ProposalDetails>(row.Description, ProposalJson);
+                if (details is { Kind: "teaching_assignment_proposal", Reason: not null })
+                    proposals.Add(new AcademicAssignmentProposal(row.Id, row.Subject, row.TeacherName, details.WeeklyPeriods, details.Reason));
+            }
+            catch (JsonException)
+            {
+                // Older generic requests may have a similarly titled plain-text description.
+            }
+        }
+        return Ok(proposals);
+    }
+
+    private sealed record PendingProposal(Guid Id, string Subject, string Description, string TeacherName);
+    private sealed record ProposalDetails(string Kind, int WeeklyPeriods, string Reason);
+    public sealed record AcademicAssignmentProposal(Guid Id, string Subject, string TeacherName, int WeeklyPeriods, string Reason);
+
     [HttpGet("teachers/context")]
     public async Task<IActionResult> TeacherContext(CancellationToken ct)
     {

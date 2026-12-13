@@ -64,6 +64,20 @@ public sealed partial class TeacherGradebookController
         return count == 0 ? NotFound() : StatusCode(201, new { id });
     }
 
+    [HttpGet("schools/{schoolId:guid}/asset-incidents")]
+    [ProducesResponseType(typeof(List<TeacherIncident>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetAssetIncidents(Guid schoolId, CancellationToken ct)
+    {
+        if (!await TeachingSchools().AnyAsync(row => row.SchoolId == schoolId, ct)) return NotFound();
+        return Ok(await db.Database.SqlQuery<TeacherIncident>($"""
+            SELECT i.id AS "Id", a.name AS "Name", i.description AS "Description",
+                   i.status AS "Status", i.reported_at AS "ReportedAt"
+            FROM public.asset_incidents i JOIN public.assets a ON a.id = i.asset_id
+            WHERE a.school_id = {schoolId} AND i.reported_by = {ActorId}
+            """).OrderByDescending(row => row.ReportedAt).ThenBy(row => row.Id).ToListAsync(ct));
+    }
+
     [HttpPost("schools/{schoolId:guid}/assets/{assetId:guid}/incidents")]
     public async Task<IActionResult> ReportIncident(Guid schoolId, Guid assetId, IncidentInput input, CancellationToken ct)
     {
@@ -84,6 +98,7 @@ public sealed partial class TeacherGradebookController
     public sealed record TeacherNotice(Guid Id, string Title, string Message, DateTimeOffset? ReadAt, DateTimeOffset CreatedAt);
     public sealed record TeacherAsset(Guid Id, string Code, string Name, string Status);
     public sealed record TeacherLoan(Guid Id, string Name, string Status, DateTimeOffset? DueAt, DateTimeOffset RequestedAt);
+    public sealed record TeacherIncident(Guid Id, string Name, string Description, string Status, DateTimeOffset ReportedAt);
     public sealed record LoanInput(DateTimeOffset DueAt, [StringLength(2000)] string? Notes);
     public sealed record IncidentInput([Required] string Priority, [Required, StringLength(2000)] string Description);
 }

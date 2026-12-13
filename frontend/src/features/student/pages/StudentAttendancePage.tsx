@@ -50,10 +50,21 @@ export const StudentAttendancePage: React.FC = () => {
   const [activeTask, setActiveTask] = useState<'task1' | 'task2'>('task1');
 
   // Filter states
+  const [currentMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getMonth() + 1}/${now.getFullYear()}`;
+  });
+  const monthOptions = useMemo(() => {
+    const [month, year] = currentMonth.split('/').map(Number);
+    return Array.from({ length: 12 }, (_, offset) => {
+      const date = new Date(year, month - 1 - offset, 1);
+      return `${date.getMonth() + 1}/${date.getFullYear()}`;
+    });
+  }, [currentMonth]);
   const [filterType, setFilterType] = useState<'month' | 'semester' | 'year'>('month');
-  const [selectedMonth, setSelectedMonth] = useState('1/2026');
+  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [selectedSemester, setSelectedSemester] = useState('hk1');
-  const [selectedAcademicYear, setSelectedAcademicYear] = useState('2025 – 2026');
+  const [selectedAcademicYear, setSelectedAcademicYear] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 5;
 
@@ -119,7 +130,7 @@ export const StudentAttendancePage: React.FC = () => {
       } else if (filterType === 'semester') {
         data = await studentApi.getAttendance(selectedSemester, undefined, undefined);
       } else {
-        data = await studentApi.getAttendance(undefined, undefined, selectedAcademicYear);
+        data = await studentApi.getAttendance(undefined, undefined, selectedAcademicYear || undefined);
       }
       setAttendance(data);
     } catch (err) {
@@ -169,10 +180,10 @@ export const StudentAttendancePage: React.FC = () => {
       return `Tổng quan tháng ${selectedMonth}`;
     }
     if (filterType === 'semester') {
-      return selectedSemester === 'hk2' ? 'Tổng quan Học kỳ II (2025 – 2026)' : 'Tổng quan Học kỳ I (2025 – 2026)';
+      return selectedSemester === 'hk2' ? 'Tổng quan Học kỳ II' : 'Tổng quan Học kỳ I';
     }
-    return `Tổng quan ${selectedAcademicYear}`;
-  }, [filterType, selectedMonth, selectedSemester, selectedAcademicYear]);
+    return `Tổng quan năm học ${selectedAcademicYear || attendance?.academicYear || 'hiện tại'}`;
+  }, [filterType, selectedMonth, selectedSemester, selectedAcademicYear, attendance?.academicYear]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -783,11 +794,7 @@ export const StudentAttendancePage: React.FC = () => {
                     }}
                     className="appearance-none bg-white border border-slate-200 text-slate-800 text-xs sm:text-sm font-bold py-2.5 pl-9 pr-9 rounded-xl hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs cursor-pointer"
                   >
-                    <option value="1/2026">Tháng 1/2026</option>
-                    <option value="12/2025">Tháng 12/2025</option>
-                    <option value="11/2025">Tháng 11/2025</option>
-                    <option value="10/2025">Tháng 10/2025</option>
-                    <option value="9/2025">Tháng 9/2025</option>
+                    {monthOptions.map(month => <option key={month} value={month}>Tháng {month}</option>)}
                   </select>
                 )}
 
@@ -800,8 +807,8 @@ export const StudentAttendancePage: React.FC = () => {
                     }}
                     className="appearance-none bg-white border border-slate-200 text-slate-800 text-xs sm:text-sm font-bold py-2.5 pl-9 pr-9 rounded-xl hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs cursor-pointer"
                   >
-                    <option value="hk1">Học kỳ I (2025 – 2026)</option>
-                    <option value="hk2">Học kỳ II (2025 – 2026)</option>
+                    <option value="hk1">Học kỳ I</option>
+                    <option value="hk2">Học kỳ II</option>
                   </select>
                 )}
 
@@ -814,7 +821,8 @@ export const StudentAttendancePage: React.FC = () => {
                     }}
                     className="appearance-none bg-white border border-slate-200 text-slate-800 text-xs sm:text-sm font-bold py-2.5 pl-9 pr-9 rounded-xl hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs cursor-pointer"
                   >
-                    <option value="2025 – 2026">Năm học 2025 – 2026 (Lớp 11)</option>
+                    <option value="">Năm học hiện tại</option>
+                    <option value="2025 – 2026">Năm học 2025 – 2026</option>
                     <option value="2024 – 2025">Năm học 2024 – 2025 (Lớp 10)</option>
                     <option value="2023 – 2024">Năm học 2023 – 2024 (Lớp 9)</option>
                   </select>
@@ -1255,6 +1263,7 @@ export const StudentAttendancePage: React.FC = () => {
                   onChange={(e) => setSelectedAcademicYear(e.target.value)}
                   className="appearance-none bg-white border border-slate-200 text-slate-800 text-xs sm:text-sm font-bold py-2 pl-8 pr-8 rounded-xl hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs cursor-pointer"
                 >
+                  <option value="">Năm học hiện tại</option>
                   <option value="2025 – 2026">Năm học: 2025 – 2026</option>
                   <option value="2024 – 2025">Năm học: 2024 – 2025</option>
                   <option value="2023 – 2024">Năm học: 2023 – 2024</option>
@@ -1402,13 +1411,8 @@ export const StudentAttendancePage: React.FC = () => {
 
                 {/* SVG Line Chart */}
                 {(() => {
-                  const trendData = monthlyTrends.length > 0 ? monthlyTrends : [
-                    { monthName: 'Tháng 8', presentRate: 94, lateRate: 3.5, absentRate: 2.5 },
-                    { monthName: 'Tháng 9', presentRate: 96, lateRate: 2.5, absentRate: 1.5 },
-                    { monthName: 'Tháng 10', presentRate: 95, lateRate: 3.0, absentRate: 2.0 },
-                    { monthName: 'Tháng 11', presentRate: 97, lateRate: 1.8, absentRate: 1.2 },
-                    { monthName: 'Tháng 12', presentRate: 96, lateRate: 2.2, absentRate: 1.8 }
-                  ];
+                  if (!monthlyTrends.length) return <p>Chưa có dữ liệu chuyên cần trong khoảng đã chọn.</p>;
+                  const trendData = monthlyTrends;
 
                   const xStep = trendData.length > 1 ? 410 / (trendData.length - 1) : 410;
                   const points = trendData.map((d, i) => ({

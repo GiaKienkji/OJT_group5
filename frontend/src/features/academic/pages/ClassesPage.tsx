@@ -11,6 +11,30 @@ const emptyForm: ClassInput = { code: '', name: '', academicYearId: '', gradeLev
 const field = 'rounded-lg border border-slate-300 bg-white px-3 py-2';
 const button = 'academic-primary';
 type ClassSchool = School & { allowedGrades: number[] };
+type AssignmentProposal = { id: string; subject: string; teacherName: string; weeklyPeriods: number; reason: string };
+
+function AssignmentProposalInbox({ schoolId }: { schoolId: string }) {
+  const [result, setResult] = useState<{ items: AssignmentProposal[] } | { error: string }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    academicRequest<AssignmentProposal[]>(`teaching-assignment-proposals?schoolId=${schoolId}`, { signal: controller.signal })
+      .then(items => setResult({ items }))
+      .catch(error => {
+        if (!controller.signal.aborted) setResult({ error: error.message });
+      });
+    return () => controller.abort();
+  }, [schoolId]);
+  return <section aria-label="Đề xuất phân công chờ Giáo vụ" className="academic-surface space-y-2 p-4">
+    <h2 className="font-semibold">Đề xuất phân công chờ Giáo vụ</h2>
+    {!result ? <p role="status">Đang tải…</p> : 'error' in result ? <p role="alert">{result.error}</p> :
+      result.items.length === 0 ? <p>Chưa có đề xuất chờ xử lý.</p> :
+        <ul className="divide-y">{result.items.map(item => <li key={item.id} className="space-y-1 py-2">
+          <h3 className="font-medium">{item.subject}</h3>
+          <p>{item.teacherName} · {item.weeklyPeriods} tiết/tuần</p>
+          <p className="whitespace-pre-wrap">{item.reason}</p>
+        </li>)}</ul>}
+  </section>;
+}
 
 export function ClassesPage() {
   const { hasPermission, setCurrentDashboard } = useAuth();
@@ -280,6 +304,7 @@ export function ClassesPage() {
       <button className={button} disabled={saving} type="submit">{saving ? 'Đang lưu…' : 'Lưu lớp'}</button>
       <button className="ml-3 px-3 py-2" disabled={saving} type="button" onClick={() => setForm(null)}>Hủy</button>
     </form>}
+    {schoolId && hasPermission('teaching_assignments.manage') && <AssignmentProposalInbox key={schoolId} schoolId={schoolId} />}
     {schoolId && !loading && !error && result && (result.items.length === 0 ? <p>Chưa có lớp học.</p> :
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">

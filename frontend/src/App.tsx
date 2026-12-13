@@ -239,6 +239,8 @@ export const App: React.FC = () => {
       );
 
     case '/teacher/schedule':
+      if (!userRoles.includes('teacher') || !hasPermission('teaching_schedule.view'))
+        return <Forbidden403Page targetPortal="Lịch đã công bố" requiredRoleName="Giáo viên có quyền xem lịch" />;
       return <DashboardLayout roleCode="teacher" roleName="Giáo viên"
         title="Lịch đã công bố" description="Tra cứu lịch theo ngày.">
         <button className="mb-4 font-semibold underline" onClick={() => setCurrentDashboard('/teacher/dashboard')}>Về tổng quan</button>

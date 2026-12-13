@@ -30,6 +30,9 @@ public sealed partial class AcademicEventsController
     public record TeacherLeaveDecision(string Decision, string? Reason);
 
     [HttpPost("teacher-leave/{id:guid}/decision")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> DecideTeacherLeave(Guid id, TeacherLeaveDecision input, Guid? schoolId, CancellationToken ct)
     {
         var (school, error) = await ResolveSchool(schoolId, PermissionCodes.WorkflowApprove, ct);
