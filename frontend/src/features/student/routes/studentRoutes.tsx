@@ -28,15 +28,6 @@ function StudentSchedule() {
   );
 }
 
-function StudentExamsSchedule() {
-  return (
-    <div className="space-y-6">
-      <StudentExamsPage />
-      <PublishedSchedulePage key="student-exams" examsOnly />
-    </div>
-  );
-}
-
 export const StudentRoutes: React.FC = () => {
   const { user, hasRole, logout, setCurrentDashboard } = useAuth();
 
@@ -131,7 +122,7 @@ export const StudentRoutes: React.FC = () => {
         return <StudentGradesPage />;
 
       case '/student/exams':
-        return <StudentExamsSchedule />;
+        return <StudentExamsPage />;
 
       case '/student/announcements':
         return <StudentAnnouncementsPage />;
