@@ -16,7 +16,7 @@ Mốc đối chiếu ban đầu: `601d070`. Ma trận phân biệt ca đã có t
 | #43 | Thiết bị, yêu cầu mượn và sự cố dùng bảng Cơ sở vật chất | Test bổ sung kiểm tra tạo sự cố, trạng thái nguồn cập nhật, thiết bị khác trường, người báo khác và mức độ sai. Cần chạy luồng trưởng bộ phận tiếp nhận, xử lý sự cố và duyệt/trả thiết bị qua UI. |
 | #44 | Danh sách và tổng hợp lớp chủ nhiệm | PostgreSQL xác minh hồ sơ, số ca và điểm theo kỳ, kỳ trống, kỳ không thuộc lớp và từ chối giáo viên ngoài phân công chủ nhiệm. Smoke bản build xác minh mã, họ tên, trạng thái học sinh và điểm vừa lưu trong báo cáo học kỳ I, không xuất hiện khi chọn học kỳ II. Sẵn sàng review trên PR #103. |
 | #45 | Đơn phụ huynh và bước duyệt GVCN | Cổng phụ huynh dùng `student_leave_requests` trong khi GVCN đọc `workflow_requests`. Cần chốt nguồn chung, ánh xạ trạng thái và lưu tệp có kiểm tra quyền tải. Sau đó chạy từ nộp đơn đến xem kết quả. |
-| #46 | Nhận xét, cảnh báo, thông báo, chat và lịch họp | Test kiểm tra chat hai chiều, mất quyền sau khi bỏ xác minh liên kết và phụ huynh xác nhận họp. Smoke giáo viên xác nhận đã đọc và giữ trạng thái sau khi tải lại. Còn nghiệm thu vụ việc, cảnh báo và thông báo đến đúng phụ huynh trên UI. |
+| #46 | Nhận xét, cảnh báo, thông báo, chat và lịch họp | Test PostgreSQL kiểm tra nhận xét hỗ trợ và hành vi, từ chối sai lớp hoặc sai quyền, và thông báo chỉ ghi cho phụ huynh có liên kết xác minh. Smoke GVCN tạo nhận xét hỗ trợ và thấy học sinh trong mục cần theo dõi. Các ca chat hai chiều, thu hồi quyền khi bỏ xác minh và phản hồi họp vẫn được kiểm tra. Cổng phụ huynh đọc `parent_announcements`, còn thông báo GVCN được ghi vào `notifications`. Cần nối luồng hiển thị và xác nhận đã đọc trên cổng phụ huynh. |
 | #47 | Swagger và hợp đồng API bên dưới | Đối chiếu schema Swagger, mã lỗi với phản hồi thực và xác nhận nguồn dữ liệu với từng module sở hữu. |
 | #48 | Suite PostgreSQL, build frontend và xuyên luồng trên UI | Lưu kết quả theo commit, tài khoản/vai trò tổng hợp, bước tái hiện, kết quả chạy lại và link demo. Ca PostgreSQL đặt biến kết nối phải xuất hiện dưới dạng đã chạy trong kết quả test. |
 
@@ -55,9 +55,10 @@ Tạo database rỗng `academic_m0_test` trên một PostgreSQL riêng chỉ ngh
 - Bộ backend không cấu hình PostgreSQL: 262 đạt, 24 bỏ qua. Build frontend đạt, Vite báo cảnh báo CSS và kích thước bundle.
 - Trên fixture mới, hai bài kiểm thử PostgreSQL TV3/Academic, smoke đăng nhập nhanh của tám tài khoản và smoke Academic qua trình duyệt đều đạt. Smoke đăng nhập kiểm tra phiên mô phỏng cũ, lỗi 401 và bốn API của dashboard giáo viên.
 - Kiểm tra hai job GitHub Actions trên commit xin review trước khi đóng issue.
+- #36 trên `d41f527` đã đạt [Academic](https://github.com/GiaKienkji/OJT_group5/actions/runs/49068577685/job/150936596620) và [TV4](https://github.com/GiaKienkji/OJT_group5/actions/runs/49068577759/job/150936596702).
 
 ## Bàn giao đợt chuẩn hóa
 
-- PR nháp [#103](https://github.com/GiaKienkji/OJT_group5/pull/103) chứa thay đổi để loại phiên mô phỏng khỏi đăng nhập, chuẩn hóa cột môn học và bổ sung các tài khoản demo thật.
+- PR [#103](https://github.com/GiaKienkji/OJT_group5/pull/103) đã sẵn sàng review. PR chứa thay đổi để loại phiên mô phỏng khỏi đăng nhập, chuẩn hóa cột môn học và bổ sung các tài khoản demo thật.
 - Job Academic trước đó thất bại tại API `/api/student/timetable` vì token fixture thiếu role `student`. Test local sau khi bổ sung claim đạt cùng với test TV3. Kiểm tra lịch sử, sức chứa, phân quyền và tranh chấp ghi danh vẫn nằm trong bài kiểm thử.
 - [#40](https://github.com/GiaKienkji/OJT_group5/issues/40#issuecomment-7565524950) và [#45](https://github.com/GiaKienkji/OJT_group5/issues/45#issuecomment-7565525916) cần quyết định của nhóm sở hữu trước khi nối thay đổi trạng thái liên module. Giữ mở cho tới khi có kết quả chạy xuyên luồng.

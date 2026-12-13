@@ -178,6 +178,32 @@ public sealed class Tv3PostgresTests
             await Execute(postgres, $"UPDATE public.substitutions SET status='cancelled' WHERE id='{Substitute}'");
             Assert.False(await IsAcknowledged(postgres));
 
+            var notePath = homeroomPath + "/notes";
+            var support = new { studentId = Student, kind = "support", body = "Fixture support note" };
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PostAsJsonAsync(notePath, support)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await teacher.PostAsJsonAsync(notePath,
+                support with { studentId = Guid.NewGuid() })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PostAsJsonAsync(notePath,
+                support with { kind = "invalid" })).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await teacher.PostAsJsonAsync(notePath, support)).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await teacher.PostAsJsonAsync(notePath,
+                support with { kind = "behavior", body = "Fixture behavior note" })).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await parent.GetAsync(notePath)).StatusCode);
+            var classNotes = (await teacher.GetFromJsonAsync<ClassNote[]>(notePath))!;
+            Assert.Contains(new ClassNote(Student, "support", "Fixture support note"), classNotes);
+            Assert.Contains(new ClassNote(Student, "behavior", "Fixture behavior note"), classNotes);
+
+            var noticePath = homeroomPath + "/notifications";
+            var familyNotice = new { title = "Fixture homeroom notice", message = "Notice for verified guardian" };
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PostAsJsonAsync(noticePath, familyNotice)).StatusCode);
+            var familyNoticeResponse = await teacher.PostAsJsonAsync(noticePath, familyNotice);
+            Assert.Equal(HttpStatusCode.OK, familyNoticeResponse.StatusCode);
+            Assert.Equal(1, (await familyNoticeResponse.Content.ReadFromJsonAsync<NoticeRecipients>())!.Recipients);
+            await using var familyRecipient = new NpgsqlCommand("""
+                SELECT user_id FROM public.notifications WHERE title = 'Fixture homeroom notice'
+                """, postgres);
+            Assert.Equal(Parent, (Guid)(await familyRecipient.ExecuteScalarAsync())!);
+
             var thread = $"/api/homeroom-chat/students/{Student}/contacts/";
             Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(thread + Teacher + "/messages")).StatusCode);
             Assert.Equal(HttpStatusCode.Created, (await teacher.PostAsJsonAsync(thread + Parent + "/messages", new { body = "Fixture message" })).StatusCode);
@@ -201,6 +227,8 @@ public sealed class Tv3PostgresTests
             Assert.Equal(1, Assert.Single(meetingResults!).Accepted);
 
             await Execute(postgres, "UPDATE public.student_guardians SET verified_at = NULL");
+            var afterUnlink = await teacher.PostAsJsonAsync(noticePath, familyNotice);
+            Assert.Equal(0, (await afterUnlink.Content.ReadFromJsonAsync<NoticeRecipients>())!.Recipients);
             Assert.Equal(HttpStatusCode.NotFound, (await parent.GetAsync(thread + Teacher + "/messages")).StatusCode);
 
             var departmentPath = $"/api/department/{Department}";
@@ -421,6 +449,7 @@ public sealed class Tv3PostgresTests
     public sealed record GradebookRoster(Identifier[] Roster);
     public sealed record HomeroomProfile(Guid Id, string Code, string Status);
     public sealed record NoticeRecipients(int Recipients);
+    public sealed record ClassNote(Guid StudentId, string Kind, string Body);
     public sealed record DepartmentMeeting(int Invited);
     public sealed record TeacherNotification(Guid Id, string Title, DateTimeOffset? ReadAt);
     public sealed record ChatEntry(bool IsMine);

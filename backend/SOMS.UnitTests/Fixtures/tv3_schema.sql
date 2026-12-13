@@ -36,6 +36,11 @@ CREATE TABLE public.guardians (id uuid PRIMARY KEY, school_id uuid, user_id uuid
 CREATE TABLE public.student_guardians (
     student_id uuid, guardian_id uuid, verified_at timestamptz, can_view_academics boolean NOT NULL DEFAULT true
 );
+CREATE TABLE public.student_notes (
+    id uuid PRIMARY KEY, student_id uuid NOT NULL REFERENCES public.students(id),
+    author_id uuid NOT NULL REFERENCES public.profiles(id), kind text NOT NULL,
+    body text NOT NULL, visibility text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE public.conversations (id uuid PRIMARY KEY, school_id uuid, student_id uuid);
 CREATE TABLE public.conversation_members (conversation_id uuid REFERENCES public.conversations, user_id uuid, PRIMARY KEY(conversation_id, user_id));
 CREATE TABLE public.messages (id uuid PRIMARY KEY, conversation_id uuid REFERENCES public.conversations, sender_id uuid, body text, sent_at timestamptz DEFAULT now(), deleted_at timestamptz);

@@ -287,6 +287,13 @@ async function run() {
     await homeroomRoster.getByRole('rowheader', { name: studentName, exact: true }).waitFor();
     await homeroomRoster.getByRole('cell', { name: student, exact: true }).waitFor();
     await homeroomRoster.getByRole('cell', { name: 'Đang học', exact: true }).waitFor();
+    await page.getByLabel('Học sinh nhận xét').selectOption({ label: studentName });
+    await page.getByLabel('Loại nhận xét').selectOption('support');
+    const supportNote = 'Theo dõi học sinh ' + code;
+    await page.getByLabel('Nội dung nhận xét').fill(supportNote);
+    await button(page, 'Lưu nhận xét nội bộ').click();
+    await page.getByRole('region', { name: 'Học sinh cần theo dõi' })
+      .getByText(studentName + ' · ' + supportNote, { exact: true }).waitFor();
     await select(page, 'Học kỳ').selectOption(semesterId);
     await page.getByText(studentName + ' · Học kỳ I Demo · ' + subjectName + ' · 8.5/10', { exact: true }).waitFor();
     await select(page, 'Học kỳ').selectOption('60760000-0000-0000-0000-000000000022');

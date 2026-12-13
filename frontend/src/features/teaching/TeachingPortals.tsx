@@ -449,7 +449,17 @@ function TeacherSchool({ id }: { id: string }) {
         <textarea name="body" className={control} aria-label="Nội dung nhận xét" placeholder="Nội dung nhận xét" required maxLength={2000} />
         <button className={button} disabled={mutation.busy}>Lưu nhận xét nội bộ</button>
       </form>}</Panel>
-      <Panel result={notes}>{rows => rows.map(row => <p key={row.id}>{row.studentName} · {noteKinds[row.kind]} · {row.body}</p>)}</Panel>
+      <Panel result={notes}>{rows => {
+        const support = rows.filter(row => row.kind === 'support');
+        return <>
+          {support.length > 0 && <section aria-label="Học sinh cần theo dõi" className="rounded-lg border border-amber-300 bg-amber-50 p-3">
+            <h4 className="font-semibold">Học sinh cần theo dõi</h4>
+            <ul>{support.map(row => <li key={row.id}>{row.studentName} · {row.body}</li>)}</ul>
+          </section>}
+          {rows.filter(row => row.kind !== 'support')
+            .map(row => <p key={row.id}>{row.studentName} · {noteKinds[row.kind]} · {row.body}</p>)}
+        </>;
+      }}</Panel>
       <h3 className="font-semibold">Đơn xin nghỉ của học sinh</h3>
       <Panel result={leave}>{rows => rows.map(row => <div key={row.id} className="grid gap-2">
         <p>{row.studentName} · {row.subject} · {row.status}</p>

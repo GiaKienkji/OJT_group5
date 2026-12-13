@@ -101,10 +101,11 @@ public sealed partial class TeacherGradebookController
                    n.kind AS "Kind", n.body AS "Body", n.created_at AS "CreatedAt"
             FROM public.student_notes n
             JOIN public.students s ON s.id = n.student_id AND s.school_id = {schoolId}
+            JOIN public.schools school ON school.id = s.school_id
             WHERE EXISTS (
                 SELECT 1 FROM public.class_enrollments e
                 WHERE e.class_id = {classId} AND e.student_id = s.id AND e.status = 'active'
-                  AND e.enrolled_on <= n.created_at::date
+                  AND e.enrolled_on <= (n.created_at AT TIME ZONE school.timezone)::date
             )
             ORDER BY n.created_at DESC, n.id
             LIMIT 200
