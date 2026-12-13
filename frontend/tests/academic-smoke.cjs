@@ -706,7 +706,6 @@ async function run() {
     await leaveTeacher.reload();
     await leaveTeacher.getByLabel('Trường', { exact: true }).selectOption({ label: 'Trường Giáo vụ Demo' });
     await leaveTeacher.getByText(teacherLeaveTitle + ' · approved', { exact: true }).waitFor();
-    await leaveTeacher.close();
 
     page = academic;
     await button(academic, 'Tổng quan').click();
@@ -727,8 +726,8 @@ async function run() {
     await review.getByLabel('Ngày điều chỉnh').fill(tomorrow);
     await button(review, 'Duyệt và cập nhật lịch').click();
     await review.getByText('Đã duyệt và cập nhật lịch.').waitFor();
-    await teacherPage.reload();
-    await teacherPage.getByRole('heading', { name: 'Lịch học đã được điều chỉnh', exact: true }).waitFor();
+    await leaveTeacher.reload();
+    await leaveTeacher.getByRole('heading', { name: 'Lịch học đã được điều chỉnh', exact: true }).waitFor();
 
     page = await login(browser, 'gvcn@tv2-demo.invalid');
     await page.getByText('Dạy thay ngày ' + tomorrow, { exact: false }).waitFor();
@@ -745,7 +744,7 @@ async function run() {
     await page.waitForURL(url => url.pathname === '/teacher/dashboard');
     await page.close();
 
-    page = await login(browser, 'giaovien@tv2-demo.invalid');
+    page = leaveTeacher;
     await page.getByText('Dạy thay ngày ' + tomorrow, { exact: false }).waitFor();
     await button(page, 'Lịch đã công bố').click();
     const originalSchedule = page.getByRole('region', { name: 'Lịch công bố' });
