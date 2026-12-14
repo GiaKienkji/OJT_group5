@@ -765,7 +765,7 @@ async function run() {
       assert.equal(removed.rowCount, 1);
       try {
         page = await login(browser, 'giaovien@tv2-demo.invalid');
-        await page.getByText('Không gian Giáo viên Giảng dạy', { exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Tổng quan giảng dạy', exact: true }).waitFor();
         assert.equal(await button(page, 'Lịch đã công bố').count(), 0);
         await page.goto(new URL('/teacher/schedule', base).href);
         await page.getByText('Giáo viên có quyền xem lịch', { exact: true }).waitFor();
