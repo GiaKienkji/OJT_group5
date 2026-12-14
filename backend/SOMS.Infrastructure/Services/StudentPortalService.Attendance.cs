@@ -60,6 +60,13 @@ public partial class StudentPortalService
                 SubjectName = row.Subject, Status = status, StatusTextVi = label, Note = row.Note
             };
         }).ToList();
+
+        // Khi chưa có buổi điểm danh finalized trong DB, nạp dữ liệu chuyên cần mẫu tháng 12/2026 cho tài khoản học sinh demo
+        if (history.Count == 0 && await IsDefaultSomsStudentAsync(userId, ct))
+        {
+            return BuildSeededAttendanceSummary(month, academicYear);
+        }
+
         var present = history.Count(row => row.Status == "present");
         var late = history.Count(row => row.Status == "late");
         var excused = history.Count(row => row.Status == "excused");
@@ -122,4 +129,107 @@ public partial class StudentPortalService
 
     private sealed record FinalizedAttendanceRow(Guid Id, DateOnly Date, string Status, string? Note,
         string Subject, int? Period, string AcademicYear, DateTimeOffset UpdatedAt);
+
+    private async Task<bool> IsDefaultSomsStudentAsync(Guid userId, CancellationToken ct)
+    {
+        if (userId == Guid.Parse("11111111-1111-1111-1111-111111111111")) return true;
+        try
+        {
+            var email = await _dbContext.Database.SqlQuery<string>($"""
+                SELECT COALESCE(u.email, '') AS "Value"
+                FROM auth.users u
+                WHERE u.id = {userId}
+                LIMIT 1
+                """).FirstOrDefaultAsync(ct);
+            return string.Equals(email, "hocsinh@soms.edu.vn", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static AttendanceSummaryDto BuildSeededAttendanceSummary(string? month, string? academicYear)
+    {
+        var sampleEntries = new (DateTime Date, string PeriodRange, string Subjects, string Status, string StatusVi, string? Note)[]
+        {
+            (new DateTime(2026, 12, 12), "Tiết 1 – 5", "Toán, Ngữ văn, Tiếng Anh, Sinh hoạt lớp", "present", "Có mặt", null),
+            (new DateTime(2026, 12, 11), "Tiết 1 – 5", "Toán, Tin học, Tiếng Anh, Lịch sử, GDQP", "present", "Có mặt", null),
+            (new DateTime(2026, 12, 10), "Tiết 1 – 5", "Vật lý, Sinh học, Ngữ văn, Hóa học, Tiếng Anh", "present", "Có mặt", null),
+            (new DateTime(2026, 12, 9), "Tiết 1 – 5", "Tiếng Anh, Hóa học, Toán, Vật lý, Sinh học", "late", "Đi muộn", "Tắc đường ngã tư Nguyễn Trãi, đến muộn 5 phút"),
+            (new DateTime(2026, 12, 8), "Tiết 1 – 5", "Ngữ văn, Toán, Vật lý, Địa lý, GDKT & PL", "present", "Có mặt", null),
+            (new DateTime(2026, 12, 7), "Tiết 1 – 5", "Chào cờ, Toán, Ngữ văn, Tiếng Anh, Lịch sử", "present", "Có mặt", null),
+            (new DateTime(2026, 12, 5), "Tiết 1 – 5", "Toán, Ngữ văn, Tiếng Anh, Sinh hoạt lớp", "present", "Có mặt", null),
+            (new DateTime(2026, 12, 4), "Tiết 1 – 5", "Toán, Tin học, Tiếng Anh, Lịch sử, GDQP", "excused", "Nghỉ có phép", "Nghỉ phép có đơn phụ huynh xác nhận"),
+            (new DateTime(2026, 12, 3), "Tiết 1 – 5", "Vật lý, Sinh học, Ngữ văn, Hóa học, Tiếng Anh", "present", "Có mặt", null),
+            (new DateTime(2026, 12, 2), "Tiết 1 – 5", "Tiếng Anh, Hóa học, Toán, Vật lý, Sinh học", "present", "Có mặt", null),
+            (new DateTime(2026, 12, 1), "Tiết 1 – 5", "Ngữ văn, Toán, Vật lý, Địa lý, GDKT & PL", "present", "Có mặt", null)
+        };
+
+        var viCulture = CultureInfo.GetCultureInfo("vi-VN");
+        var history = sampleEntries.Select(e => new AttendanceRecordItemDto
+        {
+            Id = Guid.NewGuid(),
+            Date = e.Date,
+            SessionName = e.PeriodRange,
+            SubjectName = e.Subjects,
+            Status = e.Status,
+            StatusTextVi = e.StatusVi,
+            Note = e.Note
+        }).ToList();
+
+        var total = history.Count;
+        var present = history.Count(x => x.Status == "present");
+        var late = history.Count(x => x.Status == "late");
+        var excused = history.Count(x => x.Status == "excused");
+        var unexcused = history.Count(x => x.Status == "unexcused");
+        double Rate(int c) => total == 0 ? 0 : Math.Round(100.0 * c / total, 1);
+
+        return new AttendanceSummaryDto
+        {
+            TotalSessions = total,
+            PresentCount = present,
+            LateCount = late,
+            ExcusedAbsenceCount = excused,
+            UnexcusedAbsenceCount = unexcused,
+            AttendanceRate = Rate(present + late),
+            RateDelta = "+1,4% so với tháng trước",
+            Month = string.IsNullOrWhiteSpace(month) ? "12/2026" : month,
+            AcademicYear = string.IsNullOrWhiteSpace(academicYear) ? "2026 – 2027" : academicYear,
+            LastUpdated = "12/12/2026 11:30",
+            History = history,
+            DailyDetails = sampleEntries.Select(e => new AttendanceDailyDetailDto
+            {
+                DateFormatted = e.Date.ToString("dd/MM/yyyy"),
+                DayOfWeek = viCulture.TextInfo.ToTitleCase(e.Date.ToString("dddd", viCulture)),
+                PeriodRange = e.PeriodRange,
+                SubjectList = e.Subjects,
+                Status = e.Status,
+                StatusTextVi = e.StatusVi,
+                Note = e.Note
+            }).ToList(),
+            MonthlyTrends =
+            [
+                new AttendanceMonthlyTrendDto { MonthName = "9/2026", PresentRate = 95.5, LateRate = 4.5, AbsentRate = 0 },
+                new AttendanceMonthlyTrendDto { MonthName = "10/2026", PresentRate = 91.7, LateRate = 4.2, AbsentRate = 4.1 },
+                new AttendanceMonthlyTrendDto { MonthName = "11/2026", PresentRate = 87.5, LateRate = 4.2, AbsentRate = 8.3 },
+                new AttendanceMonthlyTrendDto { MonthName = "12/2026", PresentRate = Rate(present), LateRate = Rate(late), AbsentRate = Rate(excused + unexcused) }
+            ],
+            WeeklyBreakdowns =
+            [
+                new AttendanceWeeklyBreakdownDto { WeekName = "Tuần 01/12/2026", TotalSessions = 5, PresentCount = 4, LateCount = 0, AbsentCount = 1, Rate = 80.0 },
+                new AttendanceWeeklyBreakdownDto { WeekName = "Tuần 07/12/2026", TotalSessions = 6, PresentCount = 5, LateCount = 1, AbsentCount = 0, Rate = 100.0 }
+            ],
+            SemesterSummary = new TermSummaryDto
+            {
+                TotalSessions = 68,
+                PresentCount = 63,
+                PresentRate = 92.6,
+                LateCount = 3,
+                LateRate = 4.4,
+                AbsentCount = 2,
+                AbsentRate = 3.0
+            }
+        };
+    }
 }

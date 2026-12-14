@@ -1524,11 +1524,13 @@ public class StudentController : ControllerBase
     }
 
     /// <summary>
-    /// Gửi đơn xin nghỉ phép gắn với tiết học hoặc ngày học cụ thể trong thời khóa biểu.
+    /// Gửi đơn xin nghỉ phép (chỉ Phụ huynh hoặc Quản trị hệ thống mới có quyền nộp đơn xin nghỉ cho học sinh).
     /// </summary>
     [HttpPost("leave-requests")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(StudentLeaveRequestDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> CreateLeaveRequest([FromBody] CreateStudentLeaveRequestInput request, CancellationToken cancellationToken)
     {
         TryGetUserId(out var userId);

@@ -60,6 +60,8 @@ import {
 } from '../types/student.types';
 
 const TOKEN_KEY = 'soms_access_token';
+const REFRESH_KEY = 'soms_refresh_token';
+const USER_KEY = 'soms_user_profile';
 
 const getAuthHeaders = (): HeadersInit => {
   const token = localStorage.getItem(TOKEN_KEY);
@@ -69,9 +71,57 @@ const getAuthHeaders = (): HeadersInit => {
   };
 };
 
+let pendingRefreshPromise: Promise<boolean> | null = null;
+
+async function tryRefreshAccessToken(): Promise<boolean> {
+  if (pendingRefreshPromise) return pendingRefreshPromise;
+
+  const refreshToken = localStorage.getItem(REFRESH_KEY);
+  if (!refreshToken) return false;
+
+  pendingRefreshPromise = (async () => {
+    try {
+      const refreshRes = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken })
+      });
+      if (!refreshRes.ok) return false;
+      const data = await refreshRes.json();
+      if (data?.accessToken) {
+        localStorage.setItem(TOKEN_KEY, data.accessToken);
+        if (data.refreshToken) localStorage.setItem(REFRESH_KEY, data.refreshToken);
+        if (data.user) localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      pendingRefreshPromise = null;
+    }
+  })();
+
+  return pendingRefreshPromise;
+}
+
+async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(url, { ...init, headers: getAuthHeaders() });
+  if (res.status === 401) {
+    const refreshed = await tryRefreshAccessToken();
+    if (refreshed) {
+      return fetch(url, { ...init, headers: getAuthHeaders() });
+    }
+  }
+  return res;
+}
+
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const errorBody = await res.json().catch(() => ({}));
+    if (res.status === 401 && !errorBody.message) {
+      throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang hoặc đăng nhập lại.');
+    }
     throw new Error(errorBody.message || `Lỗi máy chủ (${res.status})`);
   }
   return res.json() as Promise<T>;
@@ -598,7 +648,7 @@ export const studentApi = {
     if (filters?.weekday !== undefined) params.append('weekday', filters.weekday.toString());
     if (filters?.status) params.append('status', filters.status);
     const qs = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetch(`/api/student/timetable-notes${qs}`, { headers: getAuthHeaders() });
+    const res = await authFetch(`/api/student/timetable-notes${qs}`);
     return handleResponse<StudentTimetableNote[]>(res);
   },
 
@@ -609,88 +659,111 @@ export const studentApi = {
     });
     if (session) params.append('session', session);
     if (date) params.append('date', date);
-    const res = await fetch(`/api/student/timetable-notes/by-period?${params.toString()}`, { headers: getAuthHeaders() });
+    const res = await authFetch(`/api/student/timetable-notes/by-period?${params.toString()}`);
     return handleResponse<StudentTimetableNote[]>(res);
   },
 
   async getNoteById(id: string): Promise<StudentTimetableNote> {
-    const res = await fetch(`/api/student/timetable-notes/${id}`, { headers: getAuthHeaders() });
+    const res = await authFetch(`/api/student/timetable-notes/${id}`);
     return handleResponse<StudentTimetableNote>(res);
   },
 
   async createNote(input: CreateStudentTimetableNoteInput): Promise<StudentTimetableNote> {
-    const res = await fetch('/api/student/timetable-notes', {
+    const res = await authFetch('/api/student/timetable-notes', {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify(input)
     });
     return handleResponse<StudentTimetableNote>(res);
   },
 
   async updateNote(id: string, input: UpdateStudentTimetableNoteInput): Promise<StudentTimetableNote> {
-    const res = await fetch(`/api/student/timetable-notes/${id}`, {
+    const res = await authFetch(`/api/student/timetable-notes/${id}`, {
       method: 'PUT',
-      headers: getAuthHeaders(),
       body: JSON.stringify(input)
     });
     return handleResponse<StudentTimetableNote>(res);
   },
 
   async updateNoteStatus(id: string, status: 'pending' | 'in_progress' | 'completed'): Promise<StudentTimetableNote> {
-    const res = await fetch(`/api/student/timetable-notes/${id}/status`, {
+    const res = await authFetch(`/api/student/timetable-notes/${id}/status`, {
       method: 'PATCH',
-      headers: getAuthHeaders(),
       body: JSON.stringify({ status })
     });
     return handleResponse<StudentTimetableNote>(res);
   },
 
   async deleteNote(id: string): Promise<{ success: boolean; message?: string }> {
-    const res = await fetch(`/api/student/timetable-notes/${id}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders()
+    const res = await authFetch(`/api/student/timetable-notes/${id}`, {
+      method: 'DELETE'
     });
     return handleResponse<{ success: boolean; message?: string }>(res);
   },
 
   async addChecklistItem(noteId: string, content: string): Promise<StudentTimetableNoteItem> {
-    const res = await fetch(`/api/student/timetable-notes/${noteId}/items`, {
+    const res = await authFetch(`/api/student/timetable-notes/${noteId}/items`, {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify({ content })
     });
     return handleResponse<StudentTimetableNoteItem>(res);
   },
 
   async updateChecklistItem(noteId: string, itemId: string, input: { content?: string; isCompleted?: boolean; orderIndex?: number }): Promise<StudentTimetableNoteItem> {
-    const res = await fetch(`/api/student/timetable-notes/${noteId}/items/${itemId}`, {
+    const res = await authFetch(`/api/student/timetable-notes/${noteId}/items/${itemId}`, {
       method: 'PUT',
-      headers: getAuthHeaders(),
       body: JSON.stringify(input)
     });
     return handleResponse<StudentTimetableNoteItem>(res);
   },
 
   async deleteChecklistItem(noteId: string, itemId: string): Promise<{ success: boolean; message?: string }> {
-    const res = await fetch(`/api/student/timetable-notes/${noteId}/items/${itemId}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders()
+    const res = await authFetch(`/api/student/timetable-notes/${noteId}/items/${itemId}`, {
+      method: 'DELETE'
     });
     return handleResponse<{ success: boolean; message?: string }>(res);
   },
 
   async getLeaveRequests(): Promise<StudentLeaveRequest[]> {
-    const res = await fetch('/api/student/leave-requests', { headers: getAuthHeaders() });
+    const res = await authFetch('/api/student/leave-requests');
     return handleResponse<StudentLeaveRequest[]>(res);
   },
 
   async createLeaveRequest(input: CreateStudentLeaveRequestInput): Promise<StudentLeaveRequest> {
-    const res = await fetch('/api/student/leave-requests', {
+    const res = await authFetch('/api/student/leave-requests', {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify(input)
     });
     return handleResponse<StudentLeaveRequest>(res);
+  },
+
+  async getStudentHomeworkList(): Promise<any[]> {
+    const res = await authFetch('/api/homework/student');
+    return handleResponse<any[]>(res);
+  },
+
+  async submitStudentHomeworkDb(
+    assignmentId: string,
+    payload: {
+      submissionMethod: string;
+      submissionFileName?: string;
+      submissionFileSize?: string;
+      submissionFileUrl?: string;
+      submissionText?: string;
+      submissionLink?: string;
+      studentNote?: string;
+    }
+  ): Promise<{ success: boolean; submittedAt?: string }> {
+    const res = await authFetch(`/api/homework/student/${encodeURIComponent(assignmentId)}/submit`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    return handleResponse<{ success: boolean; submittedAt?: string }>(res);
+  },
+
+  async unsubmitStudentHomeworkDb(assignmentId: string): Promise<{ success: boolean }> {
+    const res = await authFetch(`/api/homework/student/${encodeURIComponent(assignmentId)}/unsubmit`, {
+      method: 'POST'
+    });
+    return handleResponse<{ success: boolean }>(res);
   },
 
   async submitHomework(payload: SubmitHomeworkPayload): Promise<TimetableHomework> {

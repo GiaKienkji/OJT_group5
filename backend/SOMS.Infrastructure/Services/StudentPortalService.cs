@@ -1128,10 +1128,53 @@ public partial class StudentPortalService : IStudentPortalService
             }
         }
 
-        // Attach profile update requests submitted in session
-        lock (_syncLock)
+        // Attach profile update requests from DB (fallback to session list if DB empty)
+        var dbProfileRequests = new List<ProfileUpdateRequestDto>();
+        try
         {
-            profile.UpdateRequests = _mockUpdateRequests.ToList();
+            await EnsureProfileUpdateRequestsTableAsync(ct);
+            var conn2 = _dbContext.Database.GetDbConnection();
+            if (conn2.State != ConnectionState.Open) await conn2.OpenAsync(ct);
+            await using var reqCmd = conn2.CreateCommand();
+            reqCmd.CommandText = @"
+                SELECT request_content, status, status_text_vi, reviewed_by, note, created_at
+                FROM public.student_profile_update_requests
+                WHERE user_id = @userId
+                ORDER BY created_at DESC
+                LIMIT 50;";
+            var pUid = reqCmd.CreateParameter(); pUid.ParameterName = "userId"; pUid.Value = userId; reqCmd.Parameters.Add(pUid);
+            await using var reqRdr = await reqCmd.ExecuteReaderAsync(ct);
+            int idx = 1;
+            while (await reqRdr.ReadAsync(ct))
+            {
+                var createdAt = reqRdr.IsDBNull(5) ? DateTime.Now : reqRdr.GetDateTime(5).ToLocalTime();
+                dbProfileRequests.Add(new ProfileUpdateRequestDto
+                {
+                    OrderNo = idx++,
+                    RequestContent = reqRdr.IsDBNull(0) ? "" : reqRdr.GetString(0),
+                    SubmittedAt = createdAt.ToString("dd/MM/yyyy – HH:mm"),
+                    Status = reqRdr.IsDBNull(1) ? "pending" : reqRdr.GetString(1),
+                    StatusTextVi = reqRdr.IsDBNull(2) ? "Đang xử lý" : reqRdr.GetString(2),
+                    ReviewedBy = reqRdr.IsDBNull(3) ? "Phòng Giáo vụ" : reqRdr.GetString(3),
+                    Note = reqRdr.IsDBNull(4) ? "" : reqRdr.GetString(4)
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Không thể đọc public.student_profile_update_requests");
+        }
+
+        if (dbProfileRequests.Count > 0)
+        {
+            profile.UpdateRequests = dbProfileRequests;
+        }
+        else
+        {
+            lock (_syncLock)
+            {
+                profile.UpdateRequests = _mockUpdateRequests.ToList();
+            }
         }
 
         // Populate rich sub-collections for seeded student if not present
@@ -5505,22 +5548,111 @@ public partial class StudentPortalService : IStudentPortalService
         return created;
     }
 
-    public Task<ProfileUpdateRequestDto> SubmitProfileUpdateRequestAsync(Guid userId, CreateProfileUpdateRequestInput input, CancellationToken ct = default)
+    private static bool _profileUpdateRequestsTableEnsured = false;
+
+    private async Task EnsureProfileUpdateRequestsTableAsync(CancellationToken ct)
     {
+        if (_profileUpdateRequestsTableEnsured) return;
+        try
+        {
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                CREATE TABLE IF NOT EXISTS public.student_profile_update_requests (
+                    id UUID PRIMARY KEY,
+                    user_id UUID NOT NULL,
+                    student_code TEXT NULL,
+                    student_name TEXT NULL,
+                    class_name TEXT NULL,
+                    request_content TEXT NOT NULL,
+                    reason TEXT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    status_text_vi TEXT NOT NULL DEFAULT 'Đang xử lý',
+                    reviewed_by TEXT NOT NULL DEFAULT 'Phòng Giáo vụ',
+                    note TEXT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    reviewed_at TIMESTAMPTZ NULL
+                );";
+            await cmd.ExecuteNonQueryAsync(ct);
+            _profileUpdateRequestsTableEnsured = true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể tạo bảng public.student_profile_update_requests.");
+        }
+    }
+
+    public async Task<ProfileUpdateRequestDto> SubmitProfileUpdateRequestAsync(Guid userId, CreateProfileUpdateRequestInput input, CancellationToken ct = default)
+    {
+        var reqContent = !string.IsNullOrWhiteSpace(input.RequestContent) ? input.RequestContent.Trim() : "Yêu cầu cập nhật thông tin hồ sơ";
+        var reasonText = !string.IsNullOrWhiteSpace(input.Reason) ? input.Reason.Trim() : "Hệ thống đã tiếp nhận đề xuất cập nhật thông tin từ học sinh.";
+        var now = DateTime.Now;
+        var reqId = Guid.NewGuid();
+
+        string? studentCode = null;
+        string? studentName = null;
+        string? className = null;
+        try
+        {
+            await EnsureProfileUpdateRequestsTableAsync(ct);
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using (var infoCmd = conn.CreateCommand())
+            {
+                infoCmd.CommandText = @"
+                    SELECT COALESCE(s.student_code, ''), COALESCE(p.full_name, ''), COALESCE(c.code, '11A1')
+                    FROM public.profiles p
+                    LEFT JOIN public.students s ON s.user_id = p.id
+                    LEFT JOIN public.enrollments e ON e.student_id = s.id AND e.status = 'active'
+                    LEFT JOIN public.classes c ON c.id = e.class_id
+                    WHERE p.id = @uid
+                    LIMIT 1;";
+                var pU = infoCmd.CreateParameter(); pU.ParameterName = "uid"; pU.Value = userId; infoCmd.Parameters.Add(pU);
+                await using var rdr = await infoCmd.ExecuteReaderAsync(ct);
+                if (await rdr.ReadAsync(ct))
+                {
+                    studentCode = rdr.IsDBNull(0) ? null : rdr.GetString(0);
+                    studentName = rdr.IsDBNull(1) ? null : rdr.GetString(1);
+                    className = rdr.IsDBNull(2) ? null : rdr.GetString(2);
+                }
+            }
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO public.student_profile_update_requests
+                    (id, user_id, student_code, student_name, class_name, request_content, reason, status, status_text_vi, reviewed_by, note, created_at)
+                VALUES
+                    (@id, @uid, @code, @name, @cls, @content, @reason, 'pending', 'Đang xử lý', 'Phòng Giáo vụ', @reason, now());";
+            var pId = cmd.CreateParameter(); pId.ParameterName = "id"; pId.Value = reqId; cmd.Parameters.Add(pId);
+            var pUid = cmd.CreateParameter(); pUid.ParameterName = "uid"; pUid.Value = userId; cmd.Parameters.Add(pUid);
+            var pCode = cmd.CreateParameter(); pCode.ParameterName = "code"; pCode.Value = (object?)studentCode ?? DBNull.Value; cmd.Parameters.Add(pCode);
+            var pName = cmd.CreateParameter(); pName.ParameterName = "name"; pName.Value = (object?)studentName ?? DBNull.Value; cmd.Parameters.Add(pName);
+            var pCls = cmd.CreateParameter(); pCls.ParameterName = "cls"; pCls.Value = (object?)className ?? DBNull.Value; cmd.Parameters.Add(pCls);
+            var pContent = cmd.CreateParameter(); pContent.ParameterName = "content"; pContent.Value = reqContent; cmd.Parameters.Add(pContent);
+            var pReason = cmd.CreateParameter(); pReason.ParameterName = "reason"; pReason.Value = reasonText; cmd.Parameters.Add(pReason);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể lưu đề xuất cập nhật hồ sơ vào DB.");
+        }
+
         lock (_syncLock)
         {
             var newReq = new ProfileUpdateRequestDto
             {
                 OrderNo = _mockUpdateRequests.Count + 1,
-                RequestContent = !string.IsNullOrWhiteSpace(input.RequestContent) ? input.RequestContent : "Yêu cầu cập nhật thông tin hồ sơ",
-                SubmittedAt = DateTime.Now.ToString("dd/MM/yyyy – HH:mm"),
+                RequestContent = reqContent,
+                SubmittedAt = now.ToString("dd/MM/yyyy – HH:mm"),
                 Status = "pending",
                 StatusTextVi = "Đang xử lý",
                 ReviewedBy = "Phòng Giáo vụ",
-                Note = !string.IsNullOrWhiteSpace(input.Reason) ? input.Reason : "Hệ thống đã tiếp nhận đề xuất cập nhật thông tin từ học sinh."
+                Note = reasonText
             };
             _mockUpdateRequests.Insert(0, newReq);
-            return Task.FromResult(newReq);
+            return newReq;
         }
     }
 
@@ -5774,11 +5906,90 @@ public partial class StudentPortalService : IStudentPortalService
     {
         await EnsureAttendanceTablesExistAsync(ct);
 
+        var combined = new List<StudentLeaveRequestDto>();
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         try
         {
             var conn = _dbContext.Database.GetDbConnection();
             if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
+            // 1. Read official parent-submitted leave requests from public.workflow_requests for this student
+            try
+            {
+                await using var wfCmd = conn.CreateCommand();
+                wfCmd.CommandText = @"
+                    SELECT r.id, COALESCE(st.student_code, ''), COALESCE(st.full_name, ''),
+                           COALESCE(c.name, ''), COALESCE(r.description, ''), COALESCE(r.subject, ''),
+                           r.starts_on, r.ends_on, r.status, r.submitted_at,
+                           COALESCE(p.phone, '') AS requester_phone,
+                           COALESCE(decision.note, '') AS decision_note
+                    FROM public.workflow_requests r
+                    JOIN public.students st ON st.id = r.student_id AND st.school_id = r.school_id
+                    LEFT JOIN public.parent_leave_workflow plw ON plw.request_id = r.id
+                    LEFT JOIN public.classes c ON c.id = plw.class_id
+                    LEFT JOIN public.profiles p ON p.id = r.requester_id
+                    LEFT JOIN LATERAL (
+                        SELECT e.note FROM public.workflow_events e
+                        WHERE e.request_id = r.id AND e.new_status IN ('approved', 'rejected')
+                        ORDER BY e.id DESC LIMIT 1
+                    ) decision ON true
+                    WHERE st.user_id = @userId
+                      AND r.request_type = 'student_leave'
+                      AND r.status <> 'draft'
+                    ORDER BY r.submitted_at DESC NULLS LAST, r.id;";
+                var pUser = wfCmd.CreateParameter();
+                pUser.ParameterName = "userId";
+                pUser.Value = userId;
+                wfCmd.Parameters.Add(pUser);
+
+                await using var wfRdr = await wfCmd.ExecuteReaderAsync(ct);
+                while (await wfRdr.ReadAsync(ct))
+                {
+                    var idStr = wfRdr.GetGuid(0).ToString();
+                    var rawStatus = wfRdr.IsDBNull(8) ? "submitted" : wfRdr.GetString(8);
+                    var normalizedStatus = rawStatus is "submitted" or "in_review" ? "pending" : rawStatus;
+                    var statusTextVi = rawStatus switch
+                    {
+                        "approved" => "Đã duyệt (Có phép)",
+                        "rejected" => "Từ chối",
+                        "cancelled" => "Đã hủy",
+                        _ => "Chờ GVCN duyệt"
+                    };
+                    var startsOn = wfRdr.IsDBNull(6) ? (DateOnly?)null : DateOnly.FromDateTime(wfRdr.GetDateTime(6));
+                    var endsOn = wfRdr.IsDBNull(7) ? (DateOnly?)null : DateOnly.FromDateTime(wfRdr.GetDateTime(7));
+                    var dateRange = startsOn.HasValue && endsOn.HasValue && startsOn != endsOn
+                        ? $"{startsOn.Value:dd/MM/yyyy} – {endsOn.Value:dd/MM/yyyy}"
+                        : startsOn.HasValue ? startsOn.Value.ToString("dd/MM/yyyy") : string.Empty;
+                    var submittedAt = wfRdr.IsDBNull(9) ? DateTime.Now : wfRdr.GetDateTime(9);
+
+                    seenIds.Add(idStr);
+                    combined.Add(new StudentLeaveRequestDto
+                    {
+                        Id = idStr,
+                        StudentId = wfRdr.IsDBNull(1) ? "HS230145" : wfRdr.GetString(1),
+                        StudentName = wfRdr.IsDBNull(2) ? "Nguyễn Minh Anh" : wfRdr.GetString(2),
+                        ClassName = wfRdr.IsDBNull(3) ? "11A1" : wfRdr.GetString(3),
+                        Reason = wfRdr.IsDBNull(4) ? "" : wfRdr.GetString(4),
+                        ReasonCategory = "family",
+                        Date = dateRange,
+                        PeriodRange = "Cả ngày / Theo đơn phụ huynh",
+                        SubjectName = wfRdr.IsDBNull(5) || string.IsNullOrWhiteSpace(wfRdr.GetString(5)) ? "Đơn xin nghỉ học (Phụ huynh gửi)" : wfRdr.GetString(5),
+                        TeacherName = "Giáo viên chủ nhiệm",
+                        ParentPhone = wfRdr.IsDBNull(10) ? "" : wfRdr.GetString(10),
+                        Note = wfRdr.IsDBNull(11) ? "" : wfRdr.GetString(11),
+                        Status = normalizedStatus,
+                        StatusTextVi = statusTextVi,
+                        CreatedAt = submittedAt.ToString("dd/MM/yyyy HH:mm")
+                    });
+                }
+            }
+            catch (Exception wfEx)
+            {
+                _logger.LogDebug(wfEx, "Could not read workflow_requests student_leave rows for user {UserId}.", userId);
+            }
+
+            // 2. Also read any existing rows in public.student_leave_requests
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
                 SELECT id, student_code, student_name, class_name, reason, reason_category, 
@@ -5787,14 +5998,15 @@ public partial class StudentPortalService : IStudentPortalService
                 FROM public.student_leave_requests 
                 ORDER BY created_at DESC;";
 
-            var list = new List<StudentLeaveRequestDto>();
             await using var rdr = await cmd.ExecuteReaderAsync(ct);
             while (await rdr.ReadAsync(ct))
             {
+                var idStr = rdr.GetGuid(0).ToString();
+                if (!seenIds.Add(idStr)) continue;
                 var createdAtVal = rdr.IsDBNull(14) ? DateTime.Now : rdr.GetDateTime(14);
-                list.Add(new StudentLeaveRequestDto
+                combined.Add(new StudentLeaveRequestDto
                 {
-                    Id = rdr.GetGuid(0).ToString(),
+                    Id = idStr,
                     StudentId = rdr.IsDBNull(1) ? "HS230145" : rdr.GetString(1),
                     StudentName = rdr.IsDBNull(2) ? "Nguyễn Minh Anh" : rdr.GetString(2),
                     ClassName = rdr.IsDBNull(3) ? "11A1" : rdr.GetString(3),
@@ -5812,14 +6024,14 @@ public partial class StudentPortalService : IStudentPortalService
                 });
             }
 
-            if (list.Count > 0)
+            if (combined.Count > 0)
             {
-                return list;
+                return combined;
             }
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to fetch student_leave_requests from DB, falling back to mock list.");
+            _logger.LogWarning(ex, "Failed to fetch student leave requests from DB, falling back to mock list.");
         }
 
         lock (_mockStudentLeaveRequests)

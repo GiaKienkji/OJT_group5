@@ -1,5 +1,10 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { ScheduleNotices } from '../academic/pages/ScheduleNotices';
+import { TeacherHomeworkPanel } from './TeacherHomeworkPanel';
+import { TeacherStudentRequestsPanel } from './TeacherStudentRequestsPanel';
+import { TeacherStudentMessagesPanel } from './TeacherStudentMessagesPanel';
+import { TeacherParentConnectPanel } from './TeacherParentConnectPanel';
+import { TeacherMaterialsPanel } from './TeacherMaterialsPanel';
 import { useAuth } from '../../context/AuthContext';
 
 const control = 'rounded border border-slate-300 bg-white px-3 py-2';
@@ -610,6 +615,11 @@ export function TeacherPortal() {
     {selectedAssignment && <TeachingClass key={assignment} id={assignment} schoolId={selectedAssignment.schoolId} />}
     {school && <TeacherSchool key={school} id={school} />}
     <TeacherNotifications />
+    <TeacherHomeworkPanel />
+    <TeacherMaterialsPanel />
+    <TeacherStudentRequestsPanel />
+    <TeacherStudentMessagesPanel />
+    <TeacherParentConnectPanel />
     <HomeroomChat mode="teacher" />
   </div>;
 }

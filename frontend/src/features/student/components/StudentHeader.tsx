@@ -41,7 +41,6 @@ const QUICK_SEARCH_ITEMS: QuickSearchItem[] = [
   { label: 'Chuyên cần & Điểm danh', description: 'Thống kê đi học, xin nghỉ phép, báo sai điểm danh', route: '/student/attendance', keywords: 'chuyen can diem danh nghi phep vang muon' },
   { label: 'Thông báo nhà trường', description: 'Tin tức, sự kiện, đăng ký RSVP và hỏi đáp', route: '/student/announcements', keywords: 'thong bao tin tuc su kien rsvp' },
   { label: 'Nhắn tin giáo viên', description: 'Trao đổi trực tiếp với GVCN và giáo viên bộ môn', route: '/student/messages', keywords: 'nhan tin chat giao vien gvcn gvbm hop thu' },
-  { label: 'CLB & Ngoại khóa', description: 'Đăng ký câu lạc bộ, lịch sinh hoạt và điểm rèn luyện', route: '/student/clubs', keywords: 'clb cau lac bo ngoai khoa hoat dong diem ren luyen' },
   { label: 'Thủ tục & Đơn từ', description: 'Nộp đơn trực tuyến, xin giấy xác nhận, theo dõi hồ sơ một cửa', route: '/student/procedures', keywords: 'thu tuc don tu mot cua giay xac nhan nghi phep phuc khao hoan thi' },
   { label: 'Hỗ trợ & Hành chính', description: 'Yêu cầu hỗ trợ, xin giấy xác nhận, trợ lý AI', route: '/student/support', keywords: 'ho tro hanh chinh giay xac nhan tro ly ai' },
   { label: 'Hồ sơ cá nhân', description: 'Thông tin học sinh, đổi mật khẩu, bảo mật', route: '/student/profile', keywords: 'ho so ca nhan mat khau thong tin' }
@@ -58,7 +57,6 @@ const ROUTE_LABELS: Record<string, string> = {
   '/student/attendance': 'Chuyên cần & Điểm danh',
   '/student/announcements': 'Thông báo nhà trường',
   '/student/messages': 'Nhắn tin giáo viên',
-  '/student/clubs': 'CLB & Ngoại khóa',
   '/student/procedures': 'Thủ tục & Đơn từ',
   '/student/support': 'Hỗ trợ & Hành chính',
   '/student/profile': 'Hồ sơ cá nhân'

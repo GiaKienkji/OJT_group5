@@ -4,7 +4,6 @@ import { StudentAnnouncementsProvider } from '../context/StudentAnnouncementsCon
 import { StudentDashboardPage } from '../pages/StudentDashboardPage';
 import { StudentProfilePage } from '../pages/StudentProfilePage';
 import { StudentTimetablePage } from '../pages/StudentTimetablePage';
-import { PublishedSchedulePage } from '../../academic/pages/PublishedSchedulePage';
 import { StudentAttendancePage } from '../pages/StudentAttendancePage';
 import { StudentGradesPage } from '../pages/StudentGradesPage';
 import { StudentExamsPage } from '../pages/StudentExamsPage';
@@ -15,18 +14,8 @@ import { StudentSupportPage } from '../pages/StudentSupportPage';
 import { StudentAssignmentsPage } from '../pages/StudentAssignmentsPage';
 import { StudentMaterialsPage } from '../pages/StudentMaterialsPage';
 import { StudentMessagesPage } from '../pages/StudentMessagesPage';
-import { StudentClubsPage } from '../pages/StudentClubsPage';
 import { useAuth } from '../../../context/AuthContext';
 import { ShieldAlert } from 'lucide-react';
-
-function StudentSchedule() {
-  return (
-    <div className="space-y-6">
-      <StudentTimetablePage />
-      <PublishedSchedulePage />
-    </div>
-  );
-}
 
 export const StudentRoutes: React.FC = () => {
   const { user, hasRole, logout, setCurrentDashboard } = useAuth();
@@ -107,7 +96,7 @@ export const StudentRoutes: React.FC = () => {
         return <StudentProfilePage />;
 
       case '/student/timetable':
-        return <StudentSchedule />;
+        return <StudentTimetablePage />;
 
       case '/student/assignments':
         return <StudentAssignmentsPage />;
@@ -129,9 +118,6 @@ export const StudentRoutes: React.FC = () => {
 
       case '/student/messages':
         return <StudentMessagesPage />;
-
-      case '/student/clubs':
-        return <StudentClubsPage />;
 
       case '/student/fees':
         return <StudentFeesPage />;

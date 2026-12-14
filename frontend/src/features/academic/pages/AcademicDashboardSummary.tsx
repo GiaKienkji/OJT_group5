@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, BookOpen, CalendarDays, CalendarRange, School as SchoolIcon, UsersRound } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { academicRequest, AcademicYear, School } from '../services/classApi';
+import { AcademicStudentRequestsPanel } from './AcademicStudentRequestsPanel';
+import { AcademicSupportTicketsPanel } from './AcademicSupportTicketsPanel';
 
 type Semester = { id: string; name: string; academicYearId: string };
 type ClassOption = { id: string; code: string; academicYearId: string };
@@ -160,5 +162,7 @@ export function AcademicDashboardSummary() {
         </li>)}
       </ul>
     </>}
+    <AcademicStudentRequestsPanel />
+    <AcademicSupportTicketsPanel />
   </section>;
 }

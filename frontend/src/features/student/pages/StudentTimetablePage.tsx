@@ -31,8 +31,6 @@ import {
   Bell,
   RotateCw,
   Download,
-  ExternalLink,
-  CalendarCheck,
   Check,
   CalendarX,
   FileDown,
@@ -43,8 +41,6 @@ import {
   Search,
   BarChart3,
   TrendingUp,
-  Layers,
-  Filter,
   UploadCloud,
   Link as LinkIcon,
   AlignLeft,
@@ -66,7 +62,6 @@ import { studentApi } from '../services/studentApi';
 import { studentConfirm, studentToast } from '../components/StudentFeedbackHost';
 import { PersonalNoteModal } from '../components/PersonalNoteModal';
 import { PersonalNotesDrawer } from '../components/PersonalNotesDrawer';
-import { generateTimetableIcs, downloadIcsFile, getGoogleCalendarUrl } from '../utils/calendarExport';
 
 // Subject badge color helper
 const getSubjectCellBadge = (subjectName: string) => {
@@ -182,11 +177,11 @@ export const AFTERNOON_BREAKS = [
   }
 ];
 
-// Special School Events & Holidays
+// Special School Events & Holidays (Năm học 2026 – 2027)
 export const SCHOOL_EVENTS_AND_HOLIDAYS: SchoolHolidayEvent[] = [
   {
     id: 'event-1',
-    dateStr: '2025-11-20',
+    dateStr: '2026-11-20',
     title: 'Lễ Kỷ niệm Ngày Nhà giáo Việt Nam 20/11',
     type: 'festival',
     badgeText: 'Tri ân thầy cô 20/11',
@@ -194,8 +189,17 @@ export const SCHOOL_EVENTS_AND_HOLIDAYS: SchoolHolidayEvent[] = [
     description: 'Chương trình mít-tinh tri ân các thầy cô giáo và hội diễn văn nghệ truyền thống tại Hội trường lớn.'
   },
   {
+    id: 'event-newyear-2027',
+    dateStr: '2027-01-01',
+    title: 'Nghỉ lễ Tết Dương lịch 2027',
+    type: 'holiday',
+    badgeText: 'Nghỉ Tết Dương lịch',
+    isDayOff: true,
+    description: 'Học sinh toàn trường được nghỉ học 01 ngày nhân dịp Tết Dương lịch theo quy định của Nhà nước.'
+  },
+  {
     id: 'event-2',
-    dateStr: '2025-01-18',
+    dateStr: '2027-01-16',
     title: 'Ngày hội Sáng tạo Khoa học STEM & Robotics khối THPT',
     type: 'event',
     badgeText: 'Ngày hội STEM',
@@ -203,8 +207,17 @@ export const SCHOOL_EVENTS_AND_HOLIDAYS: SchoolHolidayEvent[] = [
     description: 'Triển lãm các mô hình khoa học kỹ thuật, gian hàng sáng tạo của các câu lạc bộ học sinh tại sân trường.'
   },
   {
+    id: 'event-4',
+    dateStr: '2027-02-06',
+    title: 'Kỳ nghỉ Tết Nguyên Đán Đinh Mùi 2027',
+    type: 'holiday',
+    badgeText: 'Nghỉ Tết Nguyên Đán',
+    isDayOff: true,
+    description: 'Học sinh toàn trường được nghỉ Tết Nguyên Đán Đinh Mùi theo quy định của Sở GD&ĐT.'
+  },
+  {
     id: 'event-3',
-    dateStr: '2025-03-26',
+    dateStr: '2027-03-26',
     title: 'Hội trại truyền thống & Ngày hội Thanh niên 26/3',
     type: 'festival',
     badgeText: 'Hội trại 26/3',
@@ -212,13 +225,22 @@ export const SCHOOL_EVENTS_AND_HOLIDAYS: SchoolHolidayEvent[] = [
     description: 'Cắm trại, trò chơi vận động dân gian, thi nhảy dân vũ và đêm nhạc giao lưu thanh niên.'
   },
   {
-    id: 'event-4',
-    dateStr: '2025-01-25',
-    title: 'Kỳ nghỉ Tết Nguyên Đán Ất Tỵ',
+    id: 'event-hungkings-2027',
+    dateStr: '2027-04-16',
+    title: 'Nghỉ lễ Giỗ Tổ Hùng Vương (10/3 Âm lịch)',
     type: 'holiday',
-    badgeText: 'Nghỉ Tết Nguyên Đán',
+    badgeText: 'Nghỉ Giỗ Tổ Hùng Vương',
     isDayOff: true,
-    description: 'Học sinh toàn trường được nghỉ Tết theo quy định của Sở GD&ĐT Hà Nội.'
+    description: 'Học sinh toàn trường nghỉ học nhân ngày Giỗ Tổ Hùng Vương mùng 10 tháng 3 Âm lịch.'
+  },
+  {
+    id: 'event-304-2027',
+    dateStr: '2027-04-30',
+    title: 'Nghỉ lễ Ngày Giải phóng miền Nam 30/4 & Quốc tế Lao động 1/5',
+    type: 'holiday',
+    badgeText: 'Nghỉ lễ 30/4 – 1/5',
+    isDayOff: true,
+    description: 'Học sinh toàn trường được nghỉ lễ dịp 30/4 và 01/5 theo lịch công bố của nhà trường.'
   }
 ];
 
@@ -957,27 +979,27 @@ const FALLBACK_TIMETABLE_CHANGES: TimetableChangeNotification[] = [
     title: 'Giáo viên dạy thay môn Hóa học',
     type: 'substitute',
     badgeText: 'Dạy thay',
-    description: 'Thứ Tư (15/01) – Tiết 2: Môn Hóa học',
+    description: 'Thứ Tư (09/12) – Tiết 2: Môn Hóa học',
     detail: 'Giáo viên dạy thay: Thầy Phan Văn Hùng (Cô Nguyễn Thanh Tâm đi công tác bồi dưỡng chuyên môn).',
-    effectiveDate: '15/01/2025'
+    effectiveDate: '09/12/2026'
   },
   {
     id: 'change-2',
     title: 'Chuyển phòng học thực hành Hóa',
     type: 'room_change',
     badgeText: 'Đổi phòng',
-    description: 'Thứ Năm (16/01) – Tiết 4: Môn Hóa học',
+    description: 'Thứ Năm (10/12) – Tiết 4: Môn Hóa học',
     detail: 'Chuyển từ Phòng học 302 - Nhà A sang Phòng thực hành Hóa học B101 để học sinh thực hành.',
-    effectiveDate: '16/01/2025'
+    effectiveDate: '10/12/2026'
   },
   {
     id: 'change-3',
     title: 'Lịch dạy bù môn Hóa học',
     type: 'substitute',
     badgeText: 'Dạy bù',
-    description: 'Chiều Thứ Sáu (17/01) – 13:30 tại Phòng B204',
-    detail: 'Dạy bù bài học bị hoãn ngày 08/01 do sự cố điện toàn khu.',
-    effectiveDate: '17/01/2025'
+    description: 'Chiều Thứ Sáu (11/12) – 13:30 tại Phòng B204',
+    detail: 'Dạy bù bài học bị hoãn tuần trước do bảo trì điện toàn khu.',
+    effectiveDate: '11/12/2026'
   }
 ];
 
@@ -1001,15 +1023,72 @@ export interface WeekRangeInfo {
   days: WeekdayInfo[];
 }
 
-// Generates dynamic dates for Monday to Sunday (7 days) for any selected week
+export function getAcademicYearStartYear(date: Date): number {
+  return date.getMonth() >= 8 ? date.getFullYear() : date.getFullYear() - 1;
+}
+
+export function getAcademicYearLabel(date: Date): string {
+  const startYear = getAcademicYearStartYear(date);
+  return `${startYear} – ${startYear + 1}`;
+}
+
+export function getAcademicYearWeek1Monday(startYear: number): Date {
+  // Khai giảng 05/09: nếu rơi vào T7/CN thì Tuần 1 bắt đầu Thứ Hai tuần kế tiếp; ngược lại là Thứ Hai cùng tuần
+  const openingDay = new Date(startYear, 8, 5);
+  const dow = openingDay.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+  const monday = new Date(openingDay);
+  if (dow === 6) {
+    monday.setDate(openingDay.getDate() + 2);
+  } else if (dow === 0) {
+    monday.setDate(openingDay.getDate() + 1);
+  } else {
+    monday.setDate(openingDay.getDate() - (dow - 1));
+  }
+  monday.setHours(0, 0, 0, 0);
+  return monday;
+}
+
+export function getCurrentAcademicWeekInfo(now: Date): {
+  weekNo: number;
+  semester: 'semester_1' | 'semester_2';
+  weekdayNo: number;
+  academicYearLabel: string;
+} {
+  const startYear = getAcademicYearStartYear(now);
+  const week1Monday = getAcademicYearWeek1Monday(startYear);
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.floor((todayMidnight.getTime() - week1Monday.getTime()) / (1000 * 60 * 60 * 24));
+  const rawWeek = Math.floor(diffDays / 7) + 1;
+  const weekNo = Math.min(37, Math.max(1, rawWeek));
+  const semester: 'semester_1' | 'semester_2' = weekNo <= 19 ? 'semester_1' : 'semester_2';
+  const dow = now.getDay();
+  const weekdayNo = dow === 0 ? 8 : dow + 1;
+  return {
+    weekNo,
+    semester,
+    weekdayNo,
+    academicYearLabel: `${startYear} – ${startYear + 1}`
+  };
+}
+
+export function formatVietnameseDate(date: Date): string {
+  const dayNames = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+  const dayLabel = dayNames[date.getDay()];
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const yyyy = date.getFullYear();
+  return `${dayLabel}, ${dd}/${mm}/${yyyy}`;
+}
+
+// Generates dynamic dates for Monday to Sunday (7 days) for any selected week in current academic year
 export function getWeekDates(weekNumber: number, currentRealDate: Date): WeekRangeInfo {
-  // Anchor Monday for Week 20: Monday Jan 13, 2025
-  const anchorMonday = new Date(2025, 0, 13);
-  const diffDays = (weekNumber - 20) * 7;
-  
-  const monday = new Date(anchorMonday);
-  monday.setDate(anchorMonday.getDate() + diffDays);
-  
+  const startYear = getAcademicYearStartYear(currentRealDate);
+  const week1Monday = getAcademicYearWeek1Monday(startYear);
+  const diffDays = (weekNumber - 1) * 7;
+
+  const monday = new Date(week1Monday);
+  monday.setDate(week1Monday.getDate() + diffDays);
+
   const labelMap: Record<number, string> = {
     2: 'Thứ Hai',
     3: 'Thứ Ba',
@@ -1024,18 +1103,16 @@ export function getWeekDates(weekNumber: number, currentRealDate: Date): WeekRan
   const days: WeekdayInfo[] = [2, 3, 4, 5, 6, 7, 8].map((dayNo, index) => {
     const d = new Date(monday);
     d.setDate(monday.getDate() + index);
-    
+
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const year = d.getFullYear();
 
-    // Check if matching current real day or fallback week 20
-    const isToday = 
-      (d.getDate() === currentRealDate.getDate() && 
-       d.getMonth() === currentRealDate.getMonth() && 
-       d.getFullYear() === currentRealDate.getFullYear()) ||
-      (weekNumber === 20 && dayNo === 3);
-    
+    const isToday =
+      d.getDate() === currentRealDate.getDate() &&
+      d.getMonth() === currentRealDate.getMonth() &&
+      d.getFullYear() === currentRealDate.getFullYear();
+
     return {
       no: dayNo,
       label: labelMap[dayNo],
@@ -1048,10 +1125,10 @@ export function getWeekDates(weekNumber: number, currentRealDate: Date): WeekRan
       isWeekend: dayNo === 7 || dayNo === 8
     };
   });
-  
+
   const startStr = `${days[0].day}/${days[0].month}/${days[0].year}`;
   const endStr = `${days[6].day}/${days[6].month}/${days[6].year}`;
-  
+
   return {
     weekNo: weekNumber,
     startDateStr: startStr,
@@ -1062,6 +1139,7 @@ export function getWeekDates(weekNumber: number, currentRealDate: Date): WeekRan
 }
 
 export const StudentTimetablePage: React.FC = () => {
+  const initialWeekInfo = useMemo(() => getCurrentAcademicWeekInfo(new Date()), []);
   const [timetable, setTimetable] = useState<TimetableItem[]>(FALLBACK_TIMETABLE_ITEMS);
   const [changes, setChanges] = useState<TimetableChangeNotification[]>(FALLBACK_TIMETABLE_CHANGES);
   const [isLoading, setIsLoading] = useState(false);
@@ -1069,14 +1147,10 @@ export const StudentTimetablePage: React.FC = () => {
   const [isLiveConnected, setIsLiveConnected] = useState(false);
 
   // Semester selector: 'semester_1' (Tuần 1 - 19) | 'semester_2' (Tuần 20 - 37)
-  const [semester, setSemester] = useState<'semester_1' | 'semester_2'>('semester_2');
+  const [semester, setSemester] = useState<'semester_1' | 'semester_2'>(initialWeekInfo.semester);
 
-  // Week number: default Week 20 (Học kỳ II)
-  const [weekNo, setWeekNo] = useState(20);
-
-  // Export Modal Tab: 'ics' | 'print'
-  const [exportModalTab, setExportModalTab] = useState<'ics' | 'print'>('ics');
-  const [isIcsDownloaded, setIsIcsDownloaded] = useState(false);
+  // Week number synchronized with current real date
+  const [weekNo, setWeekNo] = useState(initialWeekInfo.weekNo);
 
   // Min / Max week for current semester
   const minWeek = semester === 'semester_1' ? 1 : 20;
@@ -1085,7 +1159,9 @@ export const StudentTimetablePage: React.FC = () => {
   // Handle switching semester
   const handleSemesterChange = (newSem: 'semester_1' | 'semester_2') => {
     setSemester(newSem);
-    if (newSem === 'semester_1') {
+    if (newSem === initialWeekInfo.semester) {
+      setWeekNo(initialWeekInfo.weekNo);
+    } else if (newSem === 'semester_1') {
       setWeekNo(1);
     } else {
       setWeekNo(20);
@@ -1106,9 +1182,31 @@ export const StudentTimetablePage: React.FC = () => {
         studentApi.getTimetableChanges()
       ]);
 
-      if (timetableData && timetableData.length > 0) {
+      if (timetableData && timetableData.length >= 10) {
         setTimetable(timetableData);
         setIsLiveConnected(true);
+      } else if (timetableData && timetableData.length > 0) {
+        // Khi Giáo vụ mới công bố lẻ một vài tiết, gộp (merge) lên khung TKB chuẩn thay vì xóa trắng cả tuần
+        const merged = [...FALLBACK_TIMETABLE_ITEMS];
+        for (const liveSlot of timetableData) {
+          const liveSession = (liveSlot.session || 'morning').toLowerCase();
+          const idx = merged.findIndex(
+            (s) =>
+              s.weekday === liveSlot.weekday &&
+              s.periodNo === liveSlot.periodNo &&
+              (s.session || 'morning').toLowerCase() === liveSession
+          );
+          if (idx >= 0) {
+            merged[idx] = { ...merged[idx], ...liveSlot };
+          } else {
+            merged.push(liveSlot);
+          }
+        }
+        setTimetable(merged);
+        setIsLiveConnected(true);
+      } else {
+        setTimetable(FALLBACK_TIMETABLE_ITEMS);
+        setIsLiveConnected(false);
       }
       if (changesData && changesData.length > 0) {
         setChanges(changesData);
@@ -1126,14 +1224,31 @@ export const StudentTimetablePage: React.FC = () => {
     fetchTimetable(true);
   }, [weekNo, semester]);
 
-  // Real-time Clock updated every 10 seconds
+  // Real-time Clock updated every second
   const [currentTime, setCurrentTime] = useState<Date>(new Date());
   useEffect(() => {
     const timer = setInterval(() => {
       setCurrentTime(new Date());
-    }, 10000);
+    }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  const currentAcademicYearLabel = useMemo(() => getAcademicYearLabel(currentTime), [currentTime]);
+
+  // Chỉ hiển thị các sự kiện / ngày lễ sắp tới (từ hôm nay trở đi), sắp xếp theo thứ tự thời gian gần nhất
+  const upcomingEventsAndHolidays = useMemo(() => {
+    const todayMidnight = new Date(currentTime.getFullYear(), currentTime.getMonth(), currentTime.getDate()).getTime();
+    return SCHOOL_EVENTS_AND_HOLIDAYS
+      .map((evt) => {
+        const [y, m, d] = evt.dateStr.split('-').map(Number);
+        const evtTime = new Date(y, (m || 1) - 1, d || 1).getTime();
+        const daysLeft = Math.round((evtTime - todayMidnight) / (1000 * 60 * 60 * 24));
+        const formattedDate = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
+        return { ...evt, evtTime, daysLeft, formattedDate };
+      })
+      .filter((evt) => evt.evtTime >= todayMidnight)
+      .sort((a, b) => a.evtTime - b.evtTime);
+  }, [currentTime.getFullYear(), currentTime.getMonth(), currentTime.getDate()]);
 
   // View tabs: 'week' | 'day' | 'changes' | 'history'
   const [viewTab, setViewTab] = useState<'week' | 'day' | 'changes' | 'history'>('week');
@@ -1144,8 +1259,8 @@ export const StudentTimetablePage: React.FC = () => {
   // Weekdays view mode: 'all' (T2 - CN) or 'main' (T2 - T6)
   const [weekScope, setWeekScope] = useState<'all' | 'main'>('all');
 
-  // Selected day for 'day' view: default 3 (Thứ Ba)
-  const [selectedDayNo, setSelectedDayNo] = useState(3);
+  // Selected day for 'day' view: synchronized with today's real weekday
+  const [selectedDayNo, setSelectedDayNo] = useState(initialWeekInfo.weekdayNo);
 
   // Active slot for detailed view & modal
   const [selectedSlot, setSelectedSlot] = useState<TimetableItem | null>(null);
@@ -1161,10 +1276,9 @@ export const StudentTimetablePage: React.FC = () => {
   const [noteModalSlot, setNoteModalSlot] = useState<TimetableItem | null>(null);
   const [editingNote, setEditingNote] = useState<StudentTimetableNote | null>(null);
 
-  // Phase 4: Smart Search, Quick Filter & Density & Analytics Modal
+  // Phase 4: Smart Search, Quick Filter & Analytics Modal
   const [searchKeyword, setSearchKeyword] = useState('');
   const [activeFilter, setActiveFilter] = useState<'all' | 'test' | 'change' | 'homework' | 'materials'>('all');
-  const [viewDensity, setViewDensity] = useState<'comfortable' | 'compact'>('comfortable');
   const [isAnalyticsModalOpen, setIsAnalyticsModalOpen] = useState(false);
 
   // Online Homework Submission State
@@ -1208,8 +1322,25 @@ export const StudentTimetablePage: React.FC = () => {
   const [leaveRequests, setLeaveRequests] = useState<StudentLeaveRequest[]>([]);
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
   const [isLeaveListModalOpen, setIsLeaveListModalOpen] = useState(false);
-  const [leaveSlot, setLeaveSlot] = useState<TimetableItem | null>(null);
+  const [leaveSlot] = useState<TimetableItem | null>(null);
   const [leaveReason, setLeaveReason] = useState('');
+  const LEAVE_REASON_OPTIONS: Array<{
+    id: string;
+    label: string;
+    apiCategory: 'medical' | 'family' | 'official' | 'other';
+    sampleReason: string;
+  }> = [
+    { id: 'sick', label: 'Ốm đau / Sốt mệt', apiCategory: 'medical', sampleReason: 'Em bị ốm, sốt mệt nên xin phép nghỉ học ở nhà theo dõi sức khỏe.' },
+    { id: 'medical_visit', label: 'Đi khám bệnh / Tái khám', apiCategory: 'medical', sampleReason: 'Em có lịch khám bệnh / tái khám tại bệnh viện cùng gia đình.' },
+    { id: 'family', label: 'Việc riêng gia đình', apiCategory: 'family', sampleReason: 'Gia đình em có việc riêng đột xuất cần em hỗ trợ.' },
+    { id: 'family_event', label: 'Gia đình có việc hiếu / hỉ', apiCategory: 'family', sampleReason: 'Gia đình em có việc hiếu / hỉ nên xin phép nghỉ học.' },
+    { id: 'competition', label: 'Thi HSG / Bồi dưỡng đội tuyển', apiCategory: 'official', sampleReason: 'Em tham gia ôn luyện / dự thi đội tuyển Học sinh giỏi theo phân công của trường.' },
+    { id: 'school_activity', label: 'Hoạt động Đoàn / Ngoại khóa', apiCategory: 'official', sampleReason: 'Em tham gia hoạt động tập thể / văn nghệ / thể thao theo kế hoạch Đoàn trường.' },
+    { id: 'weather_traffic', label: 'Thời tiết xấu / Sự cố đi lại', apiCategory: 'other', sampleReason: 'Do mưa lớn / ngập lụt hoặc sự cố phương tiện nên em không thể đến lớp đúng giờ.' },
+    { id: 'other', label: 'Lý do khác', apiCategory: 'other', sampleReason: '' }
+  ];
+
+  const [leaveReasonOptionId, setLeaveReasonOptionId] = useState<string>('sick');
   const [leaveCategory, setLeaveCategory] = useState<'medical' | 'family' | 'official' | 'other'>('medical');
   const [leaveParentPhone, setLeaveParentPhone] = useState('0912345678');
   const [leaveNote, setLeaveNote] = useState('');
@@ -1228,15 +1359,6 @@ export const StudentTimetablePage: React.FC = () => {
   useEffect(() => {
     fetchLeaveRequests();
   }, []);
-
-  const handleOpenLeaveModal = (slot: TimetableItem) => {
-    setLeaveSlot(slot);
-    setLeaveReason('');
-    setLeaveCategory('medical');
-    setLeaveNote('');
-    setLeaveSuccessMsg(null);
-    setIsLeaveModalOpen(true);
-  };
 
   // State for inline checklist item adding in slot detail modal
   const [inlineSlotNoteItem, setInlineSlotNoteItem] = useState<{ [noteId: string]: string }>({});
@@ -1287,8 +1409,7 @@ export const StudentTimetablePage: React.FC = () => {
       }
       const due = new Date(year, month, day, hours, minutes, 0);
 
-      // Reference current simulated week date: 14/01/2026 08:00
-      const currentRef = new Date(2026, 0, 14, 8, 0, 0);
+      const currentRef = currentTime;
       const isOverdue = currentRef.getTime() > due.getTime();
       const diffMs = due.getTime() - currentRef.getTime();
       const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
@@ -1501,28 +1622,361 @@ export const StudentTimetablePage: React.FC = () => {
     }
   }, [semester, currentTime]);
 
-  // Export week timetable to .ics file
-  const handleExportWeekIcs = () => {
-    const icsContent = generateTimetableIcs(timetable, weekDates, {
-      className: 'Lớp 11A1',
-      reminderMinutes: 15
-    });
-    downloadIcsFile(icsContent, `ThoiKhoaBieu_Tuan${weekNo}_Lop11A1.ics`);
-    setIsIcsDownloaded(true);
-    setTimeout(() => setIsIcsDownloaded(false), 3000);
+  // Build clean A4 Landscape printable HTML and print/save as PDF via hidden iframe (no popup blocker)
+  const handlePrintTimetable = () => {
+    const semLabel = semester === 'semester_1' ? 'Học kỳ I' : 'Học kỳ II';
+    const printDays = visibleWeekdays;
+    const morningPeriods = [
+      { no: 1, time: '07:00 – 07:45' },
+      { no: 2, time: '07:50 – 08:35' },
+      { no: 3, time: '08:55 – 09:40' },
+      { no: 4, time: '09:45 – 10:30' },
+      { no: 5, time: '10:40 – 11:25' }
+    ];
+    const afternoonPeriods = [
+      { no: 1, time: '13:30 – 14:15' },
+      { no: 2, time: '14:20 – 15:05' },
+      { no: 3, time: '15:25 – 16:10' },
+      { no: 4, time: '16:15 – 17:00' }
+    ];
+
+    const esc = (s: string) =>
+      String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const renderSessionRows = (sessionKey: 'morning' | 'afternoon', periods: Array<{ no: number; time: string }>, sessionTitle: string) => {
+      const headerRow = `<tr class="session-row"><td colspan="${printDays.length + 1}">${esc(sessionTitle)}</td></tr>`;
+      const bodyRows = periods.map((p) => {
+        const cells = printDays.map((d) => {
+          const slot = getSlot(d.no, p.no, sessionKey);
+          if (!slot) return `<td class="empty-cell">—</td>`;
+          const tags: string[] = [];
+          if (slot.testInfo || slot.lessonType === 'test') {
+            tags.push(`<span class="tag tag-test">${slot.testInfo?.testType === 'test_45m' ? 'KT 45p' : 'KT 15p'}</span>`);
+          }
+          if (slot.lessonType === 'makeup') tags.push(`<span class="tag tag-makeup">Dạy bù</span>`);
+          if (slot.isSubstitute) tags.push(`<span class="tag tag-sub">Dạy thay</span>`);
+          if (slot.isRoomChanged) tags.push(`<span class="tag tag-room">Đổi phòng</span>`);
+          return `
+            <td class="slot-cell">
+              <div class="subj">${esc(slot.subjectName)}</div>
+              ${tags.length > 0 ? `<div class="tags">${tags.join(' ')}</div>` : ''}
+              <div class="meta">${esc(slot.teacherName || '')}</div>
+              <div class="room">${esc(slot.roomName || '')}</div>
+            </td>
+          `;
+        }).join('');
+        return `
+          <tr>
+            <td class="period-cell">
+              <div class="p-no">Tiết ${p.no}</div>
+              <div class="p-time">${esc(p.time)}</div>
+            </td>
+            ${cells}
+          </tr>
+        `;
+      }).join('');
+      return headerRow + bodyRows;
+    };
+
+    const html = `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Thời khóa biểu Lớp 11A1 - Tuần ${weekNo}</title>
+  <style>
+    @page { size: A4 landscape; margin: 10mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .doc-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #0b4f8a;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+    }
+    .school-info { font-size: 11px; line-height: 1.45; }
+    .school-info strong { font-size: 12px; color: #0b4f8a; }
+    .title-block { text-align: center; flex: 1; }
+    .title-block h1 { margin: 0; font-size: 16px; letter-spacing: 0.4px; color: #0f172a; }
+    .title-block p { margin: 3px 0 0; font-size: 11px; color: #475569; }
+    .meta-right { font-size: 10px; text-align: right; color: #475569; line-height: 1.45; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { border: 1px solid #cbd5e1; padding: 4px 5px; vertical-align: middle; }
+    thead th { background: #eff6ff; color: #1e3a8a; font-size: 11px; font-weight: 700; text-align: center; }
+    thead th .subdate { font-size: 9.5px; font-weight: 500; color: #475569; display: block; margin-top: 1px; }
+    .session-row td {
+      background: #f1f5f9;
+      color: #0f172a;
+      font-weight: 700;
+      font-size: 10.5px;
+      text-align: left;
+      padding: 4px 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .period-cell { width: 76px; text-align: center; background: #f8fafc; }
+    .p-no { font-weight: 700; font-size: 11px; }
+    .p-time { font-size: 9px; color: #64748b; margin-top: 1px; }
+    .empty-cell { text-align: center; color: #cbd5e1; font-size: 11px; }
+    .slot-cell { text-align: left; vertical-align: top; }
+    .subj { font-weight: 700; font-size: 10.5px; color: #0f172a; line-height: 1.25; }
+    .meta { font-size: 9px; color: #475569; margin-top: 2px; line-height: 1.2; }
+    .room { font-size: 9px; color: #1d4ed8; font-weight: 600; margin-top: 1px; }
+    .tags { margin-top: 2px; display: flex; flex-wrap: wrap; gap: 2px; }
+    .tag { display: inline-block; font-size: 8px; font-weight: 700; padding: 1px 4px; border-radius: 3px; }
+    .tag-test { background: #ffe4e6; color: #be123c; }
+    .tag-room { background: #f3e8ff; color: #7e22ce; }
+    .tag-sub { background: #fee2e2; color: #b91c1c; }
+    .tag-makeup { background: #ffedd5; color: #c2410c; }
+    .doc-footer {
+      margin-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.5px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="doc-header">
+    <div class="school-info">
+      <strong>TRƯỜNG THPT CHUYÊN “HỌC LẠI”</strong><br />
+      Phòng học cố định: ${esc(DEFAULT_CLASSROOM)}
+    </div>
+    <div class="title-block">
+      <h1>THỜI KHÓA BIỂU LỚP 11A1</h1>
+      <p>Tuần ${weekNo} (${esc(weekDates.rangeStr)}) • ${esc(semLabel)} • Năm học ${esc(currentAcademicYearLabel)}</p>
+    </div>
+    <div class="meta-right">
+      Hệ thống SOMS<br />
+      Ngày xuất: ${esc(formatVietnameseDate(currentTime))}
+    </div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 76px;">Tiết / Giờ</th>
+        ${printDays.map(d => `<th>${esc(d.label)}<span class="subdate">${esc(d.dateStr)}</span></th>`).join('')}
+      </tr>
+    </thead>
+    <tbody>
+      ${renderSessionRows('morning', morningPeriods, 'Buổi sáng (07:00 – 11:25)')}
+      ${renderSessionRows('afternoon', afternoonPeriods, 'Buổi chiều (13:30 – 17:00)')}
+    </tbody>
+  </table>
+  <div class="doc-footer">
+    <span>Ghi chú: [KT 15p / KT 45p] Tiết kiểm tra • [Đổi phòng] Di chuyển phòng thực hành/sân bãi • [Dạy thay / Dạy bù] Điều chỉnh lịch học.</span>
+    <span>SOMS – School Operations Management System</span>
+  </div>
+</body>
+</html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document;
+    if (!doc) {
+      document.body.removeChild(iframe);
+      studentToast('Không thể khởi tạo khung in trên trình duyệt này.', 'error');
+      return;
+    }
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    setTimeout(() => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      setTimeout(() => {
+        if (document.body.contains(iframe)) {
+          document.body.removeChild(iframe);
+        }
+      }, 1000);
+    }, 250);
   };
 
-  // Export specific day timetable to .ics file
-  const handleExportTodayIcs = () => {
-    const todaySlots = timetable.filter(t => t.weekday === selectedDayNo);
-    const icsContent = generateTimetableIcs(todaySlots, weekDates, {
-      className: 'Lớp 11A1',
-      reminderMinutes: 15
-    });
-    const todayLabel = weekDates.days.find(d => d.no === selectedDayNo)?.label || `Thu${selectedDayNo}`;
-    downloadIcsFile(icsContent, `ThoiKhoaBieu_${todayLabel}_Tuan${weekNo}_Lop11A1.ics`);
-    setIsIcsDownloaded(true);
-    setTimeout(() => setIsIcsDownloaded(false), 3000);
+  // Export timetable as a properly formatted 2D Excel workbook (.xls) with borders, colors, and merged headers
+  const handleExportTimetableExcel = () => {
+    const semLabel = semester === 'semester_1' ? 'Học kỳ I' : 'Học kỳ II';
+    const semFile = semester === 'semester_1' ? 'HocKy1' : 'HocKy2';
+    const exportDays = visibleWeekdays;
+    const morningPeriods = [
+      { no: 1, time: '07:00 - 07:45' },
+      { no: 2, time: '07:50 - 08:35' },
+      { no: 3, time: '08:55 - 09:40' },
+      { no: 4, time: '09:45 - 10:30' },
+      { no: 5, time: '10:40 - 11:25' }
+    ];
+    const afternoonPeriods = [
+      { no: 1, time: '13:30 - 14:15' },
+      { no: 2, time: '14:20 - 15:05' },
+      { no: 3, time: '15:25 - 16:10' },
+      { no: 4, time: '16:15 - 17:00' }
+    ];
+
+    const esc = (s: string) =>
+      String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const totalCols = exportDays.length + 1;
+
+    const buildSessionRows = (
+      sessionKey: 'morning' | 'afternoon',
+      periods: Array<{ no: number; time: string }>,
+      sessionTitle: string
+    ) => {
+      const sectionHeader = `
+        <tr>
+          <td colspan="${totalCols}" style="background:#e2e8f0;color:#0f172a;font-weight:bold;font-size:11pt;text-align:left;padding:6px 8px;border:1px solid #94a3b8;">
+            ${esc(sessionTitle)}
+          </td>
+        </tr>`;
+
+      const rowsHtml = periods.map((p) => {
+        const dayCells = exportDays.map((d) => {
+          const slot = getSlot(d.no, p.no, sessionKey);
+          if (!slot) {
+            return `<td style="border:1px solid #cbd5e1;text-align:center;vertical-align:middle;color:#94a3b8;background:#f8fafc;">—</td>`;
+          }
+          const flags: string[] = [];
+          if (slot.testInfo || slot.lessonType === 'test') {
+            flags.push(slot.testInfo?.testType === 'test_45m' ? '[KT 45p]' : '[KT 15p]');
+          }
+          if (slot.lessonType === 'makeup') flags.push('[Dạy bù]');
+          if (slot.isSubstitute) flags.push('[Dạy thay]');
+          if (slot.isRoomChanged) flags.push('[Đổi phòng]');
+
+          const bgColor = (slot.testInfo || slot.lessonType === 'test')
+            ? '#fff1f2'
+            : slot.isRoomChanged
+            ? '#faf5ff'
+            : slot.lessonType === 'club'
+            ? '#eef2ff'
+            : '#ffffff';
+
+          return `
+            <td style="border:1px solid #cbd5e1;vertical-align:top;text-align:left;padding:6px;background:${bgColor};mso-number-format:'\\@';">
+              <div style="font-weight:bold;color:#0f172a;font-size:10.5pt;">${esc(slot.subjectName)}</div>
+              ${flags.length > 0 ? `<div style="font-weight:bold;color:#be123c;font-size:9pt;">${esc(flags.join(' '))}</div>` : ''}
+              ${slot.teacherName ? `<div style="color:#475569;font-size:9.5pt;">GV: ${esc(slot.teacherName)}</div>` : ''}
+              ${slot.roomName ? `<div style="color:#1d4ed8;font-size:9.5pt;font-weight:bold;">Phòng: ${esc(slot.roomName)}</div>` : ''}
+            </td>`;
+        }).join('');
+
+        return `
+          <tr style="height:58pt;">
+            <td style="border:1px solid #cbd5e1;text-align:center;vertical-align:middle;background:#f1f5f9;font-weight:bold;mso-number-format:'\\@';">
+              <div style="font-size:10.5pt;color:#0f172a;">Tiết ${p.no}</div>
+              <div style="font-size:9pt;color:#475569;font-weight:normal;">${esc(p.time)}</div>
+            </td>
+            ${dayCells}
+          </tr>`;
+      }).join('');
+
+      return sectionHeader + rowsHtml;
+    };
+
+    const excelHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+  <!--[if gte mso 9]>
+  <xml>
+    <x:ExcelWorkbook>
+      <x:ExcelWorksheets>
+        <x:ExcelWorksheet>
+          <x:Name>ThoiKhoaBieu_Tuan${weekNo}</x:Name>
+          <x:WorksheetOptions>
+            <x:DisplayGridlines/>
+            <x:Print>
+              <x:ValidPrinterInfo/>
+              <x:PaperSizeIndex>9</x:PaperSizeIndex>
+              <x:HorizontalResolution>600</x:HorizontalResolution>
+              <x:VerticalResolution>600</x:VerticalResolution>
+            </x:Print>
+          </x:WorksheetOptions>
+        </x:ExcelWorksheet>
+      </x:ExcelWorksheets>
+    </x:ExcelWorkbook>
+  </xml>
+  <![endif]-->
+  <style>
+    body, table, td, th { font-family: Arial, sans-serif; }
+    td { white-space: normal; word-wrap: break-word; }
+    br { mso-data-placement: same-cell; }
+  </style>
+</head>
+<body>
+  <table cellspacing="0" cellpadding="4" style="border-collapse:collapse;width:100%;">
+    <colgroup>
+      <col style="width:95px;" />
+      ${exportDays.map(() => `<col style="width:165px;" />`).join('')}
+    </colgroup>
+    <tr>
+      <td colspan="${totalCols}" style="text-align:center;font-weight:bold;font-size:12pt;color:#0b4f8a;border:none;padding:4px;">
+        TRƯỜNG THPT CHUYÊN “HỌC LẠI”
+      </td>
+    </tr>
+    <tr>
+      <td colspan="${totalCols}" style="text-align:center;font-weight:bold;font-size:15pt;color:#0f172a;border:none;padding:4px;">
+        THỜI KHÓA BIỂU LỚP 11A1 – NĂM HỌC ${esc(currentAcademicYearLabel)}
+      </td>
+    </tr>
+    <tr>
+      <td colspan="${totalCols}" style="text-align:center;font-size:10.5pt;color:#475569;border:none;padding:2px 4px 10px;">
+        Tuần ${weekNo} (${esc(weekDates.rangeStr)}) • ${esc(semLabel)} • Phòng cố định: ${esc(DEFAULT_CLASSROOM)}
+      </td>
+    </tr>
+    <tr style="height:30pt;">
+      <th style="border:1px solid #94a3b8;background:#0b4f8a;color:#ffffff;font-weight:bold;font-size:10.5pt;text-align:center;">
+        Tiết / Giờ
+      </th>
+      ${exportDays.map(d => `
+        <th style="border:1px solid #94a3b8;background:#0b4f8a;color:#ffffff;font-weight:bold;font-size:10.5pt;text-align:center;">
+          ${esc(d.label)}<br/><span style="font-size:9pt;font-weight:normal;">(${esc(d.dateStr)})</span>
+        </th>`).join('')}
+    </tr>
+    ${buildSessionRows('morning', morningPeriods, 'BUỔI SÁNG (07:00 – 11:25)')}
+    ${buildSessionRows('afternoon', afternoonPeriods, 'BUỔI CHIỀU (13:30 – 17:00)')}
+    <tr>
+      <td colspan="${totalCols}" style="font-size:9.5pt;color:#64748b;border:none;padding-top:8px;">
+        Ghi chú: [KT 15p / KT 45p] Tiết kiểm tra • [Đổi phòng] Chuyển phòng thực hành/sân bãi • [Dạy thay / Dạy bù] Điều chỉnh lịch học • Xuất từ SOMS ngày ${esc(formatVietnameseDate(currentTime))}.
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+    const blob = new Blob(['\uFEFF' + excelHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `ThoiKhoaBieu_Lop11A1_Tuan${weekNo}_${semFile}.xls`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    studentToast(`Đã xuất file Excel Thời khóa biểu Tuần ${weekNo} (.xls).`, 'success');
   };
 
   // Real-time calculation helper
@@ -1823,7 +2277,7 @@ export const StudentTimetablePage: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
-                Phòng học cố định: <strong className="text-slate-800">{DEFAULT_CLASSROOM}</strong> • Năm học 2025 – 2026
+                Phòng học cố định: <strong className="text-slate-800">{DEFAULT_CLASSROOM}</strong> • Năm học {currentAcademicYearLabel}
               </p>
             </div>
           </div>
@@ -1839,7 +2293,7 @@ export const StudentTimetablePage: React.FC = () => {
                 Thời gian thực tế
               </div>
               <div className="text-xs sm:text-sm font-black font-mono text-emerald-400">
-                {currentTime.toLocaleTimeString('vi-VN')} • Thứ Ba, 14/01/2025
+                {currentTime.toLocaleTimeString('vi-VN')} • {formatVietnameseDate(currentTime)}
               </div>
             </div>
           </div>
@@ -1871,21 +2325,58 @@ export const StudentTimetablePage: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-blue-200/90 mt-0.5 truncate">
-              {currentOngoingSlot?.teacherInstructions || nextUpcomingSlot?.teacherInstructions || 'Tuần 20 có 3 tiết kiểm tra thường xuyên và 4 tiết đổi phòng chức năng (Sân bóng, Phòng máy, Lab).'}
+              {currentOngoingSlot?.teacherInstructions ||
+                nextUpcomingSlot?.teacherInstructions ||
+                `Tuần ${weekNo} có ${weekTestsCount} tiết kiểm tra và ${weekRoomChangesCount} tiết đổi phòng / khu thực hành.`}
             </p>
           </div>
         </div>
 
-        {/* Quick KPI stats in week */}
-        <div className="flex items-center gap-2 shrink-0 text-xs">
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 border border-white/10">
+        {/* Quick KPI stats & filter actions in week */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs">
+          {(currentOngoingSlot || nextUpcomingSlot) && (
+            <button
+              type="button"
+              onClick={() => handleSlotClick((currentOngoingSlot || nextUpcomingSlot)!)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-bold transition-all cursor-pointer"
+              title="Xem chi tiết tiết học hiện tại / sắp tới"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>Xem tiết này</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setViewTab('week');
+              setActiveFilter(prev => (prev === 'test' ? 'all' : 'test'));
+            }}
+            title="Bấm để lọc nhanh các tiết có kiểm tra trong tuần"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition-all cursor-pointer ${
+              activeFilter === 'test' && viewTab === 'week'
+                ? 'bg-rose-500/35 border-rose-300 text-white shadow-sm ring-2 ring-rose-400/40'
+                : 'bg-white/10 hover:bg-white/20 border-white/15 text-white'
+            }`}
+          >
             <Flame className="w-3.5 h-3.5 text-rose-400" />
             <span><strong>{weekTestsCount}</strong> tiết có kiểm tra</span>
-          </div>
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 border border-white/10">
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setViewTab('week');
+              setActiveFilter(prev => (prev === 'change' ? 'all' : 'change'));
+            }}
+            title="Bấm để lọc nhanh các tiết đổi phòng / dạy thay trong tuần"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition-all cursor-pointer ${
+              activeFilter === 'change' && viewTab === 'week'
+                ? 'bg-amber-500/35 border-amber-300 text-white shadow-sm ring-2 ring-amber-400/40'
+                : 'bg-white/10 hover:bg-white/20 border-white/15 text-white'
+            }`}
+          >
             <MapPin className="w-3.5 h-3.5 text-amber-300" />
             <span><strong>{weekRoomChangesCount}</strong> tiết đổi phòng</span>
-          </div>
+          </button>
         </div>
       </div>
 
@@ -2004,10 +2495,10 @@ export const StudentTimetablePage: React.FC = () => {
             <button
               onClick={() => setIsPrintModalOpen(true)}
               className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-xs sm:text-sm flex items-center gap-2 shadow-xs transition-all cursor-pointer"
-              title="Xuất PDF hoặc in thời khóa biểu"
+              title="In hoặc xuất Thời khóa biểu (PDF / Excel)"
             >
-              <CalendarCheck className="w-4 h-4 text-blue-600" />
-              <span>Đồng bộ Lịch & In TKB</span>
+              <Printer className="w-4 h-4 text-blue-600" />
+              <span>In & Xuất TKB</span>
             </button>
 
             <button
@@ -2073,7 +2564,7 @@ export const StudentTimetablePage: React.FC = () => {
               >
                 {DISPLAYED_WEEKS.map(w => (
                   <option key={w.weekNo} value={w.weekNo}>
-                    Tuần {w.weekNo} ({w.rangeStr}) {w.weekNo === 20 ? '• (Tuần này)' : ''}
+                    Tuần {w.weekNo} ({w.rangeStr}) {w.weekNo === initialWeekInfo.weekNo ? '• (Tuần này)' : ''}
                   </option>
                 ))}
               </select>
@@ -2093,16 +2584,16 @@ export const StudentTimetablePage: React.FC = () => {
           {/* Today button shortcut */}
           <button
             onClick={() => {
-              if (semester !== 'semester_2') setSemester('semester_2');
-              setWeekNo(20);
+              if (semester !== initialWeekInfo.semester) setSemester(initialWeekInfo.semester);
+              setWeekNo(initialWeekInfo.weekNo);
             }}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              weekNo === 20 && semester === 'semester_2'
+              weekNo === initialWeekInfo.weekNo && semester === initialWeekInfo.semester
                 ? 'bg-blue-50 text-blue-600 border border-blue-200 font-black'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            Tuần này (T20)
+            Tuần này (T{initialWeekInfo.weekNo})
           </button>
 
           {/* 7-Day Scope Toggle: T2-CN vs T2-T6 */}
@@ -2278,7 +2769,8 @@ export const StudentTimetablePage: React.FC = () => {
         );
       })()}
 
-      {/* 4.6. SMART SEARCH & QUICK FILTER BAR */}
+      {/* 4.6. SMART SEARCH & QUICK FILTER BAR (chỉ hiển thị ở tab Theo tuần & Theo ngày) */}
+      {(viewTab === 'week' || viewTab === 'day') && (
       <div className="bg-white rounded-2xl p-3 sm:p-4 border border-slate-100 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         {/* Left: Search input */}
         <div className="relative flex-1 max-w-md">
@@ -2372,37 +2864,8 @@ export const StudentTimetablePage: React.FC = () => {
             {filterCounts.materials > 0 && <span className="text-[10px] opacity-80">({filterCounts.materials})</span>}
           </button>
         </div>
-
-        {/* Right: View density toggle */}
-        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold shrink-0">
-          <button
-            type="button"
-            onClick={() => setViewDensity('comfortable')}
-            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
-              viewDensity === 'comfortable'
-                ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-            title="Chế độ xem chi tiết thẻ môn học"
-          >
-            <Layers className="w-3 h-3 text-slate-500" />
-            <span className="hidden sm:inline">Chi tiết</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewDensity('compact')}
-            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
-              viewDensity === 'compact'
-                ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-            title="Chế độ xem thu gọn tiết kiệm diện tích"
-          >
-            <Filter className="w-3 h-3 text-slate-500" />
-            <span className="hidden sm:inline">Thu gọn</span>
-          </button>
-        </div>
       </div>
+      )}
 
       {/* 5. TAB VIEW 1: THEO TUẦN (WEEKLY GRID) */}
       {viewTab === 'week' && (
@@ -2439,33 +2902,32 @@ export const StudentTimetablePage: React.FC = () => {
             </div>
 
             {/* Timetable Table with BREAK TIME ROWS inserted */}
-            <div className="overflow-x-auto -mx-1 sm:mx-0">
-              <table className="w-full text-center border-collapse min-w-[760px]">
+            <div className="overflow-x-auto lg:overflow-x-visible">
+              <table className="w-full table-fixed text-center border-collapse min-w-[640px] lg:min-w-0">
                 <thead>
-                  <tr className="border-b border-slate-200 text-slate-700 text-xs sm:text-sm bg-slate-50/60">
-                    <th className="py-3 px-2 w-14 font-bold text-center">Tiết</th>
-                    <th className="py-3 px-2 w-28 font-bold text-center">Thời gian</th>
+                  <tr className="border-b border-slate-200 text-slate-700 text-xs bg-slate-50/60">
+                    <th className="py-2.5 px-1.5 w-[78px] font-bold text-center">Tiết / Giờ</th>
                     {visibleWeekdays.map(d => (
                       <th
                         key={d.no}
-                        className={`py-3 px-2 min-w-[110px] font-bold text-center transition-colors ${
+                        className={`py-2.5 px-1 font-bold text-center transition-colors ${
                           d.isToday ? 'bg-blue-50 text-blue-900 font-black rounded-t-xl' : ''
                         }`}
                       >
                         <div className="flex items-center justify-center gap-1">
-                          <span>{d.label}</span>
+                          <span className="truncate">{d.label}</span>
                           {d.isToday && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-ping" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-ping shrink-0" />
                           )}
                         </div>
-                        <div className="text-[11px] font-medium text-slate-500 font-mono mt-0.5">
-                          {d.dateStr} {d.isWeekend ? '• Cuối tuần' : ''}
+                        <div className="text-[10px] font-medium text-slate-500 font-mono mt-0.5 truncate">
+                          {d.dateStr}
                         </div>
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
+                <tbody className="divide-y divide-slate-100 text-xs">
                   {currentPeriods.map((period) => {
                     // Check if a morning break follows this period
                     const morningBreak = session === 'morning' 
@@ -2479,41 +2941,29 @@ export const StudentTimetablePage: React.FC = () => {
                     return (
                       <React.Fragment key={period.no}>
                         <tr className="hover:bg-slate-50/50 transition-colors">
-                          {/* Period No */}
-                          <td className="py-3 px-2 font-black text-slate-800 text-center">
-                            {period.no}
-                          </td>
-
-                          {/* Time */}
-                          <td className="py-3 px-2 font-mono text-[11px] sm:text-xs font-semibold text-slate-500 whitespace-nowrap text-center">
-                            {period.time}
+                          {/* Combined Period No + Time */}
+                          <td className="py-2 px-1 text-center align-middle">
+                            <div className="font-black text-slate-800 text-xs leading-tight">
+                              Tiết {period.no}
+                            </div>
+                            <div className="font-mono text-[10px] font-semibold text-slate-500 mt-0.5 leading-tight">
+                              {period.time.replace(/\s*–\s*/g, '-')}
+                            </div>
                           </td>
 
                           {/* Day Cells */}
                           {visibleWeekdays.map(d => {
                             const slot = getSlot(d.no, period.no, session);
                             
-                            // Free slot or Afternoon off for high school
+                            // Free slot (để trống gọn gàng)
                             if (!slot) {
-                              const isAfternoonOff = session === 'afternoon' && (d.no === 2 || d.no === 4 || d.no === 8);
                               return (
                                 <td
                                   key={d.no}
-                                  className={`p-1.5 ${d.isToday ? 'bg-blue-50/20' : ''}`}
+                                  className={`p-1 align-stretch ${d.isToday ? 'bg-blue-50/20' : ''}`}
                                 >
-                                  <div className={`h-18 rounded-xl border border-dashed flex flex-col items-center justify-center text-xs p-1 ${
-                                    isAfternoonOff 
-                                      ? 'bg-slate-50/40 border-slate-200/60 text-slate-400' 
-                                      : 'border-slate-200 text-slate-300'
-                                  }`}>
-                                    {isAfternoonOff ? (
-                                      <>
-                                        <span className="text-[10px] font-semibold text-slate-400">Nghỉ chiều</span>
-                                        <span className="text-[9px] text-slate-300">Tự học ở nhà</span>
-                                      </>
-                                    ) : (
-                                      '—'
-                                    )}
+                                  <div className="min-h-[76px] rounded-xl border border-dashed border-slate-200/80 bg-slate-50/30 flex items-center justify-center text-xs text-slate-300">
+                                    —
                                   </div>
                                 </td>
                               );
@@ -2532,28 +2982,26 @@ export const StudentTimetablePage: React.FC = () => {
                             return (
                               <td
                                 key={d.no}
-                                className={`p-1.5 ${d.isToday ? 'bg-blue-50/20' : ''}`}
+                                className={`p-1 align-stretch ${d.isToday ? 'bg-blue-50/20' : ''}`}
                               >
                                 <div
                                   onClick={() => handleSlotClick(slot)}
-                                  className={`rounded-xl border flex flex-col justify-between cursor-pointer transition-all duration-150 text-left relative group ${badgeStyle.bg} ${
-                                    viewDensity === 'compact' ? 'h-13 p-1.5' : 'h-18 p-2'
-                                  } ${
+                                  className={`min-h-[76px] p-1.5 sm:p-2 rounded-xl border flex flex-col justify-between cursor-pointer transition-all duration-150 text-left relative group overflow-hidden ${badgeStyle.bg} ${
                                     !isMatch ? 'opacity-20 grayscale-[70%] scale-[0.98] hover:opacity-100 hover:grayscale-0 hover:scale-100' : ''
                                   } ${
                                     isOngoing
-                                      ? 'ring-2 ring-emerald-500 shadow-md bg-emerald-50/90 scale-[1.02]'
+                                      ? 'ring-2 ring-emerald-500 shadow-md bg-emerald-50/90 scale-[1.01]'
                                       : hasTest
                                       ? 'ring-1.5 ring-rose-400 shadow-xs hover:shadow-md'
                                       : 'shadow-2xs hover:shadow-xs hover:border-blue-300'
                                   }`}
                                 >
                                   {/* Subject Title & Test / Extracurricular icon */}
-                                  <div>
+                                  <div className="min-w-0">
                                     <div className="flex items-center justify-between gap-1">
                                       <div className="flex items-center gap-1 min-w-0">
                                         <BookOpen className={`w-3 h-3 shrink-0 ${badgeStyle.iconColor}`} />
-                                        <span className={`font-bold truncate leading-tight ${viewDensity === 'compact' ? 'text-[11px]' : 'text-xs'}`}>
+                                        <span className="font-bold truncate leading-tight text-[11px] sm:text-xs" title={slot.subjectName}>
                                           {slot.subjectName}
                                         </span>
                                       </div>
@@ -2614,7 +3062,7 @@ export const StudentTimetablePage: React.FC = () => {
                                       </div>
                                     )}
 
-                                    {viewDensity === 'comfortable' && slot.lessonType === 'makeup' && !hasTest && (
+                                    {slot.lessonType === 'makeup' && !hasTest && (
                                       <div className="mt-0.5">
                                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-md bg-orange-600 text-white text-[9px] font-black uppercase tracking-wider">
                                           Dạy bù
@@ -2622,7 +3070,7 @@ export const StudentTimetablePage: React.FC = () => {
                                       </div>
                                     )}
 
-                                    {viewDensity === 'comfortable' && slot.lessonType === 'club' && (
+                                    {slot.lessonType === 'club' && (
                                       <div className="mt-0.5">
                                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-md bg-indigo-600 text-white text-[9px] font-black uppercase tracking-wider">
                                           CLB & Ngoại khóa
@@ -2655,7 +3103,7 @@ export const StudentTimetablePage: React.FC = () => {
                         {/* ================= INSERT BREAK TIME ROW ================= */}
                         {currentBreak && (
                           <tr className="bg-amber-50/60 border-y border-amber-200/60 text-amber-900 font-medium">
-                            <td colSpan={2 + visibleWeekdays.length} className="py-2 px-3">
+                            <td colSpan={1 + visibleWeekdays.length} className="py-2 px-3">
                               <div className="flex items-center justify-between text-xs max-w-4xl mx-auto">
                                 <div className="flex items-center gap-2">
                                   <div className="w-6 h-6 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
@@ -2887,41 +3335,52 @@ export const StudentTimetablePage: React.FC = () => {
             <div className="flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-amber-500" />
               <h3 className="font-bold text-slate-900 text-base">
-                Các sự kiện lễ hội, hoạt động ngoại khóa & ngày nghỉ lễ quan trọng
+                Sự kiện lễ hội & ngày nghỉ lễ sắp tới ({upcomingEventsAndHolidays.length})
               </h3>
             </div>
             <span className="text-xs text-slate-500 font-medium">
-              Năm học 2025 – 2026
+              Năm học {currentAcademicYearLabel}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {SCHOOL_EVENTS_AND_HOLIDAYS.map(evt => (
-              <div
-                key={evt.id}
-                className="p-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 hover:bg-white hover:border-blue-300 transition-all space-y-2 shadow-2xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                    evt.isDayOff 
-                      ? 'bg-rose-50 text-rose-700 border border-rose-200' 
-                      : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                  }`}>
-                    {evt.badgeText}
-                  </span>
-                  <span className="text-xs font-mono text-slate-500 font-semibold">
-                    {evt.dateStr}
-                  </span>
+          {upcomingEventsAndHolidays.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-500 font-medium">
+              Hiện chưa có sự kiện hoặc ngày nghỉ lễ sắp tới trong năm học này.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {upcomingEventsAndHolidays.map(evt => (
+                <div
+                  key={evt.id}
+                  className="p-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 hover:bg-white hover:border-blue-300 transition-all space-y-2 shadow-2xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                      evt.isDayOff 
+                        ? 'bg-rose-50 text-rose-700 border border-rose-200' 
+                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    }`}>
+                      {evt.badgeText}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">
+                        {evt.daysLeft === 0 ? 'Hôm nay' : `Còn ${evt.daysLeft} ngày`}
+                      </span>
+                      <span className="text-xs font-mono text-slate-500 font-semibold">
+                        {evt.formattedDate}
+                      </span>
+                    </div>
+                  </div>
+                  <h4 className="font-bold text-slate-900 text-sm">
+                    {evt.title}
+                  </h4>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {evt.description}
+                  </p>
                 </div>
-                <h4 className="font-bold text-slate-900 text-sm">
-                  {evt.title}
-                </h4>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {evt.description}
-                </p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -3512,38 +3971,9 @@ export const StudentTimetablePage: React.FC = () => {
 
             {/* Action buttons */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <div className="flex flex-wrap items-center gap-2">
-                {(() => {
-                  const dayObj = weekDates.days.find(d => d.no === selectedSlot.weekday);
-                  if (!dayObj) return null;
-                  const gCalUrl = getGoogleCalendarUrl(selectedSlot, dayObj);
-                  return (
-                    <a
-                      href={gCalUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition-colors cursor-pointer border border-blue-200"
-                      title="Mở Google Calendar để lưu tiết học này"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Google Calendar</span>
-                    </a>
-                  );
-                })()}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsDetailModalOpen(false);
-                    handleOpenLeaveModal(selectedSlot);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors cursor-pointer border border-rose-200"
-                  title="Gửi đơn báo vắng hoặc xin phép nghỉ tiết học này"
-                >
-                  <CalendarX className="w-3.5 h-3.5 text-rose-600" />
-                  <span>Báo vắng / Xin nghỉ</span>
-                </button>
-              </div>
+              <p className="text-[11px] text-slate-500">
+                * Đơn xin nghỉ học do Phụ huynh nộp qua Cổng Phụ huynh và GVCN phê duyệt.
+              </p>
 
               <button
                 type="button"
@@ -3558,26 +3988,27 @@ export const StudentTimetablePage: React.FC = () => {
       )}
 
       {/* =========================================================================
-          10. MODAL XUẤT BẢN & ĐỒNG BỘ THỜI KHÓA BIỂU (.ICS & IN ẤN)
+          10. MODAL IN & XUẤT THỜI KHÓA BIỂU (CHUẨN A4 & EXCEL/CSV)
          ========================================================================= */}
       {isPrintModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl max-w-3xl w-full p-5 sm:p-7 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto space-y-5">
+          <div className="bg-white rounded-3xl max-w-5xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                  <CalendarCheck className="w-5 h-5" />
+                  <Printer className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                    Xuất bản & Đồng bộ Thời khóa biểu
+                    In & Xuất Thời khóa biểu
                   </h3>
                   <p className="text-xs text-slate-500 font-medium">
-                    Lớp 11A1 • Tuần {weekNo} ({weekDates.rangeStr})
+                    Lớp 11A1 • Tuần {weekNo} ({weekDates.rangeStr}) • {semester === 'semester_1' ? 'Học kỳ I' : 'Học kỳ II'} • Năm học {currentAcademicYearLabel}
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setIsPrintModalOpen(false)}
                 className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
@@ -3585,137 +4016,127 @@ export const StudentTimetablePage: React.FC = () => {
               </button>
             </div>
 
-            {/* Modal Tabs: ICS vs Print */}
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-              <button
-                type="button"
-                onClick={() => setExportModalTab('ics')}
-                className={`px-4 py-2 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 transition-all cursor-pointer ${
-                  exportModalTab === 'ics'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                <Download className="w-4 h-4" />
-                <span>Đồng bộ Lịch điện thoại (.ICS)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setExportModalTab('print')}
-                className={`px-4 py-2 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 transition-all cursor-pointer ${
-                  exportModalTab === 'print'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                <Printer className="w-4 h-4" />
-                <span>Bản in & Xuất PDF</span>
-              </button>
+            {/* Official A4 Preview */}
+            <div className="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-3">
+              <div className="text-center border-b border-slate-200 pb-2.5">
+                <div className="text-[11px] font-bold text-blue-800 uppercase tracking-wider">
+                  TRƯỜNG THPT CHUYÊN “HỌC LẠI”
+                </div>
+                <div className="text-sm sm:text-base font-black text-slate-900 mt-0.5">
+                  THỜI KHÓA BIỂU LỚP 11A1 (NĂM HỌC {currentAcademicYearLabel})
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  Tuần {weekNo} ({weekDates.rangeStr}) • {semester === 'semester_1' ? 'Học kỳ I' : 'Học kỳ II'} • Phòng cố định: {DEFAULT_CLASSROOM}
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full table-fixed border-collapse text-[11px] bg-white rounded-xl overflow-hidden">
+                  <thead>
+                    <tr className="bg-blue-50 text-blue-900">
+                      <th className="border border-slate-200 py-1.5 px-1 w-[70px] font-bold">Tiết / Giờ</th>
+                      {visibleWeekdays.map(d => (
+                        <th key={d.no} className="border border-slate-200 py-1.5 px-1 font-bold">
+                          <div>{d.label}</div>
+                          <div className="text-[10px] font-normal text-slate-500 font-mono">{d.dateStr}</div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[
+                      {
+                        key: 'morning' as const,
+                        label: 'Buổi sáng (07:00 – 11:25)',
+                        periods: [
+                          { no: 1, time: '07:00-07:45' },
+                          { no: 2, time: '07:50-08:35' },
+                          { no: 3, time: '08:55-09:40' },
+                          { no: 4, time: '09:45-10:30' },
+                          { no: 5, time: '10:40-11:25' }
+                        ]
+                      },
+                      {
+                        key: 'afternoon' as const,
+                        label: 'Buổi chiều (13:30 – 17:00)',
+                        periods: [
+                          { no: 1, time: '13:30-14:15' },
+                          { no: 2, time: '14:20-15:05' },
+                          { no: 3, time: '15:25-16:10' },
+                          { no: 4, time: '16:15-17:00' }
+                        ]
+                      }
+                    ].map(group => (
+                      <React.Fragment key={group.key}>
+                        <tr className="bg-slate-100 text-slate-800 font-bold text-left">
+                          <td colSpan={visibleWeekdays.length + 1} className="border border-slate-200 px-2.5 py-1 text-[10px] uppercase tracking-wider">
+                            {group.label}
+                          </td>
+                        </tr>
+                        {group.periods.map(p => (
+                          <tr key={`${group.key}-${p.no}`}>
+                            <td className="border border-slate-200 px-1 py-1.5 text-center bg-slate-50">
+                              <div className="font-bold text-slate-800">Tiết {p.no}</div>
+                              <div className="text-[9px] text-slate-500 font-mono">{p.time}</div>
+                            </td>
+                            {visibleWeekdays.map(d => {
+                              const slot = getSlot(d.no, p.no, group.key);
+                              if (!slot) {
+                                return (
+                                  <td key={d.no} className="border border-slate-200 px-1 py-1.5 text-center text-slate-300">
+                                    —
+                                  </td>
+                                );
+                              }
+                              return (
+                                <td key={d.no} className="border border-slate-200 px-1.5 py-1.5 align-top text-left">
+                                  <div className="font-bold text-slate-900 leading-tight truncate" title={slot.subjectName}>
+                                    {slot.subjectName}
+                                  </div>
+                                  <div className="text-[9px] text-slate-500 truncate mt-0.5">{slot.teacherName}</div>
+                                  <div className="text-[9px] text-blue-700 font-semibold truncate">{slot.roomName}</div>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </React.Fragment>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
-            {/* TAB 1: ICS CALENDAR EXPORT */}
-            {exportModalTab === 'ics' && (
-              <div className="space-y-4">
-                {isIcsDownloaded && (
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2 animate-in fade-in">
-                    <Check className="w-4 h-4 text-emerald-600" />
-                    <span>Đã tạo và tải file .ICS thành công! Hãy mở file để thêm vào ứng dụng Lịch của bạn.</span>
-                  </div>
-                )}
-
-                {/* Option 1: Full Week */}
-                <div className="p-4 rounded-2xl border border-blue-100 bg-blue-50/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-900 text-sm">Đồng bộ cả tuần ({timetable.length} tiết)</span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">Khuyên dùng</span>
-                    </div>
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      Xuất toàn bộ các tiết học trong Tuần {weekNo} ({weekDates.rangeStr}) thành file chuẩn iCalendar (.ics). Đã cài sẵn chuông nhắc trước giờ học 15 phút.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleExportWeekIcs}
-                    className="shrink-0 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Tải file .ICS (Cả tuần)</span>
-                  </button>
-                </div>
-
-                {/* Option 2: Today only */}
-                <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <span className="font-bold text-slate-900 text-sm">
-                      Đồng bộ riêng ngày đang chọn ({weekDates.days.find(d => d.no === selectedDayNo)?.label || `Thứ ${selectedDayNo}`})
-                    </span>
-                    <p className="text-xs text-slate-500 leading-relaxed">
-                      Chỉ xuất các tiết học diễn ra trong ngày {weekDates.days.find(d => d.no === selectedDayNo)?.dateStr}.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleExportTodayIcs}
-                    className="shrink-0 px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Tải file .ICS (Ngày này)</span>
-                  </button>
-                </div>
-
-                {/* Device sync guide */}
-                <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-200/80 text-xs text-amber-900 space-y-2">
-                  <span className="font-bold flex items-center gap-1.5">
-                    💡 Hướng dẫn đồng bộ sau khi tải file:
-                  </span>
-                  <ul className="list-disc list-inside space-y-1 text-slate-700 leading-relaxed">
-                    <li><strong>iPhone / iPad (iOS):</strong> Chạm vào file .ics vừa tải về trong mục Tải về, bấm <em>"Thêm tất cả"</em> vào ứng dụng Lịch (Apple Calendar).</li>
-                    <li><strong>Google Calendar:</strong> Truy cập <em>calendar.google.com</em> trên máy tính hoặc điện thoại &gt; Cài đặt &gt; Nhập &amp; xuất &gt; Chọn file .ics vừa tải.</li>
-                    <li><strong>Microsoft Outlook:</strong> Mở file .ics tải về, chọn <em>"Mở dưới dạng lịch mới"</em> hoặc nhập vào lịch học tập.</li>
-                  </ul>
-                </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <p className="text-[11px] text-slate-500">
+                * Khi bấm <strong>In / Lưu PDF chuẩn A4</strong>, chọn đích <em>Lưu dưới dạng PDF</em> trong hộp thoại in nếu muốn lưu file.
+              </p>
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  onClick={() => setIsPrintModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportTimetableExcel}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Xuất Excel (.XLS)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintTimetable}
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>In / Lưu PDF chuẩn A4</span>
+                </button>
               </div>
-            )}
-
-            {/* TAB 2: PRINT & PDF PREVIEW */}
-            {exportModalTab === 'print' && (
-              <div className="space-y-4">
-                <div className="space-y-3 text-xs font-mono border p-4 rounded-xl bg-slate-50">
-                  <div className="text-center font-bold text-sm font-sans mb-3">
-                    TRƯỜNG THPT CHUYÊN “HỌC LẠI”<br />
-                    THỜI KHÓA BIỂU TOÀN DIỆN LỚP 11A1 (NĂM HỌC 2025 – 2026)<br />
-                    <span className="text-xs text-slate-500 font-normal">Áp dụng cho Tuần {weekNo} ({weekDates.rangeStr}) • {semester === 'semester_1' ? 'Học kỳ I' : 'Học kỳ II'}</span>
-                  </div>
-                  <p className="font-sans text-xs text-slate-600">
-                    • Phòng học cố định: {DEFAULT_CLASSROOM}<br />
-                    • Các tiết có dấu [KT] là tiết có bài kiểm tra thường xuyên / định kỳ.<br />
-                    • Các tiết có dấu [ĐP] là tiết di chuyển phòng học chức năng.
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-end gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsPrintModalOpen(false)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    Đóng
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      window.print();
-                      setIsPrintModalOpen(false);
-                    }}
-                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs"
-                  >
-                    <Printer className="w-4 h-4" />
-                    <span>In / Lưu PDF ngay</span>
-                  </button>
-                </div>
-              </div>
-            )}
+            </div>
           </div>
         </div>
       )}
@@ -3816,18 +4237,24 @@ export const StudentTimetablePage: React.FC = () => {
                   Phân loại lý do nghỉ <span className="text-rose-500">*</span>
                 </label>
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  {[
-                    { id: 'medical', label: 'Lý do sức khỏe / Ốm' },
-                    { id: 'family', label: 'Việc riêng gia đình' },
-                    { id: 'official', label: 'Thi HSG / Công vụ' },
-                    { id: 'other', label: 'Lý do khác' },
-                  ].map(cat => (
+                  {LEAVE_REASON_OPTIONS.map(cat => (
                     <button
                       key={cat.id}
                       type="button"
-                      onClick={() => setLeaveCategory(cat.id as any)}
+                      onClick={() => {
+                        setLeaveReasonOptionId(cat.id);
+                        setLeaveCategory(cat.apiCategory);
+                        const isPresetOrEmpty =
+                          !leaveReason.trim() ||
+                          LEAVE_REASON_OPTIONS.some(opt => opt.sampleReason === leaveReason.trim());
+                        if (isPresetOrEmpty && cat.sampleReason) {
+                          setLeaveReason(cat.sampleReason);
+                        } else if (cat.id === 'other' && isPresetOrEmpty) {
+                          setLeaveReason('');
+                        }
+                      }}
                       className={`p-2.5 rounded-xl border text-left font-semibold transition-all cursor-pointer ${
-                        leaveCategory === cat.id
+                        leaveReasonOptionId === cat.id
                           ? 'border-rose-500 bg-rose-50/70 text-rose-800'
                           : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
                       }`}
@@ -3945,8 +4372,8 @@ export const StudentTimetablePage: React.FC = () => {
                 <div className="text-center py-10 bg-slate-50/70 rounded-2xl border border-slate-100 text-slate-500 space-y-2">
                   <CalendarX className="w-8 h-8 text-slate-400 mx-auto" />
                   <p className="text-xs font-bold text-slate-700">Chưa có đơn xin nghỉ phép nào</p>
-                  <p className="text-[11px] text-slate-400">
-                    Bạn có thể gửi đơn xin nghỉ trực tiếp từ bất kỳ tiết học nào trong Thời khóa biểu.
+                  <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
+                    Theo quy định nhà trường, đơn xin nghỉ học do Phụ huynh gửi qua Cổng Phụ huynh và được GVCN phê duyệt.
                   </p>
                 </div>
               ) : (
@@ -4143,7 +4570,7 @@ export const StudentTimetablePage: React.FC = () => {
 
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
               <span className="text-xs text-slate-500">
-                Tuần {weekNo} • Năm học 2025 – 2026
+                Tuần {weekNo} • Năm học {currentAcademicYearLabel}
               </span>
               <button
                 type="button"
