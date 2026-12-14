@@ -123,7 +123,7 @@ export function ScheduleAdjustments({ schoolId, today, manage, approve, applied 
   }
 
   return <section className="space-y-4" aria-label="Yêu cầu lịch">
-    <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="academic-filters flex flex-wrap items-end justify-between gap-3">
       <label>Ngày điều chỉnh <input className={field} type="date" value={date} disabled={busy}
         onChange={e => changeDate(e.target.value)} /></label>
       {manage && <button className="academic-primary" disabled={!date || busy || loading}
@@ -159,7 +159,7 @@ export function ScheduleAdjustments({ schoolId, today, manage, approve, applied 
         <button className="ml-2 underline" disabled={busy || loading} onClick={() => selectSource(item)}>Lập phương án</button>
       </li>)}</ul>
     </>}
-    {manage && composing && <form id="academic-adjustment-form" className="grid gap-3 rounded border p-4" onSubmit={async e => {
+    {manage && composing && <form id="academic-adjustment-form" className="academic-editor grid gap-3 rounded border p-4" onSubmit={async e => {
         e.preventDefault();
         const saved = await act(() => academicRequest<Adjustment>(`adjustments${editing ? '/' + editing.id : ''}?${scope}`, {
           method: editing ? 'PUT' : 'POST', body: JSON.stringify({ slotId: slot, onDate: date,
@@ -183,7 +183,7 @@ export function ScheduleAdjustments({ schoolId, today, manage, approve, applied 
           <option value="">Chọn ca thứ hai</option>{lessons.filter(item => item.id !== slot).map(item =>
             <option key={item.id} value={item.id}>{describe(item)}</option>)}
         </select></label> : <div className="flex flex-wrap gap-2">
-          <button type="button" className={field} disabled={!slot || busy || loading} onClick={async () => {
+          <button type="button" className={`${field} academic-control`} disabled={!slot || busy || loading} onClick={async () => {
             const found = await act(() => academicRequest<Teacher[]>(`sessions/${slot}/substitute-candidates?${query}`));
             if (!found) return;
             setCandidates(found); setSearchedTeachers(true);

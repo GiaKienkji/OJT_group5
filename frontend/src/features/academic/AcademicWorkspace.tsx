@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { ArrowUpRight, BookOpen, CalendarDays, CalendarRange, ChartNoAxesColumnIncreasing, ChevronRight, ContactRound,
   GraduationCap, LayoutGrid, LogOut, School, Settings, UsersRound } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -25,6 +25,23 @@ export function AcademicWorkspace({ title, description, children }: {
 }) {
   const { currentDashboard, setCurrentDashboard, hasPermission, user, logout } = useAuth();
   const visible = navigation.filter(item => !item.permissions.length || item.permissions.some(hasPermission));
+  const [historyRevision, setHistoryRevision] = useState(0);
+
+  useEffect(() => {
+    function restoreAcademicPage() {
+      const { pathname, search } = window.location;
+      if (!navigation.some(item => item.path === pathname &&
+          (!item.permissions.length || item.permissions.some(hasPermission)))) return;
+
+      // Several pages read their filters from the URL when they mount.
+      if (currentDashboard === pathname) setHistoryRevision(revision => revision + 1);
+      setCurrentDashboard(pathname + search);
+    }
+
+    window.addEventListener('popstate', restoreAcademicPage);
+    return () => window.removeEventListener('popstate', restoreAcademicPage);
+  }, [currentDashboard, hasPermission, setCurrentDashboard]);
+
   const initials = user?.fullName.trim().split(/\s+/).slice(-2).map(part => part[0]).join('').toUpperCase() || 'GV';
   function navigate(path: string) {
     setCurrentDashboard(path);
@@ -67,7 +84,7 @@ export function AcademicWorkspace({ title, description, children }: {
           <h1>{title}</h1>
           {description && <p>{description}</p>}
         </div>
-        <div className="academic-page-body">{children}</div>
+        <div className="academic-page-body" key={historyRevision}>{children}</div>
       </main>
     </div>
   </div>;

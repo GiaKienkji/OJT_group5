@@ -163,14 +163,14 @@ export function StudentsPage() {
       </select>
     </label>}
     {schoolId && importOpen && <StudentImport key={schoolId} schoolId={schoolId} onImported={() => setRefresh(value => value + 1)} />}
-    {schoolId && <div className="flex flex-wrap items-end gap-3">
-      <form className="flex items-end gap-2" onSubmit={event => {
+    {schoolId && <div className="academic-filters">
+      <form className="academic-search" onSubmit={event => {
         event.preventDefault(); setError(''); setSearch(query.trim()); setPage(1);
       }}>
         <label className="grid gap-1">Tìm theo mã hoặc họ tên
           <input className={inputClass} placeholder="Ví dụ: Nguyễn Minh An" value={query} maxLength={200} onChange={event => setQuery(event.target.value)} />
         </label>
-        <button className={inputClass}>Tìm</button>
+        <button className="academic-secondary">Tìm</button>
       </form>
       <label className="grid gap-1">Trạng thái
         <select className={inputClass} value={status} onChange={event => { setStatus(event.target.value); setPage(1); setError(''); }}>
@@ -186,7 +186,7 @@ export function StudentsPage() {
     {loading && <p role="status">Đang tải dữ liệu.</p>}
     {error && <p role="alert">{error} <button className="underline" onClick={() => setRefresh(value => value + 1)}>Thử lại</button></p>}
     {saved && <p role="status">{saved}</p>}
-    {editor && <section ref={editorSection} className="space-y-4 rounded-xl bg-slate-50 p-4" aria-labelledby="student-editor-title">
+    {editor && <section ref={editorSection} className="academic-editor space-y-4" aria-labelledby="student-editor-title">
       <h2 id="student-editor-title" className="font-semibold">{editor.student ? 'Sửa hồ sơ' : 'Thêm học sinh'}</h2>
       <form className="space-y-3" onSubmit={save}>
         <fieldset className="grid gap-3 md:grid-cols-2" disabled={saving}>
@@ -200,8 +200,10 @@ export function StudentsPage() {
             onChange={event => setEditor({ ...editor, input: { ...editor.input, admittedOn: event.target.value || null } })} /></label>
         </fieldset>
         {saveError && <p role="alert" className="text-red-800">{saveError}</p>}
-        <button className="academic-primary" disabled={saving}>{saving ? 'Đang lưu' : 'Lưu hồ sơ'}</button>
-        <button className="ml-3 underline" type="button" disabled={saving} onClick={() => setEditor(null)}>Hủy</button>
+        <div className="academic-list-actions">
+          <button className="academic-primary" disabled={saving}>{saving ? 'Đang lưu' : 'Lưu hồ sơ'}</button>
+          <button className="academic-secondary" type="button" disabled={saving} onClick={() => setEditor(null)}>Hủy</button>
+        </div>
       </form>
       {editor.student && <div key={editor.student.id} className="space-y-4 border-t border-slate-200 pt-4">
         <StudentStatus student={editor.student} schoolId={schoolId} onSaved={refreshEditor} />
@@ -209,8 +211,8 @@ export function StudentsPage() {
       </div>}
     </section>}
     {schoolId && !loading && !error && result && <>
-      {result.items.length === 0 ? <p>Không tìm thấy học sinh.</p> : <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+      {result.items.length === 0 ? <p className="academic-empty">Không tìm thấy học sinh.</p> : <div className="overflow-x-auto">
+        <table className="academic-directory-table w-full text-left text-sm">
           <thead><tr>{['Mã học sinh', 'Họ tên', 'Ngày sinh', 'Ngày nhập học', 'Trạng thái', 'Thao tác'].map(label =>
             <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
           <tbody>{result.items.map(student => <tr key={student.id} className="border-t">
@@ -226,10 +228,10 @@ export function StudentsPage() {
           </tr>)}</tbody>
         </table>
       </div>}
-      <div className="flex items-center gap-3">
-        <button className={inputClass} disabled={page <= 1} onClick={() => setPage(page - 1)}>Trang trước</button>
+      <div className="academic-pagination">
+        <button className="academic-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Trang trước</button>
         <span>Trang {page} · {result.total} học sinh</span>
-        <button className={inputClass} disabled={page * result.pageSize >= result.total} onClick={() => setPage(page + 1)}>Trang sau</button>
+        <button className="academic-secondary" disabled={page * result.pageSize >= result.total} onClick={() => setPage(page + 1)}>Trang sau</button>
       </div>
     </>}
     {saveError && !editor && <p role="alert" className="text-red-800">{saveError}</p>}

@@ -78,7 +78,7 @@ export function AcademicDashboardSummary() {
   }, [school, year, semester, classId, retry]);
 
   return <section className="space-y-4" aria-label="Tổng quan Giáo vụ">
-    <div className="academic-surface flex flex-wrap items-end gap-3">
+    <div className="academic-surface academic-filters">
       {schools.length > 0 && <label className="grid gap-1">Trường
         <select className={field} value={school} disabled={schools.length === 1} onChange={event => {
           setSchool(event.target.value); setFilters(null); setYear(null); setSemester(''); setClassId(''); setSummary(null); setError('');
@@ -108,7 +108,7 @@ export function AcademicDashboardSummary() {
     {pending && <p role="status">Đang tải số liệu Giáo vụ.</p>}
     {error && <p role="alert">{error} <button className="underline" onClick={() => setRetry(value => value + 1)}>Thử lại</button></p>}
     {summary && <>
-      <h2 className="text-base font-bold">Quy mô và lịch học</h2>
+      <h2 className="academic-section-title">Quy mô và lịch học</h2>
       <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {([
         ['Học sinh đang học', summary.students, UsersRound, '/academic/students', 'students.manage', false],
@@ -124,7 +124,7 @@ export function AcademicDashboardSummary() {
         <dd className="mt-1 text-3xl font-extrabold text-slate-900">{value}</dd>
       </div>)}
       </dl>
-      <h2 className="text-base font-bold">Tiến độ điểm danh và nhập điểm</h2>
+      <h2 className="academic-section-title">Tiến độ điểm danh và nhập điểm</h2>
       <div className="academic-surface space-y-2">
         {summary.progressFrom <= summary.progressTo && <p>{summary.progressFrom} – {summary.progressTo}</p>}
         <dl>
@@ -143,7 +143,7 @@ export function AcademicDashboardSummary() {
           setCurrentDashboard(`/academic/reports?${workflowScope}`);
         }}>Xem báo cáo tiến độ</button>}
       </div>
-      <h2 className="text-base font-bold">Việc cần xử lý</h2>
+      <h2 className="academic-section-title">Việc cần xử lý</h2>
       <ul className="academic-surface divide-y">
         {([
           ['Môn còn thiếu tiết phân công', summary.unmetAssignments, BookOpen, '/academic/classes', 'classes.manage', 'missing-assignments'],
