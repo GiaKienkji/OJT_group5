@@ -319,6 +319,7 @@ async function run() {
 
     const departmentHead = await login(browser, 'totruong@tv2-demo.invalid');
     await departmentHead.getByLabel('Tổ chuyên môn', { exact: true }).selectOption({ label: 'Tổ chuyên môn Demo' });
+    await departmentHead.getByRole('navigation').getByRole('button', { name: 'Đề xuất phân công', exact: true }).click();
     await departmentHead.getByLabel('Phân công hiện tại', { exact: true })
       .selectOption({ label: `Giáo viên Demo · ${secondClass} · ${subjectName} · 2 tiết/tuần` });
     await departmentHead.getByLabel('Giáo viên đề xuất', { exact: true }).selectOption({ label: 'Chủ nhiệm Demo' });
@@ -409,6 +410,7 @@ async function run() {
     page = await login(browser, 'giaovien@tv2-demo.invalid');
     const assignmentLabel = secondClass + ' · ' + subjectName;
     await page.getByLabel('Phân công', { exact: true }).selectOption({ label: assignmentLabel });
+    await page.getByRole('navigation').getByRole('button', { name: 'Sổ điểm', exact: true }).click();
     await page.getByLabel('Tên cột điểm', { exact: true }).fill('Kiểm tra smoke ' + code);
     await button(page, 'Tạo cột điểm').click();
     const assessment = page.locator('details').filter({ hasText: 'Kiểm tra smoke ' + code });
@@ -452,6 +454,7 @@ async function run() {
     }, { label: assignmentLabel, date: attendanceDay, weekday: weekday(attendanceDay), note: attendanceNote });
     assert.equal(attendance.status, 200, JSON.stringify(attendance.body));
     await linkAttendanceGuardian();
+    await page.getByRole('navigation').getByRole('button', { name: 'Chủ nhiệm', exact: true }).click();
     await page.getByLabel('Trường', { exact: true }).selectOption({ label: 'Trường Giáo vụ Demo' });
     await page.getByLabel('Lớp chủ nhiệm', { exact: true }).selectOption({ label: secondClass });
     const homeroomRoster = page.getByRole('table', { name: 'Hồ sơ lớp chủ nhiệm' });
@@ -521,6 +524,7 @@ async function run() {
 
     const reviewingTeacher = await login(browser, 'giaovien@tv2-demo.invalid');
     await reviewingTeacher.getByLabel('Trường', { exact: true }).selectOption({ label: 'Trường Giáo vụ Demo' });
+    await reviewingTeacher.getByRole('navigation').getByRole('button', { name: 'Chủ nhiệm', exact: true }).click();
     await reviewingTeacher.getByLabel('Lớp chủ nhiệm', { exact: true }).selectOption({ label: secondClass });
     const pendingLeave = reviewingTeacher.getByRole('article').filter({ hasText: leaveReason });
     const evidence = reviewingTeacher.waitForResponse(response => new URL(response.url()).pathname.endsWith('/attachment'));
@@ -648,6 +652,7 @@ async function run() {
 
     const leaveTeacher = await login(browser, 'giaovien@tv2-demo.invalid');
     await leaveTeacher.getByLabel('Trường', { exact: true }).selectOption({ label: 'Trường Giáo vụ Demo' });
+    await leaveTeacher.getByRole('navigation').getByRole('button', { name: 'Đơn nghỉ', exact: true }).click();
     const teacherLeaveTitle = 'Nghỉ phép giáo viên ' + code;
     const teacherLeaveForm = leaveTeacher.locator('form').filter({ has: button(leaveTeacher, 'Gửi đơn') });
     await teacherLeaveForm.getByLabel('Tiêu đề', { exact: true }).fill(teacherLeaveTitle);
@@ -727,6 +732,7 @@ async function run() {
     await button(review, 'Duyệt và cập nhật lịch').click();
     await review.getByText('Đã duyệt và cập nhật lịch.').waitFor();
     await leaveTeacher.reload();
+    await leaveTeacher.getByRole('navigation').getByRole('button', { name: 'Thông báo', exact: true }).click();
     await leaveTeacher.getByRole('heading', { name: 'Lịch học đã được điều chỉnh', exact: true }).waitFor();
 
     page = await login(browser, 'gvcn@tv2-demo.invalid');
@@ -797,6 +803,7 @@ async function run() {
     page = await login(browser, 'giaovien@tv2-demo.invalid');
     const examResponse = page.waitForResponse(response => /\/api\/teacher\/assignments\/[^/]+\/exams$/.test(response.url()));
     await page.getByLabel('Phân công', { exact: true }).selectOption({ label: assignmentLabel });
+    await page.getByRole('navigation').getByRole('button', { name: 'Lịch kiểm tra', exact: true }).click();
     const teacherExams = await examResponse;
     assert.equal(teacherExams.status(), 200);
     const teacherExamRows = await teacherExams.json();

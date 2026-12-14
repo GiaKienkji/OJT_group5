@@ -1,3 +1,4 @@
+import { teachingRoute } from '../features/teaching/teachingRoutes';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { CurrentUser, LoginResponse } from '../types/auth';
 import { schoolDataStore } from '../shared/store/schoolDataStore';
@@ -41,8 +42,8 @@ function restoredDashboard(user: CurrentUser) {
     return '/academic/reports';
   if (window.location.pathname === '/academic/account' && user.roles.includes('academic_affairs'))
     return '/academic/account';
-  if (window.location.pathname === '/teacher/schedule' && user.roles.includes('teacher'))
-    return '/teacher/schedule';
+  const teaching = teachingRoute(window.location.pathname);
+  if (teaching && user.roles.includes(teaching.role)) return window.location.pathname;
   if (window.location.pathname === '/parent/schedule' && user.permissions.includes('parent_academics.view'))
     return '/parent/schedule';
   if (window.location.pathname === '/academic/timetables' && user.permissions.includes('timetables.draft'))
@@ -282,6 +283,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return updated;
     });
   };
+
+  useEffect(() => {
+    if (!user) return;
+    function restoreTeachingPage() {
+      const route = teachingRoute(window.location.pathname);
+      if (route && user?.roles.includes(route.role)) setCurrentDashboard(window.location.pathname);
+    }
+    window.addEventListener('popstate', restoreTeachingPage);
+    return () => window.removeEventListener('popstate', restoreTeachingPage);
+  }, [user]);
 
   const updateDashboardRoute = (route: string) => {
     setCurrentDashboard(route.split('?')[0]);

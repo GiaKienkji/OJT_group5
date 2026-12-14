@@ -1,3 +1,5 @@
+import { teachingRoute } from './features/teaching/teachingRoutes';
+import { TeachingWorkspace } from './features/teaching/TeachingWorkspace';
 import React from 'react';
 import { useAuth } from './context/AuthContext';
 import { LoginPage } from './components/LoginPage';
@@ -91,7 +93,7 @@ const AccountantPortalSwitch: React.FC = () => {
 };
 
 export const App: React.FC = () => {
-  const { user, isAuthenticated, isLoading, currentDashboard, setCurrentDashboard, hasPermission } = useAuth();
+  const { user, isAuthenticated, isLoading, currentDashboard, hasPermission } = useAuth();
 
   if (isLoading) {
     return (
@@ -169,6 +171,18 @@ export const App: React.FC = () => {
     );
   }
 
+  const teaching = teachingRoute(currentDashboard);
+  if (teaching) {
+    const { area, role, page } = teaching;
+    if (page === 'schedule' && (!userRoles.includes(role) || !hasPermission('teaching_schedule.view')))
+      return <Forbidden403Page targetPortal="Lịch đã công bố" requiredRoleName="Giáo viên có quyền xem lịch" />;
+    if (!userRoles.includes(role)) return <LoginPage />;
+    return <TeachingWorkspace mode={area} page={page}>
+      {area === 'department' ? <DepartmentPortal page={page} /> :
+        page === 'schedule' ? <PublishedSchedulePage /> : <TeacherPortal page={page} />}
+    </TeachingWorkspace>;
+  }
+
   // Render the appropriate dashboard based on currentDashboard route
   switch (currentDashboard) {
     case '/academic/schedule-exceptions':
@@ -224,43 +238,6 @@ export const App: React.FC = () => {
       return <AcademicWorkspace title="Tổng quan Giáo vụ" description="Theo dõi sĩ số, phân công và lịch học theo trường, năm học và học kỳ.">
         {hasPermission('academic.manage') && <AcademicDashboardSummary />}
       </AcademicWorkspace>;
-
-    case '/department/dashboard':
-      if (!userRoles.includes('head_of_department')) return <LoginPage />;
-      return (
-        <DashboardLayout
-          roleCode="head_of_department"
-          roleName="Tổ trưởng chuyên môn"
-          title="Quản lý Tổ chuyên môn"
-          description="Quản trị giáo viên trong tổ bộ môn, kế hoạch bài dạy, phân công giảng dạy và duyệt dạy thay."
-        >
-          <DepartmentPortal />
-        </DashboardLayout>
-      );
-
-    case '/teacher/schedule':
-      if (!userRoles.includes('teacher') || !hasPermission('teaching_schedule.view'))
-        return <Forbidden403Page targetPortal="Lịch đã công bố" requiredRoleName="Giáo viên có quyền xem lịch" />;
-      return <DashboardLayout roleCode="teacher" roleName="Giáo viên"
-        title="Lịch đã công bố" description="Tra cứu lịch theo ngày.">
-        <button className="mb-4 font-semibold underline" onClick={() => setCurrentDashboard('/teacher/dashboard')}>Về tổng quan</button>
-        <PublishedSchedulePage />
-      </DashboardLayout>;
-
-    case '/teacher/dashboard':
-      if (!userRoles.includes('teacher')) return <LoginPage />;
-      return (
-        <DashboardLayout
-          roleCode="teacher"
-          roleName="Giáo viên"
-          title="Không gian Giáo viên Giảng dạy"
-          description="Lịch dạy cá nhân, ghi nhận chuyên cần, nhập điểm bài kiểm tra và công tác chủ nhiệm lớp."
-        >
-          {hasPermission('teaching_schedule.view') && <button className="mb-4 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white"
-            onClick={() => setCurrentDashboard('/teacher/schedule')}>Lịch đã công bố</button>}
-          <TeacherPortal />
-        </DashboardLayout>
-      );
 
     case '/accountant/dashboard':
       return (
