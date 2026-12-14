@@ -235,7 +235,7 @@ export const TaskManagementPage: React.FC<TaskManagementPageProps> = ({ initialT
                       {task.categoryNameVi}
                     </span>
 
-                    {/* DYNAMIC BADGE QUÁ HẠN (MGT-20, MGT-31) */}
+                    {/* DYNAMIC BADGE QUÁ HẠN */}
                     <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1 ${
                       isOverdue
                         ? 'bg-rose-100 text-rose-700 border border-rose-200 animate-pulse'

@@ -1,4 +1,6 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SOMS.Application.Common.Security;
 using SOMS.Application.Modules.Management.DTOs;
 using SOMS.Application.Modules.Management.Interfaces;
@@ -31,9 +33,36 @@ public class SchoolManagementService : ISchoolManagementService
             .Select(g => new { Role = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Role, x => x.Count, cancellationToken);
 
-        var totalStudents = memberships.GetValueOrDefault(RoleCodes.Student, 850);
-        var totalTeachers = memberships.GetValueOrDefault(RoleCodes.Teacher, 58) + memberships.GetValueOrDefault(RoleCodes.HeadOfDepartment, 8);
-        var totalStaff = memberships.GetValueOrDefault(RoleCodes.Accountant, 3) + memberships.GetValueOrDefault(RoleCodes.FacilityStaff, 4) + memberships.GetValueOrDefault(RoleCodes.AcademicAffairs, 4);
+        int studentCountFromTable = 0, classCountFromTable = 0, teacherCountFromTable = 0, staffCountFromTable = 0;
+        var conn = _dbContext.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open)
+        {
+            await conn.OpenAsync(cancellationToken);
+        }
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT
+                    (SELECT COUNT(*) FROM public.students WHERE school_id = @sid),
+                    (SELECT COUNT(*) FROM public.classes WHERE school_id = @sid),
+                    (SELECT COUNT(*) FROM public.staff WHERE school_id = @sid AND kind = 'teacher'),
+                    (SELECT COUNT(*) FROM public.staff WHERE school_id = @sid AND kind <> 'teacher')
+                """;
+            cmd.Parameters.Add(new NpgsqlParameter("@sid", schoolId));
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            if (await reader.ReadAsync(cancellationToken))
+            {
+                studentCountFromTable = Convert.ToInt32(reader.GetValue(0));
+                classCountFromTable = Convert.ToInt32(reader.GetValue(1));
+                teacherCountFromTable = Convert.ToInt32(reader.GetValue(2));
+                staffCountFromTable = Convert.ToInt32(reader.GetValue(3));
+            }
+        }
+
+        var totalStudents = studentCountFromTable > 0 ? studentCountFromTable : memberships.GetValueOrDefault(RoleCodes.Student, 0);
+        var totalTeachers = teacherCountFromTable > 0 ? teacherCountFromTable : (memberships.GetValueOrDefault(RoleCodes.Teacher, 0) + memberships.GetValueOrDefault(RoleCodes.HeadOfDepartment, 0));
+        var totalStaff = staffCountFromTable > 0 ? staffCountFromTable : (memberships.GetValueOrDefault(RoleCodes.Accountant, 0) + memberships.GetValueOrDefault(RoleCodes.FacilityStaff, 0) + memberships.GetValueOrDefault(RoleCodes.AcademicAffairs, 0));
+        var totalClasses = classCountFromTable > 0 ? classCountFromTable : 24;
 
         // 2. Pending approvals
         var pendingApprovals = await _approvalService.GetApprovalRequestsAsync(new ApprovalFilter
@@ -89,10 +118,10 @@ public class SchoolManagementService : ISchoolManagementService
         {
             Kpis = new SchoolKpisDto
             {
-                TotalStudents = totalStudents > 0 ? totalStudents : 850,
-                TotalTeachers = totalTeachers > 0 ? totalTeachers : 66,
-                TotalStaff = totalStaff > 0 ? totalStaff : 11,
-                TotalClasses = 24,
+                TotalStudents = totalStudents,
+                TotalTeachers = totalTeachers,
+                TotalStaff = totalStaff,
+                TotalClasses = totalClasses,
                 PendingApprovalsCount = pendingApprovals.Count,
                 ActiveTasksCount = activeTasks.Count,
                 OverdueTasksCount = overdueTasks.Count

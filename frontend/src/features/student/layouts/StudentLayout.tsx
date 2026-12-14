@@ -6,6 +6,7 @@ import { StudentBottomNav } from '../components/StudentBottomNav';
 import { StudentFeedbackHost } from '../components/StudentFeedbackHost';
 import { useStudentProfile } from '../hooks/useStudentProfile';
 import { useStudentAnnouncements } from '../context/StudentAnnouncementsContext';
+import { useAuth } from '../../../context/AuthContext';
 
 interface LiveStudentNotification {
   type: string;
@@ -31,6 +32,7 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [liveToast, setLiveToast] = useState<LiveStudentNotification | null>(null);
+  const { user } = useAuth();
   const { profile } = useStudentProfile();
 
   // Try to use unreadCount from context for real-time reactivity
@@ -85,7 +87,7 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
         onToggleCollapse={() => setIsCollapsed(!isCollapsed)}
         isMobileOpen={isMobileOpen}
         onCloseMobile={() => setIsMobileOpen(false)}
-        schoolName={profile?.schoolName}
+        schoolName={user?.schoolName || profile?.schoolName}
         unreadCount={effectiveUnreadCount}
       />
 
@@ -111,7 +113,7 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
             &copy; 2026 SOMS – Cổng Thông Tin Học Sinh (School Operations Management System).
           </div>
           <div className="flex items-center gap-4 text-slate-500 font-medium">
-            <span>{profile?.schoolName || 'Trường THPT Chuyên “Học Lại”'}</span>
+            <span>{user?.schoolName || profile?.schoolName || 'Trường THPT Chuyên SOMS'}</span>
           </div>
         </footer>
 

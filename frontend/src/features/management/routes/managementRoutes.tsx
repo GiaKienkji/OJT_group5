@@ -83,19 +83,19 @@ export const ManagementRoutes: React.FC = () => {
         return { title: 'Duyệt điều chỉnh lịch', subtitle: 'Quản lý ca theo lịch công bố.' };
       case 'tasks':
         return {
-          title: 'Phân công & Giám sát Kế hoạch Nhà trường (MGT-20, MGT-31)',
+          title: 'Phân công & Giám sát Kế hoạch Nhà trường',
           subtitle: 'Ban Giám Hiệu giao nhiệm vụ trọng tâm cho các Tổ chuyên môn, Phòng Giáo vụ và Bộ phận Quản trị thiết bị'
         };
       case 'academic-plans':
       case 'plans':
         return {
-          title: 'Kế hoạch Giáo dục & Phân công Chuyên môn (MGT-03 → MGT-06)',
+          title: 'Kế hoạch Giáo dục & Phân công Chuyên môn',
           subtitle: 'Quản trị Kế hoạch giáo dục nhà trường, định mức phân công giáo viên, phân bổ GVCN và duyệt kế hoạch tổ bộ môn'
         };
       case 'announcements':
         return {
           title: 'Phát hành Thông báo & Truyền thông Nhà trường',
-          subtitle: 'Ban Giám Hiệu gửi thông báo chỉ đạo, lịch công tác và công văn hỏa tốc tới từng nhóm đối tượng (MGT-26, MGT-27)'
+          subtitle: 'Ban Giám Hiệu gửi thông báo chỉ đạo, lịch công tác và công văn hỏa tốc tới từng nhóm đối tượng'
         };
       case 'reports':
         return {

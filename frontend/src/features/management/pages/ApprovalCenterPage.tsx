@@ -44,15 +44,15 @@ const quickRejectReasons = [
 
 const REQUEST_TYPE_OPTIONS = [
   { value: '', label: '-- Tất cả nhóm văn bản --' },
-  { value: 'academic_year_plan', label: 'Kế hoạch Năm học & Học kỳ (MGT-07)' },
-  { value: 'department_plan', label: 'Kế hoạch Tổ Chuyên môn (MGT-08)' },
-  { value: 'teaching_assignment', label: 'Phân công Chuyên môn GV (MGT-09)' },
-  { value: 'timetable_approval', label: 'Phê duyệt Thời khóa biểu (MGT-10)' },
-  { value: 'extracurricular_plan', label: 'Kế hoạch Ngoại khóa & Trải nghiệm (MGT-11)' },
-  { value: 'facility_purchase', label: 'Bảo trì & Mua sắm CSVC (MGT-12)' },
-  { value: 'finance_budget', label: 'Dự toán Thu chi & Tài chính (MGT-13)' },
-  { value: 'teacher_leave', label: 'Đơn xin nghỉ phép & Dạy thay (MGT-21)' },
-  { value: 'student_leave', label: 'Học sinh nghỉ học dài ngày (MGT-22)' },
+  { value: 'academic_year_plan', label: 'Kế hoạch Năm học & Học kỳ' },
+  { value: 'department_plan', label: 'Kế hoạch Tổ Chuyên môn' },
+  { value: 'teaching_assignment', label: 'Phân công Chuyên môn GV' },
+  { value: 'timetable_approval', label: 'Phê duyệt Thời khóa biểu' },
+  { value: 'extracurricular_plan', label: 'Kế hoạch Ngoại khóa & Trải nghiệm' },
+  { value: 'facility_purchase', label: 'Bảo trì & Mua sắm CSVC' },
+  { value: 'finance_budget', label: 'Dự toán Thu chi & Tài chính' },
+  { value: 'teacher_leave', label: 'Đơn xin nghỉ phép & Dạy thay' },
+  { value: 'student_leave', label: 'Học sinh nghỉ học dài ngày' },
   { value: 'room_change', label: 'Điều chỉnh phòng học & TKB' },
   { value: 'grade_change', label: 'Đề xuất sửa đổi điểm số' }
 ];
@@ -80,7 +80,7 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedRequest, setSelectedRequest] = useState<ApprovalRequestItem | null>(null);
 
-  // Delegation State (MGT-Delegation)
+  // Delegation State
   const [delegations, setDelegations] = useState<ApprovalDelegationItem[]>([]);
   const [showDelegationModal, setShowDelegationModal] = useState(false);
   const [showAddDelegationModal, setShowAddDelegationModal] = useState(false);
@@ -275,25 +275,43 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
         </div>
       </div>
 
-      {canReviewTimetable && <section className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4"
-        aria-label="Thời khóa biểu chờ phê duyệt">
-        <h3 className="font-semibold text-slate-900">Thời khóa biểu chờ phê duyệt</h3>
-        {timetableError && <p role="alert">{timetableError}</p>}
-        {!timetableError && !timetableReviews && <p role="status">Đang tải thời khóa biểu.</p>}
-        {timetableReviews?.length === 0 && <p>Chưa có thời khóa biểu cần duyệt.</p>}
-        {!!timetableReviews?.length && <ul className="divide-y">
-          {timetableReviews.map(review => <li key={review.versionId} className="flex flex-wrap items-center justify-between gap-2 py-2">
-            <span>{review.schoolName} · {review.academicYear} · {review.semesterName} · Phiên bản {review.versionNo}</span>
-            <button type="button" className="rounded border border-slate-300 px-3 py-1" onClick={() => {
-              const query = new URLSearchParams({ schoolId: review.schoolId, semesterId: review.semesterId, versionId: review.versionId });
-              onOpenTimetable(query);
-            }}>Xét duyệt thời khóa biểu</button>
-          </li>)}
-        </ul>}
-      </section>}
+      {(canReviewTimetable || hasPermission('workflow.approve')) && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {canReviewTimetable && (
+            <section
+              className="space-y-1.5 rounded-2xl border border-slate-200 bg-white p-3.5 text-xs"
+              aria-label="Thời khóa biểu chờ phê duyệt"
+            >
+              <h3 className="font-semibold text-slate-900">Thời khóa biểu chờ phê duyệt</h3>
+              {timetableError && <p className="text-rose-600" role="alert">{timetableError}</p>}
+              {!timetableError && !timetableReviews && <p className="text-slate-500" role="status">Đang tải thời khóa biểu.</p>}
+              {timetableReviews?.length === 0 && <p className="text-slate-500">Chưa có thời khóa biểu cần duyệt.</p>}
+              {!!timetableReviews?.length && (
+                <ul className="divide-y">
+                  {timetableReviews.map(review => (
+                    <li key={review.versionId} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                      <span>{review.schoolName} · {review.academicYear} · {review.semesterName} · Phiên bản {review.versionNo}</span>
+                      <button
+                        type="button"
+                        className="rounded border border-slate-300 px-2.5 py-1 hover:bg-slate-50"
+                        onClick={() => {
+                          const query = new URLSearchParams({ schoolId: review.schoolId, semesterId: review.semesterId, versionId: review.versionId });
+                          onOpenTimetable(query);
+                        }}
+                      >
+                        Xét duyệt TKB
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
 
-      {hasPermission('workflow.approve') && <TeacherLeaveReviewQueue refresh={timetableRefresh} />}
-      {hasPermission('workflow.approve') && <AssignmentReviewQueue refresh={timetableRefresh} />}
+          {hasPermission('workflow.approve') && <TeacherLeaveReviewQueue refresh={timetableRefresh} />}
+          {hasPermission('workflow.approve') && <AssignmentReviewQueue refresh={timetableRefresh} />}
+        </div>
+      )}
 
       {/* Filter Tabs & Search Bar */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
@@ -462,7 +480,7 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
           )}
         </div>
 
-        {/* Right Column: Official Document View & Timeline (MGT-35) */}
+        {/* Right Column: Official Document View & Timeline */}
         <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-6">
           {selectedRequest ? (
             <div>
@@ -606,13 +624,13 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
                 )}
               </div>
 
-              {/* TIMELINE LỊCH SỬ XỬ LÝ (MGT-35) */}
+              {/* TIMELINE LỊCH SỬ XỬ LÝ */}
               <div className="pt-4 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <History className="w-4 h-4 text-blue-600" />
                     <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                      Timeline Lịch sử Xử lý & Phê duyệt (MGT-35)
+                      Timeline Lịch sử Xử lý & Phê duyệt
                     </h4>
                   </div>
                   <span className="text-[11px] text-slate-400">Vết kiểm toán điện tử</span>
@@ -879,7 +897,7 @@ export const ApprovalCenterPage: React.FC<ApprovalCenterPageProps> = ({ initialR
         </div>
       )}
 
-      {/* MODAL 3: Quản lý Ủy quyền Phê duyệt (MGT-Delegation) */}
+      {/* MODAL 3: Quản lý Ủy quyền Phê duyệt */}
       {showDelegationModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
           <div className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95">
