@@ -394,7 +394,7 @@ async function run() {
     page = review;
     await review.goto(new URL('/management/approvals', base).href);
     const timetableQueue = review.getByRole('region', { name: 'Thời khóa biểu chờ phê duyệt' });
-    await button(timetableQueue, 'Xét duyệt thời khóa biểu').click();
+    await button(timetableQueue, /^Xét duyệt (?:TKB|thời khóa biểu)$/).click();
     await review.waitForURL(url => url.searchParams.get('versionId') === versionId);
     await button(review, 'Duyệt').click();
     await review.getByText('Đã duyệt phiên bản.').waitFor();
