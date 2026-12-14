@@ -97,7 +97,8 @@ export function AcademicDashboardSummary() {
         ['Lịch kiểm tra', BookOpen, '/academic/exams', 'exams.manage', 'purple'],
         ['Báo cáo Giáo vụ', ChartNoAxesColumnIncreasing, '/academic/reports', 'academic.manage', 'blue'],
       ] as const).filter(([, , , permission]) => hasPermission(permission)).map(([label, Icon, path, , tone]) =>
-        <button key={path} type="button" className="academic-quick-action" data-tone={tone} onClick={() => openDashboardPage(path)}>
+        <button key={path} type="button" className="academic-quick-action" data-tone={tone}
+          aria-label={`Mở nhanh ${label}`} onClick={() => openDashboardPage(path)}>
           <Icon size={15} aria-hidden="true" />{label}
         </button>)}
     </div>
