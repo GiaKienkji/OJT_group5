@@ -87,7 +87,7 @@ export const SchoolReportsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header & Filter Controls (MGT-34) */}
+      {/* Header & Filter Controls */}
       <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">Báo cáo Hoạt động Toàn trường & Niên khóa</h2>
@@ -100,7 +100,7 @@ export const SchoolReportsPage: React.FC = () => {
         <div className="flex items-center gap-2.5 flex-wrap w-full lg:w-auto bg-white p-2 rounded-2xl border border-slate-200 shadow-2xs">
           <div className="flex items-center gap-1.5 px-2">
             <Filter className="w-3.5 h-3.5 text-blue-600" />
-            <span className="text-[11px] font-bold text-slate-600">Kỳ báo cáo (MGT-34):</span>
+            <span className="text-[11px] font-bold text-slate-600">Kỳ báo cáo:</span>
           </div>
 
           <div className="flex items-center gap-2">

@@ -204,6 +204,7 @@ export interface SchoolAnnouncement {
   readCount: number;
   totalTargetCount: number;
   status: 'published' | 'draft';
+  recentReaders?: Array<{ fullName: string; channel: string; readAt: string }>;
 }
 
 // MGT-03: Kế hoạch Giáo dục Nhà trường

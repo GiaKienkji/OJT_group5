@@ -41,7 +41,7 @@ export const ParentHeader: React.FC<ParentHeaderProps> = ({
 
   const fullName = profile?.fullName || user?.fullName || 'Trần Thị Lan';
   const email = profile?.email || user?.email || 'phuhuynh@soms.edu.vn';
-  const schoolName = profile?.schoolName || user?.schoolName || 'Trường THPT Chuyên “Học Lại”';
+  const schoolName = user?.schoolName || profile?.schoolName || 'Trường THPT Chuyên SOMS';
   const avatarUrl = profile?.avatarUrl || user?.avatarPath || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200&h=200&fit=crop&crop=face';
 
   const loadHeaderNotifs = async () => {

@@ -6,6 +6,7 @@ import { StudentFeedbackHost } from '../../student/components/StudentFeedbackHos
 import { useParentProfile } from '../hooks/useParentProfile';
 import { SelectedChildProvider, useSelectedChild } from '../contexts/SelectedChildContext';
 import { parentApi } from '../services/parentApi';
+import { useAuth } from '../../../context/AuthContext';
 import { School, Users, BellRing, X } from 'lucide-react';
 
 interface ParentLayoutProps {
@@ -23,6 +24,7 @@ const ParentLayoutContent: React.FC<ParentLayoutProps> = ({
 }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const { user } = useAuth();
   const { profile } = useParentProfile();
   const { selectedChild } = useSelectedChild();
   const [liveUnreadCount, setLiveUnreadCount] = useState<number>(unreadCount);
@@ -99,7 +101,7 @@ const ParentLayoutContent: React.FC<ParentLayoutProps> = ({
         onToggleCollapse={() => setIsCollapsed(!isCollapsed)}
         isMobileOpen={isMobileOpen}
         onCloseMobile={() => setIsMobileOpen(false)}
-        schoolName={profile?.schoolName}
+        schoolName={user?.schoolName || profile?.schoolName}
         unreadCount={liveUnreadCount}
       />
 
@@ -140,7 +142,7 @@ const ParentLayoutContent: React.FC<ParentLayoutProps> = ({
           <div className="flex items-center gap-4 text-slate-500 font-medium">
             <span className="flex items-center gap-1.5">
               <School className="w-3.5 h-3.5 text-slate-400" />
-              {profile?.schoolName || 'Trường THPT Chuyên “Học Lại”'}
+              {user?.schoolName || profile?.schoolName || 'Trường THPT Chuyên SOMS'}
             </span>
           </div>
         </footer>

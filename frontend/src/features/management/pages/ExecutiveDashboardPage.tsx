@@ -751,7 +751,7 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
         </div>
       </div>
 
-      {/* Row 3: KHỐI CẢNH BÁO VẬN HÀNH & GỢI Ý ĐIỀU PHỐI TỪ AI (MGT-29 -> MGT-32) */}
+      {/* Row 3: KHỐI CẢNH BÁO VẬN HÀNH & GỢI Ý ĐIỀU PHỐI TỪ AI */}
       <div className="bg-gradient-to-r from-slate-950 via-[#130E30] to-[#200B44] rounded-3xl p-6 sm:p-7 text-white shadow-xl border border-purple-900/60 relative overflow-hidden">
         {/* Glow Effects */}
         <div className="absolute top-0 right-1/4 w-96 h-96 bg-purple-600/15 rounded-full blur-3xl pointer-events-none" />
@@ -777,7 +777,7 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-1">
-                Thuật toán phân tích dự đoán phát hiện xung đột thời khóa biểu, hồ sơ quá hạn và đề xuất giáo viên dạy thay tối ưu (MGT-29 → MGT-32).
+                Thuật toán phân tích dự đoán phát hiện xung đột thời khóa biểu, hồ sơ quá hạn và đề xuất giáo viên dạy thay tối ưu.
               </p>
             </div>
           </div>
@@ -791,6 +791,15 @@ export const ExecutiveDashboardPage: React.FC<ExecutiveDashboardPageProps> = ({ 
 
         {/* Content: AI Suggestions Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-5 relative z-10">
+          {aiAlerts.length === 0 && (
+            <div className="lg:col-span-2 rounded-2xl p-5 bg-white/5 border border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-300">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Hệ thống đang vận hành ổn định — Tất cả đề xuất và cảnh báo từ AI đã được Ban Giám Hiệu xử lý.</span>
+              </div>
+              <span className="text-[11px] font-mono text-purple-300">AI Engine đang giám sát liên tục</span>
+            </div>
+          )}
           {aiAlerts.map(alert => {
             const isDismissed = dismissedAlerts[alert.id] !== undefined;
             const countdown = dismissedAlerts[alert.id];

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ManagementSidebar } from '../components/ManagementSidebar';
 import { ManagementHeader } from '../components/ManagementHeader';
 import { ChevronRight, Home } from 'lucide-react';
+import { schoolDataStore } from '../../../shared/store/schoolDataStore';
 
 interface ManagementLayoutProps {
   currentTab: string;
@@ -20,6 +21,13 @@ export const ManagementLayout: React.FC<ManagementLayoutProps> = ({
   children
 }) => {
   const [isTransitioning, setIsTransitioning] = useState(false);
+  const [schoolName, setSchoolName] = useState(() => schoolDataStore.getSchoolConfig().name || 'Trường THPT Chuyên SOMS');
+
+  useEffect(() => {
+    const sync = () => setSchoolName(schoolDataStore.getSchoolConfig().name || 'Trường THPT Chuyên SOMS');
+    sync();
+    return schoolDataStore.subscribe(sync);
+  }, []);
 
   useEffect(() => {
     setIsTransitioning(true);
@@ -68,7 +76,7 @@ export const ManagementLayout: React.FC<ManagementLayoutProps> = ({
             &copy; 2026 SOMS – Cổng Thông Tin Ban Giám Hiệu (School Operations Management System).
           </div>
           <div className="flex items-center gap-4 text-slate-500 dark:text-slate-400 font-medium">
-            <span>Trường THPT Chuyên Thực Nghiệm SOMS • Đà Nẵng</span>
+            <span>{schoolName} • Đà Nẵng</span>
           </div>
         </footer>
       </div>

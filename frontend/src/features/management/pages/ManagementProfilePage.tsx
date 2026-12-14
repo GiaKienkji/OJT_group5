@@ -597,7 +597,7 @@ export const ManagementProfilePage: React.FC = () => {
             </form>
           </div>
 
-          {/* Section 2: Change Password (MGT-Security) */}
+          {/* Section 2: Change Password */}
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
             <div className="flex items-center gap-2.5 pb-4 border-b border-slate-100 mb-5">
               <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
