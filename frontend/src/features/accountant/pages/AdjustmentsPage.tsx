@@ -174,7 +174,7 @@ export const AdjustmentsPage: React.FC = () => {
     <div>
       <PageHeader
         title="Điều chỉnh Thanh toán"
-        subtitle="Yêu cầu hoàn tiền hoặc điều chỉnh sai sót giao dịch đã xác nhận (ACC-18, ACC-19)"
+        subtitle="Yêu cầu hoàn tiền hoặc điều chỉnh sai sót giao dịch đã xác nhận"
         action={
           <div className="flex items-center gap-2">
             <SecondaryButton onClick={load}>Làm mới</SecondaryButton>
@@ -212,7 +212,7 @@ export const AdjustmentsPage: React.FC = () => {
                 <tr>
                   <Th>Giao dịch thanh toán</Th>
                   <Th>Loại</Th>
-                  <Th>Số tiền</Th>
+                  <Th className="text-right">Số tiền</Th>
                   <Th>Lý do &amp; Ghi chú duyệt</Th>
                   <Th>Trạng thái</Th>
                   <Th>Hành động</Th>
@@ -227,14 +227,16 @@ export const AdjustmentsPage: React.FC = () => {
                     <tr key={a.id} className="hover:bg-slate-50">
                       <Td>
                         <div className="font-semibold text-slate-900">
-                          {pay ? `${pay.studentCode} - ${pay.studentName}` : a.paymentId.slice(0, 8)}
+                          {pay ? `${pay.studentCode} - ${pay.studentName}` : 'Giao dịch thanh toán'}
                         </div>
-                        <div className="font-mono text-xs text-slate-600">
-                          {pay?.externalReference || a.paymentId}
-                        </div>
+                        {pay?.externalReference && (
+                          <div className="font-mono text-xs text-slate-600">
+                            {pay.externalReference}
+                          </div>
+                        )}
                       </Td>
-                      <Td>{statusLabel(a.type)}</Td>
-                      <Td className="tabular-nums">{fmtMoney(a.amount)}</Td>
+                      <Td className="whitespace-nowrap">{statusLabel(a.type)}</Td>
+                      <Td className="text-right tabular-nums whitespace-nowrap">{fmtMoney(a.amount)}</Td>
                       <Td>
                         <div>{a.reason}</div>
                         {decisionNoteEntry?.note && (
@@ -282,7 +284,7 @@ export const AdjustmentsPage: React.FC = () => {
               <option value="">Chọn giao dịch đã xác nhận</option>
               {verifiedPayments.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.studentCode} - {p.studentName} | {fmtMoney(p.amount)} ({p.externalReference || p.id.slice(0, 8)})
+                  {p.studentCode} - {p.studentName} | {fmtMoney(p.amount)}{p.externalReference ? ` (${p.externalReference})` : ''}
                 </option>
               ))}
             </Select>

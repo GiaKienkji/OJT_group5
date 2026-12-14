@@ -283,7 +283,7 @@ export const AssetsPage: React.FC = () => {
     <div>
       <PageHeader
         title="Danh mục & Hồ sơ Tài sản"
-        subtitle="Quản lý danh mục thiết bị, hồ sơ tài sản, gán phòng và theo dõi tình trạng (FAC-04 đến FAC-08)"
+        subtitle="Quản lý danh mục thiết bị, hồ sơ tài sản, gán phòng và theo dõi tình trạng"
         action={
           tab === 'assets' ? (
             <PrimaryButton onClick={() => { setAssetFormError(''); resetAssetModal(); }}>
@@ -306,6 +306,8 @@ export const AssetsPage: React.FC = () => {
           ref={(el) => { tabRefs.current[0] = el; }}
           type="button"
           role="tab"
+          id="assets-tab-assets"
+          aria-controls="assets-panel-assets"
           aria-selected={tab === 'assets'}
           tabIndex={tab === 'assets' ? 0 : -1}
           onKeyDown={(e) => handleAssetTabKeyDown(0, e)}
@@ -320,6 +322,8 @@ export const AssetsPage: React.FC = () => {
           ref={(el) => { tabRefs.current[1] = el; }}
           type="button"
           role="tab"
+          id="assets-tab-categories"
+          aria-controls="assets-panel-categories"
           aria-selected={tab === 'categories'}
           tabIndex={tab === 'categories' ? 0 : -1}
           onKeyDown={(e) => handleAssetTabKeyDown(1, e)}
@@ -333,6 +337,7 @@ export const AssetsPage: React.FC = () => {
       </div>
 
       {tab === 'assets' ? (
+        <div role="tabpanel" id="assets-panel-assets" aria-labelledby="assets-tab-assets">
         <Card>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 border-b border-slate-100">
             <Field label="Phòng học">
@@ -435,7 +440,9 @@ export const AssetsPage: React.FC = () => {
             </TableWrap>
           )}
         </Card>
+        </div>
       ) : (
+        <div role="tabpanel" id="assets-panel-categories" aria-labelledby="assets-tab-categories">
         <Card>
           {categories.length === 0 ? (
             <Empty text="Chưa có danh mục thiết bị nào." hint="Nhấn 'Thêm danh mục' để phân loại nhóm thiết bị trường học." />
@@ -483,6 +490,7 @@ export const AssetsPage: React.FC = () => {
             </TableWrap>
           )}
         </Card>
+        </div>
       )}
 
       <Modal title={editing ? 'Sửa tài sản' : 'Thêm tài sản'} onClose={() => setOpen(false)} open={open}>

@@ -11,5 +11,6 @@ public record ExamSubject(Guid Id, string Code, string Name);
 public record ExamOptions(IReadOnlyList<ExamClass> Classes, IReadOnlyList<ExamSubject> Subjects,
     IReadOnlyList<TimetableRoomOption> Rooms, string Timezone, IReadOnlyList<ExamSubject> Teachers);
 public record SubstitutionInput(Guid SlotId, DateOnly OnDate, Guid StaffId);
+public record CancelSubstitutionInput([Required] uint? Revision, [StringLength(1000)] string? Reason = null);
 public record SubstitutionRow(Guid Id, Guid SlotId, DateOnly OnDate, Guid StaffId, string TeacherName,
-    string ClassCode, string SubjectName, string Status);
+    string ClassCode, string SubjectName, string Status, uint Revision, Guid? AdjustmentId);

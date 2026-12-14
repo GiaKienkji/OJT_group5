@@ -311,7 +311,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
     <div>
       <PageHeader
         title="Quản lý Sự cố & Sửa chữa"
-        subtitle="Tiếp nhận báo cáo sự cố, phân loại, lập phiếu sửa chữa và theo dõi kết quả (FAC-13 đến FAC-19, FAC-25, FAC-26)"
+        subtitle="Tiếp nhận báo cáo sự cố, phân loại, lập phiếu sửa chữa và theo dõi kết quả"
         action={
           canSubmit && (
             <PrimaryButton onClick={() => { setReportError(''); setReportOpen(true); }}>
@@ -333,6 +333,8 @@ export const IncidentsAndRepairsPage: React.FC = () => {
               ref={(el) => { tabRefs.current[idx] = el; }}
               type="button"
               role="tab"
+              id={`ir-tab-${t.key}`}
+              aria-controls={`ir-panel-${t.key}`}
               aria-selected={selected}
               tabIndex={selected ? 0 : -1}
               onKeyDown={(e) => handleTabKeyDown(idx, e)}
@@ -349,6 +351,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
         })}
       </div>
 
+      <div role="tabpanel" id={`ir-panel-${activeTab}`} aria-labelledby={`ir-tab-${activeTab}`}>
       {activeTab === 'incidents' ? (
         <Card>
           <CardHeader title="Báo cáo sự cố thiết bị" />
@@ -621,6 +624,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
           )}
         </Card>
       )}
+      </div>
 
       <Modal title="Báo cáo sự cố thiết bị" onClose={() => setReportOpen(false)} open={reportOpen}>
         <form noValidate onSubmit={handleReportIncident} className="space-y-4">

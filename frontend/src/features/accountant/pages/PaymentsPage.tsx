@@ -409,6 +409,7 @@ export const PaymentsPage: React.FC = () => {
               type="button"
               role="tab"
               id={`pay-tab-${t.key}`}
+              aria-controls={`pay-panel-${t.key}`}
               aria-selected={selected}
               tabIndex={selected ? 0 : -1}
               onKeyDown={(e) => handleSubTabKeyDown(idx, e)}
@@ -424,10 +425,11 @@ export const PaymentsPage: React.FC = () => {
       </div>
 
       {subTab === 'payments' && (
+        <div role="tabpanel" id="pay-panel-payments" aria-labelledby="pay-tab-payments">
         <Card>
           <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-bold text-slate-900">Danh sách thanh toán</h3>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <Select
                 aria-label="Lọc trạng thái thanh toán"
                 value={filters.status || ''}
@@ -455,17 +457,17 @@ export const PaymentsPage: React.FC = () => {
               <table className="min-w-full">
                 <thead className="bg-slate-50">
                   <tr>
-                    <Th>Học sinh</Th><Th>Số tiền</Th><Th>Hình thức</Th><Th>Mã tham chiếu</Th><Th>Ngày</Th><Th>TT</Th><Th>Hành động</Th>
+                    <Th>Học sinh</Th><Th className="text-right">Số tiền</Th><Th>Hình thức</Th><Th>Mã tham chiếu</Th><Th>Ngày</Th><Th>Trạng thái</Th><Th>Hành động</Th>
                   </tr>
                 </thead>
                 <tbody>
                   {list.map((p) => (
                     <tr key={p.id} className="hover:bg-slate-50">
                       <Td className="font-semibold text-slate-900">{p.studentName} ({p.className})</Td>
-                      <Td className="tabular-nums">{fmtMoney(p.amount)}</Td>
-                      <Td>{statusLabel(p.method)}</Td>
+                      <Td className="text-right tabular-nums whitespace-nowrap">{fmtMoney(p.amount)}</Td>
+                      <Td className="whitespace-nowrap">{statusLabel(p.method)}</Td>
                       <Td className="font-mono text-xs text-slate-600">{p.externalReference || '-'}</Td>
-                      <Td className="tabular-nums">{fmtDate(p.paidAt)}</Td>
+                      <Td className="tabular-nums whitespace-nowrap">{fmtDate(p.paidAt)}</Td>
                       <Td><Badge tone={statusTone(p.status)}>{statusLabel(p.status)}</Badge></Td>
                       <Td>
                         <div className="flex flex-wrap gap-1.5">
@@ -497,14 +499,16 @@ export const PaymentsPage: React.FC = () => {
             </TableWrap>
           )}
         </Card>
+        </div>
       )}
 
       {subTab === 'reconcile' && canReconcile && (
+        <div role="tabpanel" id="pay-panel-reconcile" aria-labelledby="pay-tab-reconcile">
         <Card>
           <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-bold text-slate-900">Giao dịch ngân hàng đã nhập</h3>
-            <div className="flex gap-2">
-              <Select value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}>
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <Select aria-label="Lọc trạng thái đối soát ngân hàng" value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}>
                 <option value="">Tất cả</option>
                 <option value="unmatched">Chưa đối soát</option>
                 <option value="reconciled">Đã đối soát</option>
@@ -530,7 +534,7 @@ export const PaymentsPage: React.FC = () => {
               <table className="min-w-full">
                 <thead className="bg-slate-50">
                   <tr>
-                    <Th>Nguồn</Th><Th>Mã GD</Th><Th>Tham chiếu</Th><Th>Số tiền</Th><Th>Thời gian</Th><Th>Trạng thái</Th><Th>Hành động</Th>
+                    <Th>Nguồn</Th><Th>Mã GD</Th><Th>Tham chiếu</Th><Th className="text-right">Số tiền</Th><Th>Thời gian</Th><Th>Trạng thái</Th><Th>Hành động</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -541,8 +545,8 @@ export const PaymentsPage: React.FC = () => {
                         <Td className="font-semibold text-slate-900">{tx.source}</Td>
                         <Td className="font-mono text-xs">{tx.transactionId}</Td>
                         <Td className="font-mono text-xs text-slate-600">{tx.reference}</Td>
-                        <Td>{fmtMoney(tx.amount)}</Td>
-                        <Td>{fmtDateTime(tx.transactionAt)}</Td>
+                        <Td className="text-right tabular-nums whitespace-nowrap">{fmtMoney(tx.amount)}</Td>
+                        <Td className="tabular-nums whitespace-nowrap">{fmtDateTime(tx.transactionAt)}</Td>
                         <Td>
                           <Badge tone={matched ? 'green' : 'amber'}>
                             {matched ? 'Đã đối soát' : 'Chưa khớp'}
@@ -574,13 +578,15 @@ export const PaymentsPage: React.FC = () => {
             </TableWrap>
           )}
         </Card>
+        </div>
       )}
 
       {subTab === 'history' && canRecord && (
+        <div role="tabpanel" id="pay-panel-history" aria-labelledby="pay-tab-history">
         <Card>
           <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-bold text-slate-900">Lịch sử thanh toán học sinh</h3>
-            <div className="flex gap-2 w-full sm:w-80">
+            <div className="flex flex-wrap gap-2 w-full sm:w-80">
               <Select value={historyStudentId} onChange={(e) => setHistoryStudentId(e.target.value)} aria-label="Lọc theo học sinh">
                 <option value="">Tất cả học sinh</option>
                 {lookups?.students.map((st) => (
@@ -598,19 +604,19 @@ export const PaymentsPage: React.FC = () => {
               <table className="min-w-full">
                 <thead className="bg-slate-50">
                   <tr>
-                    <Th>Học sinh</Th><Th>Số tiền</Th><Th>Hình thức</Th><Th>Người thu / Duyệt</Th><Th>Ngày</Th><Th>TT</Th><Th>Biên nhận</Th>
+                    <Th>Học sinh</Th><Th className="text-right">Số tiền</Th><Th>Hình thức</Th><Th>Người thu / Duyệt</Th><Th>Ngày</Th><Th>Trạng thái</Th><Th>Biên nhận</Th>
                   </tr>
                 </thead>
                 <tbody>
                   {historyList.map((p) => (
                     <tr key={p.id} className="hover:bg-slate-50">
                       <Td className="font-semibold text-slate-900">{p.studentCode} - {p.studentName}</Td>
-                      <Td className="tabular-nums">{fmtMoney(p.amount)}</Td>
-                      <Td>{statusLabel(p.method)}</Td>
+                      <Td className="text-right tabular-nums whitespace-nowrap">{fmtMoney(p.amount)}</Td>
+                      <Td className="whitespace-nowrap">{statusLabel(p.method)}</Td>
                       <Td className="text-xs text-slate-600">
                         Thu: {p.recordedByName || '-'} / Duyệt: {p.verifiedByName || '-'}
                       </Td>
-                      <Td className="tabular-nums">{fmtDateTime(p.paidAt)}</Td>
+                      <Td className="tabular-nums whitespace-nowrap">{fmtDateTime(p.paidAt)}</Td>
                       <Td><Badge tone={statusTone(p.status)}>{statusLabel(p.status)}</Badge></Td>
                       <Td>
                         {p.status === 'verified' && (
@@ -630,6 +636,7 @@ export const PaymentsPage: React.FC = () => {
             </TableWrap>
           )}
         </Card>
+        </div>
       )}
 
       <Modal title="Ghi nhận thanh toán" onClose={() => setOpen(false)} open={open}>
@@ -671,13 +678,13 @@ export const PaymentsPage: React.FC = () => {
               Phân bổ vào các khoản thu <span className="text-red-600" aria-hidden="true">*</span>
             </legend>
             {allocations.map((a, idx) => (
-              <div key={idx} className="flex gap-2 items-center">
+              <div key={idx} className="flex flex-wrap sm:flex-nowrap gap-2 items-center">
                 {studentCharges.length > 0 ? (
                   <Select
                     aria-label={`Khoản thu phân bổ ${idx + 1}`}
                     value={a.chargeId}
                     onChange={(e) => handleSelectCharge(idx, e.target.value)}
-                    className="flex-1"
+                    className="flex-1 min-w-0"
                   >
                     <option value="">Chọn khoản thu còn nợ</option>
                     {studentCharges.map((c) => (
@@ -699,7 +706,7 @@ export const PaymentsPage: React.FC = () => {
                   type="number"
                   min="1"
                   placeholder="Số tiền"
-                  className="w-32"
+                  className="w-full sm:w-32"
                   value={a.amount}
                   onChange={(e) => setAllocations(allocations.map((al, i) => i === idx ? { ...al, amount: e.target.value } : al))}
                 />
@@ -788,7 +795,7 @@ export const PaymentsPage: React.FC = () => {
                     autoCorrect="off"
                     autoCapitalize="none"
                     spellCheck={false}
-                    placeholder="Mã tham chiếu (TV4-...)"
+                    placeholder="Mã tham chiếu giao dịch"
                     value={row.reference}
                     onChange={(e) => setImportRows(importRows.map((r, i) => i === idx ? { ...r, reference: e.target.value } : r))}
                   />
