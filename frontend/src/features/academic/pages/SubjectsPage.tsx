@@ -79,12 +79,12 @@ export function SubjectsPage() {
     }
   }
 
-  return <section className="space-y-4 rounded-2xl bg-white p-5">
+  return <section className="academic-surface space-y-4">
     <div className="academic-list-heading">
       <h2>Danh mục môn học</h2>
       {schoolId && <button className="academic-primary" disabled={saving} onClick={() => open()}>Thêm môn học</button>}
     </div>
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="academic-filters">
       {schools.length > 0 && <label className="grid gap-1">Trường
         <select className={field} value={schoolId} disabled={saving || schools.length === 1} onChange={event => {
           setSchoolId(event.target.value);
@@ -95,13 +95,13 @@ export function SubjectsPage() {
         </select>
       </label>}
       {schoolId && <>
-        <form className="flex items-end gap-2" onSubmit={event => {
+        <form className="academic-search" onSubmit={event => {
           event.preventDefault(); setPage(1); setSearch(query.trim());
         }}>
           <label className="grid gap-1">Tìm theo mã hoặc tên
             <input className={field} placeholder="Ví dụ: Toán" value={query} maxLength={200} onChange={event => setQuery(event.target.value)} />
           </label>
-          <button className={field}>Tìm</button>
+          <button className="academic-secondary">Tìm</button>
         </form>
         <label className="grid gap-1">Trạng thái
           <select className={field} value={status} onChange={event => { setPage(1); setStatus(event.target.value); }}>
@@ -115,7 +115,7 @@ export function SubjectsPage() {
       if (schoolId) setReload(value => value + 1); else setScopeRetry(value => value + 1);
     }}>Thử lại</button></p>}
     {message && <p role="status">{message}</p>}
-    {editor && <form className="space-y-3 rounded-lg bg-slate-50 p-4" onSubmit={save}>
+    {editor && <form className="academic-editor space-y-3" onSubmit={save}>
       <h2 className="font-semibold">{editor.id ? 'Sửa môn học' : 'Thêm môn học'}</h2>
       <fieldset className="flex flex-wrap items-end gap-3" disabled={saving}>
         <label className="grid gap-1">Mã môn<input className={field} required maxLength={50} value={editor.code}
@@ -126,12 +126,14 @@ export function SubjectsPage() {
           onChange={event => setEditor({ ...editor, isActive: event.target.checked })} /> Đang hoạt động</label>
       </fieldset>
       {saveError && <p role="alert" className="text-red-800">{saveError}</p>}
-      <button className="academic-primary" disabled={saving}>{saving ? 'Đang lưu' : 'Lưu môn học'}</button>
-      <button type="button" className="ml-3 underline" disabled={saving} onClick={() => setEditor(null)}>Hủy</button>
+      <div className="academic-list-actions">
+        <button className="academic-primary" disabled={saving}>{saving ? 'Đang lưu' : 'Lưu môn học'}</button>
+        <button type="button" className="academic-secondary" disabled={saving} onClick={() => setEditor(null)}>Hủy</button>
+      </div>
     </form>}
-    {schoolId && !loading && !error && result && (result.total === 0 ? <p>Không tìm thấy môn học.</p> : <>
+    {schoolId && !loading && !error && result && (result.total === 0 ? <p className="academic-empty">Không tìm thấy môn học.</p> : <>
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="academic-directory-table w-full text-left text-sm">
           <thead><tr>{['Mã môn', 'Tên môn', 'Trạng thái', 'Thao tác'].map(label =>
             <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
           <tbody>{result.items.map(subject => <tr key={subject.id} className="border-t">
@@ -143,10 +145,10 @@ export function SubjectsPage() {
           </tr>)}</tbody>
         </table>
       </div>
-      <div className="flex items-center gap-3">
-        <button className={field} disabled={page <= 1} onClick={() => setPage(page - 1)}>Trang trước</button>
+      <div className="academic-pagination">
+        <button className="academic-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Trang trước</button>
         <span>Trang {page} · {result.total} môn học</span>
-        <button className={field} disabled={page * result.pageSize >= result.total} onClick={() => setPage(page + 1)}>Trang sau</button>
+        <button className="academic-secondary" disabled={page * result.pageSize >= result.total} onClick={() => setPage(page + 1)}>Trang sau</button>
       </div>
     </>)}
   </section>;

@@ -66,9 +66,9 @@ export function StudentImport({ schoolId, onImported }: { schoolId: string; onIm
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   }
-  return <section className="space-y-3 rounded border p-4" aria-label="Nhập danh sách học sinh">
+  return <section className="academic-editor space-y-3" aria-label="Nhập danh sách học sinh">
     <h2 className="font-semibold">Chọn tệp nhập học sinh</h2>
-    <button type="button" className={field} onClick={() => downloadFile(new Blob([
+    <button type="button" className="academic-secondary" onClick={() => downloadFile(new Blob([
       '\uFEFFstudent_code,full_name,date_of_birth,admitted_on,status\r\nHS-DEMO-01,Nguyễn Văn Mẫu,2013-05-01,2026-09-01,enrolled\r\n',
     ], { type: 'text/csv;charset=utf-8' }), 'mau-hoc-sinh.csv')}>Tải mẫu CSV</button>
     <label className="block">Tệp CSV <input type="file" accept=".csv,text/csv" disabled={busy} onChange={async event => {
@@ -78,7 +78,7 @@ export function StudentImport({ schoolId, onImported }: { schoolId: string; onIm
       if (file.size > 800_000) { setError('Tệp vượt giới hạn dung lượng.'); return; }
       try { setCsv(await file.text()); } catch { setError('Không đọc được tệp CSV.'); }
     }} /></label>
-    <button type="button" className={field} disabled={busy || !csv} onClick={() => void run(false)}>Xem trước</button>
+    <button type="button" className="academic-secondary" disabled={busy || !csv} onClick={() => void run(false)}>Xem trước</button>
     {preview && <div className="rounded-lg bg-slate-50 p-3">
       <h3 className="font-semibold">Kiểm tra dữ liệu</h3>
       <p className="text-sm">{preview.valid ? 'Các dòng đã hợp lệ.' : 'Sửa các dòng báo lỗi trong tệp rồi chọn lại.'}</p>
@@ -86,7 +86,7 @@ export function StudentImport({ schoolId, onImported }: { schoolId: string; onIm
         Dòng {item.line} · {item.code} · {item.name} · {item.error ?? item.status}
       </li>)}</ul>
     </div>}
-    {preview?.valid && <button type="button" className={field} disabled={busy} onClick={() => void run(true)}>Nhập toàn bộ</button>}
+    {preview?.valid && <button type="button" className="academic-primary" disabled={busy} onClick={() => void run(true)}>Nhập toàn bộ</button>}
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
   </section>;
 }

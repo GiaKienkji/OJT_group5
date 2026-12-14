@@ -93,7 +93,7 @@ export function ClassRoster({ row, schoolId }: { row: ClassRow; schoolId: string
 
   return <section aria-label={`Ghi danh lớp ${row.code}`} className="space-y-4 rounded-xl border p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-lg font-semibold">Ghi danh lớp {row.code}</h2>
+      <h2 className="academic-section-title">Ghi danh lớp {row.code}</h2>
     </div>
     {loading && <p role="status">Đang tải danh sách.</p>}
     {error && <p role="alert">{error} <button className="underline" onClick={() => setRevision(value => value + 1)}>Thử lại</button></p>}
@@ -101,36 +101,37 @@ export function ClassRoster({ row, schoolId }: { row: ClassRow; schoolId: string
     {!loading && !error && roster && <>
       <p>Sĩ số {roster.activeCount}{row.capacity == null ? '' : ` / ${row.capacity}`}</p>
       {isActive && <div className="space-y-3">
-        <form className="flex flex-wrap items-end gap-2" onSubmit={search}>
+        <form className="academic-search" onSubmit={search}>
           <label className="grid gap-1">Tìm học sinh chưa có lớp<input className={field} value={query} onChange={event => setQuery(event.target.value)} maxLength={200} disabled={busy} /></label>
-          <button className={field} disabled={busy}>Tìm học sinh</button>
+          <button className="academic-secondary" disabled={busy}>Tìm học sinh</button>
         </form>
-        {candidates?.length === 0 && <p>Không tìm thấy học sinh phù hợp.</p>}
-        {candidates && candidates.length > 0 && <div className="flex flex-wrap items-end gap-2">
+        {candidates?.length === 0 && <p className="academic-empty">Không tìm thấy học sinh phù hợp.</p>}
+        {candidates && candidates.length > 0 && <div className="academic-filters">
           <label className="grid gap-1">Học sinh
             <select className={field} value={studentId} disabled={busy} onChange={event => setStudentId(event.target.value)}>
               <option value="">Chọn học sinh</option>
               {candidates.map(item => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
             </select>
           </label>
-          <button className={field} disabled={busy || !studentId} onClick={() => void submit(`${path}/enrollments`, { studentId }, 'Đã ghi danh học sinh.')}>Ghi danh</button>
+          <button className="academic-primary" disabled={busy || !studentId} onClick={() => void submit(`${path}/enrollments`, { studentId }, 'Đã ghi danh học sinh.')}>Ghi danh</button>
         </div>}
       </div>}
-      {roster.items.length === 0 ? <p>Lớp chưa có ghi danh.</p> : <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+      {roster.items.length === 0 ? <p className="academic-empty">Lớp chưa có ghi danh.</p> : <div className="overflow-x-auto">
+        <table className="academic-directory-table w-full text-left text-sm">
           <thead><tr>{['Mã học sinh', 'Họ tên', 'Ngày vào', 'Ngày rời', 'Trạng thái', 'Thao tác'].map(label =>
             <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
           <tbody>{roster.items.map(item => <tr key={item.id} className="border-t">
             <th scope="row" className="p-2">{item.studentCode}</th>
             <td className="p-2">{item.fullName}</td><td className="p-2">{item.enrolledOn}</td>
-            <td className="p-2">{item.leftOn ?? '—'}</td><td className="p-2">{statusName[item.status] ?? item.status}</td>
+            <td className="p-2">{item.leftOn ?? '—'}</td>
+            <td className="p-2"><span className="academic-status" data-active={item.status === 'active'}>{statusName[item.status] ?? item.status}</span></td>
             <td className="p-2">{isActive && item.status === 'active' && <button className="underline" disabled={busy}
               onClick={() => void chooseDestination(item)} aria-label={`Chuyển lớp cho ${item.fullName}`}>Chuyển lớp</button>}</td>
           </tr>)}</tbody>
         </table>
       </div>}
     </>}
-    {transfer && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+    {transfer && <form className="academic-editor academic-filters" onSubmit={event => {
       event.preventDefault();
       if (destination) void submit(`enrollments/${transfer.id}/transfer`, { classId: destination }, 'Đã chuyển lớp.');
     }}>
@@ -140,8 +141,8 @@ export function ClassRoster({ row, schoolId }: { row: ClassRow; schoolId: string
           {destinations.map(item => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
         </select>
       </label>
-      <button className={field} disabled={busy || !destination}>Xác nhận chuyển</button>
-      <button type="button" disabled={busy} className="underline" onClick={() => setTransfer(null)}>Hủy</button>
+      <button className="academic-primary" disabled={busy || !destination}>Xác nhận chuyển</button>
+      <button type="button" disabled={busy} className="academic-secondary" onClick={() => setTransfer(null)}>Hủy</button>
     </form>}
     {actionError && <p role="alert" className="text-red-800">{actionError}</p>}
   </section>;

@@ -77,9 +77,9 @@ function SchoolExceptions({ school }: { school: ScheduleSchool }) {
   }
 
   return <>
-    <form className="space-y-3" onChange={() => setPreview(undefined)}
+    <form className="academic-editor" onChange={() => setPreview(undefined)}
       onSubmit={event => { event.preventDefault(); void submit(false); }}>
-      <fieldset className="flex flex-wrap items-end gap-3" disabled={busy}>
+      <fieldset className="academic-filters" disabled={busy}>
       <label className="grid gap-1">Ngày theo giờ trường<input className={field} type="date" min={school.today} required value={date}
         onChange={event => setDate(event.target.value)} /></label>
       <label className="grid gap-1">Phạm vi<select className={field} value={roomId} onChange={event => setRoomId(event.target.value)}>
@@ -97,16 +97,16 @@ function SchoolExceptions({ school }: { school: ScheduleSchool }) {
     </form>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {preview && <div className="space-y-2">
+    {preview && <div className="academic-editor space-y-2">
       <p>{preview.affected.length} ca bị ảnh hưởng.</p>
       <ul>{preview.affected.map(item => <li key={item.kind + item.id}>{item.classCode} · {item.subjectName}</li>)}</ul>
       {preview.blocked ? <p>Hãy xử lý ca công bố, điều chỉnh hoặc điểm danh đã chốt trước.</p>
         : <button className="academic-primary" type="button" disabled={busy} onClick={() => void submit(true)}>Xác nhận ngoại lệ</button>}
     </div>}
-    <h2 className="font-semibold">Ngoại lệ đã lưu trong ngày</h2>
+    <h2 className="academic-section-title">Ngoại lệ đã lưu trong ngày</h2>
     {rows.length ? <ul>{rows.map(row => <li key={row.id}>
       {row.roomId ? (rooms.find(room => room.id === row.roomId)?.code ?? 'Phòng') + ' · ' + row.startsAt + '–' + row.endsAt : 'Ngày nghỉ toàn trường'}
       {' · '}{row.reason}
-    </li>)}</ul> : <p>Chưa có ngoại lệ trong ngày đã chọn.</p>}
+    </li>)}</ul> : <p className="academic-empty">Chưa có ngoại lệ trong ngày đã chọn.</p>}
   </>;
 }
