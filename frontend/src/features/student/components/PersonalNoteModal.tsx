@@ -12,7 +12,9 @@ import {
   AlertCircle,
   CheckCircle2,
   ListTodo,
-  RefreshCw
+  RefreshCw,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import {
   TimetableItem,
@@ -56,6 +58,14 @@ export const PersonalNoteModal: React.FC<PersonalNoteModalProps> = ({
   // UI state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  const QUICK_TITLE_PRESETS = [
+    'Làm bài tập về nhà',
+    'Mang dụng cụ học tập',
+    'Ôn tập kiểm tra',
+    'Đọc trước bài mới'
+  ];
 
   // Sync state on open
   useEffect(() => {
@@ -63,6 +73,7 @@ export const PersonalNoteModal: React.FC<PersonalNoteModalProps> = ({
 
     setErrorMessage(null);
     setNewItemText('');
+    setShowAdvanced(false);
 
     if (existingNote) {
       setTitle(existingNote.noteTitle || '');
@@ -228,29 +239,39 @@ export const PersonalNoteModal: React.FC<PersonalNoteModalProps> = ({
 
   const completedCount = items.filter(i => i.isCompleted).length;
   const totalCount = items.length;
+  const isAttachedToSlot = Boolean(initialSlot || existingNote?.periodNo);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-slate-200 max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-slate-100 bg-slate-50/60">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold shadow-xs">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/60">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
               <ListTodo className="w-5 h-5 text-amber-600" />
             </div>
-            <div>
-              <h3 className="text-base sm:text-lg font-black text-slate-800">
-                {existingNote ? 'Chỉnh sửa ghi chú' : 'Ghi chú tiết học'}
+            <div className="min-w-0">
+              <h3 className="text-base font-black text-slate-800 truncate">
+                {existingNote ? 'Chỉnh sửa ghi chú' : 'Thêm ghi chú nhanh'}
               </h3>
-              <p className="text-xs text-slate-500 font-medium">
-                Tiện ích cá nhân giúp bạn ghi nhớ nhiệm vụ và bài học
-              </p>
+              {(subjectName || periodNo || weekday) ? (
+                <p className="text-xs text-blue-700 font-semibold truncate flex items-center gap-1.5 mt-0.5">
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {subjectName}
+                    {periodNo ? ` • Tiết ${periodNo} (${session === 'afternoon' ? 'Chiều' : 'Sáng'})` : ''}
+                    {weekday ? ` • ${weekday === 8 ? 'Chủ Nhật' : `Thứ ${weekday}`}` : ''}
+                  </span>
+                </p>
+              ) : (
+                <p className="text-xs text-slate-500">Ghi nhớ bài tập, dụng cụ cần mang...</p>
+              )}
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
             title="Đóng"
           >
             <X className="w-5 h-5" />
@@ -266,51 +287,46 @@ export const PersonalNoteModal: React.FC<PersonalNoteModalProps> = ({
             </div>
           )}
 
-          {/* Info pill: Môn học + Tiết + Ngày */}
-          {(subjectName || periodNo || weekday) && (
-            <div className="p-3 rounded-2xl bg-blue-50/70 border border-blue-100 flex flex-wrap items-center gap-3 text-xs text-blue-900">
-              {subjectName && (
-                <div className="flex items-center gap-1.5 font-bold">
-                  <BookOpen className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Môn: {subjectName}</span>
-                </div>
-              )}
-              {periodNo && (
-                <div className="flex items-center gap-1.5 font-medium">
-                  <Clock className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Tiết {periodNo} ({session === 'afternoon' ? 'Chiều' : 'Sáng'})</span>
-                </div>
-              )}
-              {weekday && (
-                <div className="flex items-center gap-1.5 font-medium">
-                  <Calendar className="w-3.5 h-3.5 text-blue-600" />
-                  <span>{weekday === 8 ? 'Chủ Nhật' : `Thứ ${weekday}`}</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Input: Tiêu đề */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Tiêu đề ghi chú <span className="text-rose-500">*</span>
+          {/* Input: Tiêu đề + Gợi ý bấm nhanh */}
+          <div className="space-y-2">
+            <label className="block text-xs font-bold text-slate-700">
+              Bạn cần ghi nhớ gì? <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"
+              autoFocus
               value={title}
               onChange={e => setTitle(e.target.value)}
-              placeholder="VD: Chuẩn bị bài Toán hình, nộp bài tập trang 45..."
+              placeholder="VD: Mang máy tính Casio, làm bài tập trang 45..."
               maxLength={255}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm font-semibold text-slate-800 placeholder:text-slate-400 bg-white"
               required
             />
+            {!existingNote && (
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_TITLE_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setTitle(preset)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                      title === preset
+                        ? 'bg-blue-50 border-blue-300 text-blue-700'
+                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    + {preset}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Input: Môn học (tùy chỉnh nếu không có slot cố định) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Chỉ hiện ô Môn học khi tạo ghi chú tự do không gắn tiết */}
+          {!isAttachedToSlot && (
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Môn học liên quan
+                Môn học liên quan (tùy chọn)
               </label>
               <input
                 type="text"
@@ -321,57 +337,45 @@ export const PersonalNoteModal: React.FC<PersonalNoteModalProps> = ({
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-medium text-slate-800 bg-white"
               />
             </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Ngày học / áp dụng
-              </label>
-              <input
-                type="date"
-                value={lessonDate}
-                onChange={e => setLessonDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-medium text-slate-800 bg-white"
-              />
-            </div>
-          </div>
+          )}
 
-          {/* Input: Nội dung chi tiết */}
+          {/* Input: Nội dung chi tiết (gọn 2 dòng) */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Nội dung chi tiết & Lưu ý
+              Ghi chú chi tiết <span className="font-normal text-slate-400">(tùy chọn)</span>
             </label>
             <textarea
               value={content}
               onChange={e => setContent(e.target.value)}
-              rows={3}
-              placeholder="Ghi chú chi tiết về dặn dò của thầy cô, dụng cụ sách vở cần mang, ôn tập công thức..."
+              rows={2}
+              placeholder="Thêm dặn dò, số trang SGK, công thức cần nhớ..."
               maxLength={5000}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 bg-white resize-none"
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 bg-white resize-none"
             />
           </div>
 
-          {/* SECTION: CHECKLIST */}
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+          {/* SECTION: CHECKLIST (gọn nhẹ) */}
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <CheckSquare className="w-4 h-4 text-emerald-600" />
                 <span className="text-xs font-bold text-slate-800">
-                  Danh sách công việc cần làm (Checklist)
+                  Việc cần làm <span className="font-normal text-slate-400">(tùy chọn)</span>
                 </span>
               </div>
               {totalCount > 0 && (
                 <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                  {completedCount}/{totalCount} hoàn thành
+                  {completedCount}/{totalCount}
                 </span>
               )}
             </div>
 
-            {/* List of items */}
             {items.length > 0 && (
-              <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
                 {items.map((item, idx) => (
                   <div
                     key={idx}
-                    className={`flex items-center justify-between p-2 rounded-xl border transition-all ${
+                    className={`flex items-center justify-between px-2.5 py-1.5 rounded-xl border transition-all ${
                       item.isCompleted
                         ? 'bg-emerald-50/60 border-emerald-200 text-emerald-800'
                         : 'bg-white border-slate-200 text-slate-700'
@@ -395,7 +399,7 @@ export const PersonalNoteModal: React.FC<PersonalNoteModalProps> = ({
                       type="button"
                       onClick={() => handleRemoveItem(idx)}
                       className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors ml-2 cursor-pointer"
-                      title="Xóa công việc"
+                      title="Xóa"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -404,21 +408,20 @@ export const PersonalNoteModal: React.FC<PersonalNoteModalProps> = ({
               </div>
             )}
 
-            {/* Add item input */}
             <div className="flex items-center gap-2">
               <input
                 type="text"
                 value={newItemText}
                 onChange={e => setNewItemText(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Thêm việc cần làm (nhấn Enter để thêm)..."
+                placeholder="Nhập việc cần làm rồi nhấn Enter..."
                 maxLength={500}
                 className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
               <button
                 type="button"
                 onClick={handleAddItem}
-                className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+                className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shadow-xs transition-colors shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Thêm</span>
@@ -426,88 +429,115 @@ export const PersonalNoteModal: React.FC<PersonalNoteModalProps> = ({
             </div>
           </div>
 
-          {/* SECTION: THỜI GIAN NHẮC NHỞ & TRẠNG THÁI */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
-                <Bell className="w-3.5 h-3.5 text-amber-600" />
-                <span>Thời gian nhắc nhở (tùy chọn)</span>
-              </label>
-              <input
-                type="datetime-local"
-                value={reminderAt}
-                onChange={e => setReminderAt(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500 text-xs font-medium text-slate-800 bg-white"
-              />
-            </div>
+          {/* Trạng thái: hiện thẳng khi chỉnh sửa */}
+          {existingNote && (
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Trạng thái ghi chú
+                Trạng thái
               </label>
               <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl">
                 <button
                   type="button"
                   onClick={() => setStatus('pending')}
-                  className={`py-2 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`py-2 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                     status === 'pending'
                       ? 'bg-white text-slate-800 shadow-xs ring-1 ring-slate-200'
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  <Clock className="w-3.5 h-3.5 text-amber-500" />
+                  <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                   <span>Chưa xong</span>
                 </button>
-
                 <button
                   type="button"
                   onClick={() => setStatus('in_progress')}
-                  className={`py-2 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`py-2 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                     status === 'in_progress'
                       ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
+                  <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                   <span>Đang làm</span>
                 </button>
-
                 <button
                   type="button"
                   onClick={() => setStatus('completed')}
-                  className={`py-2 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`py-2 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                     status === 'completed'
                       ? 'bg-emerald-600 text-white shadow-xs'
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   <span>Đã xong</span>
                 </button>
               </div>
             </div>
+          )}
+
+          {/* Tùy chọn nâng cao (thu gọn mặc định) */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowAdvanced(!showAdvanced)}
+              className="text-xs font-semibold text-slate-500 hover:text-blue-600 flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              <span>Tùy chọn thêm (Ngày áp dụng, Hẹn nhắc nhở)</span>
+            </button>
+
+            {showAdvanced && (
+              <div className="mt-2.5 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Ngày áp dụng</span>
+                  </label>
+                  <input
+                    type="date"
+                    value={lessonDate}
+                    onChange={e => setLessonDate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-medium text-slate-800 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
+                    <Bell className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Hẹn nhắc nhở</span>
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={reminderAt}
+                    onChange={e => setReminderAt(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500 text-xs font-medium text-slate-800 bg-white"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Footer buttons */}
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs transition-colors"
+              className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
             >
               {isSubmitting ? (
                 <span>Đang lưu...</span>
               ) : (
                 <>
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>{existingNote ? 'Cập nhật ghi chú' : 'Lưu ghi chú'}</span>
+                  <span>{existingNote ? 'Cập nhật' : 'Lưu ghi chú'}</span>
                 </>
               )}
             </button>

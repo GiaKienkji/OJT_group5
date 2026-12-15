@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, BookOpen, CalendarDays, CalendarRange, School as SchoolIcon, UsersRound } from 'lucide-react';
+import { AlertTriangle, BookOpen, CalendarDays, CalendarRange, ChartNoAxesColumnIncreasing, ChevronRight,
+  Clock3, ListChecks, School as SchoolIcon, UsersRound, Zap } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { academicRequest, AcademicYear, School } from '../services/classApi';
+import { AcademicStudentRequestsPanel } from './AcademicStudentRequestsPanel';
+import { AcademicSupportTicketsPanel } from './AcademicSupportTicketsPanel';
 
 type Semester = { id: string; name: string; academicYearId: string };
 type ClassOption = { id: string; code: string; academicYearId: string };
@@ -9,6 +12,7 @@ type Progress = { attendance: { completed: number; expected: number }[]; grades:
 type DashboardFilters = { years: AcademicYear[]; semesters: Semester[]; classes: ClassOption[] };
 type Counts = { progressFrom: string; progressTo: string; students: number; classes: number; unmetAssignments: number; drafts: number; conflictedDrafts: number; needsSubstitute: number };
 const field = 'rounded-lg border border-slate-300 bg-white px-3 py-2';
+const number = new Intl.NumberFormat('vi-VN');
 
 export function AcademicDashboardSummary() {
   const { hasPermission, setCurrentDashboard } = useAuth();
@@ -28,6 +32,13 @@ export function AcademicDashboardSummary() {
   if (semester) workflowScope.set('semesterId', semester);
   if (classId) workflowScope.set('classId', classId);
   const classYear = filters?.semesters.find(term => term.id === semester)?.academicYearId ?? year;
+  const hasProgressRange = summary && summary.progressFrom && summary.progressTo && summary.progressFrom <= summary.progressTo;
+
+  function openDashboardPage(path: string, extra?: Record<string, string>) {
+    const params = new URLSearchParams(school ? workflowScope : undefined);
+    for (const [key, value] of Object.entries(extra ?? {})) params.set(key, value);
+    setCurrentDashboard(params.size ? `${path}?${params}` : path);
+  }
 
   useEffect(() => {
     const abort = new AbortController();
@@ -77,8 +88,23 @@ export function AcademicDashboardSummary() {
     return () => abort.abort();
   }, [school, year, semester, classId, retry]);
 
-  return <section className="space-y-4" aria-label="Tổng quan Giáo vụ">
-    <div className="academic-surface flex flex-wrap items-end gap-3">
+  return <section className="academic-dashboard" aria-label="Tổng quan Giáo vụ">
+    <div className="academic-dashboard-panel academic-quick-actions">
+      <h2><Zap size={16} aria-hidden="true" />Thao tác nhanh</h2>
+      {([
+        ['Học sinh', UsersRound, '/academic/students', 'students.manage', 'blue'],
+        ['Lớp học', SchoolIcon, '/academic/classes', 'classes.manage', 'green'],
+        ['Thời khóa biểu', CalendarDays, '/academic/timetables', 'timetables.draft', 'violet'],
+        ['Dạy thay và đổi tiết', CalendarRange, '/academic/adjustments', 'scheduling.manage', 'amber'],
+        ['Lịch kiểm tra', BookOpen, '/academic/exams', 'exams.manage', 'purple'],
+        ['Báo cáo Giáo vụ', ChartNoAxesColumnIncreasing, '/academic/reports', 'academic.manage', 'blue'],
+      ] as const).filter(([, , , permission]) => hasPermission(permission)).map(([label, Icon, path, , tone]) =>
+        <button key={path} type="button" className="academic-quick-action" data-tone={tone}
+          aria-label={`Mở nhanh ${label}`} onClick={() => openDashboardPage(path)}>
+          <Icon size={15} aria-hidden="true" />{label}
+        </button>)}
+    </div>
+    {(schools.length > 0 || filters) && <div className="academic-dashboard-panel academic-filters">
       {schools.length > 0 && <label className="grid gap-1">Trường
         <select className={field} value={school} disabled={schools.length === 1} onChange={event => {
           setSchool(event.target.value); setFilters(null); setYear(null); setSemester(''); setClassId(''); setSummary(null); setError('');
@@ -104,61 +130,72 @@ export function AcademicDashboardSummary() {
             .map(item => <option key={item.id} value={item.id}>{item.code}</option>)}
         </select></label>
       </>}
-    </div>
+    </div>}
     {pending && <p role="status">Đang tải số liệu Giáo vụ.</p>}
     {error && <p role="alert">{error} <button className="underline" onClick={() => setRetry(value => value + 1)}>Thử lại</button></p>}
     {summary && <>
-      <h2 className="text-base font-bold">Quy mô và lịch học</h2>
-      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <dl className="academic-dashboard-metrics" aria-label="Quy mô và lịch học">
       {([
-        ['Học sinh đang học', summary.students, UsersRound, '/academic/students', 'students.manage', false],
-        ['Lớp đang hoạt động', summary.classes, SchoolIcon, '/academic/classes', 'classes.manage', false],
-        ['Lịch nháp', summary.drafts, CalendarDays, '/academic/timetables', 'timetables.draft', false],
-      ] as const).map(([label, value, Icon, path, permission, attention]) => <div key={label} className="academic-metric" data-attention={attention && value > 0}>
-        <div className="flex items-center justify-between gap-2">
-          <span className="academic-metric-icon"><Icon size={18} aria-hidden="true" /></span>
+        ['Học sinh đang học', summary.students, UsersRound, '/academic/students', 'students.manage', 'blue'],
+        ['Lớp đang hoạt động', summary.classes, SchoolIcon, '/academic/classes', 'classes.manage', 'green'],
+        ['Lịch nháp', summary.drafts, CalendarDays, '/academic/timetables', 'timetables.draft', 'amber'],
+        ['Ca cần dạy thay', summary.needsSubstitute, CalendarRange, '/academic/adjustments', 'scheduling.manage', 'purple'],
+      ] as const).map(([label, value, Icon, path, permission, tone]) => <div key={label} className="academic-metric">
+          <span className="academic-metric-icon" data-tone={tone}><Icon size={20} aria-hidden="true" /></span>
+          <div>
+            <dt>{label}</dt><dd>{number.format(value)}</dd>
+          </div>
           {hasPermission(permission) && <button type="button" className="academic-metric-link"
-            aria-label={`Xem ${label.toLowerCase()}`} onClick={() => setCurrentDashboard(`${path}?${workflowScope}`)}>Xem chi tiết</button>}
-        </div>
-        <dt className="mt-3 text-sm font-medium text-slate-600">{label}</dt>
-        <dd className="mt-1 text-3xl font-extrabold text-slate-900">{value}</dd>
+            aria-label={`Xem ${label.toLowerCase()}`} onClick={() => openDashboardPage(path, path === '/academic/adjustments' ? { issue: 'substitutions' } : undefined)}>
+            <ChevronRight size={17} aria-hidden="true" />
+          </button>}
       </div>)}
       </dl>
-      <h2 className="text-base font-bold">Tiến độ điểm danh và nhập điểm</h2>
-      <div className="academic-surface space-y-2">
-        {summary.progressFrom <= summary.progressTo && <p>{summary.progressFrom} – {summary.progressTo}</p>}
-        <dl>
-          <dt>Ca đã chốt điểm danh</dt>
-          <dd>{progress?.attendance.length
-            ? `${progress.attendance.reduce((total, item) => total + item.completed, 0)} / ${progress.attendance.reduce((total, item) => total + item.expected, 0)}`
-            : pending ? 'Đang tải' : error ? 'Chưa tải được số liệu' : 'Chưa có ca cần chốt'}</dd>
-          <dt>Lượt điểm đã nhập</dt>
-          <dd>{progress?.grades.length
-            ? `${progress.grades.reduce((total, item) => total + item.entered, 0)} / ${progress.grades.reduce((total, item) => total + item.expected, 0)}`
-            : pending ? 'Đang tải' : error ? 'Chưa tải được số liệu' : 'Chưa có dữ liệu nhập điểm'}</dd>
-        </dl>
-        {summary.progressFrom <= summary.progressTo && <button type="button" className="academic-metric-link" onClick={() => {
-          workflowScope.set('from', summary.progressFrom);
-          workflowScope.set('to', summary.progressTo);
-          setCurrentDashboard(`/academic/reports?${workflowScope}`);
-        }}>Xem báo cáo tiến độ</button>}
-      </div>
-      <h2 className="text-base font-bold">Việc cần xử lý</h2>
-      <ul className="academic-surface divide-y">
+      <section className="academic-dashboard-panel academic-work-list">
+        <h2><Clock3 size={17} aria-hidden="true" />Việc cần xử lý</h2>
+        <ul>
         {([
-          ['Môn còn thiếu tiết phân công', summary.unmetAssignments, BookOpen, '/academic/classes', 'classes.manage', 'missing-assignments'],
-          ['Bản nháp có xung đột', summary.conflictedDrafts, AlertTriangle, '/academic/timetables', 'timetables.draft', 'conflicts'],
-          ['Ca cần dạy thay trong 7 ngày', summary.needsSubstitute, CalendarRange, '/academic/adjustments', 'scheduling.manage', 'substitutions'],
-        ] as const).map(([label, count, Icon, path, permission, issue]) => <li key={label} className="flex flex-wrap items-center gap-3 py-3">
-          <span className="academic-metric-icon"><Icon size={17} aria-hidden="true" /></span>
-          <span className="flex-1 text-sm font-semibold">{label}</span><strong>{count}</strong>
-          {hasPermission(permission) && <button className="academic-metric-link" onClick={() => {
-            const params = new URLSearchParams(workflowScope);
-            if (issue) params.set('issue', issue);
-            setCurrentDashboard(`${path}?${params}`);
-          }}>Xem danh sách</button>}
+          ['Môn còn thiếu tiết phân công', summary.unmetAssignments, BookOpen, '/academic/classes', 'classes.manage', 'missing-assignments', 'amber'],
+          ['Bản nháp có xung đột', summary.conflictedDrafts, AlertTriangle, '/academic/timetables', 'timetables.draft', 'conflicts', 'blue'],
+          ['Ca cần dạy thay trong 7 ngày', summary.needsSubstitute, CalendarRange, '/academic/adjustments', 'scheduling.manage', 'substitutions', 'purple'],
+        ] as const).map(([label, count, Icon, path, permission, issue, tone]) => <li key={label} data-tone={tone}>
+          <Icon size={16} aria-hidden="true" />
+          <span>{label}</span><strong>{number.format(count)}</strong>
+          {hasPermission(permission) && <button type="button" onClick={() => openDashboardPage(path, { issue })}>
+            Xem danh sách<ChevronRight size={13} aria-hidden="true" />
+          </button>}
         </li>)}
-      </ul>
+        </ul>
+      </section>
+      <section className="academic-dashboard-panel academic-progress-panel">
+        <div className="academic-list-heading">
+          <h2><ListChecks size={17} aria-hidden="true" />Tiến độ điểm danh và nhập điểm</h2>
+          {hasProgressRange && <button type="button" className="academic-metric-link" onClick={() =>
+            openDashboardPage('/academic/reports', { from: summary.progressFrom, to: summary.progressTo })}>Xem báo cáo tiến độ</button>}
+        </div>
+        {hasProgressRange && <p>{summary.progressFrom} – {summary.progressTo}</p>}
+        <dl>
+          <DashboardProgress label="Ca đã chốt điểm danh" value={progress?.attendance.reduce((total, item) => total + item.completed, 0) ?? 0}
+            expected={progress?.attendance.reduce((total, item) => total + item.expected, 0) ?? 0}
+            empty={pending ? 'Đang tải' : error ? 'Chưa tải được số liệu' : 'Chưa có ca cần chốt'} tone="blue" />
+          <DashboardProgress label="Lượt điểm đã nhập" value={progress?.grades.reduce((total, item) => total + item.entered, 0) ?? 0}
+            expected={progress?.grades.reduce((total, item) => total + item.expected, 0) ?? 0}
+            empty={pending ? 'Đang tải' : error ? 'Chưa tải được số liệu' : 'Chưa có dữ liệu nhập điểm'} tone="green" />
+        </dl>
+      </section>
     </>}
+    <AcademicStudentRequestsPanel />
+    <AcademicSupportTicketsPanel />
   </section>;
+}
+
+function DashboardProgress({ label, value, expected, empty, tone }: {
+  label: string; value: number; expected: number; empty: string; tone: string;
+}) {
+  return <div data-tone={tone}>
+    <dt>{label}</dt>
+    <dd>{expected > 0 ? `${number.format(value)} / ${number.format(expected)}` : empty}
+      {expected > 0 && <progress aria-label={label} value={value} max={expected} />}
+    </dd>
+  </div>;
 }

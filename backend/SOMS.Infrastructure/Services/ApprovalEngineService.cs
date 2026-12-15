@@ -31,7 +31,9 @@ public class ApprovalEngineService : IApprovalEngineService
 
         if (!string.IsNullOrWhiteSpace(filter.Status))
         {
-            query = query.Where(r => r.Status == filter.Status);
+            query = filter.Status == "pending"
+                ? query.Where(r => r.Status == "submitted" || r.Status == "in_review" || r.Status == "pending")
+                : query.Where(r => r.Status == filter.Status);
         }
 
         if (!string.IsNullOrWhiteSpace(filter.RequestType))
@@ -68,19 +70,17 @@ public class ApprovalEngineService : IApprovalEngineService
 
     public async Task<ApprovalRequestItemDto> CreateRequestAsync(CreateApprovalRequest request, Guid requesterId, CancellationToken cancellationToken = default)
     {
-        var code = $"REQ-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
         var entity = new ApprovalRequest
         {
             Id = Guid.NewGuid(),
             SchoolId = request.SchoolId,
-            RequestCode = code,
             RequestType = request.RequestType,
             RequesterId = requesterId,
             Title = request.Title,
             Description = request.Description,
             PayloadJson = request.PayloadJson,
             Priority = string.IsNullOrWhiteSpace(request.Priority) ? "medium" : request.Priority,
-            Status = "pending",
+            Status = "submitted",
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow
         };
@@ -104,7 +104,7 @@ public class ApprovalEngineService : IApprovalEngineService
     public async Task<bool> ProcessDecisionAsync(Guid id, ApprovalDecisionRequest decision, Guid approverId, CancellationToken cancellationToken = default)
     {
         var request = await _dbContext.ApprovalRequests.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
-        if (request == null) return false;
+        if (request == null || request.Status is not ("pending" or "submitted" or "in_review")) return false;
 
         var normalizedStatus = decision.Decision.Equals("approved", StringComparison.OrdinalIgnoreCase) ? "approved" : "rejected";
 
@@ -131,8 +131,8 @@ public class ApprovalEngineService : IApprovalEngineService
     {
         var typeNameVi = r.RequestType switch
         {
-            "leave_teacher" => "Nghỉ phép giáo viên",
-            "leave_student" => "Học sinh xin nghỉ",
+            "teacher_leave" or "leave_teacher" => "Nghỉ phép giáo viên",
+            "student_leave" or "leave_student" => "Học sinh xin nghỉ",
             "timetable_change" => "Đổi tiết giảng dạy",
             "substitute_teaching" => "Đề xuất dạy thay",
             "facility_purchase" => "Đề xuất mua sắm CSVC",

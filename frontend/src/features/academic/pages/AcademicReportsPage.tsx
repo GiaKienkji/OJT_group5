@@ -73,7 +73,7 @@ export function AcademicReportsPage() {
     <label className="grid max-w-sm gap-1">Trường <select className={field} value={schoolId} disabled={busy} onChange={e => chooseSchool(schools.find(item => item.id === e.target.value))}>
       <option value="">Chọn trường</option>{schools.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label>
-    {schoolId && <form key={schoolId} className="flex flex-wrap items-end gap-3" onSubmit={async e => {
+    {schoolId && <form key={schoolId} className="academic-filters" onSubmit={async e => {
       e.preventDefault();
       const data = new FormData(e.currentTarget);
       setBusy(true); setError(''); setReport(undefined);
@@ -121,7 +121,7 @@ export function AcademicReportsPage() {
           <button key={id} type="button" aria-pressed={reportView === id} onClick={() => setReportView(id)}>{label}</button>)}
       </div>
         {reportView === 'attendance' && <section className="academic-surface space-y-3">
-          <h2 className="font-bold">Tiến độ điểm danh</h2>
+          <h2 className="academic-section-title">Tiến độ điểm danh</h2>
           {report.progress.attendance.length === 0 ? <p className="text-sm text-slate-600">Chưa có ca đến hạn điểm danh.</p> :
             <ul className="academic-report-list">{report.progress.attendance.map(row => <li key={`${row.classId}:${row.subjectId}`}>
               <details className="w-full">
@@ -139,7 +139,7 @@ export function AcademicReportsPage() {
             </li>)}</ul>}
         </section>}
         {reportView === 'grades' && <section className="academic-surface space-y-3">
-          <h2 className="font-bold">Tiến độ nhập điểm</h2>
+          <h2 className="academic-section-title">Tiến độ nhập điểm</h2>
           {report.progress.grades.length === 0 ? <p className="text-sm text-slate-600">Chưa có đợt đánh giá đến hạn.</p> :
             <ul className="academic-report-list">{report.progress.grades.map(row => <li key={row.id}>
               <details className="w-full">
@@ -156,10 +156,10 @@ export function AcademicReportsPage() {
         </section>}
       {reportView === 'schedule' && <section className="academic-surface space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="font-bold">Lịch giảng dạy</h2>
+          <div><h2 className="academic-section-title">Lịch giảng dạy</h2>
             <p className="mt-1 text-sm text-slate-600">{report.schedule.total} ca · {report.schedule.moved} ca đổi tiết · {report.schedule.substituted} ca dạy thay</p>
           </div>
-          <button className={field} onClick={() => void academicDownload(`reports/schedule?${report.query}&csv=true`, 'lich-giang-day.csv')
+          <button className="academic-secondary" onClick={() => void academicDownload(`reports/schedule?${report.query}&csv=true`, 'lich-giang-day.csv')
             .catch(err => setError(err.message))}>Xuất lịch CSV</button>
         </div>
         {report.schedule.rows.length > 0 ? <div className="overflow-x-auto">

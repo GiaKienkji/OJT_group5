@@ -1,10 +1,10 @@
+import { feeYears } from '../../shared/feeYears';
 import React, { useState, useEffect } from 'react';
 import { useSelectedChild } from '../contexts/SelectedChildContext';
 import { parentApi } from '../services/parentApi';
 import { 
   ChildFeeSummary, 
   ChildFeeItem, 
-  FeeReceiptItem,
   ParentCreatePaymentResponse,
   ParentPaymentStatusResponse,
   ParentFeeExemptionRequest,
@@ -48,12 +48,15 @@ import {
 } from 'lucide-react';
 
 export const ParentFeesPage: React.FC = () => {
-  const { selectedChild, childrenList, setSelectedChild } = useSelectedChild();
+  const { selectedChild, childrenList, setSelectedChild, isLoading: loadingChildren, error: childError } = useSelectedChild();
+  const [feeError, setFeeError] = useState(false);
   const [feeSummary, setFeeSummary] = useState<ChildFeeSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Filter dropdowns
-  const [selectedYear, setSelectedYear] = useState('2025 – 2026');
+  const years = feeYears(selectedChild?.academicYear);
+  const [yearChoice, setYearChoice] = useState<{ studentId?: string; year: string }>();
+  const selectedYear = yearChoice && yearChoice.studentId === selectedChild?.studentId ? yearChoice.year : years[0];
   const [selectedSemester, setSelectedSemester] = useState('Học kỳ I');
 
   // Navigation tab
@@ -62,7 +65,6 @@ export const ParentFeesPage: React.FC = () => {
   // Modals
   const [payingFeeItem, setPayingFeeItem] = useState<ChildFeeItem | null>(null);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
-  const [activeReceipt, setActiveReceipt] = useState<FeeReceiptItem | null>(null);
   const [isGuideModalOpen, setIsGuideModalOpen] = useState(false);
   const [isSupportModalOpen, setIsSupportModalOpen] = useState(false);
   const [isAllHistoryModalOpen, setIsAllHistoryModalOpen] = useState(false);
@@ -107,7 +109,7 @@ export const ParentFeesPage: React.FC = () => {
   const [feeNotifications, setFeeNotifications] = useState<ParentFeeNotification[]>([]);
 
   const reloadFees = async () => {
-    if (!selectedChild) return;
+    if (!selectedChild?.canViewFinance) return;
     try {
       const [data, exemptions, fam, txns, notifs] = await Promise.all([
         parentApi.getChildFees(selectedChild.studentId, selectedYear, selectedSemester),
@@ -127,11 +129,16 @@ export const ParentFeesPage: React.FC = () => {
   };
 
   useEffect(() => {
-    if (!selectedChild) return;
+    if (!selectedChild?.canViewFinance) return;
 
     let isMounted = true;
     const loadFees = async () => {
       setIsLoading(true);
+      setFeeError(false);
+      setFeeSummary(null);
+      setFamilyOverview(null);
+      setIsQrModalOpen(false);
+      setPaymentSession(null);
       setSelectedFeeIds([]);
       try {
         const [data, exemptions, fam, txns, notifs] = await Promise.all([
@@ -149,7 +156,7 @@ export const ParentFeesPage: React.FC = () => {
           setFeeNotifications(notifs);
         }
       } catch (err) {
-        console.error('Error fetching fee summary:', err);
+        if (isMounted) setFeeError(true);
       } finally {
         if (isMounted) setIsLoading(false);
       }
@@ -211,7 +218,7 @@ export const ParentFeesPage: React.FC = () => {
   };
 
   const startPaymentSession = async (feeIds: string[], displayItem: ChildFeeItem) => {
-    if (!selectedChild) return;
+    if (!selectedChild?.canViewFinance) return;
     setPayingFeeItem(displayItem);
     setIsQrModalOpen(true);
     setIsCreatingPayment(true);
@@ -238,13 +245,17 @@ export const ParentFeesPage: React.FC = () => {
 
   const handleBatchPayAll = () => {
     if (!feeSummary || feeSummary.outstandingBalance <= 0) return;
-    void startPaymentSession([], {
+    const ids = feeSummary.feeItems
+      .filter(item => (item.remainingAmount ?? item.amount - item.paidAmount) > 0)
+      .map(item => item.id);
+    if (!ids.length) return;
+    void startPaymentSession(ids, {
       id: 'batch-all',
       feeName: `Thanh toán gộp toàn bộ công nợ (${selectedSemester})`,
       category: 'Gộp khoản thu',
       amount: feeSummary.outstandingBalance,
       paidAmount: 0,
-      dueDate: feeSummary.nearestDueDate || '20/11/2026',
+      dueDate: feeSummary.nearestDueDate || 'Không có',
       status: 'unpaid',
       statusTextVi: 'Chờ thanh toán'
     });
@@ -253,15 +264,15 @@ export const ParentFeesPage: React.FC = () => {
   const handleBatchPaySelected = () => {
     if (!feeSummary || selectedFeeIds.length === 0) return;
     const chosen = feeSummary.feeItems.filter(i => selectedFeeIds.includes(i.id) && i.status !== 'paid');
-    const total = chosen.reduce((acc, i) => acc + Math.max(0, i.amount - i.paidAmount), 0);
+    const total = chosen.reduce((acc, i) => acc + (i.remainingAmount ?? Math.max(0, i.amount - i.paidAmount)), 0);
     if (total <= 0) return;
-    void startPaymentSession(selectedFeeIds, {
+    void startPaymentSession(chosen.map(i => i.id), {
       id: 'batch-selected',
       feeName: `Thanh toán ${chosen.length} khoản thu đã chọn`,
       category: 'Thanh toán gộp',
       amount: total,
       paidAmount: 0,
-      dueDate: feeSummary.nearestDueDate || '20/11/2026',
+      dueDate: feeSummary.nearestDueDate || '',
       status: 'unpaid',
       statusTextVi: 'Chờ thanh toán'
     });
@@ -366,25 +377,15 @@ export const ParentFeesPage: React.FC = () => {
     setIsConfirmingPayment(true);
     setPaymentError(null);
     try {
-      if (paymentSession.provider === 'payos') {
-        const st = await parentApi.getChildPaymentStatus(selectedChild.studentId, paymentSession.transactionId);
-        setPaymentStatus(st);
-        if (st.status === 'completed') {
-          setPaymentSuccessNotice(true);
-          setSelectedFeeIds([]);
-          await reloadFees();
-        } else {
-          setPaymentError('Chưa ghi nhận tiền vào từ PayOS/Ngân hàng. Vui lòng quét mã QR chuyển đúng số tiền & nội dung rồi thử lại sau 3–5 giây.');
-        }
-        return;
+      const status = await parentApi.getChildPaymentStatus(selectedChild.studentId, paymentSession.transactionId);
+      setPaymentStatus(status);
+      if (status.status === 'completed') {
+        setPaymentSuccessNotice(true);
+        setSelectedFeeIds([]);
+        await reloadFees();
+      } else {
+        setPaymentError(status.statusTextVi || "Chưa có xác nhận thanh toán từ ngân hàng.");
       }
-
-      await parentApi.simulateConfirmChildPayment(selectedChild.studentId, paymentSession.transactionId);
-      const st = await parentApi.getChildPaymentStatus(selectedChild.studentId, paymentSession.transactionId);
-      setPaymentStatus(st);
-      setPaymentSuccessNotice(true);
-      setSelectedFeeIds([]);
-      await reloadFees();
     } catch (err: any) {
       setPaymentError(err?.message || 'Không thể đối soát giao dịch. Vui lòng thử lại.');
     } finally {
@@ -392,22 +393,10 @@ export const ParentFeesPage: React.FC = () => {
     }
   };
 
-  const handleOpenReceiptByNumber = (receiptNumber?: string, feeName?: string, amount?: number) => {
-    const found = feeSummary?.receipts?.find(r => r.receiptNumber === receiptNumber);
-    if (found) {
-      setActiveReceipt(found);
-    } else {
-      setActiveReceipt({
-        id: 'rc-temp',
-        receiptNumber: receiptNumber || 'BL-2026-0915',
-        title: `Biên lai thu ${feeName || 'Học phí'}`,
-        paidDate: '15/09/2026',
-        amount: amount || 1200000,
-        payerName: 'Phụ huynh học sinh',
-        studentName: selectedChild?.fullName || 'Học sinh',
-        className: selectedChild?.className || 'Chưa phân lớp'
-      });
-    }
+  const handleOpenReceiptByNumber = (receiptNumber?: string, _feeName?: string, _amount?: number) => {
+    if (!selectedChild || !receiptNumber) return;
+    void parentApi.openChildReceiptPrint(selectedChild.studentId, receiptNumber)
+      .catch(() => window.alert('Không mở được biên nhận. Vui lòng cho phép cửa sổ bật lên và thử lại.'));
   };
 
   const handleSubmitSupport = async (e: React.FormEvent) => {
@@ -433,6 +422,21 @@ export const ParentFeesPage: React.FC = () => {
       setIsSubmittingSupport(false);
     }
   };
+
+  const notice = loadingChildren ? 'Đang tải danh sách học sinh…'
+    : childError || (!selectedChild ? 'Chưa có học sinh liên kết. Vui lòng liên hệ nhà trường để xác minh liên kết.'
+    : !selectedChild.canViewFinance ? 'Bạn chưa được cấp quyền xem khoản thu của học sinh này.'
+    : feeError ? 'Không tải được khoản thu. Vui lòng tải lại trang.'
+    : isLoading ? 'Đang tải khoản thu…' : '');
+  if (notice) return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
+      <h1 className="text-xl font-bold">Khoản thu</h1>
+      <p role="status">{notice}</p>
+      {childrenList.filter(c => c.canViewFinance && c.studentId !== selectedChild?.studentId).map(c => (
+        <button key={c.studentId} className="text-blue-700 mr-3" onClick={() => setSelectedChild(c)}>{c.fullName} – {c.className}</button>
+      ))}
+    </section>
+  );
 
   return (
     <div className="space-y-5">
@@ -462,8 +466,7 @@ export const ParentFeesPage: React.FC = () => {
                   <span className="w-4 h-1.5 bg-emerald-400 rounded-full" />
                 </div>
                 <div className="flex items-center justify-between text-[9px] font-bold text-emerald-600">
-                  <span>✔ Đã thu</span>
-                  <span>2.9M</span>
+                  <span>Biên lai</span>
                 </div>
               </div>
               <div className="w-10 h-10 rounded-full bg-amber-400 border-2 border-white shadow-md -ml-3 flex items-center justify-center text-white">
@@ -522,12 +525,10 @@ export const ParentFeesPage: React.FC = () => {
             <div className="relative inline-block">
               <select
                 value={selectedYear}
-                onChange={(e) => setSelectedYear(e.target.value)}
+                onChange={(e) => setYearChoice({ studentId: selectedChild?.studentId, year: e.target.value })}
                 className="appearance-none bg-slate-50 hover:bg-slate-100 text-slate-900 text-xs font-bold py-1.5 pl-3 pr-8 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
               >
-                <option value="2025 – 2026">2025 – 2026</option>
-                <option value="2024 – 2025">2024 – 2025</option>
-                <option value="2023 – 2024">2023 – 2024</option>
+                {years.map(year => <option key={year} value={year}>{year}</option>)}
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
@@ -610,7 +611,7 @@ export const ParentFeesPage: React.FC = () => {
         <div className="bg-white rounded-2xl border border-amber-200/80 p-3.5 shadow-xs space-y-2 print:hidden">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
             <Bell className="w-4 h-4 text-amber-600" />
-            <span>Nhắc hạn &amp; Cập nhật từ Phòng Kế toán ({feeNotifications.length})</span>
+            <span>Nhắc hạn tất cả năm học ({feeNotifications.length})</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
             {feeNotifications.map((n) => {
@@ -981,7 +982,7 @@ export const ParentFeesPage: React.FC = () => {
                   <div className="text-slate-600 mt-0.5">
                     {overdueCount > 0
                       ? `Có ${overdueCount} khoản thu đã quá hạn. Vui lòng hoàn tất sớm.`
-                      : `Hạn nộp gần nhất: ${feeSummary.nearestDueDate || '20/11/2026'}. Bạn có thể thanh toán gộp 1 lần qua VietQR.`}
+                      : `Hạn nộp gần nhất: ${feeSummary.nearestDueDate || 'Không có'}. Bạn có thể thanh toán gộp 1 lần qua VietQR.`}
                   </div>
                 </div>
               </div>
@@ -1045,7 +1046,7 @@ export const ParentFeesPage: React.FC = () => {
                   </div>
 
                   <span className="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-100 px-3 py-1 rounded-full">
-                    Hạn nộp: {feeSummary?.nearestDueDate || '20/11/2026'}
+                    Hạn nộp: {feeSummary?.nearestDueDate || 'Không có'}
                   </span>
                 </div>
 
@@ -1114,7 +1115,7 @@ export const ParentFeesPage: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-700">
                     {filteredFeeItems.map((item, idx) => {
-                      const remaining = item.amount - item.paidAmount;
+                      const remaining = item.remainingAmount ?? Math.max(0, item.amount - item.paidAmount);
                       const isPaid = item.status === 'paid';
                       const isPartial = item.status === 'partially_paid';
                       const isChecked = selectedFeeIds.includes(item.id);
@@ -1159,7 +1160,7 @@ export const ParentFeesPage: React.FC = () => {
                             {isPaid && (
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 <Check className="w-3 h-3" />
-                                <span>Đã thanh toán</span>
+                                <span>{item.statusTextVi || "Đã thanh toán"}</span>
                               </span>
                             )}
                             {isPartial && (
@@ -1174,7 +1175,9 @@ export const ParentFeesPage: React.FC = () => {
                             )}
                           </td>
                           <td className="py-3 px-3 text-center whitespace-nowrap">
-                            {isPaid ? (
+                            {isPaid && !item.receiptNumber ? (
+                              <span>{item.statusTextVi}</span>
+                            ) : isPaid ? (
                               <button
                                 onClick={() => handleOpenReceiptByNumber(item.receiptNumber, item.feeName, item.amount)}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold rounded-lg text-[11px] transition-colors cursor-pointer border border-blue-200"
@@ -1597,114 +1600,19 @@ export const ParentFeesPage: React.FC = () => {
                   </button>
                   <button
                     onClick={handleConfirmPaid}
-                    disabled={isConfirmingPayment || remainingSeconds === 0}
+                    disabled={isConfirmingPayment}
                     className="px-4 py-2 bg-[#1877F2] hover:bg-blue-600 disabled:opacity-60 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer shadow-xs flex items-center gap-1.5"
                   >
                     <Check className="w-4 h-4" />
                     <span>
                       {isConfirmingPayment
                         ? 'Đang đối soát...'
-                        : (paymentSession.provider === 'payos' ? 'Kiểm tra giao dịch ngay' : 'Xác nhận đã chuyển khoản')}
+                        : 'Kiểm tra giao dịch'}
                     </span>
                   </button>
                 </div>
               </div>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* ================= MODAL 2: BIÊN LAI ĐIỆN TỬ (E-RECEIPT) ================= */}
-      {activeReceipt && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
-            {/* National header */}
-            <div className="text-center pb-4 border-b border-slate-200">
-              <div className="text-[11px] font-bold uppercase text-slate-800">
-                CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
-              </div>
-              <div className="text-[10px] text-slate-500 font-medium">
-                Độc lập – Tự do – Hạnh phúc
-              </div>
-              <div className="mt-2 text-base font-black text-slate-900 uppercase tracking-tight">
-                BIÊN LAI THU TIỀN ĐIỆN TỬ
-              </div>
-              <div className="text-[11px] font-semibold text-blue-600 mt-0.5">
-                Số: {activeReceipt.receiptNumber}
-              </div>
-            </div>
-
-            {/* Receipt details */}
-            <div className="py-4 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Đơn vị thu:</span>
-                <span className="font-bold text-slate-900">Nhà trường – Hệ thống SOMS</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Người nộp tiền:</span>
-                <span className="font-bold text-slate-900">{activeReceipt.payerName || 'Phụ huynh học sinh'} (Phụ huynh)</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Thu cho học sinh:</span>
-                <span className="font-bold text-slate-900">{activeReceipt.studentName || 'Học sinh'} – Lớp {activeReceipt.className || 'Chưa phân lớp'}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Nội dung thu:</span>
-                <span className="font-bold text-slate-900">{activeReceipt.title}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Ngày thu tiền:</span>
-                <span className="font-bold text-slate-900">{activeReceipt.paidDate}</span>
-              </div>
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                <span className="text-slate-900 font-bold">Số tiền đã thu:</span>
-                <span className="text-base font-black text-emerald-600">{formatVND(activeReceipt.amount)}</span>
-              </div>
-
-              {/* Digital signature stamp */}
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                <div className="text-[10px] text-slate-400">
-                  Ký bởi: Phòng Kế toán &amp; Tài chính<br />
-                  Hệ thống SOMS School Operations
-                </div>
-                <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-center text-[10px] font-bold">
-                  ✔ ĐÃ KÝ ĐIỆN TỬ
-                </div>
-              </div>
-            </div>
-
-            {/* Actions */}
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-              <button
-                onClick={() => {
-                  if (selectedChild) {
-                    parentApi.openChildReceiptPrint(selectedChild.studentId, activeReceipt.receiptNumber);
-                  }
-                }}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors cursor-pointer flex items-center gap-1.5"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>In biên lai</span>
-              </button>
-              <button
-                onClick={() => {
-                  if (selectedChild) {
-                    parentApi.openChildReceiptPrint(selectedChild.studentId, activeReceipt.receiptNumber);
-                  }
-                  setActiveReceipt(null);
-                }}
-                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>In / Lưu PDF</span>
-              </button>
-              <button
-                onClick={() => setActiveReceipt(null)}
-                className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-xl text-xs transition-colors cursor-pointer"
-              >
-                Đóng
-              </button>
-            </div>
           </div>
         </div>
       )}
@@ -1747,10 +1655,7 @@ export const ParentFeesPage: React.FC = () => {
                   <span>Cách 2: Chuyển khoản ngân hàng 24/7</span>
                 </h4>
                 <div className="text-[11px] text-slate-600 space-y-1">
-                  <div>• Ngân hàng: <strong>Vietcombank (Chi nhánh Hà Nội)</strong></div>
-                  <div>• Số tài khoản: <strong>1029384756</strong></div>
-                  <div>• Tên chủ tài khoản: <strong>TRUONG THPT CHUYEN HOC LAI</strong></div>
-                  <div>• Cú pháp: <strong>SOMS [Mã HS] [Họ tên học sinh] NOP HOC PHI</strong></div>
+                  Dùng số tài khoản, số tiền và nội dung hiển thị trong phiên thanh toán của khoản thu đã chọn.
                 </div>
               </div>
 
@@ -1948,7 +1853,7 @@ export const ParentFeesPage: React.FC = () => {
                     <button
                       onClick={() => {
                         setIsAllReceiptsModalOpen(false);
-                        setActiveReceipt(item);
+                        handleOpenReceiptByNumber(item.receiptNumber);
                       }}
                       className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold rounded-lg text-[11px] transition-colors cursor-pointer"
                     >

@@ -125,15 +125,25 @@ export const StudentProceduresPage: React.FC<StudentProceduresPageProps> = ({ on
   const loadAllProcedures = async () => {
     setIsLoadingRequests(true);
     try {
-      const [docs, leaves, exams, grades, fees] = await Promise.all([
+      const token = localStorage.getItem('soms_access_token');
+      const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '');
+      const [docs, leaves, exams, grades, fees, dbConfirms] = await Promise.all([
         studentApi.getDocumentRequests().catch(() => [] as StudentDocumentRequest[]),
         studentApi.getLeaveRequests().catch(() => [] as StudentLeaveRequest[]),
         studentApi.getExamPostponements().catch(() => [] as StudentExamPostponement[]),
         studentApi.getGradeDisputes().catch(() => [] as StudentGradeDispute[]),
-        studentApi.getFeeExemptions().catch(() => [] as StudentFeeExemptionRequest[])
+        studentApi.getFeeExemptions().catch(() => [] as StudentFeeExemptionRequest[]),
+        fetch(`${apiBase}/procedures/parent-confirmations`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        })
+          .then(r => (r.ok ? r.json() : {}))
+          .catch(() => ({} as Record<string, { parentName: string; confirmedAt: string }>))
       ]);
 
-      const parentConfirms = getParentConfirmations();
+      const parentConfirms: Record<string, { parentName?: string; confirmedAt?: string }> = {
+        ...getParentConfirmations(),
+        ...((dbConfirms as Record<string, { parentName?: string; confirmedAt?: string }>) || {})
+      };
 
       const normalized: UnifiedProcedureItem[] = [
         ...docs.map((d): UnifiedProcedureItem => ({

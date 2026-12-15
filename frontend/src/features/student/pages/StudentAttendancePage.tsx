@@ -508,15 +508,6 @@ export const StudentAttendancePage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsLeaveModalOpen(true)}
-                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-sm shadow-blue-500/20 cursor-pointer transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Tạo đơn xin nghỉ</span>
-                </button>
-
-                <button
-                  type="button"
                   onClick={() => setIsLeaveListModalOpen(true)}
                   className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
                 >
@@ -2017,20 +2008,9 @@ export const StudentAttendancePage: React.FC = () => {
                 <div className="text-center py-10 bg-slate-50/70 rounded-2xl border border-slate-100 text-slate-500 space-y-2">
                   <CalendarX className="w-8 h-8 text-slate-400 mx-auto" />
                   <p className="text-xs font-bold text-slate-700">Chưa có đơn xin nghỉ phép nào</p>
-                  <p className="text-[11px] text-slate-400">
-                    Bạn có thể bấm "Tạo đơn xin nghỉ" để nộp đơn xin phép mới khi có việc bận hoặc ốm đau.
+                  <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
+                    Đơn xin nghỉ phép do Phụ huynh gửi qua Cổng Phụ huynh và được GVCN phê duyệt.
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsLeaveListModalOpen(false);
-                      setIsLeaveModalOpen(true);
-                    }}
-                    className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Tạo đơn xin nghỉ ngay</span>
-                  </button>
                 </div>
               ) : (
                 <div className="space-y-3">

@@ -264,7 +264,9 @@ public sealed class FinanceService : IFinanceService
             if (a.Amount > charge.Get<decimal>("balance")) throw new InvalidOperationException("Allocation exceeds outstanding balance.");
         }
         var id = Guid.NewGuid();
-        await s.Execute("INSERT INTO public.payments(id,school_id,student_id,amount,method,external_reference,paid_at,status,recorded_by) VALUES(@id,@school,@student,@amount,@method,@reference,@paid,'pending',@actor)", ("id", id), ("student", input.StudentId), ("amount", input.Amount), ("method", input.PaymentMethod), ("reference", "TV4-" + id.ToString("N")), ("paid", input.PaidAt?.ToUniversalTime() ?? DateTimeOffset.UtcNow));
+        var reference = Optional(input.ExternalReference);
+        if (reference?.Length > 100) throw new ArgumentException("Bank reference must not exceed 100 characters.");
+        await s.Execute("INSERT INTO public.payments(id,school_id,student_id,amount,method,external_reference,paid_at,status,recorded_by) VALUES(@id,@school,@student,@amount,@method,@reference,@paid,'pending',@actor)", ("id", id), ("student", input.StudentId), ("amount", input.Amount), ("method", input.PaymentMethod), ("reference", reference ?? "TV4-" + id.ToString("N")), ("paid", input.PaidAt?.ToUniversalTime() ?? DateTimeOffset.UtcNow));
         foreach (var a in input.Allocations) await s.Execute("INSERT INTO tv4.payment_intents(payment_id,charge_id,amount) VALUES(@payment,@charge,@amount)", ("payment", id), ("charge", a.ChargeId), ("amount", a.Amount));
         await s.Audit("payments", id, "recorded", null, input); return await Payment(s, id);
     }, ct);
@@ -285,6 +287,7 @@ public sealed class FinanceService : IFinanceService
             }
         }
         await s.Execute("UPDATE public.payments SET status=@status,verified_by=@actor,verified_at=now() WHERE id=@id AND school_id=@school", ("status", input.Decision), ("id", id));
+        if (input.Decision == "verified") await IssueReceipt(s, id);
         await s.Audit("payments", id, input.Decision, p, input);
         var guardians = await s.Query(
             "SELECT DISTINCT g.user_id FROM public.student_guardians sg JOIN public.guardians g ON g.id=sg.guardian_id AND g.school_id=@school WHERE sg.student_id=@student AND sg.can_view_finance AND sg.verified_at IS NOT NULL AND g.user_id IS NOT NULL",
@@ -395,16 +398,7 @@ public sealed class FinanceService : IFinanceService
     }, ct);
     public Task<object> Receipt(Guid id, bool create, CancellationToken ct) => _store.Run<object>(create, async s =>
     {
-        if (create)
-        {
-            var p = await Payment(s, id, true);
-            var existing = await s.Query("SELECT * FROM tv4.receipts WHERE payment_id=@id AND school_id=@school", ("id", id));
-            if (existing.Count != 0) return existing[0];
-            if (p.Text("status") != "verified") throw new InvalidOperationException("A fully refunded payment cannot receive a new receipt.");
-            var receipt = Guid.NewGuid(); var student = await s.One("SELECT student_code,full_name FROM public.students WHERE id=@id AND school_id=@school", ("id", p.Get<Guid>("student_id")));
-            await s.Execute("INSERT INTO tv4.receipts(id,school_id,payment_id,receipt_code,student_id,amount,issued_by,snapshot) VALUES(@id,@school,@payment,@code,@student,@amount,@actor,@snapshot::jsonb)", ("id", receipt), ("payment", id), ("code", "SOMS-" + receipt.ToString("N").ToUpperInvariant()), ("student", p.Get<Guid>("student_id")), ("amount", p.Get<decimal>("amount")), ("snapshot", JsonSerializer.Serialize(new { StudentName = student.Text("full_name"), StudentCode = student.Text("student_code"), Amount = p.Get<decimal>("amount"), Method = p.Text("method"), PaidAt = p["paid_at"] })));
-            await s.Audit("tv4.receipts", receipt, "issued", null, new { PaymentId = id }); return await s.One("SELECT * FROM tv4.receipts WHERE id=@id AND school_id=@school", ("id", receipt));
-        }
+        if (create) return await IssueReceipt(s, id);
         var row = await s.One("SELECT * FROM tv4.receipts WHERE id=@id AND school_id=@school", ("id", id));
         if (!await IsFinanceStaff(s) && !await s.Exists(
             $"SELECT 1 FROM public.students st WHERE st.id=@student AND st.school_id=@school AND {StudentFinanceOwnerFilter}",
@@ -414,6 +408,37 @@ public sealed class FinanceService : IFinanceService
         }
         return row;
     }, ct);
+    internal static async Task<Tv4Row> IssueReceipt(Tv4Session s, Guid paymentId)
+    {
+        var payment = await Payment(s, paymentId, true);
+        var existing = await s.Query("SELECT * FROM tv4.receipts WHERE payment_id=@id AND school_id=@school", ("id", paymentId));
+        if (existing.Count != 0) return existing.Single();
+        if (payment.Text("status") != "verified") throw new InvalidOperationException("A fully refunded payment cannot receive a new receipt.");
+
+        var receipt = Guid.NewGuid();
+        var student = await PortalFeeLedger.Student(s, payment.Get<Guid>("student_id"));
+        var items = await s.Query("""
+            SELECT f.name || ' · ' || ft.name AS title,a.amount,a.charge_id FROM public.payment_allocations a
+            JOIN public.student_charges ch ON ch.id=a.charge_id JOIN public.fee_campaigns f ON f.id=ch.campaign_id
+            JOIN public.fee_types ft ON ft.id=ch.fee_type_id
+            WHERE a.payment_id=@id AND f.school_id=@school ORDER BY ch.id
+            """, ("id", paymentId));
+        var snapshot = JsonSerializer.Serialize(new
+        {
+            StudentName = student.Text("full_name"), StudentCode = student.Text("student_code"),
+            ClassName = student.Text("class_name"), SchoolName = student.Text("school_name"),
+            Amount = payment.Get<decimal>("amount"), Method = payment.Text("method"), PaidAt = payment["paid_at"],
+            Items = items.Select(i => new { title = i.Text("title"), amount = i.Get<decimal>("amount"), chargeId = i.Get<Guid>("charge_id") })
+        });
+        await s.Execute("""
+            INSERT INTO tv4.receipts(id,school_id,payment_id,receipt_code,student_id,amount,issued_by,snapshot)
+            VALUES(@id,@school,@payment,@code,@student,@amount,@actor,@snapshot::jsonb)
+            """, ("id", receipt), ("payment", paymentId), ("code", "SOMS-" + receipt.ToString("N").ToUpperInvariant()),
+            ("student", payment.Get<Guid>("student_id")), ("amount", payment.Get<decimal>("amount")), ("snapshot", snapshot));
+        await s.Audit("tv4.receipts", receipt, "issued", null, new { PaymentId = paymentId });
+        return await s.One("SELECT * FROM tv4.receipts WHERE id=@id AND school_id=@school", ("id", receipt));
+    }
+
     public async Task<Tv4File> ReceiptFile(Guid id, CancellationToken ct)
     {
         var receipt = (Tv4Row)await Receipt(id, false, ct); var root = receipt.Get<JsonElement>("snapshot");

@@ -2,6 +2,7 @@ export interface AccountantStudentFeeRecord {
   id: string;
   studentId: string;
   studentName: string;
+  studentCode?: string;
   title: string;
   category: string;
   academicYear: string;

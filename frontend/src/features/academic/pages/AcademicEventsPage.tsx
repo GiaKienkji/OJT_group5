@@ -61,7 +61,7 @@ function Substitutions({ school, date, changes, onCancelled }: {
     finally { setBusy(false); }
   }
   return <section className="space-y-3 rounded-xl border p-4" aria-label="Dạy thay">
-    <h2 className="text-lg font-semibold">Ca dạy thay đã ghi nhận</h2>
+    <h2 className="academic-section-title text-lg font-semibold">Ca dạy thay đã ghi nhận</h2>
     {loading && <p role="status">Đang tải ca theo ngày.</p>}
     {error && <p role="alert" className="text-red-800">{error} <button className="underline" onClick={() => setRefresh(value => value + 1)}>Tải lại</button></p>}
     {notice && <p role="status">{notice}</p>}
@@ -144,8 +144,8 @@ function Exams({ school }: { school: SchoolDay }) {
   }
 
   return <section className="space-y-3" aria-label="Lịch kiểm tra">
-    <h2 className="text-lg font-semibold">Danh sách ca kiểm tra</h2>
-    <div className="flex flex-wrap items-end gap-3">
+    <h2 className="academic-section-title text-lg font-semibold">Danh sách ca kiểm tra</h2>
+    <div className="academic-filters flex flex-wrap items-end gap-3">
       <label className="grid gap-1">Học kỳ kiểm tra<select className={field} value={semesterId} disabled={busy} onChange={event => {
         const year = semesters.find(item => item.id === semesterId)?.academicYearId;
         if (event.target.value === semesterId) return;
@@ -155,13 +155,13 @@ function Exams({ school }: { school: SchoolDay }) {
       }}><option value="">{semesters.length ? 'Chọn học kỳ' : 'Chưa có học kỳ'}</option>
         {semesters.map(item => <option key={item.id} value={item.id}>{item.name} · {item.startDate}</option>)}
       </select></label>
-      {resources && <button className={field} disabled={busy || !resources.classes.length || !resources.subjects.length}
+      {resources && <button className={`${field} academic-primary`} disabled={busy || !resources.classes.length || !resources.subjects.length}
         onClick={() => setEdit({ ...emptyExam, classId: resources.classes.some(item => item.id === classFilter) ? classFilter : '' })}>Thêm ca kiểm tra</button>}
     </div>
     {loading && <p role="status">Đang tải lịch kiểm tra.</p>}
     {error && <p role="alert" className="text-red-800">{error} <button className="underline" onClick={() => setRefresh(value => value + 1)}>Tải lại</button></p>}
     {notice && <p role="status">{notice}</p>}
-    {semesterId && <div className="flex flex-wrap gap-3">
+    {semesterId && <div className="academic-filters flex flex-wrap gap-3">
       <label className="grid gap-1">Lọc theo lớp<select className={field} value={classFilter} onChange={event => setClassFilter(event.target.value)}>
         <option value="">Tất cả lớp</option>{[...new Map([
           ...items.map(item => [item.classId, item.classCode] as const),
@@ -173,8 +173,8 @@ function Exams({ school }: { school: SchoolDay }) {
         <option value="">Tất cả</option><option value="draft">Nháp</option><option value="published">Đã công bố</option><option value="cancelled">Đã hủy</option>
       </select></label>
     </div>}
-    {edit && resources && <form className="space-y-3 rounded-lg bg-slate-50 p-3" onSubmit={save}>
-      <fieldset className="flex flex-wrap items-end gap-2" disabled={busy}>
+    {edit && resources && <form className="academic-editor space-y-3 rounded-lg bg-slate-50 p-3" onSubmit={save}>
+      <fieldset className="academic-filters flex flex-wrap items-end gap-2" disabled={busy}>
         <label className="grid gap-1">Lớp kiểm tra<select className={field} required value={edit.classId}
           onChange={event => setEdit({ ...edit, classId: event.target.value })}>
           <option value="">Chọn lớp</option>
@@ -208,10 +208,10 @@ function Exams({ school }: { school: SchoolDay }) {
       </fieldset>}
       {edit.startsAt && edit.endsAt && <p>Giờ trường ({resources.timezone}){' '}
         {schoolTime(edit.startsAt, resources.timezone)}–{schoolTime(edit.endsAt, resources.timezone)}</p>}
-      <button className={field} disabled={busy}>Lưu lịch kiểm tra</button>
-      <button type="button" className="ml-3 underline" disabled={busy} onClick={() => setEdit(null)}>Hủy</button>
+      <button className={`${field} academic-primary`} disabled={busy}>Lưu lịch kiểm tra</button>
+      <button type="button" className="academic-control ml-3 underline" disabled={busy} onClick={() => setEdit(null)}>Hủy</button>
     </form>}
-    {!loading && semesterId && visibleExams.length === 0 && <p>Không có ca kiểm tra phù hợp.</p>}
+    {!loading && semesterId && visibleExams.length === 0 && <p className="academic-empty">Không có ca kiểm tra phù hợp.</p>}
     {resources && visibleExams.length > 0 && <div className="overflow-x-auto"><table aria-label="Ca kiểm tra" className="w-full text-left text-sm">
       <thead><tr>{['Lớp', 'Môn', 'Ngày', 'Giờ', 'Phòng', 'Trạng thái', 'Thao tác'].map(label =>
         <th key={label} scope="col">{label}</th>)}</tr></thead>

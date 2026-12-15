@@ -16,7 +16,6 @@ import {
   Download,
   Bell,
 } from 'lucide-react';
-import { useAuth } from '../../../context/AuthContext';
 import {
   PageHeader,
   Stat,
@@ -72,16 +71,15 @@ type PlanFieldErrors = Partial<Record<keyof NewPlanFormState, string>>;
 const DEFAULT_PLAN_FORM = (feeCategoryId = ''): NewPlanFormState => ({
   feeCategoryId,
   title: '',
-  academicYear: '2025 – 2026',
+  academicYear: '',
   semester: 'Học kỳ I',
-  gradeLevel: 'Toàn trường',
+  gradeLevel: '',
   standardAmount: '500000',
-  dueDate: '2026-12-15',
+  dueDate: '',
   description: '',
 });
 
 export const AccountantFeesDashboard: React.FC = () => {
-  const { user } = useAuth();
   const { toast, showToast, clearToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<FeesTabKey>('records');
@@ -99,8 +97,9 @@ export const AccountantFeesDashboard: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [exemptionStatusFilter, setExemptionStatusFilter] = useState('all');
 
-  // Reminders
+  // Reminders & Export
   const [isSendingReminders, setIsSendingReminders] = useState(false);
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
 
   // Manual Cash Payment ConfirmDialog
   const [cashDialog, setCashDialog] = useState<{
@@ -203,7 +202,11 @@ export const AccountantFeesDashboard: React.FC = () => {
     setReviewDialog({
       request,
       approve,
-      note: approve ? 'Hồ sơ minh chứng hợp lệ theo Nghị định 81/2021/NĐ-CP.' : '',
+      note: approve
+        ? request.policyType === 'gia_han'
+          ? 'Chấp thuận gia hạn hạn nộp thêm 15 ngày theo đề nghị.'
+          : 'Hồ sơ minh chứng hợp lệ theo Nghị định 81/2021/NĐ-CP.'
+        : '',
     });
   };
 
@@ -213,10 +216,8 @@ export const AccountantFeesDashboard: React.FC = () => {
     setIsReviewingExemption(true);
     setActionError('');
     try {
-      const reviewerName = 'Phòng Kế toán - ' + (user?.schoolName || 'Trường THPT Chuyên SOMS');
       const res = await accountantApi.reviewExemption(request.id, {
         approve,
-        reviewerName,
         reviewNotes: note.trim(),
       });
       setReviewDialog(null);
@@ -244,6 +245,20 @@ export const AccountantFeesDashboard: React.FC = () => {
       showToast(msg, 'error');
     } finally {
       setIsSendingReminders(false);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    setIsExportingCsv(true);
+    setActionError('');
+    try {
+      await accountantApi.exportCsv({ status: statusFilter, search: searchTerm });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không xuất được báo cáo.';
+      setActionError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsExportingCsv(false);
     }
   };
 
@@ -282,6 +297,9 @@ export const AccountantFeesDashboard: React.FC = () => {
     }
     if (!newPlan.academicYear.trim()) {
       errors.academicYear = 'Vui lòng nhập năm học.';
+    }
+    if (!newPlan.gradeLevel) {
+      errors.gradeLevel = 'Vui lòng chọn phạm vi áp dụng.';
     }
     if (!newPlan.dueDate) {
       errors.dueDate = 'Vui lòng chọn hạn nộp.';
@@ -371,14 +389,19 @@ export const AccountantFeesDashboard: React.FC = () => {
               <span>{isSendingReminders ? 'Đang gửi nhắc nợ...' : 'Gửi nhắc nợ tự động'}</span>
             </SecondaryButton>
 
-            <a
-              href={accountantApi.getExportCsvUrl({ status: statusFilter, search: searchTerm })}
-              download
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold shadow-soft-xs transition-colors whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+            <PrimaryButton
+              type="button"
+              onClick={() => void handleExportCsv()}
+              disabled={isExportingCsv}
+              className="bg-emerald-700 hover:bg-emerald-800 focus-visible:outline-emerald-700"
             >
-              <Download className="w-4 h-4" aria-hidden="true" />
-              <span>Xuất CSV</span>
-            </a>
+              {isExportingCsv ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>{isExportingCsv ? 'Đang xuất...' : 'Xuất CSV'}</span>
+            </PrimaryButton>
           </>
         }
       />
@@ -585,8 +608,11 @@ export const AccountantFeesDashboard: React.FC = () => {
                       <tbody>
                         {records.map((r) => (
                           <tr key={r.id} className="hover:bg-slate-50/70">
-                            <Td className="font-semibold text-slate-900 whitespace-nowrap">
-                              {r.studentName}
+                            <Td className="whitespace-nowrap">
+                              <div className="font-semibold text-slate-900">{r.studentName}</div>
+                              {r.studentCode && (
+                                <div className="text-xs text-slate-600 mt-0.5">{r.studentCode}</div>
+                              )}
                             </Td>
                             <Td>
                               <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
@@ -602,7 +628,12 @@ export const AccountantFeesDashboard: React.FC = () => {
                               {r.semester} ({r.academicYear})
                             </Td>
                             <Td className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                              {fmtMoney(r.finalAmount)}
+                              <div>{fmtMoney(r.finalAmount)}</div>
+                              {r.paidAmount > 0 && r.remainingAmount > 0 && (
+                                <div className="text-xs font-medium text-amber-700 mt-0.5">
+                                  Còn {fmtMoney(r.remainingAmount)}
+                                </div>
+                              )}
                             </Td>
                             <Td className="text-right text-emerald-700 font-semibold tabular-nums whitespace-nowrap">
                               {r.discountAmount > 0 ? `-${fmtMoney(r.discountAmount)}` : '0đ'}
@@ -624,7 +655,7 @@ export const AccountantFeesDashboard: React.FC = () => {
                                   Thu tiền mặt
                                 </PrimaryButton>
                               ) : (
-                                <span className="text-xs font-medium text-slate-600">Đã đối soát</span>
+                                <span className="text-xs font-medium text-slate-600">Đã hoàn tất</span>
                               )}
                             </Td>
                           </tr>
@@ -686,7 +717,9 @@ export const AccountantFeesDashboard: React.FC = () => {
                               <h4 className="font-bold text-sm text-slate-900">
                                 {req.studentName} ({req.studentCode} - {req.className})
                               </h4>
-                              <Badge tone="navy">Giảm {req.discountPercentage}%</Badge>
+                              <Badge tone="navy">
+                                {req.policyType === 'gia_han' ? 'Gia hạn 15 ngày' : `Giảm ${req.discountPercentage}%`}
+                              </Badge>
                             </div>
                             <p className="text-xs text-slate-600">
                               {req.policyTypeName} - {req.academicYear} ({req.semester})
@@ -701,7 +734,9 @@ export const AccountantFeesDashboard: React.FC = () => {
                                   onClick={() => openReviewDialog(req, true)}
                                 >
                                   <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                                  <span>Phê duyệt &amp; Cấn trừ</span>
+                                  <span>
+                                    {req.policyType === 'gia_han' ? 'Duyệt gia hạn 15 ngày' : 'Phê duyệt & Cấn trừ'}
+                                  </span>
                                 </PrimaryButton>
                                 <DangerButton
                                   size="sm"
@@ -854,17 +889,27 @@ export const AccountantFeesDashboard: React.FC = () => {
         open={Boolean(reviewDialog)}
         title={
           reviewDialog?.approve
-            ? 'Phê duyệt hồ sơ miễn giảm (NĐ 81)'
-            : 'Từ chối hồ sơ miễn giảm (NĐ 81)'
+            ? reviewDialog.request.policyType === 'gia_han'
+              ? 'Phê duyệt gia hạn hạn nộp (15 ngày)'
+              : 'Phê duyệt hồ sơ miễn giảm (NĐ 81)'
+            : 'Từ chối hồ sơ miễn giảm / gia hạn'
         }
         message={
           reviewDialog
             ? reviewDialog.approve
-              ? `Xác nhận phê duyệt hồ sơ miễn giảm ${reviewDialog.request.discountPercentage}% cho học sinh ${reviewDialog.request.studentName} (${reviewDialog.request.studentCode} - ${reviewDialog.request.className}) và tự động cấn trừ vào công nợ?`
-              : `Xác nhận từ chối hồ sơ miễn giảm ${reviewDialog.request.discountPercentage}% của học sinh ${reviewDialog.request.studentName} (${reviewDialog.request.studentCode} - ${reviewDialog.request.className})?`
+              ? reviewDialog.request.policyType === 'gia_han'
+                ? `Xác nhận duyệt gia hạn hạn nộp thêm 15 ngày cho học sinh ${reviewDialog.request.studentName} (${reviewDialog.request.studentCode} - ${reviewDialog.request.className})?`
+                : `Xác nhận phê duyệt hồ sơ miễn giảm ${reviewDialog.request.discountPercentage}% cho học sinh ${reviewDialog.request.studentName} (${reviewDialog.request.studentCode} - ${reviewDialog.request.className}) và tự động cấn trừ vào công nợ?`
+              : `Xác nhận từ chối hồ sơ của học sinh ${reviewDialog.request.studentName} (${reviewDialog.request.studentCode} - ${reviewDialog.request.className})?`
             : ''
         }
-        confirmLabel={reviewDialog?.approve ? 'Phê duyệt & Cấn trừ' : 'Xác nhận từ chối'}
+        confirmLabel={
+          reviewDialog?.approve
+            ? reviewDialog.request.policyType === 'gia_han'
+              ? 'Duyệt gia hạn 15 ngày'
+              : 'Phê duyệt & Cấn trừ'
+            : 'Xác nhận từ chối'
+        }
         tone={reviewDialog?.approve ? 'primary' : 'danger'}
         busy={isReviewingExemption}
         noteLabel={reviewDialog?.approve ? 'Ghi chú phê duyệt' : 'Lý do từ chối'}
@@ -970,6 +1015,7 @@ export const AccountantFeesDashboard: React.FC = () => {
               <Input
                 name="academicYear"
                 type="text"
+                placeholder="VD: 2026 - 2027"
                 value={newPlan.academicYear}
                 onChange={(e) => updatePlanField('academicYear', e.target.value)}
               />
@@ -987,16 +1033,18 @@ export const AccountantFeesDashboard: React.FC = () => {
               </Select>
             </Field>
 
-            <Field label="Phạm vi áp dụng">
+            <Field label="Phạm vi áp dụng" required error={planFieldErrors.gradeLevel}>
               <Select
+                id="portal-fee-grade"
                 name="gradeLevel"
                 value={newPlan.gradeLevel}
                 onChange={(e) => updatePlanField('gradeLevel', e.target.value)}
               >
+                <option value="" disabled>Chọn phạm vi</option>
                 <option value="Toàn trường">Toàn trường</option>
-                <option value="Khối 10">Khối 10</option>
-                <option value="Khối 11">Khối 11</option>
-                <option value="Khối 12">Khối 12</option>
+                {Array.from({ length: 12 }, (_, i) => `Khối ${i + 1}`).map((grade) => (
+                  <option key={grade} value={grade}>{grade}</option>
+                ))}
               </Select>
             </Field>
           </div>

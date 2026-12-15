@@ -43,7 +43,65 @@ public sealed class Tv3PostgresTests
     private static readonly Guid OtherDepartment = Guid.NewGuid();
 
     [Tv3PostgresFact]
-    public async Task TeacherAndParent_UseScopedPostgresWorkflows()
+    public Task TeacherNotifications_RequireLinkedStaffButNotTeachingAssignments() =>
+        WithFixture(async (factory, postgres, _) =>
+        {
+            using var head = Actor(factory, Teacher);
+            using var recipient = Actor(factory, OtherTeacher);
+            const string inbox = "/api/teacher/notifications";
+            await Execute(postgres, $"UPDATE staff SET department_id = '{Department}' WHERE id = '{OtherStaff}'");
+            Assert.Empty((await recipient.GetFromJsonAsync<Identifier[]>("/api/teacher/assignments"))!);
+            var notice = new { title = "Thông báo khi chưa phân công", message = "Họp tổ" };
+            var sent = await head.PostAsJsonAsync($"/api/department/{Department}/notifications", notice);
+            Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
+            Assert.Equal(1, (await sent.Content.ReadFromJsonAsync<NoticeRecipients>())!.Recipients);
+            var item = Assert.Single((await recipient.GetFromJsonAsync<TeacherNotification[]>(inbox))!);
+            Assert.Equal(notice.title, item.Title);
+            var read = $"{inbox}/{item.Id}/read";
+
+            // Keep the same teacher membership and session, varying only the staff link.
+            await Execute(postgres, $"UPDATE staff SET user_id = NULL WHERE id = '{OtherStaff}'");
+            Assert.Empty((await recipient.GetFromJsonAsync<Identifier[]>("/api/teacher/schools"))!);
+            Assert.Equal(HttpStatusCode.Forbidden, (await recipient.GetAsync(inbox)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await recipient.PutAsync(read, null)).StatusCode);
+
+            await Execute(postgres, $"UPDATE staff SET user_id = '{OtherTeacher}' WHERE id = '{OtherStaff}'");
+            Assert.Null(Assert.Single((await recipient.GetFromJsonAsync<TeacherNotification[]>(inbox))!).ReadAt);
+            Assert.Equal(HttpStatusCode.NoContent, (await recipient.PutAsync(read, null)).StatusCode);
+            Assert.NotNull(Assert.Single((await recipient.GetFromJsonAsync<TeacherNotification[]>(inbox))!).ReadAt);
+        });
+
+    [Tv3PostgresFact]
+    public Task ParentMeeting_RevokedGuardianCannotReadOrChangeRsvp() =>
+        WithFixture(async (factory, postgres, _) =>
+        {
+            using var teacher = Actor(factory, Teacher);
+            using var parent = Actor(factory, Parent);
+            var meetings = $"/api/teacher/schools/{School}/homeroom/{Class}/meetings";
+            var startsAt = DateTimeOffset.UtcNow.AddDays(1);
+            var created = await teacher.PostAsJsonAsync(meetings, new
+            {
+                title = "Revocation test", startsAt, endsAt = startsAt.AddHours(1)
+            });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var id = (await created.Content.ReadFromJsonAsync<Identifier>())!.Id;
+            const string invitations = "/api/homeroom-chat/parent-meetings";
+            var path = $"{invitations}/{id}/rsvp";
+            Assert.Equal(HttpStatusCode.NoContent, (await parent.PutAsJsonAsync(path, new { response = "yes" })).StatusCode);
+            await Execute(postgres, $"UPDATE student_guardians SET verified_at = NULL WHERE student_id = '{Student}'");
+            var visible = (await parent.GetFromJsonAsync<Identifier[]>(invitations))!.Any(row => row.Id == id);
+            var result = await parent.PutAsJsonAsync(path, new { response = "no" });
+            await using var saved = new NpgsqlCommand(
+                $"SELECT response FROM meeting_rsvps WHERE meeting_id = '{id}' AND user_id = '{Parent}'", postgres);
+            var response = (string?)await saved.ExecuteScalarAsync();
+            Assert.True(!visible && result.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden && response == "yes",
+                $"Visible={visible}, HTTP={(int)result.StatusCode}, saved={response}");
+        });
+
+    [Tv3PostgresFact]
+    public Task TeacherAndParent_UseScopedPostgresWorkflows() => WithFixture(VerifyWorkflows);
+
+    private static async Task WithFixture(Func<WebApplicationFactory<Program>, NpgsqlConnection, DateOnly, Task> verify)
     {
         var settings = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("SOMS_TV3_TEST_POSTGRES"));
         Assert.Contains(settings.Host, new[] { "localhost", "127.0.0.1" });
@@ -81,6 +139,17 @@ public sealed class Tv3PostgresTests
                     .AddScheme<AuthenticationSchemeOptions, FixtureAuth>(FixtureAuth.SchemeName, _ => { });
                 });
             });
+            await verify(factory, postgres, date);
+        }
+        finally
+        {
+            await Execute(admin, $"""DROP DATABASE "{database}" WITH (FORCE)""");
+        }
+    }
+
+    private static async Task VerifyWorkflows(WebApplicationFactory<Program> factory, NpgsqlConnection postgres, DateOnly date)
+    {
+            var day = date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             using var teacher = Actor(factory, Teacher);
             using var parent = Actor(factory, Parent);
             using var other = Actor(factory, Other);
@@ -104,6 +173,15 @@ public sealed class Tv3PostgresTests
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
             var assessment = (await created.Content.ReadFromJsonAsync<Identifier>())!.Id;
             var gradePath = assignmentPath + $"/assessments/{assessment}/grades/{Student}";
+            var changePath = $"/api/teacher/schools/{School}/requests/grade-change";
+            var change = new { assessmentId = assessment, studentId = Student, proposedScore = 8.5m, reason = "Đối chiếu bài thi" };
+            Assert.Equal(HttpStatusCode.NotFound, (await teacher.PutAsJsonAsync(
+                assignmentPath + $"/assessments/{assessment}/grades/{Guid.NewGuid()}", new { score = 7 })).StatusCode);
+            foreach (var score in new[] { 0m, 10m, 8.5m })
+                Assert.Equal(HttpStatusCode.NoContent, (await teacher.PutAsJsonAsync(gradePath, new { score })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PutAsJsonAsync(gradePath, new { score = -1 })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PutAsJsonAsync(gradePath, new { score = "abc" })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PostAsJsonAsync(changePath, change)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PutAsJsonAsync(gradePath, new { score = 8 })).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PutAsJsonAsync(gradePath, new { score = 11 })).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent, (await teacher.PutAsJsonAsync(gradePath, new { score = 8 })).StatusCode);
@@ -112,6 +190,16 @@ public sealed class Tv3PostgresTests
 
             var attendancePath = assignmentPath + $"/attendance/{Slot}/{day}";
             var attendance = new { finalize = true, marks = new[] { new { studentId = Student, status = "present" } } };
+            Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PutAsJsonAsync(
+                assignmentPath + $"/attendance/{Guid.NewGuid()}/{day}", attendance)).StatusCode);
+            foreach (var status in new[] { "late", "absent_excused", "absent_unexcused" })
+            {
+                var draft = new { finalize = false, marks = new[] { new { studentId = Student, status } } };
+                Assert.Equal(HttpStatusCode.OK, (await teacher.PutAsJsonAsync(attendancePath, draft)).StatusCode);
+                await using var mark = new NpgsqlCommand(
+                    $"SELECT status FROM attendance_records WHERE student_id = '{Student}'", postgres);
+                Assert.Equal(status, (string?)await mark.ExecuteScalarAsync());
+            }
             Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
             await using var parentScope = factory.Services.CreateAsyncScope();
             var parentPortal = parentScope.ServiceProvider.GetRequiredService<IParentPortalService>();
@@ -120,7 +208,11 @@ public sealed class Tv3PostgresTests
                 attendance with { finalize = false })).StatusCode);
             Assert.Equal(0, (await parentPortal.GetChildAttendanceAsync(Parent, Student)).TotalSessions);
             Assert.Equal(0, (await studentPortal.GetAttendanceAsync(StudentUser)).TotalSessions);
-            Assert.Equal(HttpStatusCode.OK, (await teacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
+            using var secondSession = Actor(factory, Teacher);
+            var results = await Task.WhenAll(teacher.PutAsJsonAsync(attendancePath, attendance),
+                secondSession.PutAsJsonAsync(attendancePath, attendance));
+            Assert.Single(results, result => result.StatusCode == HttpStatusCode.OK);
+            Assert.Single(results, result => result.StatusCode == HttpStatusCode.Conflict);
             Assert.Equal(HttpStatusCode.Conflict, (await teacher.PutAsJsonAsync(attendancePath, attendance)).StatusCode);
             var publishedAttendance = await parentPortal.GetChildAttendanceAsync(Parent, Student);
             Assert.Equal(1, publishedAttendance.TotalSessions);
@@ -153,6 +245,18 @@ public sealed class Tv3PostgresTests
             Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(summaryPath)).StatusCode);
 
             var incidents = $"/api/teacher/schools/{School}/asset-incidents";
+            var loans = $"/api/teacher/schools/{School}/asset-loans";
+            var borrow = $"/api/teacher/schools/{School}/assets/{Asset}/loans";
+            var loan = new { dueAt = DateTimeOffset.UtcNow.AddDays(1), notes = "Máy chiếu" };
+            Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PostAsJsonAsync(borrow,
+                loan with { dueAt = DateTimeOffset.UtcNow.AddDays(-1) })).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await teacher.PostAsJsonAsync(
+                $"/api/teacher/schools/{School}/assets/{OtherAsset}/loans", loan)).StatusCode);
+            var requested = await teacher.PostAsJsonAsync(borrow, loan);
+            Assert.Equal(HttpStatusCode.Created, requested.StatusCode);
+            var loanId = (await requested.Content.ReadFromJsonAsync<Identifier>())!.Id;
+            Assert.Equal(loanId, Assert.Single((await teacher.GetFromJsonAsync<Identifier[]>(loans))!).Id);
+            Assert.Empty((await otherTeacher.GetFromJsonAsync<Identifier[]>(loans))!);
             var incidentInput = new { priority = "medium", description = "Fixture incident" };
             Assert.Equal(HttpStatusCode.NotFound, (await parent.GetAsync(incidents)).StatusCode);
             Assert.Empty((await otherTeacher.GetFromJsonAsync<Incident[]>(incidents))!);
@@ -176,6 +280,8 @@ public sealed class Tv3PostgresTests
             Assert.Equal(HttpStatusCode.NoContent, (await teacher.PutAsync(acknowledgement, null)).StatusCode);
             Assert.True(await IsAcknowledged(postgres));
             await Execute(postgres, $"UPDATE public.substitutions SET status='cancelled' WHERE id='{Substitute}'");
+            Assert.False(await IsAcknowledged(postgres));
+            Assert.Equal(HttpStatusCode.NotFound, (await teacher.PutAsync(acknowledgement, null)).StatusCode);
             Assert.False(await IsAcknowledged(postgres));
 
             var notePath = homeroomPath + "/notes";
@@ -282,6 +388,8 @@ public sealed class Tv3PostgresTests
             Assert.Empty((await parent.GetFromJsonAsync<FamilyNotice[]>(parentNoticePath))!);
             Assert.Equal(HttpStatusCode.NotFound, (await parent.PutAsync(markFamilyNoticeRead, null)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await parent.GetAsync(thread + Teacher + "/messages")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await parent.PostAsJsonAsync(thread + Teacher + "/messages",
+                new { body = "After unlink" })).StatusCode);
 
             var departmentPath = $"/api/department/{Department}";
             var departments = (await teacher.GetFromJsonAsync<DepartmentTeacher[]>("/api/department/teaching"))!;
@@ -413,11 +521,31 @@ public sealed class Tv3PostgresTests
             var reread = Assert.Single((await otherTeacher.GetFromJsonAsync<TeacherNotification[]>(teacherNotices))!,
                 row => row.Id == unread.Id);
             Assert.Equal(read.ReadAt, reread.ReadAt);
-        }
-        finally
-        {
-            await Execute(admin, $"""DROP DATABASE "{database}" WITH (FORCE)""");
-        }
+
+            // Submit after the leave-only request list has been verified.
+            Assert.Equal(HttpStatusCode.BadRequest, (await otherTeacher.PostAsJsonAsync(changePath, change)).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PostAsJsonAsync(changePath,
+                change with { proposedScore = 11 })).StatusCode);
+            var submission = await teacher.PostAsJsonAsync(changePath, change);
+            Assert.Equal(HttpStatusCode.Created, submission.StatusCode);
+            var changeId = (await submission.Content.ReadFromJsonAsync<Identifier>())!.Id;
+            Assert.Contains((await teacher.GetFromJsonAsync<Identifier[]>(teacherRequests))!, row => row.Id == changeId);
+            await using var checkChange = new NpgsqlCommand($"""
+                SELECT count(*) = 1 AND bool_and(id = '{changeId}' AND status = 'submitted'
+                    AND student_id = '{Student}' AND requester_id = '{Teacher}'
+                    AND description::jsonb->>'assessmentId' = '{assessment}'
+                    AND (description::jsonb->>'proposedScore')::numeric = 8.5)
+                    AND (SELECT score FROM grades WHERE assessment_id = '{assessment}' AND student_id = '{Student}') = 8
+                FROM workflow_requests WHERE request_type = 'grade_change'
+                """, postgres);
+            Assert.True((bool)(await checkChange.ExecuteScalarAsync())!);
+
+            var substitutePath = departmentPath + "/substitutions";
+            var nextWeek = new { slotId = Slot, date = date.AddDays(7), staffId = OtherStaff };
+            Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PostAsJsonAsync(substitutePath,
+                nextWeek with { staffId = Staff })).StatusCode);
+            Assert.Equal(HttpStatusCode.Created, (await teacher.PostAsJsonAsync(substitutePath, nextWeek)).StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await teacher.PostAsJsonAsync(substitutePath, nextWeek)).StatusCode);
     }
 
     private static Task Seed(NpgsqlConnection connection, string day, int weekday)
@@ -459,7 +587,7 @@ public sealed class Tv3PostgresTests
                 (gen_random_uuid(), '{Class}', '{subject}', '{EmptySemester}', now(), now() + interval '3 hours', 'published');
             INSERT INTO teaching_assignments VALUES ('{Assignment}', '{Class}', '{subject}', '{Semester}', '{Staff}', 'active', 2);
             INSERT INTO timetable_versions VALUES ('{version}', '{Semester}', 'published');
-            INSERT INTO period_definitions VALUES ('{period}', 1, 'morning');
+            INSERT INTO period_definitions VALUES ('{period}', 1, 'morning', '{School}', '08:00');
             INSERT INTO timetable_slots VALUES ('{Slot}', '{period}', gen_random_uuid(), '{version}', '{Assignment}', {weekday});
             INSERT INTO substitutions VALUES ('{Substitute}', '{Slot}', DATE '{day}', '{Staff}', '{Other}', 'confirmed', NULL);
             INSERT INTO guardians VALUES ('{guardian}', '{School}', '{Parent}', 'Fixture parent');

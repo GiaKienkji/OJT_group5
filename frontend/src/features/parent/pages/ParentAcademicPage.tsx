@@ -46,22 +46,22 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
     return 'grades';
   });
   const [homeworkFilter, setHomeworkFilter] = useState<'all' | 'pending' | 'submitted'>('all');
-  const [remindedHwIds, setRemindedHwIds] = useState<Record<string, boolean>>(() => {
-    try {
-      const saved = localStorage.getItem('soms_parent_reminded_hw');
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('soms_parent_reminded_hw', JSON.stringify(remindedHwIds));
-    } catch {
-      // ignore
-    }
-  }, [remindedHwIds]);
+  const [homeworkItems, setHomeworkItems] = useState<Array<{
+    id: string;
+    title: string;
+    subject: string;
+    className: string;
+    teacher: string;
+    dueDate: string;
+    dueTime: string;
+    description: string;
+    status: 'pending' | 'submitted';
+    submittedAt?: string | null;
+    grade?: number | null;
+    teacherFeedback?: string | null;
+    isReminded: boolean;
+  }>>([]);
+  const [remindingId, setRemindingId] = useState<string | null>(null);
 
   // Filters state
   const [selectedYear, setSelectedYear] = useState('2025 – 2026');
@@ -95,14 +95,18 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
     setIsSendingReply(true);
     try {
       let targetTeacherId: string | undefined;
+      let targetTeacherName = replyTarget.teacherName;
+      let targetTeacherRole: string | undefined;
       try {
         const conversations = await parentApi.getTeacherConversations(selectedChild.studentId);
         const match = conversations.find(
           (t) =>
             t.teacherName.toLowerCase().includes(replyTarget.teacherName.toLowerCase()) ||
             (t.subject && t.subject.toLowerCase().includes(replyTarget.subjectName.toLowerCase()))
-        );
+        ) || conversations[0];
         targetTeacherId = match?.teacherId;
+        if (match?.teacherName) targetTeacherName = match.teacherName;
+        targetTeacherRole = match?.role;
       } catch {
         // fallback to default routing
       }
@@ -110,7 +114,9 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
       await parentApi.sendTeacherMessage(
         selectedChild.studentId,
         `[Trao đổi môn ${replyTarget.subjectName} - ${replyTarget.teacherName}] ${replyText.trim()}`,
-        targetTeacherId || 't1'
+        targetTeacherId || '',
+        targetTeacherName,
+        targetTeacherRole
       );
       setReplySuccess('Đã gửi phản hồi tới giáo viên thành công!');
       setReplyText('');
@@ -130,16 +136,18 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
     let isMounted = true;
     const fetchAcademicData = async () => {
       try {
-        const [grdData, ttData, exData] = await Promise.all([
+        const [grdData, ttData, exData, hwData] = await Promise.all([
           parentApi.getChildGrades(selectedChild.studentId, selectedSemester, selectedYear),
           parentApi.getChildTimetable(selectedChild.studentId),
-          parentApi.getChildExams(selectedChild.studentId)
+          parentApi.getChildExams(selectedChild.studentId),
+          parentApi.getChildHomework(selectedChild.studentId)
         ]);
 
         if (isMounted) {
           setGrades(grdData);
           setTimetable(ttData);
           setExams(exData);
+          setHomeworkItems(hwData);
         }
       } catch (err) {
         console.error('Lỗi khi tải dữ liệu học tập:', err);
@@ -900,7 +908,7 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 className="font-bold text-slate-900 text-base">Thời khóa biểu học tập chi tiết</h3>
-              <p className="text-xs text-slate-500">Lớp {selectedChild?.className} – Áp dụng từ 09/11/2026</p>
+              <p className="text-xs text-slate-500">Lớp {selectedChild?.className} – Năm học {selectedChild?.academicYear || selectedYear}</p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               {onNavigate && (
@@ -939,10 +947,12 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
                     <span>{dayTitles[w]}</span>
                     <span className="text-[10px] text-slate-400 font-normal">{dayItems.length} tiết</span>
                   </div>
-                  {dayItems.map((item) => (
-                    <div key={item.periodNo} className="bg-white p-2 rounded-lg border border-slate-100 shadow-2xs space-y-0.5">
+                  {dayItems.length === 0 ? (
+                    <div className="text-[11px] text-slate-400 py-3 text-center">Không có tiết</div>
+                  ) : dayItems.map((item) => (
+                    <div key={`${item.weekday}-${item.session || 'morning'}-${item.periodNo}-${item.startTime}`} className="bg-white p-2 rounded-lg border border-slate-100 shadow-2xs space-y-0.5">
                       <div className="flex justify-between text-[10px] text-slate-400">
-                        <span>{item.periodName}</span>
+                        <span>{item.periodName} ({item.session === 'afternoon' ? 'Chiều' : 'Sáng'})</span>
                         <span>{item.startTime}</span>
                       </div>
                       <div className="font-bold text-slate-900 text-xs truncate">{item.subjectName}</div>
@@ -1089,57 +1099,24 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
 
       {/* 8. TAB 5: BÀI TẬP VỀ NHÀ & TIẾN ĐỘ ÔN THI */}
       {activeTab === 'homework' && (() => {
-        const syncedAssignments = (() => {
-          try {
-            const raw = localStorage.getItem('soms_student_assignments_state');
-            if (!raw) return null;
-            const parsed = JSON.parse(raw);
-            if (!Array.isArray(parsed) || parsed.length === 0) return null;
-            return parsed.map((a: any) => ({
-              id: a.id,
-              subject: a.subjectName || 'Môn học',
-              teacher: a.teacherName || 'Giáo viên bộ môn',
-              title: a.title,
-              dueDate: a.deadline ? new Date(a.deadline).toLocaleDateString('vi-VN') : '—',
-              status: (a.isSubmitted ? 'submitted' : 'pending') as 'pending' | 'submitted',
-              grade: a.grade,
-              teacherFeedback: a.teacherFeedback
-            }));
-          } catch {
-            return null;
-          }
-        })();
-
-        const homeworkList = syncedAssignments || [
-          {
-            id: 'hw-1',
-            subject: subjectsList[0]?.subjectName || 'Toán học',
-            teacher: subjectsList[0]?.teacherName || 'Thầy Trần Quốc Huy',
-            title: 'Bài tập Chương 3: Đạo hàm và Ứng dụng tiếp tuyến',
-            dueDate: '12/12/2026',
-            status: 'pending' as const
-          },
-          {
-            id: 'hw-2',
-            subject: subjectsList[1]?.subjectName || 'Ngữ văn',
-            teacher: subjectsList[1]?.teacherName || 'Cô Lê Thị Mai',
-            title: 'Phân tích vẻ đẹp nhân vật Chí Phèo',
-            dueDate: '05/12/2026',
-            status: 'submitted' as const
-          },
-          {
-            id: 'hw-3',
-            subject: subjectsList[2]?.subjectName || 'Tiếng Anh',
-            teacher: subjectsList[2]?.teacherName || 'Cô Phạm Minh Thư',
-            title: 'Unit 5 Writing: Essay on Global Warming Solutions',
-            dueDate: '10/12/2026',
-            status: 'pending' as const
-          }
-        ];
-
-        const filteredHw = homeworkList.filter(
+        const filteredHw = homeworkItems.filter(
           (hw) => homeworkFilter === 'all' || hw.status === homeworkFilter
         );
+
+        const handleRemindHomework = async (hwId: string, title: string) => {
+          if (!selectedChild) return;
+          setRemindingId(hwId);
+          try {
+            await parentApi.remindChildHomework(selectedChild.studentId, hwId, title);
+            setHomeworkItems((prev) =>
+              prev.map((item) => (item.id === hwId ? { ...item, isReminded: true } : item))
+            );
+          } catch (err) {
+            console.error('Không thể gửi nhắc nhở bài tập:', err);
+          } finally {
+            setRemindingId(null);
+          }
+        };
 
         return (
           <div className="space-y-4">
@@ -1177,93 +1154,100 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
                 </div>
               </div>
 
-              <div className="space-y-3">
-                {filteredHw.map((hw) => {
-                  const isReminded = remindedHwIds[hw.id];
-                  return (
-                    <div
-                      key={hw.id}
-                      className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold">
-                            {hw.subject}
-                          </span>
-                          <span className="text-[11px] text-slate-500">
-                            Hạn nộp: <strong>{hw.dueDate}</strong> • GV: {hw.teacher}
-                          </span>
+              {filteredHw.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                  Hiện chưa có bài tập về nhà nào phù hợp cho lớp {selectedChild?.className || 'của học sinh'}.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {filteredHw.map((hw) => {
+                    const isReminded = hw.isReminded;
+                    return (
+                      <div
+                        key={hw.id}
+                        className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold">
+                              {hw.subject}
+                            </span>
+                            <span className="text-[11px] text-slate-500">
+                              Hạn nộp: <strong>{hw.dueDate}</strong> • GV: {hw.teacher}
+                            </span>
+                          </div>
+                          <div className="text-sm font-bold text-slate-900">{hw.title}</div>
+                          {hw.grade != null && (
+                            <div className="text-[11px] text-emerald-700 font-semibold">
+                              Điểm chấm: {hw.grade}/10 {hw.teacherFeedback ? `• ${hw.teacherFeedback}` : ''}
+                            </div>
+                          )}
                         </div>
-                        <div className="text-sm font-bold text-slate-900">{hw.title}</div>
-                      </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                            hw.status === 'submitted'
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : 'bg-amber-50 text-amber-700 border border-amber-200'
-                          }`}
-                        >
-                          {hw.status === 'submitted' ? '✓ Đã nộp bài' : 'Chưa nộp'}
-                        </span>
-
-                        {hw.status === 'pending' && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setRemindedHwIds((prev) => ({ ...prev, [hw.id]: true }))
-                            }
-                            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
-                              isReminded
-                                ? 'bg-emerald-100 text-emerald-700'
-                                : 'bg-blue-600 hover:bg-blue-700 text-white'
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                              hw.status === 'submitted'
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : 'bg-amber-50 text-amber-700 border border-amber-200'
                             }`}
                           >
-                            {isReminded ? 'Đã gửi nhắc nhở' : 'Nhắc con làm bài'}
-                          </button>
-                        )}
+                            {hw.status === 'submitted' ? '✓ Đã nộp bài' : 'Chưa nộp'}
+                          </span>
+
+                          {hw.status === 'pending' && (
+                            <button
+                              type="button"
+                              disabled={remindingId === hw.id}
+                              onClick={() => void handleRemindHomework(hw.id, hw.title)}
+                              className={`px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors disabled:opacity-50 ${
+                                isReminded
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : 'bg-blue-600 hover:bg-blue-700 text-white'
+                              }`}
+                            >
+                              {remindingId === hw.id ? 'Đang gửi...' : isReminded ? 'Đã gửi nhắc nhở' : 'Nhắc con làm bài'}
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            {/* Exam Study Progress */}
+            {/* Upcoming Exam Overview */}
             <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
               <div>
-                <h3 className="font-bold text-slate-900 text-base">Tiến độ ôn tập kỳ thi sắp tới</h3>
+                <h3 className="font-bold text-slate-900 text-base">Kế hoạch kỳ thi &amp; kiểm tra sắp tới</h3>
                 <p className="text-xs text-slate-500">
-                  Tổng hợp từ kế hoạch kiểm tra của lớp {selectedChild?.className}
+                  Tổng hợp từ lịch kiểm tra chính thức của lớp {selectedChild?.className}
                 </p>
               </div>
               {exams.length === 0 ? (
                 <div className="text-xs text-slate-400 py-4">Chưa có lịch thi sắp tới.</div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {exams.slice(0, 4).map((ex, idx) => {
-                    const progressPct = idx === 0 ? 75 : idx === 1 ? 50 : 40;
-                    return (
-                      <div key={ex.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-slate-900">
-                            {ex.subjectName} — {ex.examName}
-                          </span>
-                          <span className="font-extrabold text-blue-600">{progressPct}%</span>
-                        </div>
-                        <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-blue-600 rounded-full"
-                            style={{ width: `${progressPct}%` }}
-                          />
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          Ngày thi: <strong>{ex.examDate}</strong> • Phòng: <strong>{ex.roomName}</strong>
-                        </div>
+                  {exams.slice(0, 4).map((ex) => (
+                    <div key={ex.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+                      <div className="flex items-center justify-between text-xs gap-2">
+                        <span className="font-bold text-slate-900">
+                          {ex.subjectName} — {ex.examName}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                          ex.status === 'completed'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-blue-100 text-blue-700'
+                        }`}>
+                          {ex.status === 'completed' ? 'Đã thi' : 'Sắp tới'}
+                        </span>
                       </div>
-                    );
-                  })}
+                      <div className="text-[11px] text-slate-500">
+                        Ngày thi: <strong>{ex.examDate}</strong> • Giờ: <strong>{ex.startTime}</strong> • Phòng: <strong>{ex.roomName || 'Chưa xếp phòng'}</strong>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

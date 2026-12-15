@@ -1,3 +1,5 @@
+import { feeYears } from '../../shared/feeYears';
+import { StudentYearContext } from '../layouts/StudentLayout';
 import React, { useState, useEffect } from 'react';
 import {
   Wallet,
@@ -10,7 +12,6 @@ import {
   ChevronRight,
   Bell,
   CreditCard,
-  FileCheck2,
   Headphones,
   FileText,
   ChevronDown,
@@ -36,7 +37,6 @@ import {
   Download
 } from 'lucide-react';
 import { studentApi } from '../services/studentApi';
-import { useStudentProfile } from '../hooks/useStudentProfile';
 import { studentToast } from '../components/StudentFeedbackHost';
 import { CreatePaymentResponse, StudentFeeExemptionRequest, CreateFeeExemptionInput } from '../types/student.types';
 
@@ -45,6 +45,8 @@ interface FeeItemView {
   title: string;
   dueDate: string;
   amount: number;
+  paidAmount: number;
+  remainingAmount: number;
   originalAmount?: number;
   discountAmount?: number;
   discountReason?: string;
@@ -67,20 +69,18 @@ interface RelatedNotice {
 
 export const StudentFeesPage: React.FC = () => {
   // Dropdown filter states
-  const [academicYear, setAcademicYear] = useState<string>('2025 – 2026');
+  const years = feeYears(React.useContext(StudentYearContext));
+  const [chosenYear, setAcademicYear] = useState<string>();
+  const academicYear = chosenYear ?? years[0];
+  const requestId = React.useRef(0);
   const [semester, setSemester] = useState<string>('Học kỳ I');
   const [showYearDropdown, setShowYearDropdown] = useState<boolean>(false);
   const [showSemDropdown, setShowSemDropdown] = useState<boolean>(false);
 
   // Modals state
   const [selectedFeeForPayment, setSelectedFeeForPayment] = useState<FeeItemView | null>(null);
-  const [selectedFeeForReceipt, setSelectedFeeForReceipt] = useState<FeeItemView | null>(null);
-  const { profile: studentProfile } = useStudentProfile();
-  const receiptStudentName = studentProfile?.fullName || 'Học sinh';
-  const receiptStudentMeta = `${studentProfile?.studentCode || '—'}${studentProfile?.className ? ` – Lớp ${studentProfile.className}` : ''}`;
   const [selectedNotice, setSelectedNotice] = useState<RelatedNotice | null>(null);
   const [showPaymentGuideModal, setShowPaymentGuideModal] = useState<boolean>(false);
-  const [showReceiptTemplateModal, setShowReceiptTemplateModal] = useState<boolean>(false);
   const [showContactAccountantModal, setShowContactAccountantModal] = useState<boolean>(false);
   const [showExemptionModal, setShowExemptionModal] = useState<boolean>(false);
   const [showVideoGuideModal, setShowVideoGuideModal] = useState<boolean>(false);
@@ -101,8 +101,8 @@ export const StudentFeesPage: React.FC = () => {
     policyType: 'mien_100',
     policyTypeName: 'Miễn 100% học phí (Con liệt sĩ, con thương binh nặng, khuyết tật)',
     discountPercentage: 100,
-    academicYear: '2025 – 2026',
-    semester: 'Học kỳ I',
+    academicYear,
+    semester,
     categoryCode: 'HOC_PHI',
     reason: '',
     attachmentFileName: '',
@@ -121,55 +121,23 @@ export const StudentFeesPage: React.FC = () => {
   const [qrViewMode, setQrViewMode] = useState<'qr_only' | 'card'>('qr_only');
 
   // Fee items dataset according to academic year & semester
-  const [feeItems, setFeeItems] = useState<FeeItemView[]>([
-    {
-      id: 'fee-01',
-      title: 'Bảo hiểm y tế',
-      dueDate: '15/10/2025',
-      amount: 850000,
-      amountFormatted: '850.000đ',
-      status: 'paid',
-      statusText: 'Đã thanh toán',
-      category: 'insurance',
-      receiptCode: 'BL-2025-10-8542',
-      paidAt: '14/10/2025 – 09:30',
-      description: 'Bảo hiểm y tế học sinh bắt buộc 12 tháng năm học 2025 – 2026 theo quy định của BHXH Việt Nam.'
-    },
-    {
-      id: 'fee-02',
-      title: 'Khoản dịch vụ theo quy định',
-      dueDate: '20/11/2025',
-      amount: 350000,
-      amountFormatted: '350.000đ',
-      status: 'unpaid',
-      statusText: 'Chưa thanh toán',
-      category: 'service',
-      description: 'Học phẩm kiểm tra định kỳ, ứng dụng sổ liên lạc điện tử SOMS và vệ sinh môi trường học đường HKI.'
-    },
-    {
-      id: 'fee-03',
-      title: 'Hoạt động trải nghiệm, hướng nghiệp',
-      dueDate: '30/11/2025',
-      amount: 200000,
-      amountFormatted: '200.000đ',
-      status: 'pending',
-      statusText: 'Chưa đến hạn',
-      category: 'activity',
-      description: 'Kinh phí tổ chức chương trình trải nghiệm thực tế và tư vấn hướng nghiệp Khối 11 tại Trung tâm Khởi nghiệp.'
-    }
-  ]);
+  const [feeItems, setFeeItems] = useState<FeeItemView[]>([]);
 
   // Helper to load or refresh fees from backend database (with minimum 320ms smooth skeleton)
   const reloadFees = () => {
     setIsLoadingFees(true);
+    const id = ++requestId.current;
     const start = Date.now();
     studentApi.getFees(academicYear, semester).then((res) => {
-      if (res && res.feeItems && res.feeItems.length > 0) {
+      if (id !== requestId.current) return;
+      if (res?.feeItems) {
         const mapped: FeeItemView[] = res.feeItems.map((item) => ({
           id: item.id,
           title: item.title,
           dueDate: item.dueDateFormatted || (item.dueDate ? new Date(item.dueDate).toLocaleDateString('vi-VN') : ''),
           amount: item.finalAmount ?? item.amount,
+          paidAmount: item.paidAmount ?? 0,
+          remainingAmount: item.remainingAmount ?? 0,
           originalAmount: item.amount,
           discountAmount: item.discount ?? 0,
           discountReason: item.discountReason,
@@ -183,10 +151,14 @@ export const StudentFeesPage: React.FC = () => {
         }));
         setFeeItems(mapped);
       }
-    }).catch(() => {}).finally(() => {
+    }).catch(() => {
+      if (id !== requestId.current) return;
+      setFeeItems([]);
+      studentToast("Không tải được khoản thu. Vui lòng thử lại.", "error");
+    }).finally(() => {
       const elapsed = Date.now() - start;
       const remaining = Math.max(0, 320 - elapsed);
-      setTimeout(() => setIsLoadingFees(false), remaining);
+      setTimeout(() => { if (id === requestId.current) setIsLoadingFees(false); }, remaining);
     });
   };
 
@@ -222,7 +194,11 @@ export const StudentFeesPage: React.FC = () => {
           }, 2500);
         }
       }).catch(() => {
-        if (!isCancelled) setIsCreatingPayment(false);
+        if (!isCancelled) {
+          setIsCreatingPayment(false);
+          setSelectedFeeForPayment(null);
+          studentToast('Không tạo được phiên thanh toán. Vui lòng tải lại khoản thu và thử lại.', 'error');
+        }
       });
     } else {
       setPaymentSession(null);
@@ -238,107 +214,20 @@ export const StudentFeesPage: React.FC = () => {
   const handleYearChange = (year: string) => {
     setAcademicYear(year);
     setShowYearDropdown(false);
-    updateDataset(year, semester);
   };
 
   const handleSemesterChange = (sem: string) => {
     setSemester(sem);
     setShowSemDropdown(false);
-    updateDataset(academicYear, sem);
   };
 
-  const updateDataset = (yr: string, sem: string) => {
-    if (yr === '2025 – 2026' && sem === 'Học kỳ I') {
-      setFeeItems([
-        {
-          id: 'fee-01',
-          title: 'Bảo hiểm y tế',
-          dueDate: '15/10/2025',
-          amount: 850000,
-          amountFormatted: '850.000đ',
-          status: 'paid',
-          statusText: 'Đã thanh toán',
-          category: 'insurance',
-          receiptCode: 'BL-2025-10-8542',
-          paidAt: '14/10/2025 – 09:30',
-          description: 'Bảo hiểm y tế học sinh bắt buộc 12 tháng năm học 2025 – 2026 theo quy định của BHXH Việt Nam.'
-        },
-        {
-          id: 'fee-02',
-          title: 'Khoản dịch vụ theo quy định',
-          dueDate: '20/11/2025',
-          amount: 350000,
-          amountFormatted: '350.000đ',
-          status: 'unpaid',
-          statusText: 'Chưa thanh toán',
-          category: 'service',
-          description: 'Học phẩm kiểm tra định kỳ, ứng dụng sổ liên lạc điện tử SOMS và vệ sinh môi trường học đường HKI.'
-        },
-        {
-          id: 'fee-03',
-          title: 'Hoạt động trải nghiệm, hướng nghiệp',
-          dueDate: '30/11/2025',
-          amount: 200000,
-          amountFormatted: '200.000đ',
-          status: 'pending',
-          statusText: 'Chưa đến hạn',
-          category: 'activity',
-          description: 'Kinh phí tổ chức chương trình trải nghiệm thực tế và tư vấn hướng nghiệp Khối 11 tại Trung tâm Khởi nghiệp.'
-        }
-      ]);
-    } else if (yr === '2025 – 2026' && sem === 'Học kỳ II') {
-      setFeeItems([
-        {
-          id: 'fee-04',
-          title: 'Học phí chính khóa HKII',
-          dueDate: '15/02/2026',
-          amount: 1800000,
-          amountFormatted: '1.800.000đ',
-          status: 'unpaid',
-          statusText: 'Chưa thanh toán',
-          category: 'tuition',
-          description: 'Học phí chính khóa học kỳ II năm học 2025 – 2026 khối THPT công lập.'
-        },
-        {
-          id: 'fee-05',
-          title: 'Học phẩm chuyên đề HKII',
-          dueDate: '25/02/2026',
-          amount: 250000,
-          amountFormatted: '250.000đ',
-          status: 'pending',
-          statusText: 'Chưa đến hạn',
-          category: 'service',
-          description: 'Tài liệu học tập và học cụ chuyên đề nâng cao học kỳ II.'
-        }
-      ]);
-    } else {
-      // 2024 - 2025 (Completed)
-      setFeeItems([
-        {
-          id: 'fee-10',
-          title: 'Học phí toàn phần năm học 2024 – 2025',
-          dueDate: '15/10/2024',
-          amount: 2450000,
-          amountFormatted: '2.450.000đ',
-          status: 'paid',
-          statusText: 'Đã thanh toán',
-          category: 'tuition',
-          receiptCode: 'BL-2024-09-1123',
-          paidAt: '12/10/2024 – 14:15',
-          description: 'Toàn bộ các khoản học phí và dịch vụ lớp 10 năm học 2024 – 2025.'
-        }
-      ]);
-    }
-  };
-
-  // KPI Calculations
   const totalPayable = feeItems.reduce((acc, curr) => acc + curr.amount, 0);
-  const totalPaid = feeItems.filter(f => f.status === 'paid').reduce((acc, curr) => acc + curr.amount, 0);
-  const remainingBalance = feeItems.filter(f => f.status !== 'paid').reduce((acc, curr) => acc + curr.amount, 0);
-  const dueNowBalance = feeItems.filter(f => f.status === 'unpaid').reduce((acc, curr) => acc + curr.amount, 0);
+  const totalPaid = feeItems.reduce((acc, curr) => acc + curr.paidAmount, 0);
+  const remainingBalance = feeItems.reduce((acc, curr) => acc + curr.remainingAmount, 0);
+  const dueNowBalance = feeItems.filter(f => f.status === 'unpaid').reduce((acc, curr) => acc + curr.remainingAmount, 0);
   const completionPct = totalPayable > 0 ? Math.min(100, Math.round((totalPaid / totalPayable) * 100)) : 100;
   const firstUnpaidFee = feeItems.find(f => f.status === 'unpaid');
-  const paidFees = feeItems.filter(f => f.status === 'paid');
+  const paidFees = feeItems.filter(f => f.paidAmount > 0);
   const filteredFeeItems = feeItems.filter(f => {
     if (statusFilter === 'unpaid') return f.status !== 'paid';
     if (statusFilter === 'paid') return f.status === 'paid';
@@ -355,31 +244,19 @@ export const StudentFeesPage: React.FC = () => {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  // Confirm payment: if PayOS real mode -> verify real bank transaction status; else fallback simulation
   const handleConfirmPayment = async (_feeId: string) => {
     if (!paymentSession) return;
     setIsConfirmingPayment(true);
     try {
-      if (paymentSession.provider === 'payos') {
-        const st = await studentApi.getPaymentStatus(paymentSession.transactionId);
-        if (st.status === 'completed') {
-          setSelectedFeeForPayment(null);
-          setPaymentSession(null);
-          setPaymentSuccessAlert(`Thanh toán PayOS thành công! Biên lai ${st.receiptCode || ''} đã được phát hành.`);
-          reloadFees();
-          setTimeout(() => setPaymentSuccessAlert(null), 6000);
-        } else {
-          setPaymentSuccessAlert('Chưa ghi nhận tiền vào từ PayOS/Ngân hàng. Vui lòng quét mã QR chuyển đúng số tiền & nội dung rồi thử lại sau 3–5 giây.');
-          setTimeout(() => setPaymentSuccessAlert(null), 5000);
-        }
-        return;
+      const status = await studentApi.getPaymentStatus(paymentSession.transactionId);
+      if (status.status === 'completed') {
+        setSelectedFeeForPayment(null);
+        setPaymentSession(null);
+        setPaymentSuccessAlert("Đã ghi nhận thanh toán.");
+        reloadFees();
+      } else {
+        studentToast(status.statusTextVi || "Chưa có xác nhận thanh toán từ ngân hàng.", "error");
       }
-
-      await studentApi.simulateConfirmPayment(paymentSession.transactionId);
-      setSelectedFeeForPayment(null);
-      setPaymentSession(null);
-      setPaymentSuccessAlert('Đã ghi nhận thanh toán thành công! Biên lai điện tử đã được phát hành.');
-      reloadFees();
       setTimeout(() => setPaymentSuccessAlert(null), 5000);
     } catch (err: any) {
       setPaymentSuccessAlert(err?.message || 'Không thể kiểm tra trạng thái giao dịch lúc này. Vui lòng thử lại sau vài giây.');
@@ -395,34 +272,8 @@ export const StudentFeesPage: React.FC = () => {
       const list = await studentApi.getFeeExemptions();
       setExemptionRequests(list || []);
     } catch {
-      // Fallback
-      setExemptionRequests([
-        {
-          id: '40000000-0000-0000-0000-000000000001',
-          studentId: '11111111-1111-1111-1111-111111111111',
-          studentName: 'Nguyễn Minh Anh',
-          studentCode: 'HS230145',
-          className: '11A1',
-          academicYear: '2025 – 2026',
-          semester: 'Học kỳ I',
-          categoryCode: 'HOC_PHI',
-          policyType: 'mien_100',
-          policyTypeName: 'Miễn 100% học phí (Con liệt sĩ, con thương binh nặng, khuyết tật)',
-          discountPercentage: 100,
-          reason: 'Đối tượng chính sách con thương binh 1/4 theo Khoản 1 Điều 15 Nghị định 81/2021/NĐ-CP.',
-          attachmentUrl: 'https://soms.edu.vn/storage/exemptions/HS230145_minh_chung.pdf',
-          attachmentFileName: 'Giay_xac_nhan_con_thuong_binh_2025.pdf',
-          status: 'approved',
-          statusTextVi: 'Đã phê duyệt miễn giảm 100%',
-          reviewedBy: 'Nguyễn Văn Tuấn (Kế toán trưởng)',
-          reviewedAtFormatted: '10/09/2025 – 08:30',
-          reviewNotes: 'Hồ sơ đầy đủ thẻ thương binh và giấy xác nhận phòng LĐ-TB&XH quận Cầu Giấy. Chấp thuận miễn giảm 100% học phí chính khóa.',
-          approvedDiscountAmount: 1500000,
-          approvedDiscountAmountFormatted: '1.500.000đ',
-          createdAt: new Date().toISOString(),
-          createdAtFormatted: '05/09/2025 – 14:00'
-        }
-      ]);
+      setExemptionRequests([]);
+      studentToast("Không tải được hồ sơ miễn giảm.", "error");
     } finally {
       setIsLoadingExemptions(false);
     }
@@ -466,7 +317,7 @@ export const StudentFeesPage: React.FC = () => {
     }
     setIsSubmittingExemption(true);
     try {
-      await studentApi.createFeeExemption(exemptionFormData);
+      await studentApi.createFeeExemption({ ...exemptionFormData, academicYear, semester });
       setShowNewExemptionForm(false);
       setExemptionFormData(prev => ({
         ...prev,
@@ -484,10 +335,13 @@ export const StudentFeesPage: React.FC = () => {
     }
   };
 
-  const handlePrintReceipt = (receiptCode?: string) => {
-    const code = receiptCode || selectedFeeForReceipt?.receiptCode || 'BL-2025-10-8542';
-    const printUrl = `/api/student/fees/receipts/${encodeURIComponent(code)}/print`;
-    window.open(printUrl, '_blank', 'width=920,height=960,scrollbars=yes,status=no,toolbar=no');
+  const handlePrintReceipt = async (code?: string) => {
+    if (!code) return;
+    try {
+      await studentApi.openReceiptPrint(code);
+    } catch {
+      studentToast("Không mở được biên nhận.", "error");
+    }
   };
 
   return (
@@ -601,30 +455,17 @@ export const StudentFeesPage: React.FC = () => {
 
           {showYearDropdown && (
             <div className="absolute left-0 top-full mt-1.5 w-60 bg-white rounded-xl shadow-lg border border-slate-200/90 p-1.5 z-30 animate-in fade-in zoom-in-95 duration-100">
-              <button
-                type="button"
-                onClick={() => handleYearChange('2025 – 2026')}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-left ${academicYear === '2025 – 2026' ? 'bg-blue-50 text-blue-600 font-bold' : 'text-slate-700 hover:bg-slate-50'}`}
-              >
-                <span>Năm học 2025 – 2026 (Khối 11)</span>
-                {academicYear === '2025 – 2026' && <Check className="w-3.5 h-3.5 text-blue-600" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleYearChange('2024 – 2025')}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-left ${academicYear === '2024 – 2025' ? 'bg-blue-50 text-blue-600 font-bold' : 'text-slate-700 hover:bg-slate-50'}`}
-              >
-                <span>Năm học 2024 – 2025 (Khối 10)</span>
-                {academicYear === '2024 – 2025' && <Check className="w-3.5 h-3.5 text-blue-600" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleYearChange('2026 – 2027')}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-left ${academicYear === '2026 – 2027' ? 'bg-blue-50 text-blue-600 font-bold' : 'text-slate-700 hover:bg-slate-50'}`}
-              >
-                <span>Năm học 2026 – 2027 (Khối 12)</span>
-                {academicYear === '2026 – 2027' && <Check className="w-3.5 h-3.5 text-blue-600" />}
-              </button>
+              {years.map(year => (
+                <button
+                  key={year}
+                  type="button"
+                  onClick={() => handleYearChange(year)}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-left ${academicYear === year ? 'bg-blue-50 text-blue-600 font-bold' : 'text-slate-700 hover:bg-slate-50'}`}
+                >
+                  <span>Năm học {year}</span>
+                  {academicYear === year && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -752,17 +593,9 @@ export const StudentFeesPage: React.FC = () => {
               <div className="flex items-center gap-1.5 min-w-0">
                 <Landmark className="w-3.5 h-3.5 text-[#0B4F8A] shrink-0" />
                 <span>
-                  Tài khoản thụ hưởng chính thức: <strong className="text-slate-900">Trường THPT Chuyên “Học Lại”</strong> • Vietcombank <strong className="font-mono text-slate-900">1029384756</strong> • MST: <strong>010048293</strong>
+                  Xem tài khoản thụ hưởng và nội dung chuyển khoản trong phiên thanh toán của từng khoản thu.
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => handleCopy('1029384756', 'school_stk')}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-bold text-[11px] flex items-center gap-1 cursor-pointer shrink-0"
-              >
-                {copiedField === 'school_stk' ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                <span>{copiedField === 'school_stk' ? 'Đã chép STK' : 'Sao chép STK'}</span>
-              </button>
             </div>
           </div>
 
@@ -772,7 +605,7 @@ export const StudentFeesPage: React.FC = () => {
               <div className="flex items-center gap-2.5 text-xs text-amber-900">
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
                 <span>
-                  Bạn có khoản <strong>{firstUnpaidFee.title}</strong> ({firstUnpaidFee.amountFormatted}) cần hoàn tất trước ngày <strong>{firstUnpaidFee.dueDate}</strong>.
+                  Bạn có khoản <strong>{firstUnpaidFee.title}</strong> (còn {formatVND(firstUnpaidFee.remainingAmount)}) cần hoàn tất trước ngày <strong>{firstUnpaidFee.dueDate}</strong>.
                 </span>
               </div>
               <button
@@ -872,8 +705,9 @@ export const StudentFeesPage: React.FC = () => {
                       key={fee.id}
                       style={{ animationDelay: `${idx * 90}ms` }}
                       onClick={() => {
+                        if (isPaid && !fee.receiptCode) return;
                         if (isPaid) {
-                          setSelectedFeeForReceipt(fee);
+                          void handlePrintReceipt(fee.receiptCode);
                         } else {
                           setSelectedFeeForPayment(fee);
                         }
@@ -935,16 +769,18 @@ export const StudentFeesPage: React.FC = () => {
                             </div>
                           )}
                           <div className="text-sm sm:text-base font-black text-slate-900 tracking-tight">
-                            {fee.amountFormatted}
+                            {fee.paidAmount > 0 && !isPaid ? 'Còn ' + formatVND(fee.remainingAmount) : fee.amountFormatted}
                           </div>
                         </div>
 
-                        {isPaid ? (
+                        {isPaid && !fee.receiptCode ? (
+                          <span className="text-emerald-700 text-xs">{fee.statusText}</span>
+                        ) : isPaid ? (
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setSelectedFeeForReceipt(fee);
+                              void handlePrintReceipt(fee.receiptCode);
                             }}
                             className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 flex items-center gap-1.5 cursor-pointer"
                           >
@@ -986,14 +822,15 @@ export const StudentFeesPage: React.FC = () => {
                       <div>
                         <div className="font-bold text-slate-900">{fee.title}</div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
-                          Mã biên lai: <strong className="font-mono text-slate-700">{fee.receiptCode || 'BL-2025-10-8542'}</strong> &bull; Thanh toán lúc: {fee.paidAt || '14/10/2025'}
+                          {fee.receiptCode ? `Biên nhận ${fee.receiptCode} · ${fee.paidAt || ''}` : fee.statusText}
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="font-black text-emerald-600 text-sm">{fee.amountFormatted}</span>
+                        <span className="font-black text-emerald-600 text-sm">{formatVND(fee.paidAmount)}</span>
                         <button
                           type="button"
-                          onClick={() => handlePrintReceipt(fee.receiptCode)}
+                          disabled={!fee.receiptCode}
+                          onClick={() => void handlePrintReceipt(fee.receiptCode)}
                           className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer"
                         >
                           <Printer className="w-3.5 h-3.5" />
@@ -1038,13 +875,13 @@ export const StudentFeesPage: React.FC = () => {
               <div className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-blue-600 text-white font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
                 <div className="text-slate-600">
-                  Mở App Ngân hàng quét QR, kiểm tra đúng tên <strong className="text-slate-800">TRƯỜNG THPT CHUYÊN “HỌC LẠI”</strong> và giữ nguyên nội dung <span className="font-mono font-bold text-blue-700">SOMS...</span>
+                  Mở App Ngân hàng quét QR, đối chiếu với tài khoản thụ hưởng trong phiên thanh toán và giữ nguyên nội dung <span className="font-mono font-bold text-blue-700">SOMS...</span>
                 </div>
               </div>
               <div className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-600 text-white font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">3</span>
                 <div className="text-slate-600">
-                  Hệ thống tự động gạch nợ sau 1–5 giây và phát hành <strong className="text-slate-800">Biên lai điện tử</strong>.
+                  Sau khi ngân hàng xác nhận, hệ thống ghi nhận và phát hành <strong className="text-slate-800">Biên lai điện tử</strong>.
                 </div>
               </div>
             </div>
@@ -1155,19 +992,7 @@ export const StudentFeesPage: React.FC = () => {
 
             <div className="pt-2 border-t border-slate-100 space-y-1.5">
               {/* Xem mẫu biên nhận */}
-              <button
-                type="button"
-                onClick={() => setShowReceiptTemplateModal(true)}
-                className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 transition-all text-left group cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5">
-                  <FileCheck2 className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span className="text-xs font-bold text-slate-700 group-hover:text-blue-600">
-                    Xem mẫu biên nhận điện tử
-                  </span>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-blue-600" />
-              </button>
+
 
               {/* Hồ sơ miễn giảm chính sách (NĐ 81) */}
               <button
@@ -1230,7 +1055,7 @@ export const StudentFeesPage: React.FC = () => {
             <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-100 mb-5 flex items-center justify-between">
               <div>
                 <div className="text-[11px] font-bold text-blue-600 uppercase tracking-wider">Số tiền cần thanh toán</div>
-                <div className="text-2xl font-black text-[#1877F2] mt-0.5">{selectedFeeForPayment.amountFormatted}</div>
+                <div className="text-2xl font-black text-[#1877F2] mt-0.5">{formatVND(paymentSession?.amount ?? selectedFeeForPayment.remainingAmount)}</div>
               </div>
               <div className="text-right">
                 <div className="text-[11px] text-slate-500 font-medium">Hạn thanh toán</div>
@@ -1445,7 +1270,7 @@ export const StudentFeesPage: React.FC = () => {
                 ) : (
                   <>
                     <Check className="w-4 h-4" />
-                    <span>{paymentSession?.provider === 'payos' ? 'Kiểm tra giao dịch ngay' : 'Tôi đã chuyển khoản xong'}</span>
+                    <span>{'Kiểm tra giao dịch'}</span>
                   </>
                 )}
               </button>
@@ -1457,94 +1282,6 @@ export const StudentFeesPage: React.FC = () => {
       {/* ========================================================================= */}
       {/* MODAL 2: XEM BIÊN LAI ĐIỆN TỬ (ĐÃ THANH TOÁN) */}
       {/* ========================================================================= */}
-      {selectedFeeForReceipt && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 relative">
-            <button
-              onClick={() => setSelectedFeeForReceipt(null)}
-              className="absolute top-5 right-5 p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            {/* Receipt Header */}
-            <div className="text-center border-b border-slate-100 pb-4 mb-4">
-              <div className="text-xs font-bold text-slate-400 uppercase tracking-widest">SỞ GIÁO DỤC VÀ ĐÀO TẠO HÀ NỘI</div>
-              <div className="text-sm font-black text-slate-900 uppercase">TRƯỜNG THPT CHUYÊN “HỌC LẠI”</div>
-              <div className="text-xs text-slate-500 mt-0.5">Mã định danh: 010048293 • Cổng SOMS Pay</div>
-              <div className="inline-block mt-3 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 font-black text-xs border border-emerald-200">
-                BIÊN LAI THU TIỀN ĐIỆN TỬ
-              </div>
-            </div>
-
-            {/* Receipt Info */}
-            <div className="space-y-2.5 text-xs text-slate-700 mb-5">
-              <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                <span className="text-slate-400">Số biên nhận:</span>
-                <span className="font-mono font-bold text-slate-900">{selectedFeeForReceipt.receiptCode || 'BL-2025-10-8542'}</span>
-              </div>
-              <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                <span className="text-slate-400">Họ và tên học sinh:</span>
-                <span className="font-bold text-slate-900">{receiptStudentName}</span>
-              </div>
-              <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                <span className="text-slate-400">Mã số học sinh / Lớp:</span>
-                <span className="font-mono font-bold text-slate-900">{receiptStudentMeta}</span>
-              </div>
-              <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                <span className="text-slate-400">Khoản thu:</span>
-                <span className="font-bold text-slate-900">{selectedFeeForReceipt.title}</span>
-              </div>
-              <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                <span className="text-slate-400">Thời gian thu tiền:</span>
-                <span className="font-medium text-slate-800">{selectedFeeForReceipt.paidAt || '14/10/2025 – 09:30'}</span>
-              </div>
-              <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                <span className="text-slate-400">Hình thức thanh toán:</span>
-                <span className="font-medium text-slate-800">Chuyển khoản QR Napas 24/7 (Vietcombank)</span>
-              </div>
-              <div className="flex items-center justify-between py-2 pt-3 bg-slate-50 px-3 rounded-xl">
-                <span className="font-bold text-slate-900 text-sm">Tổng tiền đã nộp:</span>
-                <span className="font-black text-emerald-600 text-lg">{selectedFeeForReceipt.amountFormatted}</span>
-              </div>
-            </div>
-
-            {/* Stamp Stamp */}
-            <div className="p-3 bg-emerald-50/60 border border-emerald-100 rounded-xl flex items-center justify-between text-xs text-emerald-800 mb-5">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                <div>
-                  <div className="font-bold">ĐÃ XÁC THỰC KÝ ĐIỆN TỬ</div>
-                  <div className="text-[10px] text-emerald-600">Phòng Kế toán – Trường THPT Chuyên “Học Lại”</div>
-                </div>
-              </div>
-              <div className="text-right text-[10px] text-slate-400">
-                Giá trị pháp lý theo Nghị định 123/2020/NĐ-CP
-              </div>
-            </div>
-
-            {/* Actions */}
-            <div className="flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setSelectedFeeForReceipt(null)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors"
-              >
-                Đóng
-              </button>
-              <button
-                type="button"
-                onClick={() => handlePrintReceipt(selectedFeeForReceipt.receiptCode)}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Mở bản in chuẩn TT78 (PDF)</span>
-                <ExternalLink className="w-3 h-3 ml-0.5 opacity-80" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ========================================================================= */}
       {/* MODAL 3: XEM CHI TIẾT THÔNG BÁO LIÊN QUAN */}
@@ -1657,68 +1394,6 @@ export const StudentFeesPage: React.FC = () => {
       {/* ========================================================================= */}
       {/* MODAL 5: XEM MẪU BIÊN NHẬN */}
       {/* ========================================================================= */}
-      {showReceiptTemplateModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 relative">
-            <button
-              onClick={() => setShowReceiptTemplateModal(false)}
-              className="absolute top-5 right-5 p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                <FileCheck2 className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-black text-slate-900">Mẫu biên nhận thu tiền điện tử</h3>
-                <p className="text-xs text-slate-500">Mẫu chuẩn theo Thông tư 78 của Bộ Tài chính</p>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 text-xs space-y-2 mb-5">
-              <div className="text-center font-bold text-slate-800 pb-2 border-b border-slate-200">
-                PHIẾU THU TIỀN ĐIỆN TỬ (MẪU MINH HỌA)
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Đơn vị phát hành:</span>
-                <span className="font-bold text-slate-900">THPT Chuyên “Học Lại”</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Ký hiệu mẫu:</span>
-                <span className="font-mono font-bold text-slate-900">01GTTT0/001</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Xác thực:</span>
-                <span className="font-bold text-emerald-600">Chữ ký số tập trung CKS VNPT</span>
-              </div>
-              <p className="text-[11px] text-slate-400 pt-2 border-t border-slate-200">
-                Sau khi thanh toán thành công qua ngân hàng hoặc cổng SOMS Pay, hệ thống tự động sinh biên lai có mã tra cứu và gửi về email học sinh / phụ huynh trong 24 giờ.
-              </p>
-            </div>
-
-            <div className="flex justify-between items-center">
-              <button
-                type="button"
-                onClick={() => handlePrintReceipt('BL-2025-10-8542')}
-                className="px-4 py-2 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Xem bản in mẫu chuẩn TT78 (PDF)</span>
-                <ExternalLink className="w-3 h-3 ml-0.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowReceiptTemplateModal(false)}
-                className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                Đóng
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ========================================================================= */}
       {/* MODAL 6: LIÊN HỆ PHÒNG KẾ TOÁN */}
@@ -1905,7 +1580,7 @@ export const StudentFeesPage: React.FC = () => {
                         <input
                           type="text"
                           readOnly
-                          value={`${exemptionFormData.academicYear} – ${exemptionFormData.semester}`}
+                          value={`${academicYear} – ${semester}`}
                           className="w-full bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-700 font-medium"
                         />
                       </div>
@@ -2003,11 +1678,11 @@ export const StudentFeesPage: React.FC = () => {
                           <div className="font-bold text-slate-900 text-xs flex items-center gap-2">
                             <span>{req.policyTypeName}</span>
                             <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold text-[10px]">
-                              {req.discountPercentage}%
+                              {req.policyType === 'gia_han' ? 'Gia hạn' : `${req.discountPercentage}%`}
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500 mt-0.5">
-                            {req.academicYear} &bull; {req.semester} &bull; Nộp ngày: {req.createdAtFormatted || '05/09/2025'}
+                            {req.academicYear} &bull; {req.semester} &bull; Nộp ngày: {req.createdAtFormatted || '—'}
                           </div>
                         </div>
 
@@ -2061,10 +1736,10 @@ export const StudentFeesPage: React.FC = () => {
                       {req.reviewedBy && (
                         <div className="text-[11px] text-emerald-700 bg-emerald-50/60 p-2 rounded-xl flex items-center justify-between">
                           <span>
-                            Duyệt bởi: <strong>{req.reviewedBy}</strong> ({req.reviewedAtFormatted || '10/09/2025'})
+                            Duyệt bởi: <strong>{req.reviewedBy}</strong> ({req.reviewedAtFormatted || '—'})
                           </span>
                           <span className="font-bold">
-                            Đã giảm trừ: {req.approvedDiscountAmountFormatted || '1.500.000đ'}
+                            {req.status === 'approved' && req.policyType !== 'gia_han' ? `Đã giảm trừ: ${req.approvedDiscountAmountFormatted || '0đ'}` : req.statusTextVi}
                           </span>
                         </div>
                       )}
@@ -2124,7 +1799,7 @@ export const StudentFeesPage: React.FC = () => {
                   Quy trình 3 bước quét mã VietQR tự động gạch nợ (1:45)
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  1. Chọn khoản thu &rarr; 2. Quét mã QR bằng App Ngân hàng (kiểm tra tên chủ TK: TRUONG THPT CHUYEN HOC LAI) &rarr; 3. Hệ thống tự động gạch nợ &amp; xuất biên lai điện tử.
+                  1. Chọn khoản thu &rarr; 2. Quét mã QR bằng App Ngân hàng (kiểm tra tên chủ TK: thông tin hiển thị trong phiên thanh toán) &rarr; 3. Hệ thống tự động gạch nợ &amp; xuất biên lai điện tử.
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1">

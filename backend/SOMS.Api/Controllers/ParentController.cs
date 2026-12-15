@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.Json;
@@ -325,7 +325,7 @@ public partial class ParentController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+        if (!await CanViewChildFinanceAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem học phí của học sinh này." });
 
         var fees = await _parentPortalService.GetChildFeesAsync(userId, studentId, academicYear, semester, cancellationToken);
@@ -337,17 +337,25 @@ public partial class ParentController : ControllerBase
     /// Xuất bản in biên lai điện tử chuẩn Thông tư 78/2021/TT-BTC cho phụ huynh.
     /// </summary>
     [HttpGet("children/{studentId:guid}/fees/receipts/{receiptCode}/print")]
-    [AllowAnonymous]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> PrintChildReceipt(
         Guid studentId,
         string receiptCode,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
-        var html = await _parentPortalService.GenerateChildReceiptPrintHtmlAsync(userId, studentId, receiptCode, cancellationToken);
-        return Content(html, "text/html; charset=utf-8");
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (!await CanViewChildFinanceAsync(userId, studentId, cancellationToken)) return Forbid();
+        try
+        {
+            var html = await _parentPortalService.GenerateChildReceiptPrintHtmlAsync(userId, studentId, receiptCode, cancellationToken);
+            return Content(html, "text/html; charset=utf-8");
+        }
+        catch (KeyNotFoundException) { return NotFound(); }
     }
+
+    private async Task<bool> CanViewChildFinanceAsync(Guid userId, Guid studentId, CancellationToken ct) =>
+        (await _parentPortalService.GetLinkedChildrenAsync(userId, ct)).Any(c => c.StudentId == studentId && c.CanViewFinance);
 
     private async Task<bool> IsChildLinkedToParentAsync(Guid parentUserId, Guid studentId, CancellationToken ct)
     {
@@ -369,13 +377,19 @@ public partial class ParentController : ControllerBase
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
         if (request == null) return BadRequest(new { message = "Dữ liệu yêu cầu thanh toán không hợp lệ." });
-        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+        if (!await CanViewChildFinanceAsync(userId, studentId, cancellationToken))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền tạo thanh toán cho học sinh này." });
         }
 
-        var response = await _studentPortalService.CreatePaymentAsync(studentId, request, cancellationToken);
-        return Ok(response);
+        try
+        {
+            var response = await _studentPortalService.CreatePaymentAsync(studentId, request, cancellationToken, payerId: userId);
+            return Ok(response);
+        }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return Conflict(new { message = ex.Message }); }
     }
 
     /// <summary>
@@ -392,7 +406,7 @@ public partial class ParentController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+        if (!await CanViewChildFinanceAsync(userId, studentId, cancellationToken))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem giao dịch của học sinh này." });
         }
@@ -419,6 +433,8 @@ public partial class ParentController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (!HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>().IsDevelopment()) return Forbid();
+
         var payOsClient = HttpContext.RequestServices.GetService<SOMS.Application.Common.Interfaces.IPayOsClient>();
         if (payOsClient != null && payOsClient.IsConfigured)
         {
@@ -464,7 +480,7 @@ public partial class ParentController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+        if (!await CanViewChildFinanceAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem hồ sơ miễn giảm của học sinh này." });
 
         var list = await _studentPortalService.GetFeeExemptionsAsync(studentId, cancellationToken);
@@ -484,7 +500,7 @@ public partial class ParentController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+        if (!await CanViewChildFinanceAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền tải minh chứng cho học sinh này." });
 
         if (file == null || file.Length == 0)
@@ -547,11 +563,16 @@ public partial class ParentController : ControllerBase
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
         if (input == null) return BadRequest(new { message = "Dữ liệu hồ sơ miễn giảm không hợp lệ." });
-        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+        if (!await CanViewChildFinanceAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền gửi hồ sơ miễn giảm cho học sinh này." });
 
-        var result = await _studentPortalService.CreateFeeExemptionAsync(studentId, input, cancellationToken);
-        return Ok(result);
+        try
+        {
+            var result = await _studentPortalService.CreateFeeExemptionAsync(studentId, input, cancellationToken);
+            return Ok(result);
+        }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
     }
 
     /// <summary>
@@ -583,7 +604,7 @@ public partial class ParentController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+        if (!await CanViewChildFinanceAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem giao dịch của học sinh này." });
 
         var list = await _parentPortalService.GetChildPaymentTransactionsAsync(userId, studentId, cancellationToken);
@@ -602,7 +623,7 @@ public partial class ParentController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+        if (!await CanViewChildFinanceAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem thông báo học phí của học sinh này." });
 
         var list = await _parentPortalService.GetChildFeeNotificationsAsync(userId, studentId, cancellationToken);
@@ -622,7 +643,7 @@ public partial class ParentController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken))
+        if (!await CanViewChildFinanceAsync(userId, studentId, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xuất bảng kê của học sinh này." });
 
         var (content, fileName) = await _parentPortalService.ExportChildFeesCsvAsync(userId, studentId, academicYear, semester, cancellationToken);
@@ -639,30 +660,8 @@ public partial class ParentController : ControllerBase
         [FromBody] PaymentWebhookDto webhook,
         CancellationToken cancellationToken)
     {
-        var paymentSettings = HttpContext.RequestServices
-            .GetService<Microsoft.Extensions.Options.IOptions<SOMS.Application.Common.Models.PaymentSettings>>()?.Value;
-
-        if (paymentSettings != null && !string.IsNullOrWhiteSpace(paymentSettings.WebhookSecret))
-        {
-            var signatureHeader = Request.Headers["X-Webhook-Signature"].FirstOrDefault();
-            if (string.IsNullOrWhiteSpace(signatureHeader))
-            {
-                return Unauthorized(new { success = false, message = "Thiếu chữ ký xác thực X-Webhook-Signature." });
-            }
-
-            var payloadToSign = $"{webhook.OrderCode}|{Convert.ToInt64(webhook.Amount)}|{webhook.Reference ?? string.Empty}";
-            using var hmac = new System.Security.Cryptography.HMACSHA256(System.Text.Encoding.UTF8.GetBytes(paymentSettings.WebhookSecret));
-            var expectedBytes = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(payloadToSign));
-            var expectedHex = Convert.ToHexString(expectedBytes).ToLowerInvariant();
-            var providedHex = signatureHeader.Trim().ToLowerInvariant();
-
-            if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
-                    System.Text.Encoding.UTF8.GetBytes(expectedHex),
-                    System.Text.Encoding.UTF8.GetBytes(providedHex)))
-            {
-                return Unauthorized(new { success = false, message = "Chữ ký xác thực webhook không hợp lệ." });
-            }
-        }
+        if (!BankPaymentWebhook.IsAuthentic(HttpContext, webhook))
+            return Unauthorized(new { success = false, message = "Không xác thực được thông báo thanh toán." });
 
         var success = await _studentPortalService.ProcessPaymentWebhookAsync(webhook, cancellationToken);
         if (!success)
@@ -1161,9 +1160,14 @@ public partial class ParentController : ControllerBase
     [ProducesResponseType(typeof(ParentLeaveRequestDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> ConfirmLeaveRequest([FromRoute] string id, CancellationToken cancellationToken)
+    public async Task<IActionResult> ConfirmLeaveRequest([FromRoute] string id, [FromServices] SomsDbContext db, CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (Guid.TryParse(id, out var requestId))
+        {
+            var wf = (await ReadWorkflowLeaves(db, userId, null, cancellationToken, requestId)).SingleOrDefault();
+            if (wf is not null) return Ok(wf);
+        }
         var confirmed = await _parentPortalService.ConfirmLeaveRequestByParentAsync(userId, id, cancellationToken);
         return Ok(confirmed);
     }
@@ -1220,12 +1224,15 @@ public partial class ParentController : ControllerBase
     /// Tải lên tệp minh chứng cho thủ tục của phụ huynh (PDF, JPG, PNG, tối đa 5MB).
     /// </summary>
     [HttpPost("children/{studentId:guid}/procedures/upload")]
+    [Authorize(Roles = "parent,system_admin")]
     [RequestSizeLimit(5 * 1024 * 1024)]
     public async Task<IActionResult> UploadChildProcedureAttachment(
         Guid studentId,
         IFormFile file,
         CancellationToken cancellationToken)
     {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken)) return Forbid();
         if (file == null || file.Length == 0)
         {
             return BadRequest(new { message = "Vui lòng chọn tệp minh chứng hợp lệ." });
@@ -1307,13 +1314,15 @@ public partial class ParentController : ControllerBase
     /// Phụ huynh ký xác nhận trực tuyến bất kỳ thủ tục nào của con (Nghỉ học, Hoãn thi, Phúc khảo...).
     /// </summary>
     [HttpPut("children/{studentId:guid}/procedures/{procedureKey}/confirm")]
+    [Authorize(Roles = "parent,system_admin")]
     [ProducesResponseType(typeof(ParentUnifiedProcedureDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> ConfirmChildProcedure(
         Guid studentId,
         string procedureKey,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (!await IsChildLinkedToParentAsync(userId, studentId, cancellationToken)) return Forbid();
         var confirmed = await _parentPortalService.ConfirmChildProcedureAsync(userId, studentId, procedureKey, cancellationToken);
         BroadcastParentEvent(userId, "procedure_updated", "Đã ký xác nhận thủ tục", $"{confirmed.Title} đã được ký xác nhận.", "/parent/procedures");
         return Ok(confirmed);

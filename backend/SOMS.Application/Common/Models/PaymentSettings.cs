@@ -4,10 +4,10 @@ public class PaymentSettings
 {
     public const string SectionName = "PaymentSettings";
 
-    public string BankName { get; set; } = "Vietcombank – Chi nhánh Thanh Xuân";
-    public string BankBin { get; set; } = "970436";
-    public string BankAccount { get; set; } = "1029384756";
-    public string AccountName { get; set; } = "TRUONG THPT CHUYEN HOC LAI - QUY THU HOC PHI";
+    public string BankName { get; set; } = string.Empty;
+    public string BankBin { get; set; } = string.Empty;
+    public string BankAccount { get; set; } = string.Empty;
+    public string AccountName { get; set; } = string.Empty;
     public string SchoolTaxCode { get; set; } = "010048293";
     public string SignerName { get; set; } = "Phòng Kế toán – Trường THPT Chuyên “Học Lại”";
     public int PaymentExpiryMinutes { get; set; } = 15;

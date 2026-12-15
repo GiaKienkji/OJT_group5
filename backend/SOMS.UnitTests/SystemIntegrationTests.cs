@@ -264,7 +264,7 @@ public class SystemIntegrationTests : IClassFixture<WebApplicationFactory<Progra
 
         var parentMock = new Mock<IParentPortalService>();
         parentMock.Setup(s => s.GetLinkedChildrenAsync(parentId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<LinkedChildDto> { new() { StudentId = studentId, FullName = "Nguyễn Minh" } });
+            .ReturnsAsync(new List<LinkedChildDto> { new() { StudentId = studentId, CanViewFinance = true, FullName = "Nguyễn Minh" } });
         parentMock.Setup(s => s.GetChildFeesAsync(parentId, studentId, null, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ChildFeeSummaryDto { TotalAssigned = 2000000, TotalPaid = 1000000, OutstandingBalance = 1000000 });
 

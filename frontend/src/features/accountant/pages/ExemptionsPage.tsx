@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { BadgePercent, Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { financeApi, Exemption, FeeAssignment } from '../../../services/tv4Api';
+import { accountantApi } from '../services/accountantApi';
+import { StudentFeeExemptionRequest } from '../../student/types/student.types';
 import {
   PageHeader, Card, TableWrap, Th, Td, Badge, Modal,
   PrimaryButton, SecondaryButton, Field, Input, Select, Textarea,
@@ -17,6 +19,8 @@ export const ExemptionsPage: React.FC = () => {
   const [charges, setCharges] = useState<FeeAssignment[]>([]);
   const [selectedChargeId, setSelectedChargeId] = useState<string>('');
   const [list, setList] = useState<Exemption[]>([]);
+  const [portalExemptions, setPortalExemptions] = useState<StudentFeeExemptionRequest[]>([]);
+  const [portalBusyId, setPortalBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingRows, setLoadingRows] = useState(false);
   const [error, setError] = useState('');
@@ -61,12 +65,14 @@ export const ExemptionsPage: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const [assigned, exemptions] = await Promise.all([
+      const [assigned, exemptions, portalEx] = await Promise.all([
         financeApi.getFeeAssignments(),
         financeApi.getAllExemptions(selectedChargeId || undefined),
+        accountantApi.getAllExemptions('all').catch(() => [] as StudentFeeExemptionRequest[]),
       ]);
       setCharges(assigned);
       setList(exemptions);
+      setPortalExemptions(portalEx);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Không tải danh sách khoản thu');
     } finally {
@@ -236,6 +242,100 @@ export const ExemptionsPage: React.FC = () => {
                     </tr>
                   );
                 })}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+      </Card>
+
+      <Card className="mt-6">
+        <div className="px-5 py-4 border-b border-slate-100">
+          <h3 className="font-bold text-slate-900">Hồ sơ Miễn giảm từ Cổng Học sinh &amp; Phụ huynh</h3>
+        </div>
+        {portalExemptions.length === 0 ? (
+          <Empty text="Chưa có hồ sơ miễn giảm gửi từ Học sinh / Phụ huynh" />
+        ) : (
+          <TableWrap label="Hồ sơ Miễn giảm từ Cổng Học sinh và Phụ huynh">
+            <table className="min-w-full border-separate border-spacing-0">
+              <thead className="bg-slate-50">
+                <tr>
+                  <Th>Học sinh</Th>
+                  <Th>Chính sách</Th>
+                  <Th>Mức giảm</Th>
+                  <Th>Lý do</Th>
+                  <Th>Trạng thái</Th>
+                  <Th>Thao tác</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {portalExemptions.map((req) => (
+                  <tr key={req.id} className="hover:bg-slate-50">
+                    <Td>
+                      <div className="font-semibold text-slate-900">{req.studentName}</div>
+                      <div className="text-xs text-slate-600">{req.studentCode} · {req.className}</div>
+                    </Td>
+                    <Td>{req.policyTypeName || req.policyType}</Td>
+                    <Td className="font-semibold text-[#1877F2] tabular-nums whitespace-nowrap">
+                      {req.policyType === 'gia_han' ? 'Gia hạn 15 ngày' : `${req.discountPercentage}%`}
+                    </Td>
+                    <Td className="max-w-xs text-xs text-slate-600">{req.reason}</Td>
+                    <Td>
+                      <Badge tone={req.status === 'approved' ? 'green' : req.status === 'rejected' ? 'red' : 'amber'}>
+                        {req.statusTextVi || req.status}
+                      </Badge>
+                    </Td>
+                    <Td>
+                      {req.status === 'pending' && (
+                        <div className="flex gap-1.5">
+                          <PrimaryButton
+                            type="button"
+                            size="sm"
+                            disabled={portalBusyId === req.id}
+                            onClick={async () => {
+                              setPortalBusyId(req.id);
+                              try {
+                                await accountantApi.reviewExemption(req.id, {
+                                  approve: true,
+                                  reviewNotes: 'Phòng Kế toán đã kiểm tra minh chứng và phê duyệt miễn giảm.',
+                                });
+                                showToast(`Đã duyệt miễn giảm cho ${req.studentName}.`);
+                                await load();
+                              } catch (err: unknown) {
+                                showToast(err instanceof Error ? err.message : 'Lỗi duyệt miễn giảm', 'error');
+                              } finally {
+                                setPortalBusyId(null);
+                              }
+                            }}
+                          >
+                            Duyệt
+                          </PrimaryButton>
+                          <SecondaryButton
+                            type="button"
+                            size="sm"
+                            disabled={portalBusyId === req.id}
+                            onClick={async () => {
+                              setPortalBusyId(req.id);
+                              try {
+                                await accountantApi.reviewExemption(req.id, {
+                                  approve: false,
+                                  reviewNotes: 'Minh chứng chưa đủ điều kiện miễn giảm theo quy định.',
+                                });
+                                showToast(`Đã từ chối hồ sơ của ${req.studentName}.`);
+                                await load();
+                              } catch (err: unknown) {
+                                showToast(err instanceof Error ? err.message : 'Lỗi từ chối miễn giảm', 'error');
+                              } finally {
+                                setPortalBusyId(null);
+                              }
+                            }}
+                          >
+                            Từ chối
+                          </SecondaryButton>
+                        </div>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </TableWrap>

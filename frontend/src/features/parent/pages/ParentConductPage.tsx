@@ -27,61 +27,20 @@ interface ConductRecord {
   parentAcknowledged?: boolean;
 }
 
-const DEFAULT_RECORDS: ConductRecord[] = [
-  {
-    id: 'cd-01',
-    date: '06/12/2026',
-    type: 'merit',
-    title: 'Đạt giải Nhất cuộc thi Sáng tạo Robotics cấp Trường',
-    category: 'Hoạt động STEM & Phong trào',
-    pointsDelta: 5,
-    recordedBy: 'BCH Đoàn Trường',
-    detail: 'Học sinh tích cực dẫn dắt đội thi Robotics khối 11 hoàn thành xuất sắc sản phẩm xe tự hành dò line.',
-    parentAcknowledged: true
-  },
-  {
-    id: 'cd-02',
-    date: '02/12/2026',
-    type: 'merit',
-    title: 'Hỗ trợ bạn cùng lớp ôn tập môn Toán trước kỳ kiểm tra',
-    category: 'Tinh thần tập thể',
-    pointsDelta: 3,
-    recordedBy: 'Giáo viên Chủ nhiệm',
-    detail: 'Nhiệt tình hướng dẫn nhóm học tập đôi bạn cùng tiến, góp phần nâng cao điểm trung bình tổ 2.',
-    parentAcknowledged: false
-  },
-  {
-    id: 'cd-03',
-    date: '26/11/2026',
-    type: 'demerit',
-    title: 'Nhắc nhở đi muộn 10 phút đầu giờ chào cờ',
-    category: 'Nề nếp & Tác phong',
-    pointsDelta: -2,
-    recordedBy: 'Đội Cờ Đỏ / GVCN',
-    detail: 'Học sinh đến trường lúc 07:10 do tắc đường, đã nhận lỗi và cam kết đi sớm hơn vào các tuần sau.',
-    parentAcknowledged: false
-  },
-  {
-    id: 'cd-04',
-    date: '19/11/2026',
-    type: 'counselor',
-    title: 'Ghi nhận tích cực từ Phòng Tư vấn Tâm lý Học đường',
-    category: 'Tư vấn & Định hướng',
-    pointsDelta: 2,
-    recordedBy: 'Cô Nguyễn Lan Hương (Tư vấn học đường)',
-    detail: 'Học sinh tham gia đầy đủ chuyên đề Quản lý áp lực mùa thi, tâm lý ổn định và chủ động chia sẻ định hướng khối thi đại học.',
-    parentAcknowledged: true
-  }
-];
-
 export const ParentConductPage: React.FC = () => {
   const { selectedChild } = useSelectedChild();
-  const childId = selectedChild?.studentId || 'default';
-  const storageKey = `soms_parent_conduct_ack_${childId}`;
 
-  const [acknowledgedMap, setAcknowledgedMap] = useState<Record<string, boolean>>({});
+  const [records, setRecords] = useState<ConductRecord[]>([]);
+  const [summaryStats, setSummaryStats] = useState({
+    totalScore: 0,
+    rank: 'Chưa có đánh giá',
+    meritCount: 0,
+    demeritCount: 0,
+    unackedCount: 0
+  });
+  const [isLoading, setIsLoading] = useState(true);
   const [filterType, setFilterType] = useState<'all' | 'merit' | 'demerit' | 'counselor'>('all');
-  const [selectedSemester, setSelectedSemester] = useState('Học kỳ I – 2026-2027');
+  const [selectedSemester, setSelectedSemester] = useState('2025 – 2026');
 
   // Counselor / GVCN quick feedback modal
   const [isConsultModalOpen, setIsConsultModalOpen] = useState(false);
@@ -91,55 +50,63 @@ export const ParentConductPage: React.FC = () => {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      setAcknowledgedMap(saved ? JSON.parse(saved) : {});
-    } catch {
-      setAcknowledgedMap({});
+    if (!selectedChild) {
+      setRecords([]);
+      setIsLoading(false);
+      return;
     }
-  }, [storageKey]);
+    let mounted = true;
+    const loadConduct = async () => {
+      setIsLoading(true);
+      try {
+        const data = await parentApi.getChildConduct(selectedChild.studentId, selectedSemester);
+        if (mounted) {
+          setRecords(data.records || []);
+          setSummaryStats({
+            totalScore: data.totalScore,
+            rank: data.rank,
+            meritCount: data.meritCount,
+            demeritCount: data.demeritCount,
+            unackedCount: data.unackedCount
+          });
+        }
+      } catch {
+        if (mounted) {
+          setRecords([]);
+          setSummaryStats({ totalScore: 0, rank: 'Chưa có đánh giá', meritCount: 0, demeritCount: 0, unackedCount: 0 });
+        }
+      } finally {
+        if (mounted) setIsLoading(false);
+      }
+    };
+    void loadConduct();
+    return () => {
+      mounted = false;
+    };
+  }, [selectedChild?.studentId, selectedSemester]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 3500);
   };
 
-  const records = useMemo(() => {
-    return DEFAULT_RECORDS.map((r) => ({
-      ...r,
-      parentAcknowledged: acknowledgedMap[r.id] ?? r.parentAcknowledged
-    }));
-  }, [acknowledgedMap]);
-
   const filtered = useMemo(() => {
     if (filterType === 'all') return records;
     return records.filter((r) => r.type === filterType);
   }, [records, filterType]);
 
-  const stats = useMemo(() => {
-    const baseScore = 85;
-    const meritPoints = records.filter((r) => r.pointsDelta > 0).reduce((s, r) => s + r.pointsDelta, 0);
-    const demeritPoints = records.filter((r) => r.pointsDelta < 0).reduce((s, r) => s + r.pointsDelta, 0);
-    const totalScore = Math.max(0, Math.min(100, baseScore + meritPoints + demeritPoints));
-    const rank = totalScore >= 80 ? 'Tốt' : totalScore >= 65 ? 'Khá' : totalScore >= 50 ? 'Đạt' : 'Cần cố gắng';
-    return {
-      totalScore,
-      rank,
-      meritCount: records.filter((r) => r.type === 'merit').length,
-      demeritCount: records.filter((r) => r.type === 'demerit').length,
-      unackedCount: records.filter((r) => !r.parentAcknowledged).length
-    };
-  }, [records]);
+  const stats = summaryStats;
 
-  const handleAcknowledge = (id: string) => {
-    const next = { ...acknowledgedMap, [id]: true };
-    setAcknowledgedMap(next);
+  const handleAcknowledge = async (id: string) => {
+    if (!selectedChild) return;
     try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
+      await parentApi.acknowledgeChildConduct(selectedChild.studentId, id);
+      setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, parentAcknowledged: true } : r)));
+      setSummaryStats((prev) => ({ ...prev, unackedCount: Math.max(0, prev.unackedCount - 1) }));
+      showToast('Đã xác nhận đã nắm thông tin rèn luyện của con!');
     } catch {
-      // ignore
+      showToast('Không thể lưu xác nhận lúc này. Vui lòng thử lại.');
     }
-    showToast('Đã xác nhận đã nắm thông tin rèn luyện của con!');
   };
 
   const handleSendConsult = async (e: React.FormEvent) => {
@@ -147,10 +114,14 @@ export const ParentConductPage: React.FC = () => {
     if (!selectedChild || !consultContent.trim()) return;
     setIsSendingConsult(true);
     try {
+      const convs = await parentApi.getTeacherConversations(selectedChild.studentId).catch(() => []);
+      const homeroom = convs[0];
       await parentApi.sendTeacherMessage(
         selectedChild.studentId,
         `[Sổ Rèn luyện - ${consultTopic}] ${consultContent.trim()}`,
-        't1'
+        homeroom?.teacherId || '',
+        homeroom?.teacherName,
+        homeroom?.role
       );
       setConsultContent('');
       setIsConsultModalOpen(false);
@@ -270,7 +241,19 @@ export const ParentConductPage: React.FC = () => {
 
       {/* Records Timeline */}
       <div className="space-y-3">
-        {filtered.map((rec) => {
+        {isLoading ? (
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-8 text-center text-xs text-slate-500">
+            Đang tải dữ liệu rèn luyện từ hệ thống...
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-10 text-center space-y-1.5">
+            <div className="text-sm font-bold text-slate-700">Chưa có ghi nhận rèn luyện nào</div>
+            <p className="text-xs text-slate-400">
+              Khi giáo viên chủ nhiệm hoặc nhà trường ghi nhận khen thưởng, nhận xét hoặc nhắc nhở, thông tin sẽ tự động hiển thị tại đây.
+            </p>
+          </div>
+        ) : (
+          filtered.map((rec) => {
           const isMerit = rec.type === 'merit';
           const isDemerit = rec.type === 'demerit';
           return (
@@ -342,7 +325,8 @@ export const ParentConductPage: React.FC = () => {
               </div>
             </div>
           );
-        })}
+        })
+        )}
       </div>
 
       {/* Consult Modal */}

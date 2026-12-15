@@ -9,7 +9,6 @@ import {
   ChevronDown,
   Layers,
   ShieldCheck,
-  Download,
   X,
   BookMarked,
   Calculator,
@@ -24,12 +23,9 @@ import {
   MapPin,
   ShieldAlert,
   CalendarX,
-  CheckSquare,
-  Square,
   ArrowRight,
   Search,
   Printer,
-  Share2,
   CalendarPlus,
   RotateCcw
 } from 'lucide-react';
@@ -38,7 +34,6 @@ import {
   ExamItem,
   ExamScheduleSummary,
   StudentExamPostponement,
-  SubjectExamStudyPlan,
   SubjectGrade
 } from '../types/student.types';
 import { ExamSeatMapModal } from '../components/ExamSeatMapModal';
@@ -46,7 +41,6 @@ import { ExamRegulationsModal } from '../components/ExamRegulationsModal';
 import { ExamAdmitCardModal } from '../components/ExamAdmitCardModal';
 import { ExamPostponementModal } from '../components/ExamPostponementModal';
 import { ExamPostponementsListModal } from '../components/ExamPostponementsListModal';
-import { downloadIcsFile, getGoogleCalendarUrl } from '../utils/examCalendarUtils';
 
 // Subject color styling and icon mapping
 const SUBJECT_CONFIG: Record<
@@ -109,327 +103,130 @@ const SUBJECT_CONFIG: Record<
   }
 };
 
-// Client-side fallback datasets per academic year and semester
+// Client-side fallback datasets per academic year and semester (đầy đủ cả 10 môn cho cả Giữa kỳ & Cuối kỳ)
 function getExamScheduleDataset(year: string, sem: string, periodFilter: string): ExamScheduleSummary {
-  const isGrade10 = year.includes('2024') || year.includes('10');
-  const isGrade12 = year.includes('2026') || year.includes('12');
+  const isGrade10 = year.includes('2025') || year.includes('10');
+  const isGrade12 = year.includes('2028') || year.includes('12');
   const isSem2 = sem.includes('II');
 
-  const normalizedYear = isGrade10 ? '2024 – 2025' : isGrade12 ? '2026 – 2027' : '2025 – 2026';
+  const gradeNum = isGrade10 ? 10 : isGrade12 ? 12 : 11;
+  const normalizedYear = isGrade10 ? '2025 – 2026' : isGrade12 ? '2027 – 2028' : '2026 – 2027';
   const normalizedSemester = isSem2 ? 'Học kỳ II' : 'Học kỳ I';
+  const semTag = isSem2 ? 'II' : 'I';
 
-  let exams: ExamItem[] = [];
+  const mainRoom = isGrade10 ? 'A102' : isGrade12 ? 'A301' : 'A203';
+  const sciRoom = isGrade10 ? 'B102' : isGrade12 ? 'B302' : 'B101';
 
-  if (isGrade10) {
-    // Năm học 2024 – 2025 (Lớp 10) - Đã hoàn thành toàn bộ
-    exams = [
-      {
-        id: 'g10-01', stt: 1, subjectName: 'Ngữ văn', subjectCode: 'VAN10', examType: isSem2 ? 'Cuối kỳ' : 'Giữa kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Năm, 15/05/2025' : 'Thứ Năm, 24/10/2024', durationFormatted: '90 phút', startsAt: '2024-10-24T07:30:00', endsAt: '2024-10-24T09:00:00',
-        roomName: 'A102', durationMinutes: 90, examFormat: 'Tự luận 100%', status: 'completed', statusTextVi: 'Đã hoàn thành',
-        invigilator: 'Cô Lê Thị Mai (GVCN)', allowedMaterials: 'Không sử dụng tài liệu', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g10-02', stt: 2, subjectName: 'Toán', subjectCode: 'TOAN10', examType: isSem2 ? 'Cuối kỳ' : 'Giữa kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Sáu, 16/05/2025' : 'Thứ Sáu, 25/10/2024', durationFormatted: '90 phút', startsAt: '2024-10-25T07:30:00', endsAt: '2024-10-25T09:00:00',
-        roomName: 'A102', durationMinutes: 90, examFormat: 'Trắc nghiệm 70% & Tự luận 30%', status: 'completed', statusTextVi: 'Đã hoàn thành',
-        invigilator: 'Thầy Trần Quốc Huy', allowedMaterials: 'Máy tính Casio fx-580VNX', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g10-03', stt: 3, subjectName: 'Tiếng Anh', subjectCode: 'ANH10', examType: isSem2 ? 'Cuối kỳ' : 'Giữa kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Hai, 19/05/2025' : 'Thứ Hai, 28/10/2024', durationFormatted: '60 phút', startsAt: '2024-10-28T07:30:00', endsAt: '2024-10-28T08:30:00',
-        roomName: 'A102', durationMinutes: 60, examFormat: 'Trắc nghiệm & Nghe hiểu', status: 'completed', statusTextVi: 'Đã hoàn thành',
-        invigilator: 'Cô Phạm Minh Thư', allowedMaterials: 'Không sử dụng từ điển', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g10-04', stt: 4, subjectName: 'Hóa học', subjectCode: 'HOA10', examType: isSem2 ? 'Cuối kỳ' : 'Giữa kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Ba, 20/05/2025' : 'Thứ Ba, 29/10/2024', durationFormatted: '60 phút', startsAt: '2024-10-29T07:30:00', endsAt: '2024-10-29T08:30:00',
-        roomName: 'B102', durationMinutes: 60, examFormat: 'Trắc nghiệm 40 câu', status: 'completed', statusTextVi: 'Đã hoàn thành',
-        invigilator: 'Thầy Đỗ Quốc Tuấn', allowedMaterials: 'Bảng tuần hoàn, máy tính bỏ túi', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g10-05', stt: 5, subjectName: 'Lịch sử', subjectCode: 'SU10', examType: isSem2 ? 'Cuối kỳ' : 'Cuối kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Tư, 21/05/2025' : 'Thứ Hai, 18/11/2024', durationFormatted: '45 phút', startsAt: '2024-11-18T07:30:00', endsAt: '2024-11-18T08:15:00',
-        roomName: 'A102', durationMinutes: 45, examFormat: 'Trắc nghiệm 40 câu', status: 'completed', statusTextVi: 'Đã hoàn thành',
-        invigilator: 'Cô Trần Thúy Ngân', allowedMaterials: 'Không sử dụng tài liệu', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g10-06', stt: 6, subjectName: 'Địa lý', subjectCode: 'DIA10', examType: isSem2 ? 'Cuối kỳ' : 'Cuối kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Năm, 22/05/2025' : 'Thứ Ba, 19/11/2024', durationFormatted: '45 phút', startsAt: '2024-11-19T07:30:00', endsAt: '2024-11-19T08:15:00',
-        roomName: 'A102', durationMinutes: 45, examFormat: 'Trắc nghiệm & Atlat', status: 'completed', statusTextVi: 'Đã hoàn thành',
-        invigilator: 'Thầy Bùi Quang Hưng', allowedMaterials: 'Atlat Địa lý Việt Nam', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g10-07', stt: 7, subjectName: 'Vật lý', subjectCode: 'LY10', examType: isSem2 ? 'Cuối kỳ' : 'Cuối kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Sáu, 23/05/2025' : 'Thứ Tư, 20/11/2024', durationFormatted: '60 phút', startsAt: '2024-11-20T07:30:00', endsAt: '2024-11-20T08:30:00',
-        roomName: 'B102', durationMinutes: 60, examFormat: 'Trắc nghiệm 40 câu', status: 'completed', statusTextVi: 'Đã hoàn thành',
-        invigilator: 'Thầy Lê Viết Nam', allowedMaterials: 'Máy tính cầm tay', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g10-08', stt: 8, subjectName: 'Sinh học', subjectCode: 'SINH10', examType: isSem2 ? 'Cuối kỳ' : 'Cuối kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Hai, 26/05/2025' : 'Thứ Năm, 21/11/2024', durationFormatted: '60 phút', startsAt: '2024-11-21T07:30:00', endsAt: '2024-11-21T08:30:00',
-        roomName: 'B102', durationMinutes: 60, examFormat: 'Trắc nghiệm', status: 'completed', statusTextVi: 'Đã hoàn thành',
-        invigilator: 'Cô Nguyễn Mai Trang', allowedMaterials: 'Bút viết, máy tính', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g10-09', stt: 9, subjectName: 'Tin học', subjectCode: 'TIN10', examType: isSem2 ? 'Cuối kỳ' : 'Cuối kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Ba, 27/05/2025' : 'Thứ Sáu, 22/11/2024', durationFormatted: '45 phút', startsAt: '2024-11-22T07:30:00', endsAt: '2024-11-22T08:15:00',
-        roomName: 'B201', durationMinutes: 45, examFormat: 'Thực hành trên máy tính', status: 'completed', statusTextVi: 'Đã hoàn thành',
-        invigilator: 'Thầy Phan Hoàng Anh', allowedMaterials: 'Không mang USB', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g10-10', stt: 10, subjectName: 'GDTC', subjectCode: 'GDTC10', examType: 'Đánh giá',
-        examDateFormatted: isSem2 ? 'Trong tuần 28/05 – 02/06' : 'Trong tuần 25/11 – 29/11', durationFormatted: 'Thực hành', startsAt: '2024-11-25T07:00:00', endsAt: '2024-11-29T11:00:00',
-        roomName: 'Sân trường', durationMinutes: 45, examFormat: 'Thực hành thể lực', status: 'completed', statusTextVi: 'Đã hoàn thành',
-        invigilator: 'Thầy Đặng Hữu Phong', allowedMaterials: 'Trang phục thể dục', semester: normalizedSemester, academicYear: normalizedYear
+  const subjectTemplates = [
+    { code: 'VAN', name: 'Ngữ văn', dur: 90, fmt: 'Tự luận (Đọc hiểu & Làm văn)', room: mainRoom, inv: 'Cô Lê Thị Mai (GVCN)', mat: 'Bút bi cùng màu mực, không mang tài liệu' },
+    { code: 'TOAN', name: 'Toán', dur: 90, fmt: 'Trắc nghiệm 70% & Tự luận 30%', room: mainRoom, inv: 'Thầy Trần Quốc Huy', mat: 'Máy tính hợp chuẩn, bút chì 2B, thước, compa' },
+    { code: 'ANH', name: 'Tiếng Anh', dur: 60, fmt: 'Trắc nghiệm & Nghe hiểu', room: mainRoom, inv: 'Cô Phạm Minh Thư', mat: 'Bút chì 2B, gôm sạch, không mang từ điển' },
+    { code: 'LY', name: 'Vật lý', dur: 60, fmt: 'Trắc nghiệm 40 câu', room: sciRoom, inv: 'Thầy Nguyễn Văn An', mat: 'Máy tính hợp chuẩn, bút chì 2B' },
+    { code: 'HOA', name: 'Hóa học', dur: 60, fmt: 'Trắc nghiệm 40 câu', room: sciRoom, inv: 'Cô Nguyễn Thanh Tâm', mat: 'Máy tính hợp chuẩn, Bảng tuần hoàn sạch' },
+    { code: 'SINH', name: 'Sinh học', dur: 50, fmt: 'Trắc nghiệm 40 câu', room: sciRoom, inv: 'Thầy Bùi Minh Đức', mat: 'Máy tính hợp chuẩn, bút chì 2B' },
+    { code: 'SU', name: 'Lịch sử', dur: 45, fmt: 'Trắc nghiệm 40 câu', room: mainRoom, inv: 'Cô Phan Hoàng Oanh', mat: 'Bút chì 2B, không mang máy tính' },
+    { code: 'DIA', name: 'Địa lý', dur: 45, fmt: 'Trắc nghiệm & Atlat', room: mainRoom, inv: 'Thầy Bùi Quang Hưng', mat: 'Atlat Địa lý Việt Nam sạch, máy tính hợp chuẩn' },
+    { code: 'TIN', name: 'Tin học', dur: 45, fmt: 'Thực hành trên máy tính', room: 'B201', inv: 'Cô Đặng Thu Trang', mat: 'Thẻ HS, tuyệt đối không mang USB/điện thoại' },
+    { code: 'GDTC', name: 'GDTC', dur: 45, fmt: 'Thực hành thể lực', room: 'Sân trường', inv: 'Thầy Mai Văn Trọng', mat: 'Đồng phục thể dục & giày thể thao' }
+  ];
+
+  // Start dates (YYYY-MM-DD) for Midterm (10 môn) and Final (10 môn) per grade & semester
+  const midStartIso = isGrade10
+    ? (isSem2 ? '2026-03-09' : '2025-10-20')
+    : isGrade12
+    ? (isSem2 ? '2028-03-06' : '2027-10-18')
+    : (isSem2 ? '2027-03-08' : '2026-10-19');
+
+  const finalStartIso = isGrade10
+    ? (isSem2 ? '2026-05-11' : '2025-12-15')
+    : isGrade12
+    ? (isSem2 ? '2028-05-08' : '2027-12-13')
+    : (isSem2 ? '2027-05-10' : '2026-12-16');
+
+  const weekdayNames = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+
+  const buildPeriodExams = (baseIso: string, periodType: 'Giữa kỳ' | 'Cuối kỳ', idPrefix: string, startStt: number): ExamItem[] => {
+    const base = new Date(`${baseIso}T07:30:00`);
+    let dayOffset = 0;
+    return subjectTemplates.map((subj, idx) => {
+      // Advance school days (skip Sunday)
+      const d = new Date(base.getTime());
+      d.setDate(base.getDate() + dayOffset);
+      if (d.getDay() === 0) {
+        dayOffset += 1;
+        d.setDate(base.getDate() + dayOffset);
       }
-    ];
-  } else if (isGrade12) {
-    // Năm học 2026 – 2027 (Lớp 12) - Lớp cuối cấp & Thi Tốt nghiệp THPT
-    exams = [
-      {
-        id: 'g12-01', stt: 1, subjectName: 'Toán', subjectCode: 'TOAN12', examType: isSem2 ? 'Thi thử TN' : 'Giữa kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Năm, 18/03/2027' : 'Thứ Năm, 22/10/2026', durationFormatted: '90 phút', startsAt: '2026-10-22T07:30:00', endsAt: '2026-10-22T09:00:00',
-        roomName: 'A301', durationMinutes: 90, examFormat: 'Trắc nghiệm chuẩn Bộ GD&ĐT', status: 'upcoming', statusTextVi: 'Sắp diễn ra',
-        invigilator: 'Thầy Trần Quốc Huy', allowedMaterials: 'Máy tính Casio fx-580VNX trở lên', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g12-02', stt: 2, subjectName: 'Ngữ văn', subjectCode: 'VAN12', examType: isSem2 ? 'Thi thử TN' : 'Giữa kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Sáu, 19/03/2027' : 'Thứ Sáu, 23/10/2026', durationFormatted: '120 phút', startsAt: '2026-10-23T07:30:00', endsAt: '2026-10-23T09:30:00',
-        roomName: 'A301', durationMinutes: 120, examFormat: 'Tự luận (Nghị luận xã hội & văn học)', status: 'upcoming', statusTextVi: 'Sắp diễn ra',
-        invigilator: 'Cô Lê Thị Mai', allowedMaterials: 'Không sử dụng tài liệu', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g12-03', stt: 3, subjectName: 'Tiếng Anh', subjectCode: 'ANH12', examType: isSem2 ? 'Thi thử TN' : 'Giữa kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Hai, 22/03/2027' : 'Thứ Hai, 26/10/2026', durationFormatted: '60 phút', startsAt: '2026-10-26T07:30:00', endsAt: '2026-10-26T08:30:00',
-        roomName: 'A301', durationMinutes: 60, examFormat: 'Trắc nghiệm 50 câu', status: 'upcoming', statusTextVi: 'Sắp diễn ra',
-        invigilator: 'Cô Phạm Minh Thư', allowedMaterials: 'Không sử dụng từ điển', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g12-04', stt: 4, subjectName: 'Vật lý', subjectCode: 'LY12', examType: isSem2 ? 'Cuối kỳ' : 'Giữa kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Ba, 23/03/2027' : 'Thứ Ba, 27/10/2026', durationFormatted: '50 phút', startsAt: '2026-10-27T07:30:00', endsAt: '2026-10-27T08:20:00',
-        roomName: 'B302', durationMinutes: 50, examFormat: 'Trắc nghiệm 40 câu', status: 'pending', statusTextVi: 'Chưa diễn ra',
-        invigilator: 'Thầy Lê Viết Nam', allowedMaterials: 'Máy tính cầm tay', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g12-05', stt: 5, subjectName: 'Hóa học', subjectCode: 'HOA12', examType: isSem2 ? 'Cuối kỳ' : 'Giữa kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Tư, 24/03/2027' : 'Thứ Tư, 28/10/2026', durationFormatted: '50 phút', startsAt: '2026-10-28T07:30:00', endsAt: '2026-10-28T08:20:00',
-        roomName: 'B302', durationMinutes: 50, examFormat: 'Trắc nghiệm 40 câu', status: 'pending', statusTextVi: 'Chưa diễn ra',
-        invigilator: 'Thầy Đỗ Quốc Tuấn', allowedMaterials: 'Bảng tuần hoàn, máy tính', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g12-06', stt: 6, subjectName: 'Sinh học', subjectCode: 'SINH12', examType: isSem2 ? 'Cuối kỳ' : 'Cuối kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Năm, 13/05/2027' : 'Thứ Hai, 16/11/2026', durationFormatted: '50 phút', startsAt: '2026-11-16T07:30:00', endsAt: '2026-11-16T08:20:00',
-        roomName: 'B302', durationMinutes: 50, examFormat: 'Trắc nghiệm 40 câu', status: 'pending', statusTextVi: 'Chưa diễn ra',
-        invigilator: 'Cô Nguyễn Mai Trang', allowedMaterials: 'Bút viết, máy tính', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g12-07', stt: 7, subjectName: 'Lịch sử', subjectCode: 'SU12', examType: isSem2 ? 'Cuối kỳ' : 'Cuối kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Sáu, 14/05/2027' : 'Thứ Ba, 17/11/2026', durationFormatted: '50 phút', startsAt: '2026-11-17T07:30:00', endsAt: '2026-11-17T08:20:00',
-        roomName: 'A301', durationMinutes: 50, examFormat: 'Trắc nghiệm 40 câu', status: 'pending', statusTextVi: 'Chưa diễn ra',
-        invigilator: 'Cô Trần Thúy Ngân', allowedMaterials: 'Không sử dụng tài liệu', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g12-08', stt: 8, subjectName: 'Địa lý', subjectCode: 'DIA12', examType: isSem2 ? 'Cuối kỳ' : 'Cuối kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Hai, 17/05/2027' : 'Thứ Tư, 18/11/2026', durationFormatted: '50 phút', startsAt: '2026-11-18T07:30:00', endsAt: '2026-11-18T08:20:00',
-        roomName: 'A301', durationMinutes: 50, examFormat: 'Trắc nghiệm & Atlat', status: 'pending', statusTextVi: 'Chưa diễn ra',
-        invigilator: 'Thầy Bùi Quang Hưng', allowedMaterials: 'Atlat Địa lý Việt Nam', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g12-09', stt: 9, subjectName: 'Tin học', subjectCode: 'TIN12', examType: isSem2 ? 'Cuối kỳ' : 'Cuối kỳ',
-        examDateFormatted: isSem2 ? 'Thứ Ba, 18/05/2027' : 'Thứ Năm, 19/11/2026', durationFormatted: '45 phút', startsAt: '2026-11-19T07:30:00', endsAt: '2026-11-19T08:15:00',
-        roomName: 'B201', durationMinutes: 45, examFormat: 'Thực hành trên máy tính', status: 'pending', statusTextVi: 'Chưa diễn ra',
-        invigilator: 'Thầy Phan Hoàng Anh', allowedMaterials: 'Không mang USB', semester: normalizedSemester, academicYear: normalizedYear
-      },
-      {
-        id: 'g12-10', stt: 10, subjectName: 'GDTC', subjectCode: 'GDTC12', examType: 'Đánh giá',
-        examDateFormatted: isSem2 ? 'Trong tuần 20/05 – 25/05' : 'Trong tuần 23/11 – 27/11', durationFormatted: 'Thực hành', startsAt: '2026-11-23T07:00:00', endsAt: '2026-11-27T11:00:00',
-        roomName: 'Sân trường', durationMinutes: 45, examFormat: 'Kiểm tra thể lực tốt nghiệp', status: 'pending', statusTextVi: 'Chưa diễn ra',
-        invigilator: 'Thầy Đặng Hữu Phong', allowedMaterials: 'Trang phục thể thao', semester: normalizedSemester, academicYear: normalizedYear
-      }
-    ];
-  } else {
-    // Năm học 2025 – 2026 (Lớp 11) - Năm học hiện tại
-    if (isSem2) {
-      exams = [
-        {
-          id: 'g11-s2-01', stt: 1, subjectName: 'Ngữ văn', subjectCode: 'VAN11', examType: 'Giữa kỳ',
-          examDateFormatted: 'Thứ Năm, 12/03/2026', durationFormatted: '90 phút', startsAt: '2026-03-12T07:30:00', endsAt: '2026-03-12T09:00:00',
-          roomName: 'A203', durationMinutes: 90, examFormat: 'Tự luận 100%', status: 'upcoming', statusTextVi: 'Sắp diễn ra',
-          invigilator: 'Cô Phạm Minh Thư (GVCN)', allowedMaterials: 'Không sử dụng tài liệu', semester: normalizedSemester, academicYear: normalizedYear
-        },
-        {
-          id: 'g11-s2-02', stt: 2, subjectName: 'Toán', subjectCode: 'TOAN11', examType: 'Giữa kỳ',
-          examDateFormatted: 'Thứ Sáu, 13/03/2026', durationFormatted: '90 phút', startsAt: '2026-03-13T07:30:00', endsAt: '2026-03-13T09:00:00',
-          roomName: 'A203', durationMinutes: 90, examFormat: 'Trắc nghiệm 70% & Tự luận 30%', status: 'upcoming', statusTextVi: 'Sắp diễn ra',
-          invigilator: 'Thầy Nguyễn Văn Thành', allowedMaterials: 'Máy tính Casio fx-580VNX', semester: normalizedSemester, academicYear: normalizedYear
-        },
-        {
-          id: 'g11-s2-03', stt: 3, subjectName: 'Tiếng Anh', subjectCode: 'ANH11', examType: 'Giữa kỳ',
-          examDateFormatted: 'Thứ Hai, 16/03/2026', durationFormatted: '60 phút', startsAt: '2026-03-16T07:30:00', endsAt: '2026-03-16T08:30:00',
-          roomName: 'A203', durationMinutes: 60, examFormat: 'Trắc nghiệm & Nghe hiểu', status: 'upcoming', statusTextVi: 'Sắp diễn ra',
-          invigilator: 'Cô Hoàng Thu Hà', allowedMaterials: 'Không sử dụng tài liệu', semester: normalizedSemester, academicYear: normalizedYear
-        },
-        {
-          id: 'g11-s2-04', stt: 4, subjectName: 'Hóa học', subjectCode: 'HOA11', examType: 'Giữa kỳ',
-          examDateFormatted: 'Thứ Ba, 17/03/2026', durationFormatted: '60 phút', startsAt: '2026-03-17T07:30:00', endsAt: '2026-03-17T08:30:00',
-          roomName: 'B101', durationMinutes: 60, examFormat: 'Trắc nghiệm 40 câu', status: 'upcoming', statusTextVi: 'Sắp diễn ra',
-          invigilator: 'Thầy Đỗ Quốc Tuấn', allowedMaterials: 'Bảng tuần hoàn, máy tính', semester: normalizedSemester, academicYear: normalizedYear
-        },
-        {
-          id: 'g11-s2-05', stt: 5, subjectName: 'Lịch sử', subjectCode: 'SU11', examType: 'Cuối kỳ',
-          examDateFormatted: 'Thứ Hai, 11/05/2026', durationFormatted: '45 phút', startsAt: '2026-05-11T07:30:00', endsAt: '2026-05-11T08:15:00',
-          roomName: 'A203', durationMinutes: 45, examFormat: 'Trắc nghiệm 40 câu', status: 'pending', statusTextVi: 'Chưa diễn ra',
-          invigilator: 'Cô Trần Thúy Ngân', allowedMaterials: 'Không sử dụng tài liệu', semester: normalizedSemester, academicYear: normalizedYear
-        },
-        {
-          id: 'g11-s2-06', stt: 6, subjectName: 'Địa lý', subjectCode: 'DIA11', examType: 'Cuối kỳ',
-          examDateFormatted: 'Thứ Ba, 12/05/2026', durationFormatted: '45 phút', startsAt: '2026-05-12T07:30:00', endsAt: '2026-05-12T08:15:00',
-          roomName: 'A203', durationMinutes: 45, examFormat: 'Trắc nghiệm & Atlat', status: 'pending', statusTextVi: 'Chưa diễn ra',
-          invigilator: 'Thầy Bùi Quang Hưng', allowedMaterials: 'Atlat Địa lý Việt Nam', semester: normalizedSemester, academicYear: normalizedYear
-        },
-        {
-          id: 'g11-s2-07', stt: 7, subjectName: 'Vật lý', subjectCode: 'LY11', examType: 'Cuối kỳ',
-          examDateFormatted: 'Thứ Tư, 13/05/2026', durationFormatted: '60 phút', startsAt: '2026-05-13T07:30:00', endsAt: '2026-05-13T08:30:00',
-          roomName: 'B101', durationMinutes: 60, examFormat: 'Trắc nghiệm 40 câu', status: 'pending', statusTextVi: 'Chưa diễn ra',
-          invigilator: 'Thầy Lê Viết Nam', allowedMaterials: 'Máy tính cầm tay', semester: normalizedSemester, academicYear: normalizedYear
-        },
-        {
-          id: 'g11-s2-08', stt: 8, subjectName: 'Sinh học', subjectCode: 'SINH11', examType: 'Cuối kỳ',
-          examDateFormatted: 'Thứ Năm, 14/05/2026', durationFormatted: '60 phút', startsAt: '2026-05-14T07:30:00', endsAt: '2026-05-14T08:30:00',
-          roomName: 'B101', durationMinutes: 60, examFormat: 'Trắc nghiệm', status: 'pending', statusTextVi: 'Chưa diễn ra',
-          invigilator: 'Cô Nguyễn Mai Trang', allowedMaterials: 'Bút viết, máy tính', semester: normalizedSemester, academicYear: normalizedYear
-        },
-        {
-          id: 'g11-s2-09', stt: 9, subjectName: 'Tin học', subjectCode: 'TIN11', examType: 'Cuối kỳ',
-          examDateFormatted: 'Thứ Sáu, 15/05/2026', durationFormatted: '45 phút', startsAt: '2026-05-15T07:30:00', endsAt: '2026-05-15T08:15:00',
-          roomName: 'B201', durationMinutes: 45, examFormat: 'Thực hành trên máy tính', status: 'pending', statusTextVi: 'Chưa diễn ra',
-          invigilator: 'Thầy Phan Hoàng Anh', allowedMaterials: 'Không mang USB', semester: normalizedSemester, academicYear: normalizedYear
-        },
-        {
-          id: 'g11-s2-10', stt: 10, subjectName: 'GDTC', subjectCode: 'GDTC11', examType: 'Đánh giá',
-          examDateFormatted: 'Trong tuần 18/05 – 23/05', durationFormatted: 'Thực hành', startsAt: '2026-05-18T07:00:00', endsAt: '2026-05-23T11:00:00',
-          roomName: 'Sân trường', durationMinutes: 45, examFormat: 'Kiểm tra thể lực', status: 'pending', statusTextVi: 'Chưa diễn ra',
-          invigilator: 'Thầy Đặng Hữu Phong', allowedMaterials: 'Trang phục thể thao', semester: normalizedSemester, academicYear: normalizedYear
-        }
-      ];
-    } else {
-      // Học kỳ I (Lớp 11) - Khớp 100% ảnh mockup media_1794147648789_49692475.jpg
-      exams = [
-        {
-          id: 'ex-01', stt: 1, subjectName: 'Ngữ văn', subjectCode: 'VAN11', examTitle: 'Kiểm tra giữa kỳ I môn Ngữ văn', examType: 'Giữa kỳ',
-          examDateFormatted: 'Thứ Năm, 23/10/2025', durationFormatted: '90 phút', startsAt: '2025-10-23T07:30:00', endsAt: '2025-10-23T09:00:00',
-          roomName: 'A203', durationMinutes: 90, examFormat: 'Tự luận (Nghị luận văn học & xã hội)', status: 'completed', statusTextVi: 'Đã hoàn thành',
-          semester: normalizedSemester, academicYear: normalizedYear, invigilator: 'Cô Phạm Minh Thư (GVCN)', allowedMaterials: 'Không sử dụng tài liệu'
-        },
-        {
-          id: 'ex-02', stt: 2, subjectName: 'Toán', subjectCode: 'TOAN11', examTitle: 'Kiểm tra giữa kỳ I môn Toán', examType: 'Giữa kỳ',
-          examDateFormatted: 'Thứ Sáu, 24/10/2025', durationFormatted: '90 phút', startsAt: '2025-10-24T07:30:00', endsAt: '2025-10-24T09:00:00',
-          roomName: 'A203', durationMinutes: 90, examFormat: 'Trắc nghiệm 70% & Tự luận 30%', status: 'completed', statusTextVi: 'Đã hoàn thành',
-          semester: normalizedSemester, academicYear: normalizedYear, invigilator: 'Thầy Nguyễn Văn Thành', allowedMaterials: 'Máy tính Casio fx-580VNX'
-        },
-        {
-          id: 'ex-03', stt: 3, subjectName: 'Tiếng Anh', subjectCode: 'ANH11', examTitle: 'Kiểm tra giữa kỳ I môn Tiếng Anh', examType: 'Giữa kỳ',
-          examDateFormatted: 'Thứ Hai, 27/10/2025', durationFormatted: '60 phút', startsAt: '2025-10-27T07:30:00', endsAt: '2025-10-27T08:30:00',
-          roomName: 'A203', durationMinutes: 60, examFormat: 'Trắc nghiệm & Nghe hiểu Audio', status: 'completed', statusTextVi: 'Đã hoàn thành',
-          semester: normalizedSemester, academicYear: normalizedYear, invigilator: 'Cô Hoàng Thu Hà', allowedMaterials: 'Không sử dụng từ điển'
-        },
-        {
-          id: 'ex-04', stt: 4, subjectName: 'Hóa học', subjectCode: 'HOA11', examTitle: 'Kiểm tra giữa kỳ I môn Hóa học', examType: 'Giữa kỳ',
-          examDateFormatted: 'Thứ Ba, 28/10/2025', durationFormatted: '60 phút', startsAt: '2025-10-28T07:30:00', endsAt: '2025-10-28T08:30:00',
-          roomName: 'B101', durationMinutes: 60, examFormat: 'Trắc nghiệm 40 câu', status: 'completed', statusTextVi: 'Đã hoàn thành',
-          semester: normalizedSemester, academicYear: normalizedYear, invigilator: 'Thầy Đỗ Quốc Tuấn', allowedMaterials: 'Bảng tuần hoàn, máy tính'
-        },
-        {
-          id: 'ex-05', stt: 5, subjectName: 'Lịch sử', subjectCode: 'SU11', examTitle: 'Kiểm tra cuối kỳ I môn Lịch sử', examType: 'Cuối kỳ',
-          examDateFormatted: 'Thứ Hai, 17/11/2025', durationFormatted: '45 phút', startsAt: '2025-11-17T07:30:00', endsAt: '2025-11-17T08:15:00',
-          roomName: 'A203', durationMinutes: 45, examFormat: 'Trắc nghiệm 100% (40 câu)', status: 'upcoming', statusTextVi: 'Sắp diễn ra',
-          semester: normalizedSemester, academicYear: normalizedYear, invigilator: 'Cô Trần Thúy Ngân', allowedMaterials: 'Không sử dụng tài liệu'
-        },
-        {
-          id: 'ex-06', stt: 6, subjectName: 'Địa lý', subjectCode: 'DIA11', examTitle: 'Kiểm tra cuối kỳ I môn Địa lý', examType: 'Cuối kỳ',
-          examDateFormatted: 'Thứ Ba, 18/11/2025', durationFormatted: '45 phút', startsAt: '2025-11-18T07:30:00', endsAt: '2025-11-18T08:15:00',
-          roomName: 'A203', durationMinutes: 45, examFormat: 'Trắc nghiệm & Atlat', status: 'upcoming', statusTextVi: 'Sắp diễn ra',
-          semester: normalizedSemester, academicYear: normalizedYear, invigilator: 'Thầy Bùi Quang Hưng', allowedMaterials: 'Atlat Địa lý Việt Nam'
-        },
-        {
-          id: 'ex-07', stt: 7, subjectName: 'Vật lý', subjectCode: 'LY11', examTitle: 'Kiểm tra cuối kỳ I môn Vật lý', examType: 'Cuối kỳ',
-          examDateFormatted: 'Thứ Tư, 19/11/2025', durationFormatted: '60 phút', startsAt: '2025-11-19T07:30:00', endsAt: '2025-11-19T08:30:00',
-          roomName: 'B101', durationMinutes: 60, examFormat: 'Trắc nghiệm 40 câu', status: 'upcoming', statusTextVi: 'Sắp diễn ra',
-          semester: normalizedSemester, academicYear: normalizedYear, invigilator: 'Thầy Lê Viết Nam', allowedMaterials: 'Máy tính cầm tay'
-        },
-        {
-          id: 'ex-08', stt: 8, subjectName: 'Sinh học', subjectCode: 'SINH11', examTitle: 'Kiểm tra cuối kỳ I môn Sinh học', examType: 'Cuối kỳ',
-          examDateFormatted: 'Thứ Năm, 20/11/2025', durationFormatted: '60 phút', startsAt: '2025-11-20T07:30:00', endsAt: '2025-11-20T08:30:00',
-          roomName: 'B101', durationMinutes: 60, examFormat: 'Trắc nghiệm & Tự luận', status: 'pending', statusTextVi: 'Chưa diễn ra',
-          semester: normalizedSemester, academicYear: normalizedYear, invigilator: 'Cô Nguyễn Mai Trang', allowedMaterials: 'Bút viết, máy tính'
-        },
-        {
-          id: 'ex-09', stt: 9, subjectName: 'Tin học', subjectCode: 'TIN11', examTitle: 'Kiểm tra cuối kỳ I môn Tin học', examType: 'Cuối kỳ',
-          examDateFormatted: 'Thứ Sáu, 21/11/2025', durationFormatted: '45 phút', startsAt: '2025-11-21T07:30:00', endsAt: '2025-11-21T08:15:00',
-          roomName: 'B201', durationMinutes: 45, examFormat: 'Thực hành máy tính & trắc nghiệm', status: 'pending', statusTextVi: 'Chưa diễn ra',
-          semester: normalizedSemester, academicYear: normalizedYear, invigilator: 'Thầy Phan Hoàng Anh', allowedMaterials: 'Không mang USB'
-        },
-        {
-          id: 'ex-10', stt: 10, subjectName: 'GDTC', subjectCode: 'GDTC11', examTitle: 'Đánh giá kỹ năng thể lực HK I', examType: 'Đánh giá',
-          examDateFormatted: 'Trong tuần 22/11 – 28/11', durationFormatted: 'Thực hành', startsAt: '2025-11-22T07:00:00', endsAt: '2025-11-28T11:00:00',
-          roomName: 'Sân trường', durationMinutes: 45, examFormat: 'Thực hành thể lực', status: 'pending', statusTextVi: 'Chưa diễn ra',
-          semester: normalizedSemester, academicYear: normalizedYear, invigilator: 'Thầy Đặng Hữu Phong', allowedMaterials: 'Trang phục thể thao'
-        }
-      ];
-    }
-  }
+      dayOffset += 1;
 
-  // Chuẩn hóa bổ sung dữ liệu Giai đoạn 1: SBD, Bàn số, CBCT, Giờ vào phòng
-  exams = exams.map((e, idx) => ({
-    ...e,
-    studentIdNumber: e.studentIdNumber || '230145',
-    seatNumber: e.seatNumber || ((idx % 12) + 1) * 2,
-    totalSeats: e.totalSeats || 24,
-    roomLocation: e.roomLocation || (e.roomName.startsWith('A') ? 'Tầng 2, Dãy nhà A' : e.roomName.startsWith('B') ? 'Tầng 1, Dãy nhà B' : 'Khu GD Thể chất'),
-    gateOpenTime: e.gateOpenTime || '07:15',
-    startExamTime: e.startExamTime || '07:30',
-    invigilator1: e.invigilator1 || e.invigilator || 'Thầy Trần Đức Nam',
-    invigilator2: e.invigilator2 || 'Cô Nguyễn Hoàng Yến'
-  }));
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const endDate = new Date(d.getTime() + subj.dur * 60_000);
+      const endHH = String(endDate.getHours()).padStart(2, '0');
+      const endMM = String(endDate.getMinutes()).padStart(2, '0');
 
-  const totalExams = exams.length;
-  const completedExams = exams.filter((e) => e.status === 'completed').length;
-  const upcomingExams = exams.filter((e) => e.status === 'upcoming').length;
-  const remainingExams = exams.filter((e) => e.status === 'pending').length;
+      const examDateFormatted = `${weekdayNames[d.getDay()]}, ${dd}/${mm}/${yyyy}`;
+      const startsAt = `${yyyy}-${mm}-${dd}T07:30:00`;
+      const endsAt = `${yyyy}-${mm}-${dd}T${endHH}:${endMM}:00`;
 
-  // Giữ đầy đủ tất cả 10 môn của học kỳ (Giữa kỳ, Cuối kỳ, Đánh giá) như trong ảnh mẫu thiết kế
-  const filteredExams = exams;
+      return {
+        id: `${idPrefix}-${subj.code.toLowerCase()}`,
+        stt: startStt + idx,
+        subjectName: subj.name,
+        subjectCode: `${subj.code}${gradeNum}`,
+        examTitle: `Kiểm tra ${periodType.toLowerCase()} ${semTag} môn ${subj.name}`,
+        examType: periodType,
+        examDateFormatted,
+        durationFormatted: subj.code === 'GDTC' ? 'Thực hành' : `${subj.dur} phút`,
+        startsAt,
+        endsAt,
+        roomName: subj.room,
+        durationMinutes: subj.dur,
+        examFormat: subj.fmt,
+        status: 'pending',
+        statusTextVi: 'Chưa diễn ra',
+        semester: normalizedSemester,
+        academicYear: normalizedYear,
+        invigilator: subj.inv,
+        allowedMaterials: subj.mat,
+        studentIdNumber: '230145',
+        seatNumber: ((idx % 12) + 1) * 2,
+        totalSeats: 24,
+        roomLocation: subj.room.startsWith('A') ? 'Tầng 2, Dãy nhà A' : subj.room.startsWith('B') ? 'Tầng 1, Dãy nhà B' : 'Khu GD Thể chất',
+        gateOpenTime: '07:15',
+        startExamTime: '07:30',
+        invigilator1: subj.inv,
+        invigilator2: 'Cô Nguyễn Hoàng Yến'
+      };
+    });
+  };
 
-  let upcomingList = exams.filter((e) => e.status === 'upcoming');
-  if (upcomingList.length === 0 && remainingExams > 0) {
-    upcomingList = exams.filter((e) => e.status === 'pending').slice(0, 3);
-  }
-
-  const nextExam = upcomingList[0] || exams.find((e) => e.status === 'upcoming') || exams[0];
+  const midExams = buildPeriodExams(midStartIso, 'Giữa kỳ', `g${gradeNum}-s${isSem2 ? 2 : 1}-gk`, 1);
+  const finalExams = buildPeriodExams(finalStartIso, 'Cuối kỳ', `g${gradeNum}-s${isSem2 ? 2 : 1}-ck`, 11);
+  const exams: ExamItem[] = [...midExams, ...finalExams];
 
   return {
     semester: normalizedSemester,
     academicYear: normalizedYear,
     currentExamPeriod: periodFilter,
-    totalExams,
-    completedExams,
-    upcomingExams,
-    remainingExams,
-    exams: filteredExams,
-    nextExam,
-    upcomingList: upcomingList.slice(0, 3)
+    totalExams: exams.length,
+    completedExams: 0,
+    upcomingExams: 0,
+    remainingExams: exams.length,
+    exams,
+    nextExam: exams[0],
+    upcomingList: exams.slice(0, 3)
   };
 }
 
 export const StudentExamsPage: React.FC = () => {
   // Navigation sub-tabs
-  const [activeSubTab, setActiveSubTab] = useState<'schedule' | 'plan' | 'results'>('schedule');
+  const [activeSubTab, setActiveSubTab] = useState<'schedule' | 'results'>('schedule');
 
   // Filters
   const [selectedSemester, setSelectedSemester] = useState<string>('Học kỳ I');
-  const [selectedAcademicYear, setSelectedAcademicYear] = useState<string>('2025 – 2026');
-  const [selectedPeriod, setSelectedPeriod] = useState<string>('Kiểm tra cuối kỳ I');
+  const [selectedAcademicYear, setSelectedAcademicYear] = useState<string>('2026 – 2027');
+  const [selectedPeriod, setSelectedPeriod] = useState<string>('Tất cả các kỳ');
 
   // Selected exam for modal details
   const [selectedExamDetail, setSelectedExamDetail] = useState<ExamItem | null>(null);
@@ -438,15 +235,29 @@ export const StudentExamsPage: React.FC = () => {
   const [isSeatMapOpen, setIsSeatMapOpen] = useState<boolean>(false);
   const [seatMapExam, setSeatMapExam] = useState<ExamItem | null>(null);
   const [isRegulationsOpen, setIsRegulationsOpen] = useState<boolean>(false);
+  const [regulationsSubject, setRegulationsSubject] = useState<string | null>(null);
 
   // Phase 3: Postponements (Xin hoãn thi) & Interactive Study Plan & Exam Results
   const [postponements, setPostponements] = useState<StudentExamPostponement[]>([]);
+  const [examAttendance, setExamAttendance] = useState<
+    {
+      id: string;
+      examKey: string;
+      examTitle: string;
+      subjectCode: string;
+      subjectName: string;
+      className: string;
+      examDate: string;
+      status: 'present' | 'absent_excused' | 'absent_unexcused' | 'suspended' | string;
+      note?: string | null;
+      recordedByName?: string;
+      recordedAt?: string;
+    }[]
+  >([]);
   const [isPostponementModalOpen, setIsPostponementModalOpen] = useState<boolean>(false);
   const [isPostponementListOpen, setIsPostponementListOpen] = useState<boolean>(false);
   const [selectedPostponementExam, setSelectedPostponementExam] = useState<ExamItem | null>(null);
 
-  const [studyPlans, setStudyPlans] = useState<SubjectExamStudyPlan[]>([]);
-  const [isStudyPlansLoading, setIsStudyPlansLoading] = useState<boolean>(false);
   const [examGrades, setExamGrades] = useState<SubjectGrade[]>([]);
   const [isGradesLoading, setIsGradesLoading] = useState<boolean>(false);
 
@@ -471,34 +282,61 @@ export const StudentExamsPage: React.FC = () => {
       }
     };
     loadPostponements();
+    const loadExamAttendance = async () => {
+      try {
+        const token = localStorage.getItem('soms_access_token');
+        const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '');
+        const res = await fetch(`${apiBase}/exam-attendance/student/my-records`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (res.ok && isCurrent) {
+          const rows = await res.json();
+          if (Array.isArray(rows)) setExamAttendance(rows);
+        }
+      } catch {
+        // non-blocking
+      }
+    };
+    void loadExamAttendance();
     return () => {
       isCurrent = false;
     };
   }, []);
 
-  // Load Study Plans
-  useEffect(() => {
-    let isCurrent = true;
-    const loadStudyPlans = async () => {
-      try {
-        setIsStudyPlansLoading(true);
-        const plans = await studentApi.getExamStudyPlans(selectedSemester, selectedAcademicYear);
-        if (isCurrent && plans) {
-          setStudyPlans(plans);
-        }
-      } catch (err) {
-        console.error('Failed to load exam study plans', err);
-      } finally {
-        if (isCurrent) setIsStudyPlansLoading(false);
-      }
-    };
-    loadStudyPlans();
-    return () => {
-      isCurrent = false;
-    };
-  }, [selectedSemester, selectedAcademicYear]);
+  const findExamAttendance = (exam: ExamItem) =>
+    examAttendance.find(
+      r =>
+        r.examKey.toLowerCase() === exam.id.toLowerCase() ||
+        (r.subjectCode && exam.subjectCode && r.subjectCode.toLowerCase() === exam.subjectCode.toLowerCase()) ||
+        r.subjectName.trim().toLowerCase() === exam.subjectName.trim().toLowerCase()
+    );
 
-  // Load Exam Grades for Tab 3
+  const findExamPostponement = (exam: ExamItem) => {
+    const matches = postponements.filter(
+      p =>
+        (p.subjectCode && exam.subjectCode && p.subjectCode.toLowerCase() === exam.subjectCode.toLowerCase()) ||
+        p.subjectName.trim().toLowerCase() === exam.subjectName.trim().toLowerCase()
+    );
+    return matches.find(p => p.status === 'approved') || matches.find(p => p.status === 'pending') || matches[0];
+  };
+
+  const findExamScore = (exam: ExamItem): string | null => {
+    const g = examGrades.find(
+      s =>
+        (s.subjectCode && exam.subjectCode && s.subjectCode.toLowerCase() === exam.subjectCode.toLowerCase()) ||
+        s.subjectName.trim().toLowerCase() === exam.subjectName.trim().toLowerCase()
+    );
+    if (!g) return null;
+    const raw = g.ddgCk || g.ddgGk || g.scoreTbFormatted || g.diemTb;
+    return raw && raw !== '—' && raw !== '-' ? raw : null;
+  };
+
+  const approvedMakeups = useMemo(
+    () => postponements.filter(p => p.status === 'approved'),
+    [postponements]
+  );
+
+  // Load Exam Grades for Tab 2
   useEffect(() => {
     let isCurrent = true;
     const loadGrades = async () => {
@@ -520,41 +358,13 @@ export const StudentExamsPage: React.FC = () => {
     };
   }, [selectedSemester, selectedAcademicYear]);
 
-  const handleToggleTopic = async (subjectCode: string, topicId: string, currentCompleted: boolean) => {
-    const nextVal = !currentCompleted;
-    // Optimistic UI update
-    setStudyPlans(prev =>
-      prev.map(p => {
-        if (p.subjectCode !== subjectCode) return p;
-        const nextTopics = p.topics.map(t => (t.id === topicId ? { ...t, isCompleted: nextVal } : t));
-        const completed = nextTopics.filter(t => t.isCompleted).length;
-        return {
-          ...p,
-          topics: nextTopics,
-          completedTopics: completed,
-          readinessPercent: Math.round((completed / nextTopics.length) * 100)
-        };
-      })
-    );
-
-    try {
-      await studentApi.toggleStudyTopic(topicId, nextVal);
-    } catch (e) {
-      console.error('Failed to toggle topic', e);
-    }
-  };
-
   // Live countdown state
   const [countdownText, setCountdownText] = useState<string>('Còn 3 ngày 14 giờ 26 phút');
 
   // When changing semester, update period dropdown default automatically
   const handleSemesterChange = (newSem: string) => {
     setSelectedSemester(newSem);
-    if (newSem.includes('II')) {
-      setSelectedPeriod('Kiểm tra cuối kỳ II');
-    } else {
-      setSelectedPeriod('Kiểm tra cuối kỳ I');
-    }
+    setSelectedPeriod('Tất cả các kỳ');
   };
 
   // Schedule data calculated immediately from local generator to ensure instant response
@@ -562,9 +372,91 @@ export const StudentExamsPage: React.FC = () => {
     getExamScheduleDataset(selectedAcademicYear, selectedSemester, selectedPeriod)
   );
 
+  // Live real-time clock (updates every 30s so exam statuses & colors transition automatically)
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const getRealtimeClockStatus = (
+    exam: ExamItem
+  ): 'completed' | 'in_progress' | 'upcoming' | 'pending' | 'cancelled' => {
+    if (exam.status === 'cancelled') return 'cancelled';
+    if (exam.startsAt && exam.endsAt) {
+      const startMs = new Date(exam.startsAt).getTime();
+      const endMs = new Date(exam.endsAt).getTime();
+      if (Number.isFinite(startMs) && Number.isFinite(endMs)) {
+        if (nowMs >= endMs) return 'completed';
+        if (nowMs >= startMs && nowMs < endMs) return 'in_progress';
+        const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+        if (startMs - nowMs <= sevenDaysMs) return 'upcoming';
+        return 'pending';
+      }
+    }
+    if (exam.status === 'completed' || exam.status === 'in_progress' || exam.status === 'upcoming') {
+      return exam.status;
+    }
+    return 'pending';
+  };
+
+  const getEffectiveStatus = (exam: ExamItem): string => {
+    const att = findExamAttendance(exam);
+    const post = findExamPostponement(exam);
+    if (att?.status === 'absent_unexcused' || att?.status === 'suspended') return 'absent';
+    if (post?.status === 'approved' || post?.status === 'pending' || att?.status === 'absent_excused') return 'postponed';
+    if (att?.status === 'present') return 'completed';
+    return getRealtimeClockStatus(exam);
+  };
+
+  // Period-filtered exams (used for both KPI cards and table)
+  const periodExams = useMemo(() => {
+    const periodLower = selectedPeriod.toLowerCase();
+    return scheduleData.exams.filter((exam) => {
+      if (periodLower.includes('giữa kỳ')) {
+        const txt = `${exam.examType || ''} ${exam.examTitle || ''}`.toLowerCase();
+        return txt.includes('giữa kỳ');
+      }
+      if (periodLower.includes('cuối kỳ')) {
+        const txt = `${exam.examType || ''} ${exam.examTitle || ''}`.toLowerCase();
+        return txt.includes('cuối kỳ') || txt.includes('đánh giá');
+      }
+      return true;
+    });
+  }, [scheduleData.exams, selectedPeriod]);
+
+  // Real-time KPI stats synced with selected period + clock + attendance + postponements
+  const realtimeStats = useMemo(() => {
+    let completed = 0;
+    let upcoming = 0;
+    let remaining = 0;
+    let nextExam: ExamItem | null = null;
+    for (const exam of periodExams) {
+      const eff = getEffectiveStatus(exam);
+      if (eff === 'completed' || eff === 'absent') {
+        completed++;
+      } else {
+        remaining++;
+        if (eff === 'upcoming' || eff === 'in_progress') {
+          upcoming++;
+        }
+        if (!nextExam && eff !== 'postponed') {
+          nextExam = exam;
+        }
+      }
+    }
+    return {
+      totalExams: periodExams.length,
+      completedExams: completed,
+      upcomingExams: upcoming,
+      remainingExams: remaining,
+      nextExam
+    };
+  }, [periodExams, nowMs, examAttendance, postponements]);
+
   // Phase 2: Filtered exams for schedule table
   const displayedExams = useMemo(() => {
-    return scheduleData.exams.filter((exam) => {
+    return periodExams.filter((exam) => {
       // 1. Search Query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
@@ -581,13 +473,13 @@ export const StudentExamsPage: React.FC = () => {
           .includes(formatFilter.toLowerCase());
         if (!isMatch) return false;
       }
-      // 3. Status filter
+      // 3. Status filter (supports attendance, postponement, in_progress)
       if (statusFilter !== 'all') {
-        if (exam.status !== statusFilter) return false;
+        if (getEffectiveStatus(exam) !== statusFilter) return false;
       }
       return true;
     });
-  }, [scheduleData.exams, searchQuery, formatFilter, statusFilter]);
+  }, [periodExams, searchQuery, formatFilter, statusFilter, examAttendance, postponements, nowMs]);
 
   const hasActiveFilters = searchQuery.trim() !== '' || formatFilter !== 'all' || statusFilter !== 'all';
 
@@ -597,23 +489,17 @@ export const StudentExamsPage: React.FC = () => {
     setStatusFilter('all');
   };
 
-  const handleExportIcs = () => {
-    downloadIcsFile(scheduleData.exams, selectedSemester, selectedAcademicYear);
-    setSyncToast('Đã tải xuống file lịch thi (.ics)! Bạn có thể mở để đồng bộ trực tiếp vào điện thoại hoặc máy tính.');
-    setTimeout(() => setSyncToast(null), 6000);
-  };
-
   // Load from backend API if available, keep fallback synced
   useEffect(() => {
     let isMounted = true;
     const loadApiData = async () => {
       try {
         const rawSem = selectedSemester.includes('II') ? 'Học kỳ II' : 'Học kỳ I';
-        const rawYear = selectedAcademicYear.includes('2024')
-          ? '2024 – 2025'
-          : selectedAcademicYear.includes('2026')
-          ? '2026 – 2027'
-          : '2025 – 2026';
+        const rawYear = selectedAcademicYear.includes('2025')
+          ? '2025 – 2026'
+          : selectedAcademicYear.includes('2028')
+          ? '2027 – 2028'
+          : '2026 – 2027';
 
         const apiSummary = await studentApi.getExamScheduleSummary(rawSem, rawYear, selectedPeriod);
         if (isMounted && apiSummary && apiSummary.exams && apiSummary.exams.length > 0) {
@@ -639,40 +525,44 @@ export const StudentExamsPage: React.FC = () => {
 
   // Dynamic countdown text calculation based on nextExam date
   useEffect(() => {
-    const isGrade10 = selectedAcademicYear.includes('2024');
+    const isGrade10 = selectedAcademicYear.includes('2025');
     if (isGrade10) {
       setCountdownText('Đã hoàn thành toàn bộ 10 bài kiểm tra');
       return;
     }
 
-    const next = scheduleData.nextExam;
+    const next = realtimeStats.nextExam;
     if (!next) {
-      setCountdownText('Chưa có lịch kiểm tra mới');
+      setCountdownText('Tất cả các môn trong kỳ đã hoàn thành');
       return;
     }
 
-    if (next.status === 'completed') {
-      setCountdownText('Kỳ thi đã hoàn thành thành công');
+    const clockSt = getRealtimeClockStatus(next);
+    if (clockSt === 'in_progress') {
+      setCountdownText(`Đang diễn ra: ${next.subjectName}`);
+      return;
+    }
+    if (clockSt === 'completed') {
+      setCountdownText('Kỳ thi đã hoàn thành');
       return;
     }
 
-    const targetDate = next.startsAt ? new Date(next.startsAt).getTime() : new Date('2025-11-17T07:30:00').getTime();
-    const now = new Date().getTime();
-    const diff = targetDate - now;
+    const targetDate = next.startsAt ? new Date(next.startsAt).getTime() : NaN;
+    const diff = targetDate - nowMs;
 
-    if (diff > 0) {
+    if (Number.isFinite(diff) && diff > 0) {
       const days = Math.floor(diff / (1000 * 60 * 60 * 24));
       const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
       const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
       setCountdownText(`Còn ${days} ngày ${hours} giờ ${minutes} phút`);
     } else {
-      setCountdownText('Còn 3 ngày 14 giờ 26 phút');
+      setCountdownText('Tất cả các môn trong kỳ đã hoàn thành');
     }
-  }, [scheduleData.nextExam, selectedAcademicYear]);
+  }, [realtimeStats.nextExam, selectedAcademicYear, nowMs]);
 
   // Parsing date for Highlight card
   const highlightDateParts = (() => {
-    const next = scheduleData.nextExam;
+    const next = realtimeStats.nextExam;
     if (!next || !next.examDateFormatted) {
       return { weekday: 'Thứ Hai', day: '17', month: 'Tháng 11' };
     }
@@ -685,7 +575,7 @@ export const StudentExamsPage: React.FC = () => {
     return { weekday, day, month };
   })();
 
-  const isGrade10 = selectedAcademicYear.includes('2024');
+  const isGrade10 = selectedAcademicYear.includes('2025');
 
   return (
     <div className="space-y-5 pb-12">
@@ -713,7 +603,7 @@ export const StudentExamsPage: React.FC = () => {
                 Lịch kiểm tra
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-600 border border-blue-200/60">
-                {isGrade10 ? 'Lớp 10 (2024–2025)' : selectedAcademicYear.includes('2026') ? 'Lớp 12 (2026–2027)' : 'Lớp 11 (2025–2026)'}
+                {isGrade10 ? 'Lớp 10 (2025–2026)' : selectedAcademicYear.includes('2028') ? 'Lớp 12 (2027–2028)' : 'Lớp 11 (2026–2027)'}
               </span>
             </div>
             <p className="text-sm text-slate-500 font-normal mt-1">
@@ -767,19 +657,6 @@ export const StudentExamsPage: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveSubTab('plan')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-              activeSubTab === 'plan'
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>Kế hoạch ôn tập</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setActiveSubTab('results')}
             className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
               activeSubTab === 'results'
@@ -812,7 +689,10 @@ export const StudentExamsPage: React.FC = () => {
           {/* Nút Quy chế & Checklist thi (Phase 1) */}
           <button
             type="button"
-            onClick={() => setIsRegulationsOpen(true)}
+            onClick={() => {
+              setRegulationsSubject(realtimeStats.nextExam?.subjectName || scheduleData.exams[0]?.subjectName || null);
+              setIsRegulationsOpen(true);
+            }}
             className="px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-md shadow-amber-500/20 flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
           >
             <ShieldAlert className="w-4 h-4 text-amber-100" />
@@ -840,9 +720,9 @@ export const StudentExamsPage: React.FC = () => {
               onChange={(e) => setSelectedAcademicYear(e.target.value)}
               className="appearance-none bg-white text-slate-700 pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 text-xs font-bold hover:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs cursor-pointer transition-all"
             >
-              <option value="2025 – 2026">Năm học: 2025 – 2026 (Lớp 11)</option>
-              <option value="2024 – 2025">Năm học: 2024 – 2025 (Lớp 10)</option>
-              <option value="2026 – 2027">Năm học: 2026 – 2027 (Lớp 12)</option>
+              <option value="2026 – 2027">Năm học: 2026 – 2027 (Lớp 11)</option>
+              <option value="2025 – 2026">Năm học: 2025 – 2026 (Lớp 10)</option>
+              <option value="2027 – 2028">Năm học: 2027 – 2028 (Lớp 12)</option>
             </select>
             <Calendar className="w-4 h-4 text-blue-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -862,7 +742,7 @@ export const StudentExamsPage: React.FC = () => {
           <div>
             <div className="text-xs font-semibold text-slate-500">Tổng số bài kiểm tra</div>
             <div className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight mt-0.5">
-              {scheduleData.totalExams}
+              {realtimeStats.totalExams}
             </div>
           </div>
         </div>
@@ -877,7 +757,7 @@ export const StudentExamsPage: React.FC = () => {
           <div>
             <div className="text-xs font-semibold text-slate-500">Đã hoàn thành</div>
             <div className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight mt-0.5">
-              {scheduleData.completedExams}
+              {realtimeStats.completedExams}
             </div>
           </div>
         </div>
@@ -890,7 +770,7 @@ export const StudentExamsPage: React.FC = () => {
           <div>
             <div className="text-xs font-semibold text-slate-500">Sắp diễn ra</div>
             <div className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight mt-0.5">
-              {scheduleData.upcomingExams}
+              {realtimeStats.upcomingExams}
             </div>
           </div>
         </div>
@@ -903,7 +783,7 @@ export const StudentExamsPage: React.FC = () => {
           <div>
             <div className="text-xs font-semibold text-slate-500">Còn lại</div>
             <div className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight mt-0.5">
-              {scheduleData.remainingExams}
+              {realtimeStats.remainingExams}
             </div>
           </div>
         </div>
@@ -925,7 +805,7 @@ export const StudentExamsPage: React.FC = () => {
                     Lịch kiểm tra {selectedSemester}
                   </h2>
                   <div className="text-[11px] font-medium text-slate-400">
-                    Năm học: {selectedAcademicYear} • {isGrade10 ? 'Lớp 10A1' : selectedAcademicYear.includes('2026') ? 'Lớp 12A1' : 'Lớp 11A1'}
+                    Năm học: {selectedAcademicYear} • {isGrade10 ? 'Lớp 10A1' : selectedAcademicYear.includes('2028') ? 'Lớp 12A1' : 'Lớp 11A1'}
                   </div>
                 </div>
               </div>
@@ -940,17 +820,6 @@ export const StudentExamsPage: React.FC = () => {
                 >
                   <Printer className="w-3.5 h-3.5 text-blue-300" />
                   <span>Phiếu báo thi A4</span>
-                </button>
-
-                {/* Nút Đồng bộ iCal / .ics (Phase 2) */}
-                <button
-                  type="button"
-                  onClick={handleExportIcs}
-                  className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
-                  title="Tải tệp iCalendar .ics đồng bộ vào Google Calendar / Apple Calendar"
-                >
-                  <CalendarPlus className="w-3.5 h-3.5" />
-                  <span>Đồng bộ Lịch (.ics)</span>
                 </button>
               </div>
             </div>
@@ -1020,9 +889,12 @@ export const StudentExamsPage: React.FC = () => {
                     className="appearance-none bg-white text-slate-700 pl-3 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold hover:border-blue-400 focus:outline-none cursor-pointer"
                   >
                     <option value="all">Trạng thái: Tất cả</option>
+                    <option value="in_progress">Đang diễn ra</option>
                     <option value="upcoming">Sắp diễn ra</option>
                     <option value="pending">Chưa diễn ra</option>
-                    <option value="completed">Đã hoàn thành</option>
+                    <option value="completed">Đã dự thi</option>
+                    <option value="postponed">Đã hoãn / Thi bù</option>
+                    <option value="absent">Bỏ thi / Đình chỉ</option>
                   </select>
                   <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
@@ -1042,24 +914,70 @@ export const StudentExamsPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Main Table */}
-            <div className="overflow-x-auto -mx-5 sm:-mx-6 mt-3">
-              <table className="w-full min-w-[580px] text-left text-xs border-collapse">
+            {/* Prominent Makeup Exam Schedule Banner (Lịch thi bù Đợt 2) */}
+            {approvedMakeups.length > 0 && (
+              <div className="mt-3 rounded-2xl border border-violet-200 bg-gradient-to-r from-violet-50 via-purple-50/70 to-indigo-50 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-violet-900 font-extrabold text-xs">
+                    <CalendarPlus className="w-4 h-4 text-violet-600" />
+                    <span>LỊCH THI BÙ CHÍNH THỨC (ĐỢT 2) – {approvedMakeups.length} MÔN ĐÃ DUYỆT</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsPostponementListOpen(true)}
+                    className="text-[11px] font-bold text-violet-700 hover:underline cursor-pointer"
+                  >
+                    Xem chi tiết đơn →
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {approvedMakeups.map(mp => (
+                    <div
+                      key={mp.id}
+                      className="rounded-xl bg-white/90 border border-violet-200/80 px-3.5 py-2.5 text-xs space-y-1 shadow-2xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-violet-950">{mp.subjectName}</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-100 text-violet-800 border border-violet-200">
+                          Thi bù Đợt 2
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-700">
+                        <span className="inline-flex items-center gap-1 font-semibold text-violet-800">
+                          <Calendar className="w-3.5 h-3.5 text-violet-600" />
+                          {mp.makeupExamDate || 'Chờ ấn định giờ'}
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
+                          <MapPin className="w-3.5 h-3.5 text-violet-600" />
+                          Phòng {mp.makeupRoomName || 'A201'}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Hoãn từ ca gốc: {mp.originalExamDate}
+                        {mp.reviewerNote ? ` · ${mp.reviewerNote}` : ''}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Main Table - Compact 5-column layout, fits without horizontal scroll */}
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                    <th className="py-3 px-4 text-center w-12">STT</th>
-                    <th className="py-3 px-4">Môn học</th>
-                    <th className="py-3 px-4">Hình thức</th>
-                    <th className="py-3 px-4">Ngày kiểm tra</th>
-                    <th className="py-3 px-4">Thời gian</th>
-                    <th className="py-3 px-4">Phòng &amp; SBD</th>
-                    <th className="py-3 px-4 text-center">Trạng thái</th>
+                    <th className="py-2.5 px-2 text-center w-9">STT</th>
+                    <th className="py-2.5 px-2.5">Môn học</th>
+                    <th className="py-2.5 px-2.5">Ngày &amp; Thời lượng</th>
+                    <th className="py-2.5 px-2.5">Phòng &amp; SBD</th>
+                    <th className="py-2.5 px-2.5 text-center">Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
                   {displayedExams.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-400 font-medium">
+                      <td colSpan={5} className="py-8 text-center text-slate-400 font-medium">
                         Không tìm thấy bài kiểm tra nào phù hợp với điều kiện tìm kiếm.
                       </td>
                     </tr>
@@ -1071,58 +989,74 @@ export const StudentExamsPage: React.FC = () => {
                       accentColor: '#64748b'
                     };
                     const SubjectIcon = cfg.icon;
+                    const att = findExamAttendance(exam);
+                    const post = findExamPostponement(exam);
+                    const scoreVal = findExamScore(exam);
+                    const clockStatus = getRealtimeClockStatus(exam);
+                    const inProgress = clockStatus === 'in_progress';
+
+                    const rowClass =
+                      att?.status === 'absent_unexcused'
+                        ? 'bg-rose-50/70 hover:bg-rose-50'
+                        : att?.status === 'suspended'
+                        ? 'bg-purple-50/70 hover:bg-purple-50'
+                        : post?.status === 'approved' || att?.status === 'absent_excused'
+                        ? 'bg-amber-50/60 hover:bg-amber-50'
+                        : inProgress
+                        ? 'bg-sky-50/80 hover:bg-sky-100/60'
+                        : att?.status === 'present' || clockStatus === 'completed'
+                        ? 'bg-slate-50/60 hover:bg-emerald-50/50 text-slate-600'
+                        : clockStatus === 'upcoming'
+                        ? 'bg-blue-50/30 hover:bg-blue-50/60'
+                        : 'hover:bg-slate-50/80';
 
                     return (
                       <tr
                         key={exam.id}
                         onClick={() => setSelectedExamDetail(exam)}
-                        className="hover:bg-blue-50/40 transition-colors cursor-pointer group"
+                        className={`${rowClass} transition-colors cursor-pointer group`}
                       >
                         {/* STT */}
-                        <td className="py-3 px-4 text-center font-bold text-slate-700">
-                          {exam.stt || idx + 1}
+                        <td className="py-2.5 px-2 text-center font-bold text-slate-700">
+                          {idx + 1}
                         </td>
 
-                        {/* Môn học with soft colored pill badge & icon */}
-                        <td className="py-3 px-4 whitespace-nowrap">
+                        {/* Môn học + Hình thức */}
+                        <td className="py-2.5 px-2.5">
                           <span
-                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${cfg.pillClass}`}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${cfg.pillClass}`}
                           >
                             <SubjectIcon className="w-3.5 h-3.5 shrink-0" />
                             <span>{exam.subjectName}</span>
                           </span>
+                          <div className="text-[11px] text-slate-500 font-semibold mt-0.5 pl-1">
+                            {exam.examType}
+                          </div>
                         </td>
 
-                        {/* Hình thức */}
-                        <td className="py-3 px-4 whitespace-nowrap text-slate-700 font-semibold">
-                          {exam.examType}
-                        </td>
-
-                        {/* Ngày kiểm tra with calendar icon */}
-                        <td className="py-3 px-4 whitespace-nowrap text-slate-600">
-                          <span className="inline-flex items-center gap-1.5">
+                        {/* Ngày kiểm tra & Thời lượng */}
+                        <td className="py-2.5 px-2.5 text-slate-700">
+                          <div className="inline-flex items-center gap-1 font-semibold">
                             <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span>{exam.examDateFormatted}</span>
-                          </span>
-                        </td>
-
-                        {/* Thời gian with clock icon */}
-                        <td className="py-3 px-4 whitespace-nowrap text-slate-600">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          </div>
+                          <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                            <Clock className="w-3 h-3 text-slate-400 shrink-0" />
                             <span>{exam.durationFormatted}</span>
-                          </span>
+                          </div>
                         </td>
 
                         {/* Phòng & SBD / Chỗ ngồi */}
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="font-bold text-slate-800 flex items-center gap-1.5">
+                        <td className="py-2.5 px-2.5">
+                          <div
+                            className="font-bold text-slate-800 flex items-center gap-1"
+                            title={exam.roomLocation || 'Dãy A'}
+                          >
                             <span>Phòng {exam.roomName}</span>
-                            <span className="text-[10px] text-slate-400 font-normal">({exam.roomLocation || 'Dãy A'})</span>
                           </div>
-                          <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                          <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 flex-wrap">
                             <span className="font-mono text-indigo-600 font-semibold bg-indigo-50 px-1.5 py-0.2 rounded">
-                              SBD: {exam.studentIdNumber || '230145'}
+                              {exam.studentIdNumber || '230145'}
                             </span>
                             <span>•</span>
                             <span className="font-medium text-slate-700">Bàn {exam.seatNumber || 12}</span>
@@ -1133,32 +1067,81 @@ export const StudentExamsPage: React.FC = () => {
                                 setSeatMapExam(exam);
                                 setIsSeatMapOpen(true);
                               }}
-                              className="ml-1 p-1 hover:bg-blue-100 rounded text-blue-600 transition-colors"
-                              title="Xem sơ đồ phòng & vị trí bàn ngồi"
+                              className="p-0.5 hover:bg-blue-100 rounded text-blue-600 transition-colors"
+                              title={`Sơ đồ phòng (${exam.roomLocation || 'Dãy A'})`}
                             >
                               <MapPin className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </td>
 
-                        {/* Trạng thái */}
-                        <td className="py-3 px-4 text-center whitespace-nowrap">
-                          {exam.status === 'completed' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                              <span>Đã hoàn thành</span>
+                        {/* Trạng thái & Điểm danh / Điểm số */}
+                        <td className="py-2.5 px-2.5 text-center">
+                          {att?.status === 'absent_unexcused' ? (
+                            <div className="inline-flex flex-col items-center gap-0.5">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                                <ShieldAlert className="w-3 h-3 text-rose-600" />
+                                <span>Bỏ thi / Vắng KP</span>
+                              </span>
+                              <span className="text-[10px] font-semibold text-rose-600">0 điểm · Liên hệ Giáo vụ</span>
+                            </div>
+                          ) : att?.status === 'suspended' ? (
+                            <div className="inline-flex flex-col items-center gap-0.5">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-100 text-purple-800 border border-purple-300">
+                                <ShieldAlert className="w-3 h-3 text-purple-600" />
+                                <span>Đình chỉ thi</span>
+                              </span>
+                              <span className="text-[10px] font-semibold text-purple-700">Vi phạm quy chế</span>
+                            </div>
+                          ) : post?.status === 'approved' ? (
+                            <div className="inline-flex flex-col items-center gap-0.5">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                                <CalendarX className="w-3 h-3 text-amber-600" />
+                                <span>Đã hoãn – Thi bù</span>
+                              </span>
+                              {post.makeupExamDate && (
+                                <span className="text-[10px] font-semibold text-violet-700">
+                                  Đợt 2: {post.makeupExamDate}
+                                </span>
+                              )}
+                            </div>
+                          ) : att?.status === 'absent_excused' ? (
+                            <div className="inline-flex flex-col items-center gap-0.5">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                                <CalendarX className="w-3 h-3 text-amber-600" />
+                                <span>Vắng có phép</span>
+                              </span>
+                              <span className="text-[10px] text-amber-700">Chờ lịch thi bù</span>
+                            </div>
+                          ) : att?.status === 'present' || clockStatus === 'completed' || (scoreVal && clockStatus !== 'upcoming' && clockStatus !== 'pending' && !inProgress) ? (
+                            <div className="inline-flex flex-col items-center gap-0.5">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                <span>Đã dự thi</span>
+                              </span>
+                              <span className="text-[10px] font-bold text-emerald-700">
+                                {scoreVal ? `Điểm: ${scoreVal}` : 'Đang chờ chấm điểm'}
+                              </span>
+                            </div>
+                          ) : inProgress ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-600 text-white shadow-xs">
+                              <span className="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+                              <span>Đang diễn ra</span>
                             </span>
-                          )}
-
-                          {exam.status === 'upcoming' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-600 border border-blue-200/80">
-                              <Clock className="w-3 h-3 text-blue-500" />
+                          ) : post?.status === 'pending' ? (
+                            <div className="inline-flex flex-col items-center gap-0.5">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                <Clock className="w-3 h-3 text-amber-600" />
+                                <span>Chờ duyệt hoãn thi</span>
+                              </span>
+                            </div>
+                          ) : clockStatus === 'upcoming' ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-700 border border-blue-200">
+                              <Clock className="w-3 h-3 text-blue-600" />
                               <span>Sắp diễn ra</span>
                             </span>
-                          )}
-
-                          {exam.status === 'pending' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-50 text-slate-500 border border-slate-200/80">
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
                               <Clock className="w-3 h-3 text-slate-400" />
                               <span>Chưa diễn ra</span>
                             </span>
@@ -1167,6 +1150,50 @@ export const StudentExamsPage: React.FC = () => {
                       </tr>
                     );
                   }))}
+                  {/* Append Approved Makeup Exams directly inside the main exam table */}
+                  {approvedMakeups.map((mp, mIdx) => (
+                    <tr
+                      key={`makeup-${mp.id}`}
+                      onClick={() => setIsPostponementListOpen(true)}
+                      className="bg-violet-50/70 hover:bg-violet-100/60 transition-colors cursor-pointer border-t-2 border-violet-200/70"
+                    >
+                      <td className="py-2.5 px-2 text-center font-bold text-violet-700">
+                        B{mIdx + 1}
+                      </td>
+                      <td className="py-2.5 px-2.5">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border bg-violet-100 text-violet-800 border-violet-300">
+                          <CalendarPlus className="w-3.5 h-3.5 shrink-0" />
+                          <span>{mp.subjectName}</span>
+                        </span>
+                        <div className="text-[11px] text-violet-800 font-bold mt-0.5 pl-1">
+                          Thi bù Đợt 2
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-2.5 text-violet-900 font-semibold">
+                        <div className="inline-flex items-center gap-1">
+                          <Calendar className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                          <span>{mp.makeupExamDate || 'Chờ ấn định'}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          Thời lượng theo ca gốc
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-2.5">
+                        <div className="font-bold text-violet-900">
+                          Phòng {mp.makeupRoomName || 'A201'}
+                        </div>
+                        <div className="text-[10px] text-violet-600">
+                          Hoãn từ {mp.originalExamDate}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-2.5 text-center">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-violet-600 text-white shadow-2xs">
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>Lịch thi bù</span>
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -1185,14 +1212,6 @@ export const StudentExamsPage: React.FC = () => {
                 >
                   <Printer className="w-3.5 h-3.5 text-slate-500" />
                   <span>In phiếu báo thi A4</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExportIcs}
-                  className="font-bold text-blue-600 hover:text-blue-800 transition-colors inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Xuất lịch (.ics)</span>
                 </button>
               </div>
             </div>
@@ -1257,33 +1276,33 @@ export const StudentExamsPage: React.FC = () => {
                 {/* Details */}
                 <div className="flex-1 min-w-0">
                   <h3 className="text-sm font-extrabold text-slate-900 leading-tight">
-                    {scheduleData.nextExam
-                      ? `${scheduleData.nextExam.subjectName} – ${scheduleData.nextExam.examType}`
+                    {realtimeStats.nextExam
+                      ? `${realtimeStats.nextExam.subjectName} – ${realtimeStats.nextExam.examType}`
                       : isGrade10
                       ? 'Hoàn thành chương trình Lớp 10'
-                      : 'Lịch kiểm tra sắp diễn ra'}
+                      : 'Đã hoàn thành kỳ kiểm tra'}
                   </h3>
                   <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium mt-1.5">
                     <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>{scheduleData.nextExam?.durationFormatted || 'Đã thi xong'}</span>
+                    <span>{realtimeStats.nextExam?.durationFormatted || 'Đã thi xong'}</span>
                     <span className="text-slate-300">•</span>
-                    <span>Phòng {scheduleData.nextExam?.roomName || 'A203'}</span>
+                    <span>Phòng {realtimeStats.nextExam?.roomName || 'A203'}</span>
                   </div>
-                  {scheduleData.nextExam && (
+                  {realtimeStats.nextExam && (
                     <div className="mt-2 flex items-center gap-2">
                       <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold border border-indigo-100">
-                        SBD: {scheduleData.nextExam.studentIdNumber || '230145'}
+                        SBD: {realtimeStats.nextExam.studentIdNumber || '230145'}
                       </span>
                       <button
                         type="button"
                         onClick={() => {
-                          setSeatMapExam(scheduleData.nextExam || null);
+                          setSeatMapExam(realtimeStats.nextExam || null);
                           setIsSeatMapOpen(true);
                         }}
                         className="text-[11px] font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1 underline underline-offset-2"
                       >
                         <MapPin className="w-3 h-3" />
-                        <span>Bàn {scheduleData.nextExam.seatNumber || 12} (Sơ đồ)</span>
+                        <span>Bàn {realtimeStats.nextExam.seatNumber || 12} (Sơ đồ)</span>
                       </button>
                     </div>
                   )}
@@ -1305,22 +1324,6 @@ export const StudentExamsPage: React.FC = () => {
                 )}
                 <span>{countdownText}</span>
               </div>
-
-              {/* Google Calendar quick sync button */}
-              {scheduleData.nextExam && !isGrade10 && (
-                <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
-                  <span className="text-[11px] text-slate-500 font-medium">Lịch cá nhân:</span>
-                  <a
-                    href={getGoogleCalendarUrl(scheduleData.nextExam)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1.5 transition-colors"
-                  >
-                    <Share2 className="w-3.5 h-3.5 text-blue-500" />
-                    <span>Lưu Google Calendar</span>
-                  </a>
-                </div>
-              )}
             </div>
 
             {/* Card 3: Danh sách kiểm tra sắp tới (Mapped dynamically) */}
@@ -1403,188 +1406,7 @@ export const StudentExamsPage: React.FC = () => {
         </div>
       )}
 
-      {/* 5. Tab 2: Kế hoạch ôn tập & Ma trận chuyên đề (Phase 3 Interactive Study Tracker) */}
-      {activeSubTab === 'plan' && (
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-6 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
-            <div>
-              <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                Kế Hoạch Ôn Tập &amp; Ma Trận Chuyên Đề Trọng Tâm
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
-                  {studyPlans.length} môn học
-                </span>
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Đánh dấu các chuyên đề đã nắm vững để tự đánh giá mức độ sẵn sàng cho kỳ thi {selectedSemester}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-600 border border-blue-100">
-                {selectedSemester} • {selectedAcademicYear}
-              </span>
-            </div>
-          </div>
-
-          {/* Overall Readiness KPI Banner */}
-          {(() => {
-            const allTopics = studyPlans.flatMap(p => p.topics);
-            const total = allTopics.length;
-            const completed = allTopics.filter(t => t.isCompleted).length;
-            const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
-            return (
-              <div className="p-4 rounded-xl border border-indigo-100 bg-gradient-to-r from-blue-50/60 via-indigo-50/40 to-purple-50/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="text-xs font-bold text-slate-700">
-                    Tiến độ hoàn thành đề cương toàn bộ các môn:
-                  </div>
-                  <div className="text-xl font-black text-indigo-700">
-                    {completed} / {total} chuyên đề trọng tâm ({pct}%)
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    Dữ liệu được lưu tự động trên hệ thống SOMS phục vụ theo dõi học tập cá nhân
-                  </div>
-                </div>
-                <div className="w-full sm:w-48 bg-white/80 rounded-full h-3 border border-indigo-200 overflow-hidden shrink-0">
-                  <div
-                    className="h-full bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full transition-all duration-500"
-                    style={{ width: `${pct}%` }}
-                  ></div>
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Subject Plans Grid */}
-          {isStudyPlansLoading ? (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 animate-pulse">
-              <div className="h-48 bg-slate-100 rounded-2xl"></div>
-              <div className="h-48 bg-slate-100 rounded-2xl"></div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {studyPlans.map((plan) => {
-              const cfg = SUBJECT_CONFIG[plan.subjectName] || {
-                pillClass: 'bg-blue-100 text-blue-700 border-blue-200',
-                icon: BookOpen,
-                accentColor: '#3b82f6'
-              };
-              const SubjectIcon = cfg.icon;
-
-              return (
-                <div
-                  key={plan.subjectCode}
-                  className="rounded-2xl border border-slate-200/90 p-5 bg-white hover:border-blue-300 transition-all shadow-2xs flex flex-col justify-between"
-                >
-                  <div>
-                    {/* Header: Subject & Readiness Pill */}
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${cfg.pillClass}`}>
-                        <SubjectIcon className="w-3.5 h-3.5" />
-                        <span>{plan.subjectName}</span>
-                      </span>
-
-                      <div className="flex items-center gap-1.5 text-xs font-bold">
-                        <span className="text-slate-400">Sẵn sàng:</span>
-                        <span className={`px-2 py-0.5 rounded-md ${
-                          plan.readinessPercent >= 75
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : plan.readinessPercent >= 50
-                            ? 'bg-blue-100 text-blue-800'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}>
-                          {plan.readinessPercent}%
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Exam Date & Format */}
-                    <div className="text-xs text-slate-500 space-y-1 mb-3.5 pb-3 border-b border-slate-100">
-                      <div>Lịch thi: <strong className="text-slate-700">{plan.examDateFormatted}</strong></div>
-                      <div>Cấu trúc: <span className="text-slate-600">{plan.examFormat}</span></div>
-                    </div>
-
-                    {/* Topics Checklist */}
-                    <div className="space-y-2 mb-4">
-                      <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                        Danh sách chuyên đề trọng tâm:
-                      </div>
-                      {plan.topics.map((topic) => (
-                        <div
-                          key={topic.id}
-                          onClick={() => handleToggleTopic(plan.subjectCode, topic.id, topic.isCompleted)}
-                          className={`p-2.5 rounded-xl border text-xs cursor-pointer select-none transition-all flex items-start gap-2.5 ${
-                            topic.isCompleted
-                              ? 'bg-emerald-50/50 border-emerald-200/80 text-emerald-900'
-                              : 'bg-slate-50/60 border-slate-200/70 text-slate-700 hover:bg-slate-100/60'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            className="mt-0.5 text-slate-400 focus:outline-none shrink-0"
-                          >
-                            {topic.isCompleted ? (
-                              <CheckSquare className="w-4 h-4 text-emerald-600" />
-                            ) : (
-                              <Square className="w-4 h-4 text-slate-300" />
-                            )}
-                          </button>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-1">
-                              <span className={`font-semibold ${topic.isCompleted ? 'line-through text-slate-400' : ''}`}>
-                                {topic.topicName}
-                              </span>
-                              <span className="text-[10px] font-bold px-1.5 py-0.2 bg-white rounded border border-slate-200 shrink-0">
-                                {topic.weightPercent}% đề
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-                              {topic.description}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Footer Action */}
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <span className="text-xs text-slate-500">
-                      Đã ôn: <strong>{plan.completedTopics} / {plan.totalTopics}</strong> phần
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const topicsHtml = plan.topics
-                          .map((t, i) => `<li><strong>${i + 1}. ${t.topicName}</strong> (${t.weightPercent}%) — ${t.description} <em>[${t.isCompleted ? 'Đã ôn' : 'Chưa ôn'}]</em></li>`)
-                          .join('');
-                        const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8" /><title>Đề cương ôn tập ${plan.subjectName}</title><style>body{font-family:"Times New Roman",serif;font-size:13pt;line-height:1.6;margin:2cm}h1{text-align:center;font-size:16pt;text-transform:uppercase}ul{padding-left:20px}li{margin-bottom:8px}</style></head><body><h1>ĐỀ CƯƠNG ÔN TẬP MÔN ${plan.subjectName.toUpperCase()}</h1><p><strong>Hình thức thi:</strong> ${plan.examFormat} | <strong>Tiến độ:</strong> ${plan.completedTopics}/${plan.totalTopics} chuyên đề (${plan.readinessPercent}%)</p><ul>${topicsHtml}</ul></body></html>`;
-                        const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = `De_cuong_${plan.subjectCode || plan.subjectName}.doc`;
-                        document.body.appendChild(a);
-                        a.click();
-                        document.body.removeChild(a);
-                        URL.revokeObjectURL(url);
-                        setSyncToast(`Đã tải đề cương ôn tập môn ${plan.subjectName} (.doc)!`);
-                        setTimeout(() => setSyncToast(null), 4000);
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Tải đề cương</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 6. Tab 3: Kết quả kiểm tra (Đồng bộ hóa dữ liệu điểm số chính thức từ DB) */}
+      {/* 5. Tab 2: Kết quả kiểm tra (Đồng bộ hóa dữ liệu điểm số chính thức từ DB) */}
       {activeSubTab === 'results' && (
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
@@ -1784,26 +1606,88 @@ export const StudentExamsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Status banner */}
-              <div
-                className={`p-3 rounded-xl flex items-center justify-between font-bold ${
-                  selectedExamDetail.status === 'completed'
-                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-100'
-                    : selectedExamDetail.status === 'upcoming'
+              {/* Status & Attendance & Makeup Banner */}
+              {(() => {
+                const detailAtt = findExamAttendance(selectedExamDetail);
+                const detailPost = findExamPostponement(selectedExamDetail);
+                const detailScore = findExamScore(selectedExamDetail);
+                const detailClockStatus = getRealtimeClockStatus(selectedExamDetail);
+                const detailInProgress = detailClockStatus === 'in_progress';
+
+                const bannerClass =
+                  detailAtt?.status === 'absent_unexcused'
+                    ? 'bg-rose-50 text-rose-800 border border-rose-200'
+                    : detailAtt?.status === 'suspended'
+                    ? 'bg-purple-50 text-purple-800 border border-purple-200'
+                    : detailPost?.status === 'approved' || detailAtt?.status === 'absent_excused'
+                    ? 'bg-amber-50 text-amber-900 border border-amber-200'
+                    : detailInProgress
+                    ? 'bg-sky-50 text-sky-900 border border-sky-200'
+                    : detailAtt?.status === 'present' || detailClockStatus === 'completed'
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    : detailClockStatus === 'upcoming'
                     ? 'bg-blue-50 text-blue-800 border border-blue-100'
-                    : 'bg-slate-50 text-slate-700 border border-slate-200'
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Trạng thái: {selectedExamDetail.statusTextVi}</span>
-                </div>
-                {selectedExamDetail.status === 'completed' && (
-                  <span className="text-xs bg-emerald-600 text-white px-2 py-0.5 rounded-md">
-                    Đã có kết quả
-                  </span>
-                )}
-              </div>
+                    : 'bg-slate-50 text-slate-700 border border-slate-200';
+
+                const statusLabel =
+                  detailAtt?.status === 'absent_unexcused'
+                    ? 'Bỏ thi / Vắng không phép (0 điểm)'
+                    : detailAtt?.status === 'suspended'
+                    ? 'Đình chỉ thi (Vi phạm quy chế)'
+                    : detailPost?.status === 'approved'
+                    ? 'Đã duyệt hoãn thi – Có lịch thi bù Đợt 2'
+                    : detailAtt?.status === 'absent_excused'
+                    ? 'Vắng có phép (Hoãn thi)'
+                    : detailInProgress
+                    ? 'Đang diễn ra (Trong giờ làm bài)'
+                    : detailAtt?.status === 'present' || detailClockStatus === 'completed'
+                    ? 'Đã dự thi'
+                    : detailClockStatus === 'upcoming'
+                    ? 'Sắp diễn ra (trong 7 ngày tới)'
+                    : 'Chưa diễn ra';
+
+                return (
+                  <div className="space-y-2">
+                    <div className={`p-3 rounded-xl flex items-center justify-between font-bold ${bannerClass}`}>
+                      <div className="flex items-center gap-2">
+                        {detailAtt?.status === 'absent_unexcused' || detailAtt?.status === 'suspended' ? (
+                          <ShieldAlert className="w-4 h-4" />
+                        ) : (
+                          <CheckCircle2 className="w-4 h-4" />
+                        )}
+                        <span>{statusLabel}</span>
+                      </div>
+                      {(detailAtt?.status === 'present' || detailClockStatus === 'completed') && (
+                        <span className="text-xs bg-emerald-600 text-white px-2 py-0.5 rounded-md">
+                          {detailScore ? `Điểm: ${detailScore}` : 'Đang chờ chấm'}
+                        </span>
+                      )}
+                    </div>
+
+                    {detailAtt?.note && (
+                      <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                        <strong>Ghi chú giám thị ({detailAtt.recordedByName || 'CBCT'}):</strong> {detailAtt.note}
+                      </div>
+                    )}
+
+                    {detailPost?.status === 'approved' && detailPost.makeupExamDate && (
+                      <div className="p-3 rounded-xl bg-violet-50 border border-violet-200 text-xs text-violet-900 space-y-1">
+                        <div className="font-extrabold flex items-center gap-1.5">
+                          <CalendarPlus className="w-4 h-4 text-violet-600" />
+                          <span>Lịch thi bù chính thức (Đợt 2)</span>
+                        </div>
+                        <div>
+                          Thời gian: <strong>{detailPost.makeupExamDate}</strong> · Phòng thi:{' '}
+                          <strong>{detailPost.makeupRoomName || 'A201'}</strong>
+                        </div>
+                        {detailPost.reviewerNote && (
+                          <div className="text-[11px] text-violet-700">Ghi chú Giáo vụ: {detailPost.reviewerNote}</div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Modal Actions */}
@@ -1821,6 +1705,18 @@ export const StudentExamsPage: React.FC = () => {
               </button>
 
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRegulationsSubject(selectedExamDetail.subjectName);
+                    setSelectedExamDetail(null);
+                    setIsRegulationsOpen(true);
+                  }}
+                  className="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Quy chế môn này</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setSelectedExamDetail(null)}
@@ -1863,10 +1759,12 @@ export const StudentExamsPage: React.FC = () => {
         exam={seatMapExam}
       />
 
-      {/* Phase 1: Modal Quy Chế Phòng Thi & Checklist */}
+      {/* Phase 1: Modal Quy Chế Phòng Thi & Checklist theo môn */}
       <ExamRegulationsModal
         isOpen={isRegulationsOpen}
         onClose={() => setIsRegulationsOpen(false)}
+        subjects={scheduleData.exams.map(e => e.subjectName)}
+        initialSubject={regulationsSubject}
       />
 
       {/* Phase 2: Modal Phiếu Báo Dự Thi Chuẩn A4 */}
@@ -1876,7 +1774,7 @@ export const StudentExamsPage: React.FC = () => {
         exams={scheduleData.exams}
         academicYear={selectedAcademicYear}
         semester={selectedSemester}
-        className={selectedAcademicYear.includes('2024') ? '10A1' : selectedAcademicYear.includes('2026') ? '12A1' : '11A1'}
+        className={selectedAcademicYear.includes('2025') ? '10A1' : selectedAcademicYear.includes('2028') ? '12A1' : '11A1'}
       />
 
       {/* Phase 3: Modal Nộp Đơn Xin Hoãn Thi / Thi Bù */}
@@ -1885,6 +1783,7 @@ export const StudentExamsPage: React.FC = () => {
         onClose={() => setIsPostponementModalOpen(false)}
         exams={scheduleData.exams}
         selectedExam={selectedPostponementExam}
+        existingPostponements={postponements}
         onSuccess={(newPostponement) => {
           setPostponements(prev => [newPostponement, ...prev]);
         }}

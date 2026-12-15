@@ -138,6 +138,12 @@ public sealed class HomeroomChatController(SomsDbContext db) : ControllerBase
             JOIN public.meetings m ON m.id = r.meeting_id AND m.class_id IS NOT NULL AND m.department_id IS NULL
             JOIN public.schools sc ON sc.id = m.school_id AND sc.status = 'active'
             WHERE r.user_id = {ActorId} AND EXISTS (
+                SELECT 1 FROM public.guardians g
+                JOIN public.student_guardians sg ON sg.guardian_id = g.id AND sg.verified_at IS NOT NULL
+                JOIN public.students s ON s.id = sg.student_id AND s.school_id = m.school_id
+                JOIN public.class_enrollments e ON e.student_id = s.id AND e.class_id = m.class_id
+                WHERE g.user_id = r.user_id AND g.school_id = m.school_id AND e.status = 'active'
+            ) AND EXISTS (
                 SELECT 1 FROM public.school_memberships sm WHERE sm.user_id = r.user_id AND sm.school_id = sc.id
                   AND sm.role_code = 'parent' AND sm.status = 'active'
                   AND (sm.valid_from IS NULL OR sm.valid_from <= (now() AT TIME ZONE sc.timezone)::date)
@@ -155,7 +161,13 @@ public sealed class HomeroomChatController(SomsDbContext db) : ControllerBase
                 responded_at = CASE WHEN r.response = {input.Response} THEN r.responded_at ELSE now() END
             FROM public.meetings m JOIN public.schools sc ON sc.id = m.school_id AND sc.status = 'active'
             WHERE m.id = {meetingId} AND r.meeting_id = m.id AND r.user_id = {ActorId}
-              AND m.class_id IS NOT NULL AND m.department_id IS NULL AND m.starts_at > now()
+              AND m.class_id IS NOT NULL AND m.department_id IS NULL AND m.starts_at > now() AND EXISTS (
+                SELECT 1 FROM public.guardians g
+                JOIN public.student_guardians sg ON sg.guardian_id = g.id AND sg.verified_at IS NOT NULL
+                JOIN public.students s ON s.id = sg.student_id AND s.school_id = m.school_id
+                JOIN public.class_enrollments e ON e.student_id = s.id AND e.class_id = m.class_id
+                WHERE g.user_id = r.user_id AND g.school_id = m.school_id AND e.status = 'active'
+            )
               AND EXISTS (
                   SELECT 1 FROM public.school_memberships sm WHERE sm.user_id = r.user_id AND sm.school_id = sc.id
                     AND sm.role_code = 'parent' AND sm.status = 'active'

@@ -22,8 +22,9 @@ public class ApprovalRequestConfiguration : IEntityTypeConfiguration<ApprovalReq
         builder.Property(r => r.UpdatedAt).HasColumnName("updated_at");
 
         builder.Ignore(r => r.RequestCode);
-        builder.Ignore(r => r.PayloadJson);
-        builder.Ignore(r => r.Priority);
+        builder.Property(r => r.PayloadJson).HasColumnName("tv1_payload");
+        builder.Property(r => r.Priority).HasColumnName("tv1_priority");
+        builder.Property(r => r.Status).IsConcurrencyToken();
         builder.Ignore(r => r.CurrentApproverId);
         builder.Ignore(r => r.CurrentApprover);
 
@@ -79,7 +80,9 @@ public class SchoolTaskConfiguration : IEntityTypeConfiguration<SchoolTask>
         builder.Property(t => t.CompletedAt).HasColumnName("completed_at");
         builder.Property(t => t.CreatedAt).HasColumnName("created_at");
 
-        builder.Ignore(t => t.Category);
+        builder.Property(t => t.Category).HasColumnName("tv1_category");
+        builder.Property(t => t.ProgressPercent).HasColumnName("tv1_progress").IsConcurrencyToken();
+        builder.Property(t => t.Status).IsConcurrencyToken();
         builder.Ignore(t => t.UpdatedAt);
         builder.Ignore(t => t.Assignments);
 

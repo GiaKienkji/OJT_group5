@@ -116,6 +116,8 @@ public class PaymentTransactionConfiguration : IEntityTypeConfiguration<PaymentT
         builder.Property(t => t.StudentId).HasColumnName("student_id").IsRequired();
         builder.Property(t => t.StudentFeeRecordId).HasColumnName("student_fee_record_id");
         builder.Property(t => t.FeeRecordIdsJson).HasColumnName("fee_record_ids_json");
+        builder.Property(t => t.InitiatedBy).HasColumnName("initiated_by");
+        builder.Property(t => t.SettledReference).HasColumnName("settled_reference");
 
         builder.Property(t => t.Amount).HasColumnName("amount").HasColumnType("numeric(14,2)");
         builder.Property(t => t.PaymentMethod).HasColumnName("payment_method").HasMaxLength(50).HasDefaultValue("vietqr");

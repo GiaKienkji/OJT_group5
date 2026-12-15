@@ -26,6 +26,7 @@ public class LinkedChildDto
     public string? AvatarUrl { get; set; } = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=face";
     public string Relationship { get; set; } = "Mẹ";
     public bool IsPrimaryGuardian { get; set; } = true;
+    public bool CanViewFinance { get; set; }
     public string DateOfBirth { get; set; } = "18/05/2008";
     public string Gender { get; set; } = "Nữ";
     public string Status { get; set; } = "Đang học";
@@ -170,6 +171,7 @@ public class ChildFeeItemDto
     public string Category { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public decimal PaidAmount { get; set; }
+    public decimal RemainingAmount { get; set; }
     public string DueDate { get; set; } = string.Empty;
     public string Status { get; set; } = "unpaid"; // paid, partially_paid, unpaid, overdue
     public string StatusTextVi { get; set; } = "Chưa thanh toán";

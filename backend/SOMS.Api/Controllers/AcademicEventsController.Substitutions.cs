@@ -133,10 +133,10 @@ public sealed partial class AcademicEventsController
                 VALUES ({revocation}, {school}, {id}, {substitution.AdjustmentId}, {substitution.OnDate},
                     {ActorId}, {UtcNow}, {reason}, CAST({snapshot} AS jsonb))
                 """, ct);
-            await Audit(school, "substitutions", id, "UPDATE", new { Status = "cancelled", reason, details }, ct);
             await PublishScheduleNotice(school, revocation, substitution.AdjustmentId, substitution.OnDate,
                 [lesson.ClassId], [substitution.StaffId, original], revoked: true, ct);
-            return Ok(await SubstitutionRows(school, null, id).SingleAsync(ct));
+            await Audit(school, "substitutions", id, "UPDATE", new { status = "cancelled", original }, ct);
+            return Ok(substitution with { Status = "cancelled" });
         }, ct);
     }
 

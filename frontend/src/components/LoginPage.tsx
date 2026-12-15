@@ -445,7 +445,7 @@ export const LoginPage: React.FC = () => {
               </div>
             </form>
 
-            {demoPassword ? (
+            {import.meta.env.DEV && demoPassword ? (
               <div className="mt-6 border-t border-slate-100 pt-4">
                 <p className="mb-2.5 text-xs font-bold text-slate-500">Đăng nhập nhanh</p>
                 <div className="flex flex-wrap gap-1.5">
