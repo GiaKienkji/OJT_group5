@@ -154,7 +154,37 @@ type Asset = { id: string; code: string; name: string; status: string };
 type Loan = { id: string; name: string; status: string; dueAt?: string };
 type AssetIncident = { id: string; name: string; description: string; status: string };
 type DepartmentRow = { departmentId: string; departmentName: string; staffId: string; teacherName: string; assignmentId?: string; className?: string; subjectName?: string; weeklyPeriods?: number };
-type DepartmentRequest = { id: string; teacherName: string; subject: string; status: string; type: string };
+type StaffRequest = Pick<Leave, 'id' | 'subject' | 'status' | 'description' | 'startsOn' | 'endsOn'> & {
+  teacherName?: string; type: string; date?: string; submittedAt?: string;
+};
+
+const requestLabels: Record<string, string> = {
+  submitted: 'Đã gửi', in_review: 'Đang xem xét', approved: 'Đã duyệt',
+  rejected: 'Đã từ chối', cancelled: 'Đã hủy', pending: 'Chờ xử lý',
+};
+const sentTime = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short',
+});
+
+function RequestCard({ item, children }: { item: StaffRequest; children?: React.ReactNode }) {
+  const start = item.startsOn ?? item.date;
+  const end = item.endsOn;
+  const dateLabel = item.type === 'teacher_leave' ? 'Ngày nghỉ' : 'Ngày đề xuất đổi tiết';
+  const day = (value: string) => <time dateTime={value}>{value.split('-').reverse().join('/')}</time>;
+  return <article className="tv3-request">
+    <div className="flex justify-between">
+      <h3>{item.teacherName && item.teacherName + ' · '}{item.subject}</h3>
+      <span className="tv3-count">{requestLabels[item.status] ?? item.status}</span>
+    </div>
+    {item.type !== 'grade_change' && <div className="tv3-request-date">
+      <CalendarDays size={18} aria-hidden /> {dateLabel}: {start ? day(start) : 'Chưa có ngày'}
+      {start && end && end !== start && <> – {day(end)}</>}
+    </div>}
+    {item.description && <p>Lý do: {item.description}</p>}
+    {item.submittedAt && <small>Gửi lúc <time dateTime={item.submittedAt}>{sentTime.format(new Date(item.submittedAt))}</time></small>}
+    {children}
+  </article>;
+}
 type DepartmentSlot = { id: string; originalStaffId: string; label: string };
 type DepartmentPlan = { id: string; title: string; description?: string; startsOn: string; endsOn: string; status: string };
 type AssignmentProposal = { id: string; subject: string; teacherName: string; status: string };
@@ -411,7 +441,7 @@ function TeacherSchool({ id, page }: { page: string; id: string }) {
   const base = 'teacher/schools/' + id;
   const mutation = useMutation();
   const tasks = useData<Task[]>(page === 'tasks' ? base + '/tasks' : undefined, mutation.revision);
-  const requests = useData<Leave[]>(page === 'leave' ? base + '/requests' : undefined, mutation.revision);
+  const requests = useData<StaffRequest[]>(page === 'leave' ? base + '/requests' : undefined, mutation.revision);
   const classes = useData<Person[]>(page === 'class' ? base + '/homeroom' : undefined);
   const assets = useData<Asset[]>(page === 'assets' ? base + '/assets' : undefined);
   const substitutions = useData<Substitution[]>(page === 'cover' ? base + '/substitutions' : undefined, mutation.revision);
@@ -454,7 +484,7 @@ function TeacherSchool({ id, page }: { page: string; id: string }) {
         <textarea className={control} name="reason" aria-label="Lý do" placeholder="Lý do" required />
         <button className={button} disabled={mutation.busy}>Gửi đơn</button>
       </form>
-      <Panel result={requests}>{rows => rows.map(row => <p key={row.id}>{row.subject} · {row.status}</p>)}</Panel>
+      <Panel result={requests}>{rows => rows.length ? rows.map(row => <RequestCard key={row.id} item={row} />) : <p>Chưa có đơn.</p>}</Panel>
     </section>}
     {page === 'tasks' && <section>
       <h2 tabIndex={-1} id="tv3-tasks">Nhiệm vụ được giao</h2>
@@ -735,7 +765,7 @@ export function DepartmentPortal({ page }: { page: string }) {
   const mutation = useMutation();
   const base = 'department/' + department + '/tasks';
   const tasks = useData<Task[]>(page === 'delegate' && department ? base : undefined, mutation.revision);
-  const requests = useData<DepartmentRequest[]>(page === 'requests' && department ? 'department/' + department + '/requests' : undefined);
+  const requests = useData<StaffRequest[]>(page === 'requests' && department ? 'department/' + department + '/requests' : undefined);
   const gradeProgress = useData<GradeProgress[]>(page === 'progress' && department ? 'department/' + department + '/grade-progress' : undefined);
   const [exportError, setExportError] = useState('');
   async function downloadReport() {
@@ -806,8 +836,7 @@ export function DepartmentPortal({ page }: { page: string }) {
           </section>}
           {page === 'requests' && <section>
             <h2 tabIndex={-1} id="tv3-requests">Đơn nghỉ và yêu cầu đổi tiết</h2>
-            <Panel result={requests}>{items => items.length ? items.map(item => <div key={item.id}>
-              <p>{item.teacherName} · {item.subject} · {item.status}</p>
+            <Panel result={requests}>{items => items.length ? items.map(item => <RequestCard key={item.id} item={item}>
               {item.type === 'teacher_leave' && ['submitted', 'in_review'].includes(item.status) && <form className="flex gap-2" onSubmit={event => {
                 event.preventDefault();
                 void mutation.save('department/' + department + '/requests/' + item.id + '/comments', 'POST',
@@ -816,7 +845,7 @@ export function DepartmentPortal({ page }: { page: string }) {
                 <input className={control} name="comment" aria-label="Nhận xét đơn nghỉ" placeholder="Nhận xét đơn nghỉ" required maxLength={2000} />
                 <button className={button} disabled={mutation.busy}>Gửi nhận xét</button>
               </form>}
-            </div>) : <p>Chưa có yêu cầu.</p>}</Panel>
+            </RequestCard>) : <p>Chưa có yêu cầu.</p>}</Panel>
           </section>}
           {page === 'replacement' && <SubstituteProposal key={department} department={department}
             teachers={teachers.map(([id, name]) => ({ id, name }))} />}

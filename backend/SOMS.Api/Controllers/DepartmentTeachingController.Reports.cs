@@ -36,13 +36,14 @@ public sealed partial class DepartmentTeachingController
         return Ok(await db.Database.SqlQuery<DepartmentRequest>($"""
             SELECT w.id AS "Id", st.full_name AS "TeacherName", w.subject AS "Subject",
                    w.description AS "Description", w.status AS "Status", w.starts_on AS "Date",
-                   'teacher_leave' AS "Type"
+                   'teacher_leave' AS "Type", w.ends_on AS "EndsOn", w.submitted_at AS "SubmittedAt"
             FROM public.workflow_requests w
             JOIN public.staff st ON st.id = w.staff_id AND st.school_id = w.school_id
             WHERE w.school_id = {department.SchoolId} AND st.department_id = {departmentId}
               AND w.request_type = 'teacher_leave' AND w.status <> 'draft'
             UNION ALL
-            SELECT r.id, st.full_name, 'Đổi tiết', r.reason, r.status, r.proposed_date, 'schedule_change'
+            SELECT r.id, st.full_name, 'Đổi tiết', r.reason, r.status, r.proposed_date, 'schedule_change',
+                   NULL::date, NULL::timestamptz
             FROM public.schedule_change_requests r
             JOIN public.timetable_slots slot ON slot.id = r.slot_id
             JOIN public.teaching_assignments ta ON ta.id = slot.teaching_assignment_id
@@ -93,7 +94,7 @@ public sealed partial class DepartmentTeachingController
     }
 
     public sealed record DepartmentRequest(Guid Id, string TeacherName, string Subject,
-        string? Description, string Status, DateOnly? Date, string Type);
+        string? Description, string Status, DateOnly? Date, string Type, DateOnly? EndsOn, DateTimeOffset? SubmittedAt);
     public sealed record GradeProgress(Guid AssignmentId, string TeacherName, string ClassName,
         string SubjectName, int Assessments, int EnteredScores, decimal? MeanOutOfTen);
 }
