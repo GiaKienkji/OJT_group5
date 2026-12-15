@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { academicRequest } from '../services/classApi';
+import { academicRead, academicRequest } from '../services/classApi';
 import { CalendarRow, schoolTime } from './PublishedSchedulePage';
 
 type Source = { id: string; kind: string; slotId: string | null; staffId: string | null; status: string; reason: string };
@@ -55,7 +55,7 @@ export function ScheduleAdjustments({ schoolId, today, manage, approve, applied 
     const params = new URLSearchParams(window.location.search);
     for (const key of [...params.keys()]) if (key !== 'academicYearId' && key !== 'semesterId') params.delete(key);
     params.set('schoolId', schoolId);
-    academicRequest<{ substitutionDays?: { date: string; count: number }[] }>(`dashboard?${params}`, { signal: controller.signal })
+    academicRead<{ substitutionDays?: { date: string; count: number }[] }>(`dashboard?${params}`, { signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) setWorkDays(result.substitutionDays ?? []); })
       .catch(() => { if (!controller.signal.aborted) setWorkDays([]); });
     return () => controller.abort();
@@ -66,12 +66,21 @@ export function ScheduleAdjustments({ schoolId, today, manage, approve, applied 
     const controller = new AbortController();
     const options = { signal: controller.signal };
     setLoading(true); setError('');
-    Promise.all([
-      academicRequest<Adjustment[]>(`adjustments?${query}`, options),
-      manage ? academicRequest<Source[]>(`schedule-requests?${query}`, options) : Promise.resolve([]),
-      academicRequest<Lesson[]>(`substitutions/sessions?${query}`, options),
-      manage ? academicRequest<AffectedLesson[]>(`substitutions/affected-lessons?${query}`, options) : Promise.resolve([]),
-    ]).then(([adjustments, requests, sessions, affectedLessons]) => {
+    const load = async () => {
+      if (!manage) {
+        const [adjustments, sessions] = await Promise.all([
+          academicRequest<Adjustment[]>(`adjustments?${query}`, options),
+          academicRequest<Lesson[]>(`substitutions/sessions?${query}`, options),
+        ]);
+        return { adjustments, sessions, requests: [], affectedLessons: [] };
+      }
+      const adjustments = await academicRead<Adjustment[]>(`adjustments?${query}`, options);
+      const requests = await academicRead<Source[]>(`schedule-requests?${query}`, options);
+      const sessions = await academicRead<Lesson[]>(`substitutions/sessions?${query}`, options);
+      const affectedLessons = await academicRead<AffectedLesson[]>(`substitutions/affected-lessons?${query}`, options);
+      return { adjustments, requests, sessions, affectedLessons };
+    };
+    load().then(({ adjustments, requests, sessions, affectedLessons }) => {
       if (controller.signal.aborted) return;
       setRows(adjustments); setSources(requests); setLessons(sessions); setAffected(affectedLessons);
     }).catch(err => { if (!controller.signal.aborted) setError(err.message); })
@@ -184,7 +193,7 @@ export function ScheduleAdjustments({ schoolId, today, manage, approve, applied 
             <option key={item.id} value={item.id}>{describe(item)}</option>)}
         </select></label> : <div className="flex flex-wrap gap-2">
           <button type="button" className={`${field} academic-control`} disabled={!slot || busy || loading} onClick={async () => {
-            const found = await act(() => academicRequest<Teacher[]>(`sessions/${slot}/substitute-candidates?${query}`));
+            const found = await act(() => academicRead<Teacher[]>(`sessions/${slot}/substitute-candidates?${query}`));
             if (!found) return;
             setCandidates(found); setSearchedTeachers(true);
             if (!found.some(item => item.id === staff)) setStaff('');

@@ -17,13 +17,20 @@ export type ClassRow = ClassInput & {
 };
 export type ClassPage = { items: ClassRow[]; total: number; pageSize: number };
 
-async function authenticatedResponse(path: string, options: RequestInit = {}) {
+async function authenticatedResponse(path: string, options: RequestInit = {}, retryRead = false) {
   const headers = new Headers(options.headers);
   const token = localStorage.getItem('soms_access_token');
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (options.body) headers.set('Content-Type', 'application/json');
 
-  const response = await fetch(path, { ...options, headers });
+  const request = { ...options, headers };
+  let response = await fetch(path, request);
+  if (retryRead && [500, 502, 503, 504].includes(response.status)) {
+    await response.body?.cancel().catch(() => undefined);
+    await new Promise(resolve => setTimeout(resolve, 750));
+    options.signal?.throwIfAborted();
+    response = await fetch(path, request);
+  }
   if (response.ok) return response;
   const problem = await response.json().catch(() => ({}));
   const errors = Object.values(problem.errors ?? {}).flat().join(' ');
@@ -36,6 +43,10 @@ async function authenticatedResponse(path: string, options: RequestInit = {}) {
 
 export async function academicRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   return (await authenticatedResponse(`/api/academic/${path}`, options)).json();
+}
+
+export async function academicRead<T>(path: string, { signal }: { signal?: AbortSignal } = {}): Promise<T> {
+  return (await authenticatedResponse(`/api/academic/${path}`, { signal }, true)).json();
 }
 
 export async function changeAccountPassword(currentPassword: string, newPassword: string) {

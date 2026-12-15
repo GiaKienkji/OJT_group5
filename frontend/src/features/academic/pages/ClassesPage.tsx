@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Download, Plus } from 'lucide-react';
-import { academicDownload, academicRequest, AcademicYear, ClassInput, ClassPage, ClassRow, Grade, School } from '../services/classApi';
+import { academicDownload, academicRead, academicRequest, AcademicYear, ClassInput, ClassPage, ClassRow, Grade, School } from '../services/classApi';
 
 import { ClassRoster } from './ClassRoster';
 import { GradeLevelManager } from './AcademicDataTools';
@@ -71,7 +71,7 @@ export function ClassesPage() {
     const controller = new AbortController();
     setError('');
     setLoading(true);
-    academicRequest<ClassSchool[]>('classes/context', { signal: controller.signal }).then(data => {
+    academicRead<ClassSchool[]>('classes/context', { signal: controller.signal }).then(data => {
       setSchools(data);
       const requested = new URLSearchParams(window.location.search).get('schoolId');
       setSchoolId(selected => data.some(school => school.id === selected) ? selected
@@ -89,10 +89,9 @@ export function ClassesPage() {
     if (!schoolId) return;
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    Promise.all([
-      academicRequest<AcademicYear[]>(`academic-years?schoolId=${schoolId}`, options),
-      academicRequest<Grade[]>(`grade-levels?schoolId=${schoolId}`, options),
-    ]).then(([availableYears, availableGrades]) => {
+    academicRead<AcademicYear[]>(`academic-years?schoolId=${schoolId}`, options).then(async availableYears => {
+      controller.signal.throwIfAborted();
+      const availableGrades = await academicRead<Grade[]>(`grade-levels?schoolId=${schoolId}`, options);
       if (controller.signal.aborted) return;
       setYears(availableYears);
       setGrades(availableGrades);
@@ -117,7 +116,7 @@ export function ClassesPage() {
         params.set('semesterId', filterSemester);
     }
     setLoading(true);
-    academicRequest<ClassPage>(`classes?${params}`, { signal: controller.signal }).then(data => {
+    academicRead<ClassPage>(`classes?${params}`, { signal: controller.signal }).then(data => {
       setResult(data);
       setLoading(false);
     }).catch(err => {
