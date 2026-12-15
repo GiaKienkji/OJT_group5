@@ -736,12 +736,21 @@ async function run() {
     await studentPage.getByText(attendanceNote, { exact: true }).first().waitFor();
     console.log('Cổng học sinh và phụ huynh hiển thị ca điểm danh giáo viên đã chốt.');
     await studentPage.goto(new URL('/student/timetable', base).href);
-    const study = studentPage.getByRole('region', { name: 'Lịch công bố' });
-    await showScheduleForDay(study, tomorrow);
-    const tomorrowRows = study.getByRole('row').filter({
-      has: studentPage.getByRole('rowheader', { name: tomorrow, exact: true }),
-    });
-    await tomorrowRows.getByRole('cell', { name: subjectName, exact: true }).waitFor();
+    // The student portal has its own timetable. Verify TV2 publication with the student's session.
+    const studentSchedule = async () => {
+      await studentPage.getByRole('heading', { name: 'Thời khóa biểu học sinh', exact: true }).waitFor();
+      const rows = await studentPage.evaluate(async ({ schoolId, date }) => {
+        const query = new URLSearchParams({ schoolId, from: date, to: date });
+        const response = await fetch('/api/academic/schedule?' + query, {
+          headers: { Authorization: 'Bearer ' + localStorage.getItem('soms_access_token') },
+        });
+        if (!response.ok) throw new Error('Lịch công bố học sinh HTTP ' + response.status);
+        return response.json();
+      }, { schoolId: demoSchoolId, date: tomorrow });
+      return rows.filter(item => item.onDate === tomorrow && item.subjectName === subjectName);
+    };
+    const initialLessons = await studentSchedule();
+    assert.deepEqual(initialLessons.map(item => item.kind), ['lesson']);
 
     const leaveTeacher = await login(browser, 'giaovien@tv2-demo.invalid');
     await leaveTeacher.getByLabel('Trường', { exact: true }).selectOption({ label: 'Trường Giáo vụ Demo' });
@@ -931,11 +940,12 @@ async function run() {
 
     page = studentPage;
     await studentPage.reload();
-    await showScheduleForDay(study, tomorrow);
-    await study.getByRole('cell', { name: 'Dạy thay', exact: true }).waitFor();
-    await study.getByRole('cell', { name: 'Kiểm tra', exact: true }).waitFor();
-    assert.equal(await tomorrowRows.getByRole('cell', { name: subjectName, exact: true }).count(), 2);
-    console.log('Portal học sinh hiển thị tiết dạy thay và ca kiểm tra đã công bố.');
+    const published = await studentSchedule();
+    assert.deepEqual(published.map(item => item.kind).sort(), ['exam', 'lesson']);
+    const lesson = published.find(item => item.kind === 'lesson');
+    assert.ok(lesson.staffId && lesson.originalStaffId && lesson.staffId !== lesson.originalStaffId);
+    assert.equal(lesson.teacherName, 'Chủ nhiệm Demo');
+    console.log('API Giáo vụ trả về tiết dạy thay và ca kiểm tra đã công bố cho học sinh.');
 
     page = academic;
     await academic.goto(new URL('/academic/reports?schoolId=' + demoSchoolId, base).href);

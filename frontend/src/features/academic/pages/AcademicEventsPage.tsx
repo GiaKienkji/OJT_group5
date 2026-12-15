@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useAuth } from '../../../context/AuthContext';
-import { academicRequest, initialAcademicSemester, School } from '../services/classApi';
+import { academicRead, academicRequest, initialAcademicSemester, School } from '../services/classApi';
 import { ScheduleAdjustments } from './ScheduleAdjustments';
 import { schoolTime } from './PublishedSchedulePage';
 
@@ -42,7 +42,7 @@ function Substitutions({ school, date, changes, onCancelled }: {
     const params = `schoolId=${school.id}&onDate=${date}`;
     setLoading(true);
     setError('');
-    academicRequest<Substitute[]>(`substitutions?${params}`, { signal: abort.signal }).then(list => {
+    academicRead<Substitute[]>(`substitutions?${params}`, { signal: abort.signal }).then(list => {
       if (!abort.signal.aborted) setRows(list);
     }).catch(err => { if (!abort.signal.aborted) setError(err.message); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
@@ -240,6 +240,7 @@ function Exams({ school }: { school: SchoolDay }) {
 
 export function AcademicEventsPage({ mode = 'adjustments' }: { mode?: 'adjustments' | 'exams' } = {}) {
   const { hasPermission } = useAuth();
+  const loadContext = mode === 'adjustments' && hasPermission('scheduling.manage') ? academicRead : academicRequest;
   const [schools, setSchools] = useState<SchoolDay[]>([]);
   const [school, setSchool] = useState<SchoolDay | null>(null);
   const [error, setError] = useState('');
@@ -249,7 +250,7 @@ export function AcademicEventsPage({ mode = 'adjustments' }: { mode?: 'adjustmen
   useEffect(() => {
     const abort = new AbortController();
     setLoading(true); setError('');
-    academicRequest<SchoolDay[]>('events/context', { signal: abort.signal }).then(items => {
+    loadContext<SchoolDay[]>('events/context', { signal: abort.signal }).then(items => {
       if (abort.signal.aborted) return;
       setSchools(items);
       const requested = new URLSearchParams(window.location.search).get('schoolId');
@@ -258,7 +259,7 @@ export function AcademicEventsPage({ mode = 'adjustments' }: { mode?: 'adjustmen
     }).catch(err => { if (!abort.signal.aborted) setError(err.message); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
-  }, [refresh]);
+  }, [loadContext, refresh]);
 
   return <section className="space-y-5 rounded-xl bg-white p-5">
     {loading && <p role="status">Đang tải trường.</p>}
