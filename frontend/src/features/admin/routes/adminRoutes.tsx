@@ -68,34 +68,34 @@ export const AdminRoutes: React.FC = () => {
       case 'users':
         return {
           title: 'Quản lý Tài khoản & Phân quyền',
-          subtitle: 'Thêm mới, quản trị trạng thái khóa, đặt lại mật khẩu và gán vai trò nhiệm vụ cho người dùng (ADM-07, ADM-12, ADM-19)'
+          subtitle: 'Thêm mới, quản trị trạng thái khóa, đặt lại mật khẩu và gán vai trò nhiệm vụ cho người dùng'
         };
       case 'roles':
         return {
           title: 'Ma trận Phân quyền theo Vị trí Việc làm',
-          subtitle: 'Thiết lập danh mục các vai trò nhiệm vụ và phân quyền chức năng chi tiết trong nhà trường (ADM-10)'
+          subtitle: 'Thiết lập danh mục các vai trò nhiệm vụ và phân quyền chức năng chi tiết trong nhà trường'
         };
       case 'settings':
       case 'config':
         return {
           title: 'Cấu hình Đơn vị Trường & Niên khóa',
-          subtitle: 'Quản lý thông tin trường học, danh mục dùng chung, cổng liên lạc và sao lưu an toàn CSDL (ADM-15, ADM-16, ADM-25)'
+          subtitle: 'Quản lý thông tin trường học, danh mục dùng chung, cổng liên lạc và sao lưu an toàn CSDL'
         };
       case 'audit-logs':
       case 'audit':
         return {
-          title: 'Nhật ký Hệ thống & Giám sát An ninh (ADM-21, ADM-22, ADM-24)',
+          title: 'Nhật ký Hệ thống & Giám sát An ninh',
           subtitle: 'Theo dõi lịch sử đăng nhập, quản lý phiên truy cập và ghi nhận vết thay đổi dữ liệu'
         };
       case 'system-health':
       case 'health':
         return {
-          title: 'Tình trạng Hệ thống & Giám sát Hạ tầng (ADM-23)',
+          title: 'Tình trạng Hệ thống & Giám sát Hạ tầng',
           subtitle: 'Giám sát trực quan trạng thái dịch vụ lõi, tài nguyên máy chủ và lịch sử cảnh báo vận hành'
         };
       case 'profile':
         return {
-          title: 'Hồ sơ Cá nhân & Bảo mật Quản trị viên (ADM-03)',
+          title: 'Hồ sơ Cá nhân & Bảo mật Quản trị viên',
           subtitle: 'Cập nhật thông tin định danh, cấu hình an toàn và đổi mật khẩu quản trị viên'
         };
       case 'dashboard':

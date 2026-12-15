@@ -148,7 +148,7 @@ export const FinanceReportsPage: React.FC = () => {
     <div>
       <PageHeader
         title="Báo cáo Thu chi & Công nợ"
-        subtitle="Báo cáo thu theo lớp, theo kỳ, tổng hợp công nợ và xuất file Excel/PDF (ACC-22 đến ACC-25)"
+        subtitle="Báo cáo thu theo lớp, theo kỳ, tổng hợp công nợ và xuất file Excel/PDF"
       />
 
       {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}

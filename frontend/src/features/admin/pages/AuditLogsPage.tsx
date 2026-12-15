@@ -30,7 +30,7 @@ export const AuditLogsPage: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
 
-  // Sessions state (ADM-21/24)
+  // Sessions state
   const [sessions, setSessions] = useState<UserSessionItem[]>([]);
   const [selectedSessionToRevoke, setSelectedSessionToRevoke] = useState<UserSessionItem | null>(null);
   const [showRevokeAllModal, setShowRevokeAllModal] = useState(false);
@@ -168,7 +168,7 @@ export const AuditLogsPage: React.FC = () => {
 
       {activeTab === 'logs' ? (
         <div className="space-y-4">
-          {/* Advanced Filter Toolbar (ADM-22) */}
+          {/* Advanced Filter Toolbar */}
           <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {/* Search text */}
@@ -218,7 +218,7 @@ export const AuditLogsPage: React.FC = () => {
                   className="flex-1 px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-xs"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
-                  <span>Xuất file CSV (ADM-22)</span>
+                  <span>Xuất file CSV</span>
                 </button>
 
                 <button
@@ -370,11 +370,11 @@ export const AuditLogsPage: React.FC = () => {
           </div>
         </div>
       ) : (
-        /* TAB 2: ACTIVE SESSIONS (ADM-21, ADM-24) */
+        /* TAB 2: ACTIVE SESSIONS */
         <div className="space-y-4">
           <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
-              <h3 className="font-bold text-sm text-slate-900">Quản lý Phiên truy cập Thời gian thực (ADM-21, ADM-24)</h3>
+              <h3 className="font-bold text-sm text-slate-900">Quản lý Phiên truy cập Thời gian thực</h3>
               <p className="text-xs text-slate-500">Giám sát các thiết bị đang kết nối và buộc thu hồi phiên làm việc khi phát hiện bất thường</p>
             </div>
             <button

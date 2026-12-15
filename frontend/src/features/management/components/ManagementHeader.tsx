@@ -33,12 +33,13 @@ export const ManagementHeader: React.FC<ManagementHeaderProps> = ({ onNavigateTa
 
   const fullName = user?.fullName || 'TS. Trần Hiệu Trưởng';
   const roleName = 'Ban Giám Hiệu – Hiệu trưởng';
-  const schoolName = 'Trường THPT Chuyên Thực Nghiệm SOMS';
+  const [schoolName, setSchoolName] = useState(() => schoolDataStore.getSchoolConfig().name || 'Trường THPT Chuyên Thực Nghiệm SOMS');
   const avatarUrl = user?.avatarPath || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&h=200&fit=crop&crop=face';
 
   useEffect(() => {
     const update = () => {
       setNotifications(schoolDataStore.getNotifications());
+      setSchoolName(schoolDataStore.getSchoolConfig().name || 'Trường THPT Chuyên Thực Nghiệm SOMS');
     };
     update();
     return schoolDataStore.subscribe(update);

@@ -26,21 +26,21 @@ export const AcademicPlansPage: React.FC = () => {
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<PlanTab>('education_plan');
 
-  // Tab 1 state (MGT-03)
+  // Tab 1 state
   const [eduPlan, setEduPlan] = useState<SchoolEducationPlan>(schoolDataStore.getEducationPlan());
 
-  // Tab 2 state (MGT-04)
+  // Tab 2 state
   const [assignments, setAssignments] = useState<TeacherAssignmentItem[]>(schoolDataStore.getTeachingAssignments());
   const [selectedAssignment, setSelectedAssignment] = useState<TeacherAssignmentItem | null>(null);
   const [editPeriods, setEditPeriods] = useState<number>(17);
 
-  // Tab 3 state (MGT-06)
+  // Tab 3 state
   const [classes, setClasses] = useState<ClassRoomItem[]>(schoolDataStore.getClassRooms());
   const [selectedClass, setSelectedClass] = useState<ClassRoomItem | null>(null);
   const [newHomeroomId, setNewHomeroomId] = useState('');
   const [newHomeroomName, setNewHomeroomName] = useState('');
 
-  // Tab 4 state (MGT-05)
+  // Tab 4 state
   const [deptPlans, setDeptPlans] = useState<DepartmentPlanItem[]>(schoolDataStore.getDepartmentPlans());
   const [selectedDeptPlan, setSelectedDeptPlan] = useState<DepartmentPlanItem | null>(null);
   const [reviewAction, setReviewAction] = useState<'approved' | 'revision_requested'>('approved');
@@ -132,10 +132,10 @@ export const AcademicPlansPage: React.FC = () => {
       {/* Navigation Tabs */}
       <div className="bg-white p-2 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap gap-1.5">
         {[
-          { id: 'education_plan', label: '1. Kế hoạch Giáo dục (MGT-03)', icon: BookOpen },
-          { id: 'teacher_assignments', label: '2. Phân công Chuyên môn (MGT-04)', icon: Users, badge: `${assignments.length} GV` },
-          { id: 'homeroom_classes', label: '3. Danh mục Lớp & GVCN (MGT-06)', icon: School, badge: `${classes.length} Lớp` },
-          { id: 'dept_plans', label: '4. Duyệt Kế hoạch Tổ (MGT-05)', icon: FileCheck, badge: `${deptPlans.filter(p => p.status === 'pending').length} Chờ duyệt` }
+          { id: 'education_plan', label: '1. Kế hoạch Giáo dục', icon: BookOpen },
+          { id: 'teacher_assignments', label: '2. Phân công Chuyên môn', icon: Users, badge: `${assignments.length} GV` },
+          { id: 'homeroom_classes', label: '3. Danh mục Lớp & GVCN', icon: School, badge: `${classes.length} Lớp` },
+          { id: 'dept_plans', label: '4. Duyệt Kế hoạch Tổ', icon: FileCheck, badge: `${deptPlans.filter(p => p.status === 'pending').length} Chờ duyệt` }
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -163,7 +163,7 @@ export const AcademicPlansPage: React.FC = () => {
         })}
       </div>
 
-      {/* TAB 1: KẾ HOẠCH GIÁO DỤC NHÀ TRƯỜNG (MGT-03) */}
+      {/* TAB 1: KẾ HOẠCH GIÁO DỤC NHÀ TRƯỜNG */}
       {activeTab === 'education_plan' && (
         <div className="space-y-6">
           {/* Quality Targets */}
@@ -237,7 +237,7 @@ export const AcademicPlansPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: PHÂN CÔNG CHUYÊN MÔN GIÁO VIÊN (MGT-04) */}
+      {/* TAB 2: PHÂN CÔNG CHUYÊN MÔN GIÁO VIÊN */}
       {activeTab === 'teacher_assignments' && (
         <div className="space-y-4">
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
@@ -337,7 +337,7 @@ export const AcademicPlansPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: DANH MỤC LỚP HỌC & PHÂN CÔNG GVCN (MGT-06) */}
+      {/* TAB 3: DANH MỤC LỚP HỌC & PHÂN CÔNG GVCN */}
       {activeTab === 'homeroom_classes' && (
         <div className="space-y-4">
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
@@ -402,7 +402,7 @@ export const AcademicPlansPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 4: DUYỆT KẾ HOẠCH TỔ CHUYÊN MÔN (MGT-05) */}
+      {/* TAB 4: DUYỆT KẾ HOẠCH TỔ CHUYÊN MÔN */}
       {activeTab === 'dept_plans' && (
         <div className="space-y-4">
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
@@ -470,12 +470,12 @@ export const AcademicPlansPage: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL 1: Điều chỉnh Phân công Tiết dạy (MGT-04) */}
+      {/* MODAL 1: Điều chỉnh Phân công Tiết dạy */}
       {selectedAssignment && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
           <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95">
             <div className="p-6 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 text-sm">Điều chỉnh Định mức Tiết dạy (MGT-04)</h3>
+              <h3 className="font-bold text-slate-900 text-sm">Điều chỉnh Định mức Tiết dạy</h3>
               <button onClick={() => setSelectedAssignment(null)} className="text-slate-400 hover:text-slate-600 p-1.5 rounded-xl">
                 <X className="w-5 h-5" />
               </button>
@@ -514,12 +514,12 @@ export const AcademicPlansPage: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL 2: Phân công Giáo viên Chủ nhiệm (MGT-06) */}
+      {/* MODAL 2: Phân công Giáo viên Chủ nhiệm */}
       {selectedClass && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
           <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95">
             <div className="p-6 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 text-sm">Phân công GVCN Lớp {selectedClass.code} (MGT-06)</h3>
+              <h3 className="font-bold text-slate-900 text-sm">Phân công GVCN Lớp {selectedClass.code}</h3>
               <button onClick={() => setSelectedClass(null)} className="text-slate-400 hover:text-slate-600 p-1.5 rounded-xl">
                 <X className="w-5 h-5" />
               </button>
@@ -558,7 +558,7 @@ export const AcademicPlansPage: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL 3: Thẩm định Kế hoạch Tổ Chuyên môn (MGT-05) */}
+      {/* MODAL 3: Thẩm định Kế hoạch Tổ Chuyên môn */}
       {selectedDeptPlan && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
           <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95">

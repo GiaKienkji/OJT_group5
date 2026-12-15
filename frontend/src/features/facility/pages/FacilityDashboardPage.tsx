@@ -42,7 +42,7 @@ export const FacilityDashboardPage: React.FC = () => {
     <div>
       <PageHeader
         title="Tổng quan Cơ sở vật chất"
-        subtitle="Theo dõi số lượng phòng học, tài sản, phiếu sửa chữa, bảo trì đến hạn và đề xuất mua sắm (FAC-02, FAC-26)"
+        subtitle="Theo dõi số lượng phòng học, tài sản, phiếu sửa chữa, bảo trì đến hạn và đề xuất mua sắm"
         action={
           <SecondaryButton onClick={load}>
             <RefreshCcw className="w-4 h-4" aria-hidden="true" />
@@ -68,14 +68,14 @@ export const FacilityDashboardPage: React.FC = () => {
           <TableWrap label="Thống kê sự cố theo mức độ và trạng thái">
             <table className="min-w-full">
               <thead className="bg-slate-50">
-                <tr><Th>Mức độ</Th><Th>Trạng thái</Th><Th>Số lượng</Th></tr>
+                <tr><Th>Mức độ</Th><Th>Trạng thái</Th><Th className="text-right">Số lượng</Th></tr>
               </thead>
               <tbody>
                 {stats.incidents.map((i) => (
                   <tr key={`${i.severity}-${i.status}`} className="hover:bg-slate-50">
                     <Td><Badge tone={statusTone(i.severity)}>{statusLabel(i.severity)}</Badge></Td>
                     <Td><Badge tone={statusTone(i.status)}>{statusLabel(i.status)}</Badge></Td>
-                    <Td className="font-semibold text-slate-900 tabular-nums">{i.count}</Td>
+                    <Td className="text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">{i.count}</Td>
                   </tr>
                 ))}
               </tbody>

@@ -215,7 +215,20 @@ public sealed partial class AcademicTimetablesController
             errors.Add(message);
             mismatches.Add(new(assignment.ClassId, assignment.Id, assignment.WeeklyPeriods, count, message));
         }
-        var conflicts = items.SelectMany(slot => FindConflicts(slot, items)).Distinct().ToList();
+        var conflicts = FindVersionConflicts(items);
         return new TimetableCheck(conflicts.Count == 0 && errors.Count == 0, conflicts, errors, mismatches);
+    }
+
+    private static List<TimetableConflict> FindVersionConflicts(IReadOnlyList<TimetableSlotRow> slots)
+    {
+        var byClass = slots.ToLookup(slot => (slot.Weekday, slot.ClassId));
+        var byTeacher = slots.ToLookup(slot => (slot.Weekday, slot.StaffId));
+        var byRoom = slots.ToLookup(slot => (slot.Weekday, slot.RoomId));
+        var order = slots.Select((slot, index) => (slot.Id, index)).ToDictionary(item => item.Id, item => item.index);
+        return slots.SelectMany(slot => FindConflicts(slot, byClass[(slot.Weekday, slot.ClassId)]
+            .Concat(byTeacher[(slot.Weekday, slot.StaffId)])
+            .Concat(byRoom[(slot.Weekday, slot.RoomId)])
+            .DistinctBy(item => item.Id)
+            .OrderBy(item => order[item.Id]))).Distinct().ToList();
     }
 }

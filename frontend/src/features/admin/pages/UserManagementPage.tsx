@@ -562,11 +562,11 @@ export const UserManagementPage: React.FC = () => {
 
                       <td className="py-3.5 px-4">
                         <div className="flex items-center justify-center gap-1.5">
-                          {/* Sửa thông tin & Đổi vai trò (ADM-07, ADM-12) */}
+                          {/* Sửa thông tin & Đổi vai trò */}
                           <button
                             onClick={() => handleOpenEdit(u)}
                             className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                            title="Chỉnh sửa thông tin & đổi vai trò (ADM-07, ADM-12)"
+                            title="Chỉnh sửa thông tin & đổi vai trò"
                           >
                             <UserCog className="w-4 h-4" />
                           </button>
@@ -610,7 +610,7 @@ export const UserManagementPage: React.FC = () => {
         )}
       </div>
 
-      {/* MODAL 1: Chỉnh sửa thông tin & Đổi vai trò (ADM-07, ADM-12) */}
+      {/* MODAL 1: Chỉnh sửa thông tin & Đổi vai trò */}
       {showEditModal && selectedUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
           <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95">
@@ -732,7 +732,7 @@ export const UserManagementPage: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL 2: Import Excel/CSV (ADM-19) */}
+      {/* MODAL 2: Import Excel/CSV */}
       {showImportModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
           <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95">

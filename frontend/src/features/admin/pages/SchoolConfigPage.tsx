@@ -64,7 +64,7 @@ export const SchoolConfigPage: React.FC = () => {
     description: ''
   });
 
-  // Tab 3 state: Comm Settings, Storage & Templates (ADM-18)
+  // Tab 3 state: Comm Settings, Storage & Templates
   const [commSettings, setCommSettings] = useState<CommunicationSettings>(schoolDataStore.getCommunicationSettings());
   const [templates, setTemplates] = useState<NotificationTemplate[]>(schoolDataStore.getNotificationTemplates());
   const [selectedTemplate, setSelectedTemplate] = useState<NotificationTemplate | null>(templates[0] || null);
@@ -87,7 +87,7 @@ export const SchoolConfigPage: React.FC = () => {
     secretKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'
   });
 
-  // Tab 4 state: Backups & 2-Step Restore (ADM-25)
+  // Tab 4 state: Backups & 2-Step Restore
   const [backups, setBackups] = useState<BackupRecord[]>(schoolDataStore.getBackups());
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [selectedRestoreBackup, setSelectedRestoreBackup] = useState<BackupRecord | null>(null);
@@ -153,7 +153,7 @@ export const SchoolConfigPage: React.FC = () => {
     showToast('Đã kích hoạt học kỳ làm việc hiện tại!', 'success');
   };
 
-  // Tab 3 Handlers (ADM-18)
+  // Tab 3 Handlers
   const handleTestSmtp = () => {
     setTestingSmtp(true);
     setTimeout(() => {
@@ -178,7 +178,7 @@ export const SchoolConfigPage: React.FC = () => {
     }, 1100);
   };
 
-  // Tab 4 Handlers: 2-step restore (ADM-25)
+  // Tab 4 Handlers: 2-step restore
   const handleConfirmRestoreStep2 = () => {
     if (!selectedRestoreBackup) return;
     if (restoreConfirmCode !== 'RESTORE-CONFIRM') {
@@ -281,7 +281,7 @@ export const SchoolConfigPage: React.FC = () => {
           }`}
         >
           <ListFilter className="w-4 h-4" />
-          <span>2. Danh mục chung (ADM-15)</span>
+          <span>2. Danh mục chung</span>
         </button>
 
         <button
@@ -293,7 +293,7 @@ export const SchoolConfigPage: React.FC = () => {
           }`}
         >
           <Mail className="w-4 h-4" />
-          <span>3. Mẫu thông báo & Email/SMS (ADM-16, 17)</span>
+          <span>3. Mẫu thông báo & Email/SMS</span>
         </button>
 
         <button
@@ -305,7 +305,7 @@ export const SchoolConfigPage: React.FC = () => {
           }`}
         >
           <HardDrive className="w-4 h-4" />
-          <span>4. Sao lưu & Phục hồi CSDL (ADM-25)</span>
+          <span>4. Sao lưu & Phục hồi CSDL</span>
         </button>
       </div>
 
@@ -532,14 +532,14 @@ export const SchoolConfigPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: DANH MỤC CHUNG (ADM-15) */}
+      {/* TAB 2: DANH MỤC CHUNG */}
       {activeTab === 'categories' && (
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-6 animate-in fade-in">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
             <div>
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <ListFilter className="w-5 h-5 text-blue-600" />
-                <span>Quản lý Danh mục Nghiệp vụ Dùng chung (ADM-15)</span>
+                <span>Quản lý Danh mục Nghiệp vụ Dùng chung</span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
                 Quy định các danh mục phân loại chuẩn: Khối lớp học, Học kỳ và Danh mục Các loại Tờ trình / Đơn từ
@@ -632,7 +632,7 @@ export const SchoolConfigPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: MẪU THÔNG BÁO & EMAIL/SMS (ADM-16, 17) */}
+      {/* TAB 3: MẪU THÔNG BÁO & EMAIL/SMS */}
       {activeTab === 'comm_templates' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in">
           {/* Left Column: SMTP & SMS Gateway Settings */}
@@ -649,7 +649,7 @@ export const SchoolConfigPage: React.FC = () => {
               {/* 1. SMTP */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">1. Cấu hình Email SMTP (ADM-16)</span>
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">1. Cấu hình Email SMTP</span>
                   <button
                     type="button"
                     onClick={handleTestSmtp}
@@ -726,7 +726,7 @@ export const SchoolConfigPage: React.FC = () => {
               {/* 2. SMS Brandname */}
               <div className="space-y-3 pt-3 border-t border-slate-100">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">2. Cấu hình SMS Brandname (ADM-17)</span>
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">2. Cấu hình SMS Brandname</span>
                   <button
                     type="button"
                     onClick={handleTestSms}
@@ -767,10 +767,10 @@ export const SchoolConfigPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* 3. Cloud Storage (ADM-18) */}
+              {/* 3. Cloud Storage */}
               <div className="space-y-3 pt-3 border-t border-slate-100">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">3. Kho Lưu trữ Đám mây (ADM-18)</span>
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">3. Kho Lưu trữ Đám mây</span>
                   <button
                     type="button"
                     onClick={handleTestStorage}
@@ -827,7 +827,7 @@ export const SchoolConfigPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <FileCode2 className="w-5 h-5 text-purple-600" />
                 <div>
-                  <h4 className="font-bold text-slate-900 text-sm">Chỉnh sửa Mẫu Template Thông báo (ADM-16)</h4>
+                  <h4 className="font-bold text-slate-900 text-sm">Chỉnh sửa Mẫu Template Thông báo</h4>
                   <p className="text-[11px] text-slate-500">Soạn thảo nội dung và nhúng các tham số động</p>
                 </div>
               </div>
@@ -914,7 +914,7 @@ export const SchoolConfigPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 4: SAO LƯU & PHỤC HỒI CSDL (ADM-25) */}
+      {/* TAB 4: SAO LƯU & PHỤC HỒI CSDL */}
       {activeTab === 'backup_restore' && (
         <div className="space-y-6 animate-in fade-in">
           {/* Top Banner: Action */}
@@ -924,7 +924,7 @@ export const SchoolConfigPage: React.FC = () => {
                 <Database className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-slate-900">Sao lưu & Phục hồi CSDL Toàn trường (ADM-25)</h3>
+                <h3 className="text-base font-bold text-slate-900">Sao lưu & Phục hồi CSDL Toàn trường</h3>
                 <p className="text-xs text-slate-500 mt-1 max-w-xl leading-relaxed">
                   Bảo vệ dữ liệu thời gian thực của hệ thống SOMS. Bản sao lưu bao gồm toàn bộ hồ sơ học sinh, sổ điểm điện tử, ma trận phân quyền và nhật ký kiểm toán.
                 </p>
@@ -1038,7 +1038,7 @@ export const SchoolConfigPage: React.FC = () => {
         </div>
       )}
 
-      {/* 2-Step Confirmation Modal khi Khôi phục Backup (ADM-25) */}
+      {/* 2-Step Confirmation Modal khi Khôi phục Backup */}
       {selectedRestoreBackup && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4 animate-in fade-in">
           <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-rose-200 overflow-hidden animate-in zoom-in-95">
@@ -1047,7 +1047,7 @@ export const SchoolConfigPage: React.FC = () => {
                 <AlertTriangle className="w-6 h-6" />
               </div>
               <div className="flex-1">
-                <h3 className="font-extrabold text-slate-900 text-base">Xác nhận Phục hồi CSDL 2 bước (ADM-25)</h3>
+                <h3 className="font-extrabold text-slate-900 text-base">Xác nhận Phục hồi CSDL 2 bước</h3>
                 <p className="text-xs text-rose-700 font-semibold mt-0.5">CẢNH BÁO: Hành động này có tính phá hủy và ghi đè dữ liệu</p>
               </div>
               <button
@@ -1201,12 +1201,12 @@ export const SchoolConfigPage: React.FC = () => {
         </div>
       )}
 
-      {/* Modal Thêm Danh mục mới (ADM-15) */}
+      {/* Modal Thêm Danh mục mới */}
       {showAddCatModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
           <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95">
             <div className="p-6 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 text-sm">Thêm Danh mục Nghiệp vụ mới (ADM-15)</h3>
+              <h3 className="font-bold text-slate-900 text-sm">Thêm Danh mục Nghiệp vụ mới</h3>
               <button 
                 onClick={() => setShowAddCatModal(false)}
                 className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"

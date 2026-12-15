@@ -1036,9 +1036,10 @@ class SchoolDataStore {
 
   public createUser(user: Omit<UserItem, 'id' | 'createdAt'>): UserItem {
     const users = this.getUsers();
+    const tempId = 'u_' + Date.now();
     const newUser: UserItem = {
       ...user,
-      id: 'u_' + Date.now(),
+      id: tempId,
       createdAt: new Date().toISOString()
     };
     users.unshift(newUser);
@@ -1046,6 +1047,29 @@ class SchoolDataStore {
     
     this.updateRoleUserCounts();
     this.addAuditLog('USER_CREATED', `Thêm tài khoản mới: ${newUser.fullName} (${newUser.email})`);
+    if (this.isRealJwt()) {
+      const schoolId = this.getSchoolConfig().id;
+      fetch('/api/admin/users', {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({
+          schoolId,
+          fullName: user.fullName,
+          email: user.email,
+          phone: user.phone || null,
+          roleCode: user.roles?.[0] || 'teacher'
+        })
+      })
+        .then(r => r.ok ? r.json() : null)
+        .then(created => {
+          if (created?.id) {
+            const cur = this.getUsers().map(u => (u.id === tempId ? { ...u, id: created.id } : u));
+            setStored('users', cur);
+            this.notify();
+          }
+        })
+        .catch(() => {});
+    }
     this.notify();
     return newUser;
   }
@@ -1091,6 +1115,18 @@ class SchoolDataStore {
       setStored('users', users);
       this.updateRoleUserCounts();
       this.addAuditLog('USER_IMPORT', `Nhập khẩu thành công ${importedCount} tài khoản từ file danh sách`);
+      if (this.isRealJwt()) {
+        const schoolId = this.getSchoolConfig().id;
+        this.persistToApi('/api/admin/users/import', 'POST', {
+          schoolId,
+          users: newUsersList.map(u => ({
+            fullName: u.fullName,
+            email: u.email,
+            phone: u.phone || null,
+            roleCode: u.roles?.[0] || 'teacher'
+          }))
+        });
+      }
       this.notify();
     }
     return importedCount;
@@ -1115,6 +1151,11 @@ class SchoolDataStore {
     const target = users.find(u => u.id === id);
     if (target) {
       this.addAuditLog('PASSWORD_RESET', `Đặt lại mật khẩu cho tài khoản: ${target.fullName} (${newPass ? 'Mật khẩu mới đã gửi qua email' : 'Đã thiết lập lại mặc định'})`);
+      if (this.isGuid(id)) {
+        this.persistToApi(`/api/admin/users/${id}/reset-password`, 'POST', {
+          newPassword: newPass && newPass.length >= 6 ? newPass : 'Soms@2026'
+        });
+      }
       this.notify();
     }
   }
@@ -1298,6 +1339,12 @@ class SchoolDataStore {
       }
       setStored('tasks', tasks);
       this.addAuditLog('TASK_PROGRESS', `Cập nhật tiến độ nhiệm vụ "${target.title}": ${validProgress}%`);
+      if (this.isGuid(id)) {
+        this.persistToApi(`/api/management/tasks/${id}/progress`, 'PUT', { progressPercent: validProgress });
+        if (validProgress === 100) {
+          this.persistToApi(`/api/management/tasks/${id}/complete`, 'POST');
+        }
+      }
       this.notify();
     }
   }
@@ -1341,6 +1388,32 @@ class SchoolDataStore {
       targetId: newTask.id
     });
     this.addAuditLog('CREATE_TASK', `BGH giao nhiệm vụ: "${task.title}"`);
+    if (this.isRealJwt()) {
+      const schoolId = this.getSchoolConfig().id;
+      fetch('/api/management/tasks', {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({
+          schoolId,
+          title: task.title,
+          description: task.description || null,
+          category: task.category || 'academic',
+          priority: task.priority || 'medium',
+          dueDate: task.dueDate ? new Date(task.dueDate).toISOString() : null
+        })
+      })
+        .then(r => r.ok ? r.json() : null)
+        .then(created => {
+          if (created?.id) {
+            const cur = getStored<SchoolTaskItem[]>('tasks', initialTasks).map(t =>
+              t.id === newTask.id ? { ...t, id: created.id } : t
+            );
+            setStored('tasks', cur);
+            this.notify();
+          }
+        })
+        .catch(() => {});
+    }
     this.notify();
     return newTask;
   }
@@ -1421,6 +1494,33 @@ class SchoolDataStore {
     list.unshift(newAnnouncement);
     setStored('announcements', list);
     this.addAuditLog('CREATE_ANNOUNCEMENT', `Ban Giám Hiệu phát hành thông báo: "${item.title}"`);
+    if (this.isRealJwt()) {
+      const schoolId = this.getSchoolConfig().id;
+      fetch('/api/management/announcements', {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({
+          schoolId,
+          title: item.title,
+          content: item.content,
+          priority: item.priority,
+          targetAudience: item.targetAudience,
+          senderName: item.senderName,
+          senderRole: item.senderRole
+        })
+      })
+        .then(r => r.ok ? r.json() : null)
+        .then(created => {
+          if (created?.id) {
+            const cur = this.getAnnouncements().map(a =>
+              a.id === newAnnouncement.id ? { ...a, ...created } : a
+            );
+            setStored('announcements', cur);
+            this.notify();
+          }
+        })
+        .catch(() => {});
+    }
     this.notify();
     return newAnnouncement;
   }
@@ -1430,7 +1530,25 @@ class SchoolDataStore {
     list = list.filter(a => a.id !== id);
     setStored('announcements', list);
     this.addAuditLog('DELETE_ANNOUNCEMENT', `Xóa thông báo ID: ${id}`);
+    if (this.isGuid(id)) {
+      this.persistToApi(`/api/management/announcements/${id}`, 'DELETE');
+    }
     this.notify();
+  }
+
+  public async remindUnreadAnnouncement(id: string): Promise<number> {
+    if (!this.isRealJwt() || !this.isGuid(id)) return 0;
+    try {
+      const res = await fetch(`/api/management/announcements/${id}/remind`, {
+        method: 'POST',
+        headers: this.getAuthHeaders()
+      });
+      if (!res.ok) return 0;
+      const data = await res.json();
+      return typeof data?.remindedCount === 'number' ? data.remindedCount : 0;
+    } catch {
+      return 0;
+    }
   }
 
   // --- Academic Plans & Teaching Assignments (MGT-03 -> MGT-06) ---
@@ -1534,13 +1652,14 @@ class SchoolDataStore {
     const activeTasks = tasks.filter(t => t.status === 'in_progress');
     const overdueTasks = tasks.filter(t => t.status === 'overdue');
     const aiAlerts = this.getAiOperationalAlerts();
+    const synced = getStored<Partial<ExecutiveDashboardSummary> | null>('executiveSummary', null);
 
     return {
       kpis: {
-        totalStudents: 850,
-        totalTeachers: 58,
-        totalStaff: 12,
-        totalClasses: 24,
+        totalStudents: synced?.kpis?.totalStudents ?? 850,
+        totalTeachers: synced?.kpis?.totalTeachers ?? 58,
+        totalStaff: synced?.kpis?.totalStaff ?? 12,
+        totalClasses: synced?.kpis?.totalClasses ?? 24,
         pendingApprovalsCount: pendingApprovals.length,
         activeTasksCount: activeTasks.length,
         overdueTasksCount: overdueTasks.length
@@ -1651,6 +1770,14 @@ class SchoolDataStore {
     return getStored<SchoolConfig>('schoolConfig', initialSchool);
   }
 
+  public setSchoolNameCache(name: string): void {
+    if (!name) return;
+    const current = this.getSchoolConfig();
+    if (current.name === name) return;
+    setStored('schoolConfig', { ...current, name });
+    this.notify();
+  }
+
   public updateSchoolConfig(config: Partial<SchoolConfig>): SchoolConfig {
     const current = this.getSchoolConfig();
     const updated = { ...current, ...config };
@@ -1659,13 +1786,16 @@ class SchoolDataStore {
     if (this.isGuid(updated.id)) {
       this.persistToApi(`/api/admin/config/schools/${updated.id}`, 'PUT', {
         name: updated.name,
-        level: updated.level,
+        level: updated.level === 'THPT' ? 'high' : updated.level,
         email: updated.email,
         phone: updated.phone,
         address: updated.address
       });
     }
     this.notify();
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('soms:school-updated', { detail: { name: updated.name } }));
+    }
     return updated;
   }
 
@@ -1691,6 +1821,23 @@ class SchoolDataStore {
     years.push(newYear);
     setStored('academicYears', years);
     this.addAuditLog('CREATE_ACADEMIC_YEAR', `Tạo năm học mới: ${name}`);
+    if (this.isRealJwt()) {
+      const schoolId = this.getSchoolConfig().id;
+      fetch('/api/admin/config/academic-years', {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({ schoolId, code, name, startDate, endDate })
+      })
+        .then(r => r.ok ? r.json() : null)
+        .then(created => {
+          if (created?.id) {
+            const cur = this.getAcademicYears().map(y => (y.id === newYear.id ? created : y));
+            setStored('academicYears', cur);
+            this.notify();
+          }
+        })
+        .catch(() => {});
+    }
     this.notify();
     return newYear;
   }
@@ -1701,6 +1848,9 @@ class SchoolDataStore {
     setStored('academicYears', years);
     const active = years.find(y => y.id === id);
     this.addAuditLog('ACTIVATE_ACADEMIC_YEAR', `Kích hoạt năm học chính thức: ${active?.name || id}`);
+    if (this.isGuid(id)) {
+      this.persistToApi(`/api/admin/config/academic-years/${id}/activate`, 'POST');
+    }
     this.notify();
   }
 
@@ -1935,9 +2085,13 @@ class SchoolDataStore {
       }
 
       if (roleSet.has('school_management')) {
-        const [approvalsRes, tasksRes] = await Promise.allSettled([
+        const [approvalsRes, tasksRes, summaryRes, announcementsRes, schoolsRes, yearsRes] = await Promise.allSettled([
           fetch(`/api/approvals?schoolId=${sid}`, { headers }),
-          fetch(`/api/management/tasks?schoolId=${sid}`, { headers })
+          fetch(`/api/management/tasks?schoolId=${sid}`, { headers }),
+          fetch(`/api/management/dashboard/summary?schoolId=${sid}`, { headers }),
+          fetch(`/api/management/announcements?schoolId=${sid}`, { headers }),
+          fetch('/api/admin/config/schools', { headers }),
+          fetch(`/api/admin/config/academic-years/${sid}`, { headers })
         ]);
 
         if (approvalsRes.status === 'fulfilled' && approvalsRes.value.ok) {
@@ -1950,6 +2104,42 @@ class SchoolDataStore {
           const data = await tasksRes.value.json();
           if (Array.isArray(data) && data.length > 0) {
             setStored('tasks', data);
+          }
+        }
+        if (summaryRes.status === 'fulfilled' && summaryRes.value.ok) {
+          const summaryData = await summaryRes.value.json();
+          if (summaryData?.kpis) {
+            setStored('executiveSummary', summaryData);
+          }
+        }
+        if (announcementsRes.status === 'fulfilled' && announcementsRes.value.ok) {
+          const annData = await announcementsRes.value.json();
+          if (Array.isArray(annData)) {
+            setStored('announcements', annData);
+          }
+        }
+        if (schoolsRes.status === 'fulfilled' && schoolsRes.value.ok) {
+          const data = await schoolsRes.value.json();
+          const match = Array.isArray(data) ? (data.find((s: any) => s.id === sid) || data[0]) : null;
+          if (match) {
+            const current = this.getSchoolConfig();
+            setStored('schoolConfig', {
+              ...current,
+              id: match.id,
+              code: match.code || current.code,
+              name: match.name || current.name,
+              level: match.level === 'high' ? 'THPT' : (match.level || current.level),
+              email: match.email || current.email,
+              phone: match.phone || current.phone,
+              address: match.address || current.address,
+              status: match.status || current.status
+            });
+          }
+        }
+        if (yearsRes.status === 'fulfilled' && yearsRes.value.ok) {
+          const data = await yearsRes.value.json();
+          if (Array.isArray(data) && data.length > 0) {
+            setStored('academicYears', data);
           }
         }
       }

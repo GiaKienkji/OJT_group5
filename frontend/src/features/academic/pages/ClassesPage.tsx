@@ -231,7 +231,7 @@ export function ClassesPage() {
   </section>;
 
   return <div className="space-y-4">
-  <section className="academic-surface space-y-5">
+  <section className="academic-surface space-y-4">
     <div className="academic-list-heading">
       <div>
         <h2>{missingAssignments ? 'Lớp còn thiếu phân công' : 'Danh sách lớp'}</h2>
@@ -247,7 +247,7 @@ export function ClassesPage() {
         </button>
       </div>}
     </div>
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="academic-filters">
       {schools.length > 0 && <label className="grid gap-1">Trường
         <select className={field} disabled={saving || schools.length === 1} value={schoolId} onChange={event => {
           setSchoolId(event.target.value);
@@ -266,7 +266,7 @@ export function ClassesPage() {
           {years.map(year => <option key={year.id} value={year.id}>{year.name}</option>)}
         </select>
       </label>}
-      {schoolId && <form className="flex items-end gap-2" onSubmit={event => {
+      {schoolId && <form className="academic-search" onSubmit={event => {
         event.preventDefault();
         setSearch(searchText.trim());
         setPage(1);
@@ -274,7 +274,7 @@ export function ClassesPage() {
         <label className="grid gap-1">Tìm theo mã hoặc tên lớp
           <input className={field} placeholder="Ví dụ: 10A1" maxLength={200} value={searchText} onChange={event => setSearchText(event.target.value)} />
         </label>
-        <button className={field} type="submit">Tìm</button>
+        <button className="academic-secondary" type="submit">Tìm</button>
       </form>}
     </div>
     {exportError && <p role="alert">{exportError}</p>}
@@ -285,7 +285,7 @@ export function ClassesPage() {
     {saved && <p role="status" className="text-emerald-800">{saved}</p>}
     {!loading && !error && schoolId && (!years.length || !gradesForSchool.length) &&
       <p className="text-amber-800">Trường chưa có {(!years.length && !gradesForSchool.length) ? 'năm học và khối' : !years.length ? 'năm học' : 'khối'}. Cần bổ sung danh mục trước khi tạo lớp.</p>}
-    {form && <form onSubmit={save} className="space-y-3 rounded-xl bg-slate-50 p-4">
+    {form && <form onSubmit={save} className="academic-editor space-y-3">
       <h2 className="font-semibold">{editing ? 'Sửa lớp' : 'Tạo lớp'}</h2>
       <fieldset disabled={saving} className="grid gap-3 md:grid-cols-2">
         <label className="grid gap-1">Mã lớp<input className={field} required maxLength={50} value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} /></label>
@@ -301,13 +301,15 @@ export function ClassesPage() {
         <label className="grid gap-1">Sức chứa<input className={field} type="number" min={1} max={2147483647} value={form.capacity ?? ''} onChange={e => setForm({ ...form, capacity: e.target.value ? e.target.valueAsNumber : null })} /></label>
       </fieldset>
       {saveError && <p role="alert" className="text-red-800">{saveError}</p>}
-      <button className={button} disabled={saving} type="submit">{saving ? 'Đang lưu…' : 'Lưu lớp'}</button>
-      <button className="ml-3 px-3 py-2" disabled={saving} type="button" onClick={() => setForm(null)}>Hủy</button>
+      <div className="academic-list-actions">
+        <button className={button} disabled={saving} type="submit">{saving ? 'Đang lưu…' : 'Lưu lớp'}</button>
+        <button className="academic-secondary" disabled={saving} type="button" onClick={() => setForm(null)}>Hủy</button>
+      </div>
     </form>}
     {schoolId && hasPermission('teaching_assignments.manage') && <AssignmentProposalInbox key={schoolId} schoolId={schoolId} />}
-    {schoolId && !loading && !error && result && (result.items.length === 0 ? <p>Chưa có lớp học.</p> :
+    {schoolId && !loading && !error && result && (result.items.length === 0 ? <p className="academic-empty">Chưa có lớp học.</p> : <>
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="academic-directory-table w-full text-left text-sm">
           <thead className="bg-slate-50"><tr>{['Mã lớp', 'Tên lớp', 'Năm học', 'Khối', 'Sức chứa', 'Trạng thái', 'Thao tác'].map(label =>
             <th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
           <tbody>{result.items.map(row => <tr key={row.id} className="border-b border-slate-100">
@@ -328,12 +330,13 @@ export function ClassesPage() {
             </td>
           </tr>)}</tbody>
         </table>
-        <div className="mt-4 flex items-center gap-4">
-          <button className={field} disabled={page <= 1} onClick={() => setPage(page - 1)}>Trang trước</button>
-          <span>Trang {page}</span>
-          <button className={field} disabled={page * result.pageSize >= result.total} onClick={() => setPage(page + 1)}>Trang sau</button>
-        </div>
-      </div>)}
+      </div>
+      <div className="academic-pagination">
+        <button className="academic-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Trang trước</button>
+        <span>Trang {page}</span>
+        <button className="academic-secondary" disabled={page * result.pageSize >= result.total} onClick={() => setPage(page + 1)}>Trang sau</button>
+      </div>
+    </>)}
     {saveError && !form && <p role="alert" className="text-red-800">{saveError}</p>}
   </section>
   {schoolId && <GradeLevelManager key={schoolId} schoolId={schoolId} grades={gradesForSchool} allowedGrades={allowedGrades}

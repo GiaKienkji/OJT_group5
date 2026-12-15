@@ -215,7 +215,7 @@ export const MaintenancePage: React.FC = () => {
     <div>
       <PageHeader
         title="Lập lịch & Bảo trì Định kỳ"
-        subtitle="Quản lý kế hoạch bảo dưỡng định kỳ, phân công nhân sự và ghi nhận kết quả (FAC-20, FAC-21)"
+        subtitle="Quản lý kế hoạch bảo dưỡng định kỳ, phân công nhân sự và ghi nhận kết quả"
         action={
           canManageRepairs && (
             <PrimaryButton onClick={() => { setScheduleError(''); setScheduleOpen(true); }}>
@@ -299,7 +299,7 @@ export const MaintenancePage: React.FC = () => {
                   return (
                     <tr key={m.id} className={rowTone}>
                       <Td className="font-semibold text-slate-900">{m.title}</Td>
-                      <Td className="text-xs text-slate-600">{m.assetCode ? `${m.assetCode} - ${m.assetName}` : (m.assetId ? m.assetId.slice(0, 8) + '...' : '-')}</Td>
+                      <Td className="text-xs text-slate-600">{m.assetCode ? `${m.assetCode} - ${m.assetName}` : (m.assetName || 'Thiết bị')}</Td>
                       <Td className="text-xs text-slate-600">{m.handlerName || 'Chưa phân công'}</Td>
                       <Td className="tabular-nums">
                         <div className="flex flex-wrap items-center gap-1.5">

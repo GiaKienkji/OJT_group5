@@ -142,7 +142,7 @@ export const RolePermissionsPage: React.FC<RolePermissionsPageProps> = ({ initia
             className="px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-xs"
           >
             <Plus className="w-4 h-4 text-blue-600" />
-            <span>Tạo vai trò mới (ADM-10)</span>
+            <span>Tạo vai trò mới</span>
           </button>
 
           <button
@@ -281,7 +281,7 @@ export const RolePermissionsPage: React.FC<RolePermissionsPageProps> = ({ initia
         </div>
       </div>
 
-      {/* MODAL: Tạo vai trò mới (ADM-10) */}
+      {/* MODAL: Tạo vai trò mới */}
       {showCreateRoleModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
           <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95">
@@ -291,7 +291,7 @@ export const RolePermissionsPage: React.FC<RolePermissionsPageProps> = ({ initia
                   <ShieldPlus className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-sm">Tạo vai trò nhiệm vụ mới (ADM-10)</h3>
+                  <h3 className="font-bold text-slate-900 text-sm">Tạo vai trò nhiệm vụ mới</h3>
                   <p className="text-xs text-slate-500">Thiết lập vị trí việc làm mới và gán bộ quyền tương ứng</p>
                 </div>
               </div>

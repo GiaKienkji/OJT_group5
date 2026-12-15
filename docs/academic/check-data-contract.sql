@@ -15,16 +15,52 @@ BEGIN
           ('academic_schedule_adjustments', 'workflow_requests'), ('academic_schedule_adjustments', 'schedule_change_requests'),
           ('academic_slot_moves', 'academic_schedule_adjustments'), ('academic_schedule_exceptions', 'rooms'),
           ('academic_exam_invigilators', 'exam_schedules'), ('academic_exam_invigilators', 'staff'),
-          ('student_guardians', 'guardians'), ('notifications', 'profiles')
-      ) AS expected(child, parent)
+          ('substitutions', 'academic_schedule_adjustments'),
+          ('academic_substitution_revocations', 'substitutions'),
+          ('academic_substitution_revocations', 'academic_schedule_adjustments'),
+          ('substitutions', 'schedule_change_requests'),
+          ('approval_steps', 'workflow_requests'), ('workflow_events', 'workflow_requests'),
+          ('attendance_sessions', 'teaching_assignments'), ('attendance_sessions', 'timetable_slots'),
+          ('attendance_records', 'attendance_sessions'), ('attendance_records', 'students'),
+          ('assessments', 'teaching_assignments'), ('grades', 'assessments'), ('grades', 'students'),
+          ('student_guardians', 'guardians'), ('student_guardians', 'students'), ('notifications', 'profiles')
+      UNION ALL
+      SELECT 'parent_leave_workflow', parent
+        FROM (VALUES ('workflow_requests'), ('classes')) AS parent_table(parent)
+       WHERE to_regclass('public.parent_leave_workflow') IS NOT NULL
+    ) AS expected(child, parent)
      WHERE NOT EXISTS (
          SELECT 1 FROM pg_constraint fk
          WHERE fk.contype = 'f' AND fk.convalidated
            AND fk.conrelid = to_regclass('public.' || expected.child)
            AND fk.confrelid = to_regclass('public.' || expected.parent)
      );
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_class c
+        WHERE c.oid = to_regclass('public.academic_substitution_revocations')
+          AND c.relrowsecurity
+          AND NOT has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+          AND NOT has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+          AND has_table_privilege('service_role', c.oid, 'SELECT')
+          AND has_table_privilege('service_role', c.oid, 'INSERT')
+          AND NOT has_table_privilege('service_role', c.oid, 'UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+    ) THEN
+        RAISE EXCEPTION 'Substitution revocations differ from the TV2 backend-only data contract';
+    END IF;
+
     IF missing IS NOT NULL THEN
         RAISE EXCEPTION 'Missing validated TV2 foreign keys: %', missing;
+    END IF;
+
+
+    IF EXISTS (
+        SELECT 1 FROM pg_class c WHERE c.oid = to_regclass('public.parent_leave_workflow')
+           AND (NOT c.relrowsecurity OR NOT EXISTS (
+               SELECT 1 FROM pg_constraint fk WHERE fk.contype = 'f' AND fk.convalidated
+                 AND fk.conrelid = c.oid AND fk.confrelid = 'public.workflow_requests'::regclass AND fk.confdeltype = 'c'
+           ))
+    ) THEN
+        RAISE EXCEPTION 'Parent leave workflow must use RLS and cascade with its workflow request';
     END IF;
 
     IF NOT EXISTS (

@@ -48,7 +48,7 @@ export function TeachersPage() {
     <div className="academic-list-heading"><h2>Danh sách giáo viên</h2>
       {!loading && !error && result && <span className="text-sm text-slate-600">{result.total} giáo viên</span>}
     </div>
-    {schools.length > 0 && <div className="flex flex-wrap items-end gap-3">
+    {schools.length > 0 && <div className="academic-filters">
       <label className="grid gap-1">Trường
         <select className={field} value={schoolId} disabled={schools.length === 1} onChange={event => {
           setSchoolId(event.target.value); setPage(1); setSearch(''); setTypedSearch(''); setResult(null); setError('');
@@ -58,7 +58,7 @@ export function TeachersPage() {
           {schools.map(school => <option value={school.id} key={school.id}>{school.name}</option>)}
         </select>
       </label>
-      {schoolId && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+      {schoolId && <form className="academic-search" onSubmit={event => {
         event.preventDefault(); setSearch(typedSearch.trim()); setPage(1);
       }}>
         <label className="grid gap-1">Mã hoặc họ tên giáo viên
@@ -69,7 +69,7 @@ export function TeachersPage() {
     </div>}
     {loading && <p role="status">Đang tải danh sách giáo viên.</p>}
     {error && <p role="alert">{error} <button className="underline" onClick={() => setRetry(value => value + 1)}>Thử lại</button></p>}
-    {!loading && !error && result && (result.items.length === 0 ? <p>Không tìm thấy giáo viên phù hợp.</p> :
+    {!loading && !error && result && (result.items.length === 0 ? <p className="academic-empty">Không tìm thấy giáo viên phù hợp.</p> : <>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm" aria-label="Danh sách giáo viên">
           <thead><tr><th scope="col">Mã giáo viên</th><th scope="col">Họ và tên</th></tr></thead>
@@ -77,11 +77,12 @@ export function TeachersPage() {
             <th scope="row">{teacher.code}</th><td>{teacher.fullName}</td>
           </tr>)}</tbody>
         </table>
-        {result.total > result.pageSize && <div className="flex flex-wrap items-center gap-3">
-          <button className="academic-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Trang trước</button>
-          <span>Trang {page}</span>
-          <button className="academic-secondary" disabled={page * result.pageSize >= result.total} onClick={() => setPage(page + 1)}>Trang sau</button>
-        </div>}
-      </div>)}
+      </div>
+      {result.total > result.pageSize && <div className="academic-pagination">
+        <button className="academic-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Trang trước</button>
+        <span>Trang {page}</span>
+        <button className="academic-secondary" disabled={page * result.pageSize >= result.total} onClick={() => setPage(page + 1)}>Trang sau</button>
+      </div>}
+    </>)}
   </section>;
 }

@@ -55,7 +55,13 @@ public class SystemConfigService : ISystemConfigService
         if (s == null) return null;
 
         s.Name = request.Name;
-        s.Level = request.Level;
+        s.Level = request.Level?.Trim().ToUpperInvariant() switch
+        {
+            "THPT" or "HIGH" => "high",
+            "THCS" or "SECONDARY" or "MIDDLE" => "secondary",
+            "TIEU_HOC" or "PRIMARY" => "primary",
+            _ => string.IsNullOrWhiteSpace(request.Level) ? s.Level : request.Level.Trim().ToLowerInvariant()
+        };
         s.Email = request.Email;
         s.Phone = request.Phone;
         s.Address = request.Address;

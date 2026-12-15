@@ -7,7 +7,8 @@ type Lesson = CalendarRow & { semesterId: string; originalStaffId: string };
 type Adjustment = { id: string; slotId: string; otherSlotId: string | null; substituteStaffId: string | null;
   sourceRequestId: string | null; leaveRequestId: string | null; status: string; reason: string | null;
   requesterName: string; reviewerName: string | null; substituteName: string | null;
-  createdAt: string; decidedAt: string | null; decision: string | null; details: string | null };
+  createdAt: string; decidedAt: string | null; decision: string | null; details: string | null;
+  revokedAt: string | null; revokedBy: string | null; revocationReason: string | null; revocationDetails: string | null; revision: number };
 type Teacher = { id: string; fullName: string; code?: string; sameClass?: boolean; sameSubject?: boolean };
 type AffectedLesson = { lesson: Lesson; source: Source; canArrange: boolean };
 const field = 'rounded border border-slate-300 px-3 py-2 disabled:opacity-50';
@@ -18,7 +19,7 @@ const describe = (item: CalendarRow) =>
 
 export function ScheduleAdjustments({ schoolId, today, manage, approve, applied }: {
   schoolId: string; today: string; manage: boolean; approve: boolean;
-  applied: (date: string, changes: number) => ReactNode;
+  applied: (date: string, changes: number, refresh: () => void) => ReactNode;
 }) {
   const [date, setDate] = useState(() => new URLSearchParams(window.location.search).get('date') || today);
   const [composing, setComposing] = useState(false);
@@ -28,7 +29,7 @@ export function ScheduleAdjustments({ schoolId, today, manage, approve, applied 
   const [reason, setReason] = useState('');
   const [kind, setKind] = useState('substitution');
   const [source, setSource] = useState<Source>();
-  const [editing, setEditing] = useState<string>();
+  const [editing, setEditing] = useState<{ id: string; revision: number }>();
   const [sources, setSources] = useState<Source[]>([]);
   const [affected, setAffected] = useState<AffectedLesson[]>([]);
   const [lessons, setLessons] = useState<Lesson[]>([]);
@@ -122,7 +123,7 @@ export function ScheduleAdjustments({ schoolId, today, manage, approve, applied 
   }
 
   return <section className="space-y-4" aria-label="Yêu cầu lịch">
-    <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="academic-filters flex flex-wrap items-end justify-between gap-3">
       <label>Ngày điều chỉnh <input className={field} type="date" value={date} disabled={busy}
         onChange={e => changeDate(e.target.value)} /></label>
       {manage && <button className="academic-primary" disabled={!date || busy || loading}
@@ -158,13 +159,13 @@ export function ScheduleAdjustments({ schoolId, today, manage, approve, applied 
         <button className="ml-2 underline" disabled={busy || loading} onClick={() => selectSource(item)}>Lập phương án</button>
       </li>)}</ul>
     </>}
-    {manage && composing && <form id="academic-adjustment-form" className="grid gap-3 rounded border p-4" onSubmit={async e => {
+    {manage && composing && <form id="academic-adjustment-form" className="academic-editor grid gap-3 rounded border p-4" onSubmit={async e => {
         e.preventDefault();
-        const saved = await act(() => academicRequest<Adjustment>(`adjustments${editing ? '/' + editing : ''}?${scope}`, {
+        const saved = await act(() => academicRequest<Adjustment>(`adjustments${editing ? '/' + editing.id : ''}?${scope}`, {
           method: editing ? 'PUT' : 'POST', body: JSON.stringify({ slotId: slot, onDate: date,
             otherSlotId: kind === 'swap' ? other : null, substituteStaffId: kind === 'substitution' ? staff : null,
             sourceRequestId: source && source.kind !== 'teacher_leave' ? source.id : null,
-            leaveRequestId: source?.kind === 'teacher_leave' ? source.id : null, reason }),
+            leaveRequestId: source?.kind === 'teacher_leave' ? source.id : null, reason, revision: editing?.revision }),
         }), 'Đã lưu phương án nháp.');
         if (saved) { clear(); setGroup('open'); }
       }}>
@@ -182,7 +183,7 @@ export function ScheduleAdjustments({ schoolId, today, manage, approve, applied 
           <option value="">Chọn ca thứ hai</option>{lessons.filter(item => item.id !== slot).map(item =>
             <option key={item.id} value={item.id}>{describe(item)}</option>)}
         </select></label> : <div className="flex flex-wrap gap-2">
-          <button type="button" className={field} disabled={!slot || busy || loading} onClick={async () => {
+          <button type="button" className={`${field} academic-control`} disabled={!slot || busy || loading} onClick={async () => {
             const found = await act(() => academicRequest<Teacher[]>(`sessions/${slot}/substitute-candidates?${query}`));
             if (!found) return;
             setCandidates(found); setSearchedTeachers(true);
@@ -211,6 +212,7 @@ export function ScheduleAdjustments({ schoolId, today, manage, approve, applied 
     {!loading && !error && visibleRows.length === 0 && <p>Không có phương án phù hợp.</p>}
     <ul className="space-y-2">{visibleRows.map(row => {
       const detail = row.details ? JSON.parse(row.details) as { before: CalendarRow[]; after: CalendarRow[] } : undefined;
+      const revocation = row.revocationDetails ? JSON.parse(row.revocationDetails) as { before: CalendarRow[]; after: CalendarRow[] } : undefined;
       const lesson = lessons.find(item => item.id === row.slotId);
       const otherLesson = lessons.find(item => item.id === row.otherSlotId);
       return <li key={row.id} className="space-y-2 rounded border p-3">
@@ -225,9 +227,15 @@ export function ScheduleAdjustments({ schoolId, today, manage, approve, applied 
         {detail && <details><summary>Ca trước và sau điều chỉnh</summary>
           <p>Trước: {detail.before.map(describe).join(' | ')}</p><p>Sau: {detail.after.map(describe).join(' | ')}</p>
         </details>}
+        {row.revokedAt && <p>Hủy lúc {new Date(row.revokedAt).toLocaleString('vi-VN')}
+          {row.revokedBy && ` · ${row.revokedBy}`}{row.revocationReason && ` · ${row.revocationReason}`}</p>}
+        {revocation && <details><summary>Ca trước và sau khi hủy</summary>
+          <p>Trước: {revocation.before.map(describe).join(' | ')}</p><p>Sau: {revocation.after.map(describe).join(' | ')}</p>
+        </details>}
         {manage && row.status === 'draft' && <>
           <button className={field} disabled={busy} onClick={() => {
-            clear(); setComposing(true); setEditing(row.id); setSlot(row.slotId); setOther(row.otherSlotId ?? ''); setReason(row.reason ?? '');
+            clear(); setComposing(true); setEditing({ id: row.id, revision: row.revision });
+            setSlot(row.slotId); setOther(row.otherSlotId ?? ''); setReason(row.reason ?? '');
             setKind(row.otherSlotId ? 'swap' : 'substitution');
             setSource(sources.find(item => item.id === (row.sourceRequestId ?? row.leaveRequestId)));
             if (row.substituteStaffId && row.substituteName) {
@@ -256,6 +264,6 @@ export function ScheduleAdjustments({ schoolId, today, manage, approve, applied 
         </>}
       </li>;
     })}</ul>
-    {group === 'done' && applied(date, refresh)}
+    {group === 'done' && applied(date, refresh, () => setRefresh(value => value + 1))}
   </section>;
 }

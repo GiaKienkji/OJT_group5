@@ -460,14 +460,14 @@ export const AdminProfilePage: React.FC = () => {
             </form>
           </div>
 
-          {/* Section 2: Change Password (ADM-03) */}
+          {/* Section 2: Change Password */}
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
             <div className="flex items-center gap-2.5 pb-4 border-b border-slate-100 mb-5">
               <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
                 <KeyRound className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="font-bold text-slate-900 text-sm">Đổi mật khẩu tài khoản (ADM-03)</h3>
+                <h3 className="font-bold text-slate-900 text-sm">Đổi mật khẩu tài khoản</h3>
                 <p className="text-xs text-slate-500">Thiết lập mật khẩu mới có tính bảo mật cao định kỳ 30 ngày</p>
               </div>
             </div>
@@ -589,7 +589,7 @@ export const AdminProfilePage: React.FC = () => {
         </div>
       </div>
 
-      {/* Modal Cập nhật Ảnh đại diện (ADM-03) */}
+      {/* Modal Cập nhật Ảnh đại diện */}
       {showAvatarModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
           <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95">

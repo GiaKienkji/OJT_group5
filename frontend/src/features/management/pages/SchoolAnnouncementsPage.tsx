@@ -14,9 +14,11 @@ import {
 import { schoolDataStore } from '../../../shared/store/schoolDataStore';
 import { SchoolAnnouncement } from '../types/management.types';
 import { useToast } from '../../../context/ToastContext';
+import { useAuth } from '../../../context/AuthContext';
 import { EmptyState } from '../../../components/EmptyState';
 
 export const SchoolAnnouncementsPage: React.FC = () => {
+  const { user } = useAuth();
   const { showToast } = useToast();
   const [announcements, setAnnouncements] = useState<SchoolAnnouncement[]>(schoolDataStore.getAnnouncements());
   const [targetFilter, setTargetFilter] = useState<'all' | 'teachers' | 'students' | 'parents'>('all');
@@ -50,8 +52,8 @@ export const SchoolAnnouncementsPage: React.FC = () => {
       content: newContent.trim(),
       priority: newPriority,
       targetAudience: newTarget,
-      senderName: 'TS. Trần Hiệu Trưởng',
-      senderRole: 'Hiệu trưởng'
+      senderName: user?.fullName || 'Ban Giám Hiệu',
+      senderRole: 'Ban Giám Hiệu'
     });
 
     showToast(`Đã phát hành thông báo "${created.title}" thành công tới ${created.targetAudienceNameVi}!`, 'success');
@@ -76,7 +78,7 @@ export const SchoolAnnouncementsPage: React.FC = () => {
         <div>
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">Phát hành Thông báo & Truyền thông Nhà trường</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Ban Giám Hiệu gửi thông báo chỉ đạo, lịch công tác và công văn hỏa tốc tới từng nhóm đối tượng (MGT-26, MGT-27).
+            Ban Giám Hiệu gửi thông báo chỉ đạo, lịch công tác và công văn hỏa tốc tới từng nhóm đối tượng.
           </p>
         </div>
 
@@ -186,12 +188,12 @@ export const SchoolAnnouncementsPage: React.FC = () => {
                   </p>
                 </div>
 
-                {/* READ PROGRESS METRIC (MGT-28) */}
+                {/* READ PROGRESS METRIC */}
                 <div className="pt-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Eye className="w-4 h-4 text-blue-600 shrink-0" />
                     <span className="font-semibold text-slate-700">
-                      Tiến độ người nhận đã đọc (MGT-28):
+                      Tiến độ người nhận đã đọc:
                     </span>
                     <span className="font-bold font-mono text-blue-600">
                       {ann.readCount} / {ann.totalTargetCount} người ({readPercentage}%)
@@ -255,7 +257,7 @@ export const SchoolAnnouncementsPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Nhóm người nhận * (MGT-26, 27)</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Nhóm người nhận *</label>
                   <select
                     value={newTarget}
                     onChange={e => setNewTarget(e.target.value as any)}
@@ -315,13 +317,13 @@ export const SchoolAnnouncementsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Modal Chi tiết Người đã đọc thông báo (MGT-28) */}
+      {/* Modal Chi tiết Người đã đọc thông báo */}
       {viewingReadersAnn && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
           <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95">
             <div className="p-6 border-b border-slate-100 flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-slate-900 text-sm">Theo dõi Tiến độ Đọc Thông báo (MGT-28)</h3>
+                <h3 className="font-bold text-slate-900 text-sm">Theo dõi Tiến độ Đọc Thông báo</h3>
                 <p className="text-xs text-slate-500 truncate max-w-sm">{viewingReadersAnn.title}</p>
               </div>
               <button onClick={() => setViewingReadersAnn(null)} className="text-slate-400 hover:text-slate-600 p-1.5 rounded-xl">
@@ -337,16 +339,16 @@ export const SchoolAnnouncementsPage: React.FC = () => {
                     {viewingReadersAnn.readCount} người
                   </strong>
                   <span className="text-[10px] text-emerald-700 block mt-0.5">
-                    ({Math.round((viewingReadersAnn.readCount / viewingReadersAnn.totalTargetCount) * 100)}%)
+                    ({viewingReadersAnn.totalTargetCount > 0 ? Math.round((viewingReadersAnn.readCount / viewingReadersAnn.totalTargetCount) * 100) : 0}%)
                   </span>
                 </div>
                 <div>
                   <span className="text-[11px] text-slate-500 block">Chưa đọc</span>
                   <strong className="text-lg font-black text-rose-600">
-                    {viewingReadersAnn.totalTargetCount - viewingReadersAnn.readCount} người
+                    {Math.max(0, viewingReadersAnn.totalTargetCount - viewingReadersAnn.readCount)} người
                   </strong>
                   <span className="text-[10px] text-rose-700 block mt-0.5">
-                    ({Math.round(((viewingReadersAnn.totalTargetCount - viewingReadersAnn.readCount) / viewingReadersAnn.totalTargetCount) * 100)}%)
+                    ({viewingReadersAnn.totalTargetCount > 0 ? Math.round((Math.max(0, viewingReadersAnn.totalTargetCount - viewingReadersAnn.readCount) / viewingReadersAnn.totalTargetCount) * 100) : 0}%)
                   </span>
                 </div>
               </div>
@@ -354,33 +356,37 @@ export const SchoolAnnouncementsPage: React.FC = () => {
               <div>
                 <span className="font-bold text-slate-700 block mb-2">Nhật ký người nhận đã xem gần nhất:</span>
                 <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                  {[
-                    { name: 'Thầy Vũ Tuấn Anh', role: 'Giáo viên Toán', time: '08:15 hôm nay', device: 'Ứng dụng SOMS Mobile' },
-                    { name: 'Cô Nguyễn Thị Mai', role: 'Giáo viên Toán', time: '08:32 hôm nay', device: 'Trình duyệt Web' },
-                    { name: 'Cô Hoàng Thu Hà', role: 'GVCN 10A1', time: '08:45 hôm nay', device: 'Trình duyệt Web' },
-                    { name: 'Thầy Phạm Tổ Trưởng', role: 'Tổ trưởng Toán - Tin', time: '09:05 hôm nay', device: 'Ứng dụng SOMS Mobile' },
-                    { name: 'Thầy Lê Văn Giáo Vụ', role: 'Giáo vụ', time: '09:20 hôm nay', device: 'Trình duyệt Web' }
-                  ].map((user, i) => (
-                    <div key={i} className="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-100">
-                      <div>
-                        <strong className="text-slate-900 block">{user.name}</strong>
-                        <span className="text-[10px] text-slate-500">{user.role} • {user.device}</span>
+                  {viewingReadersAnn.recentReaders && viewingReadersAnn.recentReaders.length > 0 ? (
+                    viewingReadersAnn.recentReaders.map((reader, i) => (
+                      <div key={i} className="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-100">
+                        <div>
+                          <strong className="text-slate-900 block">{reader.fullName}</strong>
+                          <span className="text-[10px] text-slate-500">Đã xác nhận qua hệ thống SOMS</span>
+                        </div>
+                        <span className="font-mono text-[10px] text-emerald-600 font-bold">
+                          {new Date(reader.readAt).toLocaleString('vi-VN')}
+                        </span>
                       </div>
-                      <span className="font-mono text-[10px] text-emerald-600 font-bold">{user.time}</span>
+                    ))
+                  ) : (
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 text-center text-slate-500">
+                      Chưa có người nhận nào mở thông báo này trên hệ thống.
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
 
               <div className="pt-2 flex items-center justify-between border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => {
-                    showToast(`Đã gửi SMS thông báo nhắc nhở tới ${viewingReadersAnn.totalTargetCount - viewingReadersAnn.readCount} người chưa đọc!`, 'success');
+                  onClick={async () => {
+                    const count = await schoolDataStore.remindUnreadAnnouncement(viewingReadersAnn.id);
+                    const fallback = Math.max(0, viewingReadersAnn.totalTargetCount - viewingReadersAnn.readCount);
+                    showToast(`Đã gửi thông báo nhắc nhở tới ${count || fallback} người chưa đọc!`, 'success');
                   }}
                   className="px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl font-bold transition-colors cursor-pointer"
                 >
-                  ⚡ Gửi SMS đôn đốc người chưa đọc
+                  ⚡ Gửi nhắc nhở người chưa đọc
                 </button>
 
                 <button

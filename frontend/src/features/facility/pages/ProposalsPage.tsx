@@ -176,7 +176,7 @@ export const ProposalsPage: React.FC = () => {
     <div>
       <PageHeader
         title="Đề xuất Mua sắm & Thay thế Thiết bị"
-        subtitle="Lập tờ trình mua sắm, đề xuất thay thế thiết bị hỏng và theo dõi phê duyệt của BGH (FAC-22, FAC-23, FAC-24)"
+        subtitle="Lập tờ trình mua sắm, đề xuất thay thế thiết bị hỏng và theo dõi phê duyệt của BGH"
         action={
           <div className="flex items-center gap-2">
             <SecondaryButton onClick={load}>Làm mới</SecondaryButton>
@@ -232,11 +232,10 @@ export const ProposalsPage: React.FC = () => {
                 <table className="min-w-full">
                   <thead className="bg-slate-50">
                     <tr>
-                      <Th>Mã đề xuất</Th>
                       <Th>Loại đề xuất</Th>
                       <Th>Tiêu đề</Th>
-                      <Th>Số lượng</Th>
-                      <Th>Dự toán kinh phí</Th>
+                      <Th className="text-right">Số lượng</Th>
+                      <Th className="text-right">Dự toán kinh phí</Th>
                       <Th>Trạng thái</Th>
                       <Th>Thao tác</Th>
                     </tr>
@@ -246,9 +245,8 @@ export const ProposalsPage: React.FC = () => {
                   const decisionNoteEntry = p.history?.find((h) => h.note);
                   return (
                     <tr key={p.id} className="hover:bg-slate-50">
-                      <Td className="font-semibold text-slate-900 font-mono text-xs">{p.id.slice(0, 8)}...</Td>
                       <Td>
-                        <span className="font-medium text-slate-800">
+                        <span className="font-medium text-slate-800 whitespace-nowrap">
                           {p.type === 'purchase' ? 'Mua sắm mới' : 'Thay thế thiết bị'}
                         </span>
                       </Td>
@@ -256,7 +254,7 @@ export const ProposalsPage: React.FC = () => {
                         <div>
                           <div className="font-medium text-slate-900">{p.title}</div>
                           {p.description && (
-                            <div className="text-xs text-slate-600 mt-0.5 line-clamp-1">{p.description}</div>
+                            <div className="text-xs text-slate-600 mt-0.5 whitespace-pre-line">{p.description}</div>
                           )}
                           {decisionNoteEntry?.note && (
                             <div className="text-xs text-slate-600 mt-0.5">
@@ -265,8 +263,8 @@ export const ProposalsPage: React.FC = () => {
                           )}
                         </div>
                       </Td>
-                      <Td className="tabular-nums">{p.quantity}</Td>
-                      <Td className="font-semibold text-slate-900 tabular-nums">
+                      <Td className="text-right tabular-nums whitespace-nowrap">{p.quantity}</Td>
+                      <Td className="text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                         {p.estimatedCost ? fmtMoney(p.estimatedCost) : '-'}
                       </Td>
                       <Td>
@@ -338,7 +336,7 @@ export const ProposalsPage: React.FC = () => {
               onChange={(e) => setDesc(e.target.value)}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Số lượng" required>
               <Input
                 type="number"

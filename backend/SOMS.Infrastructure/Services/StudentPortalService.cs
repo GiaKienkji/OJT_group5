@@ -529,12 +529,11 @@ public partial class StudentPortalService : IStudentPortalService
                 }
             }
 
-            // Đồng bộ tên trường và hồ sơ học sinh
+            // Đồng bộ hồ sơ học sinh (không ghi đè tên trường trong public.schools để giữ cấu hình của Admin)
             cmd.Parameters.Clear();
             cmd.CommandText = @"
-                UPDATE public.schools SET name = 'Trường THPT Chuyên “Học Lại”';
-                UPDATE public.profiles SET full_name = 'Nguyễn Minh Anh' WHERE id = @uId;
-                UPDATE public.students SET full_name = 'Nguyễn Minh Anh', student_code = 'HS230145' WHERE user_id = @uId;";
+                UPDATE public.profiles SET full_name = 'Nguyễn Minh Anh' WHERE id = @uId AND (full_name IS NULL OR full_name = '');
+                UPDATE public.students SET full_name = 'Nguyễn Minh Anh', student_code = 'HS230145' WHERE user_id = @uId AND (student_code IS NULL OR student_code = 'HS1001');";
             var pUUp = cmd.CreateParameter(); pUUp.ParameterName = "uId"; pUUp.Value = userId; cmd.Parameters.Add(pUUp);
             await cmd.ExecuteNonQueryAsync(ct);
 
@@ -645,11 +644,7 @@ public partial class StudentPortalService : IStudentPortalService
                 await cmd.ExecuteNonQueryAsync(ct);
             }
 
-            // 6. Cập nhật tên trường thành Trường THPT Chuyên “Học Lại” nếu đang là mặc định
-            cmd.Parameters.Clear();
-            cmd.CommandText = "UPDATE public.schools SET name = 'Trường THPT Chuyên “Học Lại”' WHERE id = @schId AND (name LIKE '%SOMS%' OR name = 'Trường THPT SOMS');";
-            var pUpSch = cmd.CreateParameter(); pUpSch.ParameterName = "schId"; pUpSch.Value = schoolId; cmd.Parameters.Add(pUpSch);
-            await cmd.ExecuteNonQueryAsync(ct);
+            // 6. Giữ nguyên tên trường theo cấu hình Admin trong public.schools (không ghi đè)
 
             // 7. Cập nhật student_code nếu chưa có
             cmd.Parameters.Clear();
@@ -3427,6 +3422,69 @@ public partial class StudentPortalService : IStudentPortalService
             }
         }
 
+        // Nối thông báo thật do Ban Giám Hiệu phát hành từ Supabase (public.school_announcements)
+        try
+        {
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var annCmd = conn.CreateCommand();
+            annCmd.CommandText = @"
+                SELECT a.id, a.title, a.content, a.priority, a.sender_name, a.created_at,
+                       EXISTS (
+                           SELECT 1 FROM public.notifications n
+                           WHERE n.user_id = @uId
+                             AND n.payload ->> 'announcementId' = a.id::text
+                             AND n.read_at IS NOT NULL
+                       ) AS is_read
+                FROM public.school_announcements a
+                WHERE a.status = 'published'
+                  AND a.target_audience IN ('all', 'students')
+                ORDER BY a.created_at DESC
+                LIMIT 20;";
+            var pUser = annCmd.CreateParameter();
+            pUser.ParameterName = "uId";
+            pUser.DbType = DbType.Guid;
+            pUser.Value = userId;
+            annCmd.Parameters.Add(pUser);
+
+            var dbAnnouncements = new List<AnnouncementItemDto>();
+            await using var annRdr = await annCmd.ExecuteReaderAsync(ct);
+            while (await annRdr.ReadAsync(ct))
+            {
+                var createdAt = annRdr.GetFieldValue<DateTimeOffset>(5).ToOffset(TimeSpan.FromHours(7));
+                var priority = annRdr.IsDBNull(3) ? "normal" : annRdr.GetString(3);
+                var body = annRdr.IsDBNull(2) ? "" : annRdr.GetString(2);
+                dbAnnouncements.Add(new AnnouncementItemDto
+                {
+                    Id = annRdr.GetGuid(0),
+                    Title = annRdr.GetString(1),
+                    Body = body,
+                    Audience = "school",
+                    PublishedAt = createdAt.UtcDateTime,
+                    PublishedDateFormatted = createdAt.ToString("dd/MM/yyyy"),
+                    PublishedTimeFormatted = createdAt.ToString("HH:mm"),
+                    AuthorName = annRdr.IsDBNull(4) ? "Ban Giám Hiệu" : annRdr.GetString(4),
+                    Category = priority == "urgent" || priority == "important" ? "important" : "school",
+                    CategoryNameVi = priority == "urgent" ? "Khẩn cấp" : priority == "important" ? "Quan trọng" : "Thông báo BGH",
+                    IsImportant = priority == "urgent" || priority == "important",
+                    IsRead = !annRdr.IsDBNull(6) && annRdr.GetBoolean(6),
+                    ViewsCount = 1,
+                    Salutation = "Kính gửi: Toàn thể học sinh,",
+                    Intro = body,
+                    Notes = new List<string>()
+                });
+            }
+            if (dbAnnouncements.Count > 0)
+            {
+                list.InsertRange(0, dbAnnouncements);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Không thể tải thông báo BGH từ school_announcements.");
+        }
+
         return list;
     }
 
@@ -3490,6 +3548,16 @@ public partial class StudentPortalService : IStudentPortalService
             var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
             var pAnn = cmd.CreateParameter(); pAnn.ParameterName = "annId"; pAnn.Value = announcementId; cmd.Parameters.Add(pAnn);
             await cmd.ExecuteNonQueryAsync(ct);
+
+            await using var notifCmd = conn.CreateCommand();
+            notifCmd.CommandText = @"
+                UPDATE public.notifications
+                SET read_at = COALESCE(read_at, now())
+                WHERE user_id = @userId
+                  AND payload ->> 'announcementId' = @annIdStr;";
+            var pnUser = notifCmd.CreateParameter(); pnUser.ParameterName = "userId"; pnUser.Value = userId; notifCmd.Parameters.Add(pnUser);
+            var pnAnn = notifCmd.CreateParameter(); pnAnn.ParameterName = "annIdStr"; pnAnn.Value = announcementId.ToString(); notifCmd.Parameters.Add(pnAnn);
+            await notifCmd.ExecuteNonQueryAsync(ct);
         }
         catch (Exception ex)
         {
@@ -3516,6 +3584,16 @@ public partial class StudentPortalService : IStudentPortalService
             var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
             var pAnn = cmd.CreateParameter(); pAnn.ParameterName = "annId"; pAnn.Value = announcementId; cmd.Parameters.Add(pAnn);
             await cmd.ExecuteNonQueryAsync(ct);
+
+            await using var notifCmd = conn.CreateCommand();
+            notifCmd.CommandText = @"
+                UPDATE public.notifications
+                SET read_at = COALESCE(read_at, now())
+                WHERE user_id = @userId
+                  AND payload ->> 'announcementId' = @annIdStr;";
+            var pnUser = notifCmd.CreateParameter(); pnUser.ParameterName = "userId"; pnUser.Value = userId; notifCmd.Parameters.Add(pnUser);
+            var pnAnn = notifCmd.CreateParameter(); pnAnn.ParameterName = "annIdStr"; pnAnn.Value = announcementId.ToString(); notifCmd.Parameters.Add(pnAnn);
+            await notifCmd.ExecuteNonQueryAsync(ct);
         }
         catch (Exception ex)
         {

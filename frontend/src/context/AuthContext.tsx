@@ -103,6 +103,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(freshUser);
           localStorage.setItem(USER_KEY, JSON.stringify(freshUser));
           setCurrentDashboard(restoredDashboard(freshUser));
+          if (freshUser.schoolName) {
+            schoolDataStore.setSchoolNameCache(freshUser.schoolName);
+          }
           void schoolDataStore.syncFromBackend(freshUser.schoolId ?? undefined, freshUser.roles);
         } else if (res.status === 401) {
           // Attempt refresh
@@ -136,6 +139,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     checkAuth();
+  }, []);
+
+  useEffect(() => {
+    const onSchoolUpdated = (e: Event) => {
+      const nextName = (e as CustomEvent<{ name?: string }>).detail?.name;
+      if (!nextName) return;
+      setUser(prev => {
+        if (!prev || prev.schoolName === nextName) return prev;
+        const updated = { ...prev, schoolName: nextName };
+        localStorage.setItem(USER_KEY, JSON.stringify(updated));
+        return updated;
+      });
+    };
+    window.addEventListener('soms:school-updated', onSchoolUpdated);
+    return () => window.removeEventListener('soms:school-updated', onSchoolUpdated);
   }, []);
 
   // Real-time account lock enforcement: If admin locks the account, revoke session immediately

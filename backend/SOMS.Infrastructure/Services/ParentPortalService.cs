@@ -2142,6 +2142,69 @@ public class ParentPortalService : IParentPortalService
                 list.InsertRange(0, dynamicAlerts);
             }
 
+            // 3. Nối thông báo thật do Ban Giám Hiệu phát hành (public.school_announcements)
+            try
+            {
+                await using var bghCmd = conn.CreateCommand();
+                bghCmd.CommandText = @"
+                    SELECT a.id, a.title, a.sender_name, a.content, a.priority, a.created_at
+                    FROM public.school_announcements a
+                    WHERE a.status = 'published'
+                      AND a.target_audience IN ('all', 'parents')
+                    ORDER BY a.created_at DESC
+                    LIMIT 20;";
+                var bghList = new List<ParentAnnouncementDto>();
+                await using var bghRdr = await bghCmd.ExecuteReaderAsync(ct);
+                while (await bghRdr.ReadAsync(ct))
+                {
+                    var title = bghRdr.GetString(1);
+                    var sender = bghRdr.IsDBNull(2) ? "Ban Giám Hiệu" : bghRdr.GetString(2);
+                    var content = bghRdr.IsDBNull(3) ? "" : bghRdr.GetString(3);
+                    var priority = bghRdr.IsDBNull(4) ? "normal" : bghRdr.GetString(4);
+                    var createdAt = bghRdr.GetFieldValue<DateTimeOffset>(5).ToOffset(TimeSpan.FromHours(7));
+
+                    if (!string.IsNullOrWhiteSpace(search))
+                    {
+                        var q = search.Trim();
+                        if (!title.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                            !content.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                            !sender.Contains(q, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+                    }
+
+                    bghList.Add(new ParentAnnouncementDto
+                    {
+                        Id = bghRdr.GetGuid(0),
+                        Title = title,
+                        Sender = sender,
+                        PublishedAt = createdAt.ToString("dd/MM/yyyy HH:mm"),
+                        Summary = content.Length > 140 ? content[..140] + "..." : content,
+                        Content = content,
+                        IsImportant = priority == "urgent" || priority == "important",
+                        IsRead = false,
+                        IsNew = (DateTimeOffset.UtcNow - createdAt).TotalDays <= 3,
+                        IsStarred = false,
+                        ViewsCount = 1,
+                        IconType = "megaphone",
+                        Category = "school",
+                        CategoryBadge = priority == "urgent" ? "Khẩn cấp" : priority == "important" ? "Quan trọng" : "Thông báo BGH",
+                        CategoryGroup = "school",
+                        Attachments = new List<SOMS.Application.Modules.ParentPortal.DTOs.AnnouncementAttachmentDto>(),
+                        ScheduleItems = new List<AnnouncementScheduleItemDto>()
+                    });
+                }
+                if (bghList.Count > 0)
+                {
+                    list.InsertRange(0, bghList);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Không thể tải thông báo BGH cho phụ huynh.");
+            }
+
             return list;
         }
         catch (Exception ex)

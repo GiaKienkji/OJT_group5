@@ -66,9 +66,9 @@ export function StudentImport({ schoolId, onImported }: { schoolId: string; onIm
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   }
-  return <section className="space-y-3 rounded border p-4" aria-label="Nhập danh sách học sinh">
+  return <section className="academic-editor space-y-3" aria-label="Nhập danh sách học sinh">
     <h2 className="font-semibold">Chọn tệp nhập học sinh</h2>
-    <button type="button" className={field} onClick={() => downloadFile(new Blob([
+    <button type="button" className="academic-secondary" onClick={() => downloadFile(new Blob([
       '\uFEFFstudent_code,full_name,date_of_birth,admitted_on,status\r\nHS-DEMO-01,Nguyễn Văn Mẫu,2013-05-01,2026-09-01,enrolled\r\n',
     ], { type: 'text/csv;charset=utf-8' }), 'mau-hoc-sinh.csv')}>Tải mẫu CSV</button>
     <label className="block">Tệp CSV <input type="file" accept=".csv,text/csv" disabled={busy} onChange={async event => {
@@ -78,7 +78,7 @@ export function StudentImport({ schoolId, onImported }: { schoolId: string; onIm
       if (file.size > 800_000) { setError('Tệp vượt giới hạn dung lượng.'); return; }
       try { setCsv(await file.text()); } catch { setError('Không đọc được tệp CSV.'); }
     }} /></label>
-    <button type="button" className={field} disabled={busy || !csv} onClick={() => void run(false)}>Xem trước</button>
+    <button type="button" className="academic-secondary" disabled={busy || !csv} onClick={() => void run(false)}>Xem trước</button>
     {preview && <div className="rounded-lg bg-slate-50 p-3">
       <h3 className="font-semibold">Kiểm tra dữ liệu</h3>
       <p className="text-sm">{preview.valid ? 'Các dòng đã hợp lệ.' : 'Sửa các dòng báo lỗi trong tệp rồi chọn lại.'}</p>
@@ -86,7 +86,7 @@ export function StudentImport({ schoolId, onImported }: { schoolId: string; onIm
         Dòng {item.line} · {item.code} · {item.name} · {item.error ?? item.status}
       </li>)}</ul>
     </div>}
-    {preview?.valid && <button type="button" className={field} disabled={busy} onClick={() => void run(true)}>Nhập toàn bộ</button>}
+    {preview?.valid && <button type="button" className="academic-primary" disabled={busy} onClick={() => void run(true)}>Nhập toàn bộ</button>}
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
   </section>;
 }
@@ -94,38 +94,45 @@ export function StudentImport({ schoolId, onImported }: { schoolId: string; onIm
 export function GradeLevelManager({ schoolId, grades, allowedGrades, refresh }: {
   schoolId: string; grades: Grade[]; allowedGrades: number[]; refresh: () => void;
 }) {
+  const [editing, setEditing] = useState<Grade | null>(null);
   const [grade, setGrade] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const availableGrades = allowedGrades.filter(number => grades.every(item => item.gradeNumber !== number));
 
-  async function addGrade() {
+  async function saveGrade() {
     if (grade == null || !availableGrades.includes(grade) || busy) return;
     setBusy(true); setError('');
     try {
-      await academicRequest(`grade-levels?schoolId=${schoolId}`, {
-        method: 'POST', body: JSON.stringify({ gradeNumber: grade }),
+      const endpoint = editing ? `grade-levels/${editing.id}` : 'grade-levels';
+      await academicRequest(`${endpoint}?schoolId=${schoolId}`, {
+        method: editing ? 'PUT' : 'POST', body: JSON.stringify({ gradeNumber: grade }),
       });
-      setGrade(null); refresh();
+      setEditing(null); setGrade(null); refresh();
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   }
   return <details className="academic-surface academic-grade-manager">
     <summary>Khối lớp của trường</summary>
     {grades.length > 0 ? <ul className="flex flex-wrap gap-2" aria-label="Khối lớp hiện có">
-      {grades.map(item => <li key={item.id} className="rounded-lg bg-teal-50 px-3 py-1.5 text-sm font-semibold text-teal-800">
+      {grades.map(item => <li key={item.id} className="flex items-center gap-2 rounded-lg bg-teal-50 px-3 py-1.5 text-sm font-semibold text-teal-800">
         Khối {item.gradeNumber}
+        {availableGrades.length > 0 && <button type="button" className="underline" disabled={busy}
+          aria-label={`Sửa khối ${item.gradeNumber}`}
+          onClick={() => { setEditing(item); setGrade(null); setError(''); }}>Sửa</button>}
       </li>)}
     </ul> : <p className="text-sm text-slate-600">Trường chưa có khối lớp.</p>}
-    {availableGrades.length > 0 && <form className="academic-grade-form" onSubmit={event => { event.preventDefault(); void addGrade(); }}>
-      <label className="grid">Khối muốn thêm
+    {availableGrades.length > 0 && <form className="academic-grade-form" onSubmit={event => { event.preventDefault(); void saveGrade(); }}>
+      <label className="grid">{editing ? `Đổi khối ${editing.gradeNumber} thành` : 'Khối muốn thêm'}
         <select className={field} required disabled={busy} value={grade ?? ''}
           onChange={event => setGrade(event.target.value ? Number(event.target.value) : null)}>
           <option value="">Chọn khối lớp</option>
           {availableGrades.map(number => <option key={number} value={number}>Khối {number}</option>)}
         </select>
       </label>
-      <button className="academic-primary" disabled={busy || grade == null}>Thêm khối</button>
+      <button className="academic-primary" disabled={busy || grade == null}>{editing ? 'Lưu khối' : 'Thêm khối'}</button>
+      {editing && <button type="button" className="academic-secondary" disabled={busy}
+        onClick={() => { setEditing(null); setGrade(null); setError(''); }}>Hủy sửa</button>}
     </form>}
     {error && <p role="alert">{error}</p>}
   </details>;
