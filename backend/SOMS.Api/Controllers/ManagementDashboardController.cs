@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SOMS.Api.Authorization;
@@ -9,7 +10,7 @@ namespace SOMS.Api.Controllers;
 [ApiController]
 [Route("api/management/dashboard")]
 [Authorize]
-public class ManagementDashboardController : ControllerBase
+public class ManagementDashboardController : SchoolScopedController
 {
     private readonly ISchoolManagementService _managementService;
 

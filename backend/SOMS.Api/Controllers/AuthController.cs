@@ -148,6 +148,18 @@ public class AuthController : ControllerBase
             return Unauthorized(new { message = "Token không hợp lệ." });
         }
 
+        var avatar = request.AvatarPath?.Trim();
+        const string jpeg = "data:image/jpeg;base64,";
+        if (avatar?.StartsWith("data:", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            if (avatar.Length > 160000 || !avatar.StartsWith(jpeg, StringComparison.Ordinal))
+                return BadRequest(new { message = "Ảnh đại diện quá lớn hoặc sai định dạng." });
+            var bytes = new byte[avatar.Length];
+            if (!Convert.TryFromBase64String(avatar[jpeg.Length..], bytes, out var length) ||
+                length < 4 || bytes[0] != 0xff || bytes[1] != 0xd8 ||
+                bytes[length - 2] != 0xff || bytes[length - 1] != 0xd9)
+                return BadRequest(new { message = "Dữ liệu ảnh đại diện không hợp lệ." });
+        }
         var updated = await _authService.UpdateProfileAsync(userId, request, cancellationToken);
         if (updated == null)
         {

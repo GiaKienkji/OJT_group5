@@ -100,7 +100,7 @@ export const StudentHeader: React.FC<StudentHeaderProps> = ({
 
   const fullName = profile?.fullName || user?.fullName || 'Nguyễn Minh Anh';
   const className = profile?.className || '11A1';
-  const schoolName = profile?.schoolName || user?.schoolName || 'Trường THPT Chuyên “Học Lại”';
+  const schoolName = user?.schoolName || profile?.schoolName || 'Trường THPT Chuyên SOMS';
   const avatarUrl = profile?.avatarUrl || user?.avatarPath || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=face';
   const currentPageLabel = ROUTE_LABELS[currentRoute] || 'Cổng thông tin học sinh';
 

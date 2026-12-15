@@ -160,6 +160,54 @@ public sealed partial class Tv4HttpTests
     }
 
     [PostgresFact]
+    public async Task TeacherPortal_ReflectsFacilityHandoverReturnAndRepair()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.UseEnvironment("Testing"));
+        using var client = factory.CreateClient();
+        var teacher = await SeedHttpMember(RoleCodes.Teacher, "Giáo viên TV3", PermissionCodes.WorkflowSubmit);
+        await _db.Sql("""
+            INSERT INTO public.staff(id,school_id,user_id,employee_code,full_name,kind)
+            VALUES(@staff,@school,@teacher,'TV3LOAN','Giáo viên TV3','teacher')
+            """, ("staff", Guid.NewGuid()), ("school", _db.School), ("teacher", teacher));
+        await Login(client, teacher);
+        var asset = await SetupAsset(_db);
+        var school = $"/api/teacher/schools/{_db.School}";
+        var path = $"{school}/assets/{asset}";
+        var facility = _db.Facility();
+        var ct = CancellationToken.None;
+
+        async Task<string?> Status(string resource, Guid id)
+        {
+            var rows = await client.GetFromJsonAsync<JsonElement>($"{school}/{resource}");
+            return Assert.Single(rows.EnumerateArray(), r => r.GetProperty("id").GetGuid() == id)
+                .GetProperty("status").GetString();
+        }
+
+        var loan = await client.PostAsJsonAsync(path + "/loans", new { dueAt = DateTimeOffset.UtcNow.AddDays(1), notes = "Dạy học" });
+        Assert.Equal(HttpStatusCode.Created, loan.StatusCode);
+        var loanId = (await loan.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.Equal("requested", await Status("asset-loans", loanId));
+        await facility.Handover(loanId, new("Bàn giao"), ct);
+        Assert.Equal("checked_out", await Status("asset-loans", loanId));
+        await facility.Return(loanId, new("Tốt", "working", null), ct);
+        Assert.Equal("returned", await Status("asset-loans", loanId));
+
+        var incident = await client.PostAsJsonAsync(path + "/incidents", new { priority = "medium", description = "Mất hình" });
+        Assert.Equal(HttpStatusCode.Created, incident.StatusCode);
+        var incidentId = (await incident.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.Equal("open", await Status("asset-incidents", incidentId));
+        await facility.Severity(incidentId, new("high"), ct);
+        var job = Rows(await facility.Repairs(new(incidentId, "Sửa máy chiếu", null), null, ct))
+            .Single(r => r.Get<Guid>("incident_id") == incidentId).Get<Guid>("id");
+        await facility.Handler(job, new(_db.Staff, "Phân công"), ct);
+        await facility.Progress(job, new("Đang sửa"), ct);
+        await facility.Result(job, new("Thay cáp", 100000, "Tốt", "working"), ct);
+        await facility.Complete(job, ct);
+        Assert.Equal("closed", await Status("asset-incidents", incidentId));
+    }
+
+    [PostgresFact]
     public async Task CrossModuleRoles_AcademicBghTeacherParentStudent_EnforcePermissionsAndOwnership()
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>

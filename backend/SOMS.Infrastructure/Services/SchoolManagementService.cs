@@ -1,5 +1,6 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
-using SOMS.Application.Common.Security;
+using Npgsql;
 using SOMS.Application.Modules.Management.DTOs;
 using SOMS.Application.Modules.Management.Interfaces;
 using SOMS.Infrastructure.Data;
@@ -24,16 +25,31 @@ public class SchoolManagementService : ISchoolManagementService
 
     public async Task<ExecutiveDashboardSummaryDto> GetExecutiveSummaryAsync(Guid schoolId, CancellationToken cancellationToken = default)
     {
-        // 1. Memberships count by role
-        var memberships = await _dbContext.SchoolMemberships
-            .Where(m => m.SchoolId == schoolId && m.Status == "active")
-            .GroupBy(m => m.RoleCode)
-            .Select(g => new { Role = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.Role, x => x.Count, cancellationToken);
-
-        var totalStudents = memberships.GetValueOrDefault(RoleCodes.Student, 850);
-        var totalTeachers = memberships.GetValueOrDefault(RoleCodes.Teacher, 58) + memberships.GetValueOrDefault(RoleCodes.HeadOfDepartment, 8);
-        var totalStaff = memberships.GetValueOrDefault(RoleCodes.Accountant, 3) + memberships.GetValueOrDefault(RoleCodes.FacilityStaff, 4) + memberships.GetValueOrDefault(RoleCodes.AcademicAffairs, 4);
+        int studentCountFromTable = 0, classCountFromTable = 0, teacherCountFromTable = 0, staffCountFromTable = 0;
+        var conn = _dbContext.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open)
+        {
+            await conn.OpenAsync(cancellationToken);
+        }
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT
+                    (SELECT COUNT(*) FROM public.students WHERE school_id = @sid),
+                    (SELECT COUNT(*) FROM public.classes WHERE school_id = @sid),
+                    (SELECT COUNT(*) FROM public.staff WHERE school_id = @sid AND kind = 'teacher'),
+                    (SELECT COUNT(*) FROM public.staff WHERE school_id = @sid AND kind <> 'teacher')
+                """;
+            cmd.Parameters.Add(new NpgsqlParameter("@sid", schoolId));
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            if (await reader.ReadAsync(cancellationToken))
+            {
+                studentCountFromTable = Convert.ToInt32(reader.GetValue(0));
+                classCountFromTable = Convert.ToInt32(reader.GetValue(1));
+                teacherCountFromTable = Convert.ToInt32(reader.GetValue(2));
+                staffCountFromTable = Convert.ToInt32(reader.GetValue(3));
+            }
+        }
 
         // 2. Pending approvals
         var pendingApprovals = await _approvalService.GetApprovalRequestsAsync(new ApprovalFilter
@@ -44,8 +60,8 @@ public class SchoolManagementService : ISchoolManagementService
 
         // 3. Tasks count
         var tasks = await _taskService.GetTasksAsync(schoolId, null, null, cancellationToken);
-        var activeTasks = tasks.Where(t => t.Status != "completed" && t.Status != "cancelled").ToList();
-        var overdueTasks = tasks.Where(t => t.Status != "completed" && t.DueDate.HasValue && t.DueDate.Value < DateTimeOffset.UtcNow).ToList();
+        var activeTasks = tasks.Where(t => t.Status != "done" && t.Status != "completed" && t.Status != "cancelled").ToList();
+        var overdueTasks = activeTasks.Where(t => t.DueDate.HasValue && t.DueDate.Value < DateTimeOffset.UtcNow).ToList();
 
         // 4. Alerts
         var alerts = new List<AlertItemDto>();
@@ -75,47 +91,17 @@ public class SchoolManagementService : ISchoolManagementService
             });
         }
 
-        alerts.Add(new AlertItemDto
-        {
-            Id = "ALT-03",
-            Type = "info",
-            Title = "Gợi ý điều phối AI",
-            Message = "Phát hiện lớp 10A1 có tỷ lệ vắng tăng bất thường trong tiết 4 và giáo viên bộ môn Toán xin nghỉ ngày mai cần duyệt phương án dạy thay.",
-            Timestamp = DateTimeOffset.UtcNow,
-            ActionUrl = "/management/approvals"
-        });
-
         return new ExecutiveDashboardSummaryDto
         {
             Kpis = new SchoolKpisDto
             {
-                TotalStudents = totalStudents > 0 ? totalStudents : 850,
-                TotalTeachers = totalTeachers > 0 ? totalTeachers : 66,
-                TotalStaff = totalStaff > 0 ? totalStaff : 11,
-                TotalClasses = 24,
+                TotalStudents = studentCountFromTable,
+                TotalTeachers = teacherCountFromTable,
+                TotalStaff = staffCountFromTable,
+                TotalClasses = classCountFromTable,
                 PendingApprovalsCount = pendingApprovals.Count,
                 ActiveTasksCount = activeTasks.Count,
                 OverdueTasksCount = overdueTasks.Count
-            },
-            AttendanceToday = new AttendanceMetricDto
-            {
-                PresentRatePercent = 97.2,
-                TotalAbsentToday = 21,
-                ExcusedAbsent = 18,
-                UnexcusedAbsent = 3
-            },
-            Finance = new FinanceSummaryDto
-            {
-                TotalExpectedRevenue = 3200000000m,
-                TotalCollectedRevenue = 2850000000m,
-                OutstandingDebt = 350000000m,
-                CollectionRatePercent = 89.1
-            },
-            AcademicProgress = new AcademicProgressDto
-            {
-                TeachingScheduleCompletedPercent = 84.5,
-                GradesEnteredPercent = 88.0,
-                UpcomingExamsCount = 4
             },
             UrgentAlerts = alerts,
             PendingApprovals = pendingApprovals.Take(5).ToList(),

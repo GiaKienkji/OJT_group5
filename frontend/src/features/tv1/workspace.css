@@ -1,0 +1,577 @@
+.tv {
+  display: flex;
+  min-height: 100vh;
+  background: #f4f7fb;
+  color: #172741;
+  font:
+    14px/1.55 'Plus Jakarta Sans',
+    sans-serif;
+  --blue: #176bdf;
+  --line: #e1e8f2;
+}
+.tv button {
+  cursor: pointer;
+  transition:
+    background 0.17s,
+    color 0.17s,
+    box-shadow 0.17s;
+}
+.tv button:disabled {
+  opacity: 0.62;
+  cursor: default;
+}
+.tv button:focus-visible,
+.tv input:focus,
+.tv select:focus,
+.tv textarea:focus {
+  outline: 3px solid #68a9ff80;
+  outline-offset: 2px;
+}
+.tv svg {
+  flex-shrink: 0;
+}
+.tv > aside {
+  background:
+    linear-gradient(180deg, #071f4fe8, #071f4f66),
+    url('../../assets/student-sidebar-bg.jpg') center bottom/cover;
+  color: white;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  width: 258px;
+  flex: none;
+  height: 100dvh;
+  padding: 18px 13px;
+  z-index: 35;
+}
+.tv-brand,
+.tv-collapse,
+.tv nav button,
+.tv-body > header,
+.tv-body > header button,
+.tv-row,
+.tv-between,
+.tv-btn,
+.tv-metric,
+.tv-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tv-brand {
+  padding: 0 10px 20px;
+}
+.tv-brand img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.tv-brand div,
+.tv-user span,
+.tv-school {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-brand strong {
+  font-size: 21px;
+  letter-spacing: 1px;
+}
+.tv-brand span,
+.tv small {
+  display: block;
+  font-size: 12px;
+  color: #63758d;
+  font-weight: 500;
+}
+.tv-brand span {
+  color: #bfd4ff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tv nav {
+  flex: 1;
+  overflow: auto;
+}
+.tv nav small {
+  color: #93b6e7;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  font-size: 10px;
+  margin: 24px 13px 9px;
+  font-weight: 800;
+}
+.tv nav button,
+.tv-collapse {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  color: #e2edff;
+  margin: 3px 0;
+  text-align: left;
+  font-weight: 600;
+}
+.tv nav button:hover,
+.tv-collapse:hover {
+  background: #ffffff19;
+}
+.tv nav button[aria-current] {
+  color: white;
+  background: #1877f2;
+  box-shadow: 0 5px 14px #001d4d4a;
+}
+.tv-body {
+  flex: 1;
+  min-width: 0;
+}
+.tv-body > header {
+  height: 76px;
+  position: sticky;
+  z-index: 25;
+  top: 0;
+  padding: 0 clamp(14px, 3vw, 40px);
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.tv-school {
+  flex: 1;
+  font-weight: 750;
+  font-size: 16px;
+}
+.tv-body > header button {
+  padding: 8px;
+  border-radius: 12px;
+}
+.tv-body > header button:hover {
+  background: #eff6ff;
+}
+.tv-body > header b {
+  position: absolute;
+  top: -3px;
+  right: -2px;
+  border-radius: 20px;
+  background: #db2854;
+  color: white;
+  font-size: 10px;
+  padding: 1px 5px;
+}
+.tv-user {
+  font-weight: 750;
+  text-align: left;
+  max-width: 42%;
+}
+.tv-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  object-fit: cover;
+  background: #deebff;
+  color: #1355b7;
+  border-radius: 50%;
+  font-weight: 800;
+}
+.tv .tv-shade {
+  position: fixed;
+  inset: 0;
+  background: #071f4f55 !important;
+  z-index: 30;
+}
+.tv-menu {
+  position: absolute;
+  right: 12px;
+  top: 68px;
+  width: min(345px, 94vw);
+  max-height: 74dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  background: white;
+  padding: 18px;
+  border-radius: 18px;
+  box-shadow: 0 12px 40px #10224626;
+  z-index: 32;
+  overflow-wrap: anywhere;
+}
+.tv-menu button {
+  width: 100%;
+  text-align: left;
+  margin-top: 8px;
+}
+.tv-body > main {
+  max-width: 1400px;
+  margin: auto;
+  padding: 24px clamp(14px, 3vw, 40px) 60px;
+  min-width: 0;
+}
+.tv-path {
+  color: #63758d;
+  font-size: 12px;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+.tv h1 {
+  font-size: clamp(22px, 2vw, 29px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  margin-bottom: 20px;
+}
+.tv-panel h2,
+.tv h3 {
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+.tv h3 {
+  font-size: 15px;
+}
+.tv-hero {
+  border-radius: 22px;
+  background: white;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  box-shadow: 0 4px 22px #12386b09;
+  border: 1px solid var(--line);
+  color: #10264c;
+  padding: clamp(22px, 3vw, 38px);
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.tv-hero::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 53%;
+  background:
+    linear-gradient(95deg, white 2%, #ffffffeb 19%, transparent 86%),
+    url('/assets/clean-school-bg.jpg') center 56% / cover no-repeat;
+}
+.tv-hero h1 {
+  margin: 4px 0;
+}
+.tv-hero p {
+  color: #365477;
+  font-weight: 600;
+}
+.tv-panel,
+.tv-metric,
+.tv-loading,
+.tv-error {
+  background: white;
+  min-width: 0;
+  border-radius: 19px;
+  padding: clamp(16px, 1.7vw, 24px);
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 14px #14386606;
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
+}
+.tv-grid,
+.tv-metrics,
+.tv-form {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.tv-grid {
+  gap: 0 18px;
+}
+.tv-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 18px;
+}
+.tv-metric {
+  margin: 0;
+  color: #56677f;
+  font-size: 13px;
+  font-weight: 600;
+  height: 100%;
+}
+.tv-metric > span {
+  display: grid;
+  place-items: center;
+  padding: 11px;
+  background: #e8f2ff;
+  color: #136cdf;
+  border-radius: 15px;
+}
+.tv-metric:nth-child(2) > span {
+  color: #0a876b;
+  background: #dff9ef;
+}
+.tv-metric:nth-child(3) > span {
+  color: #7348bb;
+  background: #f0eaff;
+}
+.tv-metric:nth-child(4) > span {
+  color: #b96608;
+  background: #fff3db;
+}
+.tv-metric strong {
+  display: block;
+  font-size: 25px;
+  color: #122848;
+  line-height: 1.35;
+}
+.tv-between,
+.tv-row,
+.tv-error {
+  flex-wrap: wrap;
+}
+.tv-between {
+  justify-content: space-between;
+  margin-bottom: 15px;
+}
+.tv-row > * {
+  min-width: 0;
+}
+.tv-list {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.tv-list:last-child {
+  border: none;
+  padding-bottom: 0;
+}
+.tv-list p,
+.tv-panel p {
+  color: #52647b;
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+.tv .tv-btn {
+  display: inline-flex;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 8px 13px;
+  border: 1px solid #dce4ee;
+  background: #fff;
+  color: #265184;
+}
+.tv .tv-btn:hover {
+  background: #edf5ff;
+}
+.tv .primary,
+.tv .tv-btn[aria-pressed='true'] {
+  background: var(--blue);
+  color: white;
+  border-color: var(--blue);
+}
+.tv .primary:hover {
+  background: #0b56b6;
+}
+.tv .danger,
+.tv-error {
+  color: #b42342;
+  background: #fff4f6;
+  border-color: #ffdce3;
+}
+.tv-tag {
+  display: inline-flex;
+  align-items: center;
+  color: #1656ad;
+  background: #eaf3ff;
+  border-radius: 14px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.tv-tag.good {
+  background: #dcf8ee;
+  color: #086449;
+}
+.tv-tag.bad {
+  background: #ffebee;
+  color: #b31c3d;
+}
+.tv-panel label,
+.tv-dialog label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 650;
+  min-width: 0;
+}
+.tv-panel :is(input, select, textarea):not([type='checkbox']),
+.tv-menu input,
+.tv-dialog :is(input, select, textarea):not([type='checkbox']) {
+  font: inherit;
+  font-weight: 500;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #d6e1ed;
+  border-radius: 11px;
+  padding: 10px 12px;
+  color: #192e49;
+  background: white;
+}
+.tv-panel textarea,
+.tv-dialog textarea {
+  min-height: 110px;
+  width: 100%;
+}
+.tv-panel .tv-check {
+  display: flex;
+  align-items: center;
+  padding: 7px 0;
+  gap: 9px;
+}
+.tv-form .wide {
+  grid-column: 1/-1;
+}
+.tv-scroll {
+  overflow: auto;
+  max-width: 100%;
+}
+.tv-panel table {
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.tv-panel th,
+.tv-panel td {
+  padding: 13px 12px;
+  border-bottom: 1px solid #edf1f6;
+}
+.tv-panel th {
+  background: #f5f8fc;
+  color: #516580;
+  font-weight: 700;
+}
+.tv-panel tr:hover td {
+  background: #f7faff;
+}
+.tv-empty,
+.tv-loading {
+  text-align: center;
+  padding: 32px 8px;
+  color: #667891;
+}
+.tv-empty svg {
+  margin: 0 auto 8px;
+}
+.tv-loading {
+  background: linear-gradient(100deg, white, #edf4fb, white);
+  background-size: 200%;
+  animation: tv-load 1.5s linear infinite;
+}
+@keyframes tv-load {
+  to {
+    background-position: 200%;
+  }
+}
+.tv-dialog {
+  width: min(560px, 94vw);
+  max-height: 90dvh;
+  padding: 24px;
+  border-radius: 22px;
+  margin: auto;
+  color: inherit;
+}
+.tv-dialog::backdrop {
+  background: #081e4366;
+}
+.tv progress {
+  height: 9px;
+  width: 100%;
+  accent-color: #1877f2;
+}
+.tv .tv-mobile {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .tv-small > aside {
+    width: 78px;
+  }
+  .tv-small aside :is(span, small, .tv-brand div) {
+    display: none;
+  }
+  .tv-small aside button {
+    justify-content: center;
+  }
+}
+@media (max-width: 1199px) {
+  .tv-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1023px) {
+  .tv > aside {
+    display: none;
+    position: fixed;
+    left: 0;
+  }
+  .tv-open > aside {
+    display: flex;
+  }
+  .tv .tv-mobile {
+    display: flex;
+  }
+  .tv-collapse {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .tv-body > header {
+    gap: 3px;
+    height: 64px;
+  }
+  .tv-user > span:not(.tv-avatar) {
+    display: none;
+  }
+  .tv-school {
+    font-size: 14px;
+  }
+  .tv-grid,
+  .tv-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tv-metrics {
+    gap: 10px;
+  }
+  .tv-metric {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+    padding: 13px;
+  }
+  .tv-metric > span {
+    padding: 8px;
+  }
+  .tv-metric strong {
+    font-size: 22px;
+  }
+  .tv-body > main {
+    padding-top: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-loading {
+    animation: none;
+  }
+}
+
+.tv-hero > * {
+  max-width: 65%;
+}
+@media (max-width: 820px) {
+  .tv-hero::before {
+    inset: 0;
+    opacity: 0.12;
+  }
+  .tv-hero > * {
+    max-width: none;
+  }
+}

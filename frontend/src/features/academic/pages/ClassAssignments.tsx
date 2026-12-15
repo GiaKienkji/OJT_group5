@@ -140,7 +140,7 @@ export function ClassAssignments({ row, schoolId, section, initialSemesterId = '
 
   return <section aria-label={`Phân công lớp ${row.code}`} className="space-y-5 rounded-xl border p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-lg font-semibold">Phân công lớp {row.code}</h2>
+      <h2 className="academic-section-title">Phân công lớp {row.code}</h2>
     </div>
     {error && <p role="alert" className="text-red-800">{error}{' '}
       <button className="underline" onClick={() => { setError(''); setRefresh(value => value + 1); }}>Tải lại</button></p>}
@@ -157,10 +157,10 @@ export function ClassAssignments({ row, schoolId, section, initialSemesterId = '
     {semesterId && !loading && (canCurriculum || canTeach) && <>
       <section className="space-y-2">
         <h3 className="font-semibold">Chương trình lớp</h3>
-        {canCurriculum && active && <form className="flex flex-wrap items-end gap-2" onSubmit={searchSubjects}>
+        {canCurriculum && active && <form className="academic-filters" onSubmit={searchSubjects}>
           <label className="grid gap-1">Tìm môn đang hoạt động<input className={field} value={subjectSearch} maxLength={200}
             disabled={busy} onChange={event => setSubjectSearch(event.target.value)} /></label>
-          <button className={field} disabled={busy}>Tìm môn</button>
+          <button className="academic-secondary" disabled={busy}>Tìm môn</button>
           {subjectOptions.length > 0 && <>
             <label className="grid gap-1">Môn để thêm<select className={field} value={subjectId} disabled={busy}
               onChange={event => setSubjectId(event.target.value)}>
@@ -168,7 +168,7 @@ export function ClassAssignments({ row, schoolId, section, initialSemesterId = '
               {subjectOptions.filter(item => !curriculum.some(old => old.subjectId === item.id))
                 .map(item => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
             </select></label>
-            <button type="button" className={field} disabled={busy || !subjectId} onClick={addSubject}>Thêm vào chương trình</button>
+            <button type="button" className="academic-secondary" disabled={busy || !subjectId} onClick={addSubject}>Thêm vào chương trình</button>
           </>}
         </form>}
         {curriculum.length === 0 && <p>Chưa cấu hình môn cho học kỳ này.</p>}
@@ -187,7 +187,7 @@ export function ClassAssignments({ row, schoolId, section, initialSemesterId = '
             {canCurriculum && active && <button type="button" className="underline" disabled={busy}
               onClick={() => setCurriculum(curriculum.filter(old => old.subjectId !== item.subjectId))}>Bỏ môn</button>}
           </div>)}
-          {canCurriculum && active && <button className={field} disabled={busy}>Lưu chương trình</button>}
+          {canCurriculum && active && <button className="academic-primary" disabled={busy}>Lưu chương trình</button>}
         </form>
       </section>
       {canTeach && <section className="space-y-2">
@@ -206,10 +206,10 @@ export function ClassAssignments({ row, schoolId, section, initialSemesterId = '
             </>}
           </li>)}
         </ul>
-        {active && <button type="button" className={field} disabled={busy || !curriculum.length || !teachers.length}
+        {active && <button type="button" className="academic-primary" disabled={busy || !curriculum.length || !teachers.length}
           onClick={() => setEdit(emptyTeaching)}>Thêm phân công</button>}
-        {edit && <form className="space-y-3 rounded-lg bg-slate-50 p-3" onSubmit={saveAssignment}>
-          <fieldset className="flex flex-wrap items-end gap-2" disabled={busy}>
+        {edit && <form className="academic-editor space-y-3" onSubmit={saveAssignment}>
+          <fieldset className="academic-filters" disabled={busy}>
             <label className="grid gap-1">Môn học<select className={field} required value={edit.subjectId}
               onChange={event => setEdit({ ...edit, subjectId: event.target.value })}>
               <option value="">Chọn môn</option>
@@ -227,8 +227,10 @@ export function ClassAssignments({ row, schoolId, section, initialSemesterId = '
               <option value="draft">Nháp</option><option value="active">Hoạt động</option>
             </select></label>
           </fieldset>
-          <button className={field} disabled={busy}>Lưu phân công</button>
-          <button type="button" disabled={busy} className="ml-3 underline" onClick={() => setEdit(null)}>Hủy</button>
+          <div className="academic-list-actions">
+            <button className="academic-primary" disabled={busy}>Lưu phân công</button>
+            <button type="button" disabled={busy} className="academic-secondary" onClick={() => setEdit(null)}>Hủy</button>
+          </div>
         </form>}
       </section>}
     </>}
@@ -238,7 +240,7 @@ export function ClassAssignments({ row, schoolId, section, initialSemesterId = '
       <ul className="space-y-1">
         {homeroom.items.map(item => <li key={item.id}>{item.fullName} · {item.startsOn} → {item.endsBefore ?? 'Hiện tại'}</li>)}
       </ul>
-      {active && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+      {active && <form className="academic-filters" onSubmit={event => {
         event.preventDefault();
         void write(`${classPath}/homeroom-assignments`, 'POST', { staffId: homeroomId || null, revision: homeroom.classRevision }, 'Đã cập nhật chủ nhiệm.');
       }}>
@@ -248,7 +250,7 @@ export function ClassAssignments({ row, schoolId, section, initialSemesterId = '
             {homeroomTeachers.map(item => <option key={item.id} value={item.id}>{item.code} · {item.fullName}</option>)}
           </select>
         </label>
-        <button className={field} disabled={busy || !homeroomId}>Phân công chủ nhiệm</button>
+        <button className="academic-primary" disabled={busy || !homeroomId}>Phân công chủ nhiệm</button>
         {homeroom.items.some(item => !item.endsBefore) && <button type="button" className="underline" disabled={busy}
           onClick={() => void write(`${classPath}/homeroom-assignments`, 'POST', {
             staffId: null, revision: homeroom.classRevision,

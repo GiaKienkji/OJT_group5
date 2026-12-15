@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Collections.Concurrent;
 using System.Security.Claims;
 using System.Text.Json;
@@ -569,6 +570,19 @@ public class StudentController : ControllerBase
     /// <summary>
     /// Danh sách thông báo trường, lớp và khảo thí.
     /// </summary>
+    [HttpPut("announcements/{id:guid}/bookmark")]
+    [Authorize(Roles = "student")]
+    public async Task<IActionResult> Bookmark(Guid id, [FromBody] bool enabled,
+        [FromServices] SOMS.Infrastructure.Data.SomsDbContext db, CancellationToken ct)
+    {
+        if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        var changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE public.notifications SET payload=jsonb_set(payload,ARRAY['bookmarked'],to_jsonb({enabled}))
+            WHERE user_id={userId} AND kind='announcement' AND payload->>'announcementId'={id.ToString()}
+            """,ct);
+        return changed > 0 ? Ok() : NotFound();
+    }
+
     [HttpGet("announcements")]
     [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(typeof(List<AnnouncementItemDto>), StatusCodes.Status200OK)]
@@ -593,7 +607,7 @@ public class StudentController : ControllerBase
     public async Task<IActionResult> MarkAnnouncementAsRead(Guid id, CancellationToken cancellationToken)
     {
         if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
-        await _studentPortalService.MarkAnnouncementAsReadAsync(userId, id, cancellationToken);
+        if (!await _studentPortalService.MarkAnnouncementAsReadAsync(userId, id, cancellationToken)) return NotFound();
         return Ok(new { success = true });
     }
 
@@ -608,7 +622,7 @@ public class StudentController : ControllerBase
     public async Task<IActionResult> AcknowledgeAnnouncement(Guid id, CancellationToken cancellationToken)
     {
         if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
-        await _studentPortalService.AcknowledgeAnnouncementAsync(userId, id, cancellationToken);
+        if (!await _studentPortalService.AcknowledgeAnnouncementAsync(userId, id, cancellationToken)) return NotFound();
         return Ok(new { success = true, acknowledgedAt = DateTime.UtcNow });
     }
 

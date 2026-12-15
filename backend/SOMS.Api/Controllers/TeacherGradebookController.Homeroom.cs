@@ -26,7 +26,8 @@ public sealed partial class TeacherGradebookController
         if (staff is null) return NotFound();
 
         var id = Guid.NewGuid();
-        var count = await db.Database.ExecuteSqlInterpolatedAsync($"""
+        var submitted = await db.Database.SqlQuery<Guid>($"""
+            WITH submitted AS (
             INSERT INTO public.schedule_change_requests
                 (id, school_id, requester_id, slot_id, request_type, proposed_date, reason, status)
             SELECT {id}, {schoolId}, {ActorId}, s.id, 'swap', {input.ProposedDate}, {input.Reason.Trim()}, 'submitted'
@@ -40,8 +41,24 @@ public sealed partial class TeacherGradebookController
               AND {input.ProposedDate} BETWEEN term.start_date AND term.end_date
               AND {input.ProposedDate} >= ({clock.GetUtcNow()} AT TIME ZONE sc.timezone)::date
             ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
-            """, ct);
-        return count == 0 ? BadRequest("Tiết học hoặc ngày đề xuất không hợp lệ.") : StatusCode(201, new { id });
+            RETURNING id
+            ), notices AS (
+                INSERT INTO public.notifications (user_id, title, message, kind, payload)
+                SELECT DISTINCT m.user_id, 'Yêu cầu đổi tiết', {input.Reason.Trim()}, 'academic_swap',
+                       jsonb_build_object('requestId', submitted.id)
+                FROM submitted JOIN public.school_memberships m ON m.school_id = {schoolId}
+                WHERE m.status = 'active' AND (m.valid_from IS NULL OR m.valid_from <= CURRENT_DATE)
+                  AND (m.valid_to IS NULL OR m.valid_to >= CURRENT_DATE)
+                  AND (m.role_code = 'academic_affairs' OR EXISTS (
+                    SELECT 1 FROM public.staff teacher
+                    JOIN public.departments d ON d.id = teacher.department_id AND d.school_id = m.school_id
+                    JOIN public.staff head ON head.id = d.head_teacher_id AND head.school_id = m.school_id
+                    WHERE teacher.id = {staff.StaffId} AND head.user_id = m.user_id AND head.employment_status = 'active'
+                  ))
+            )
+            SELECT id AS "Value" FROM submitted
+            """).ToListAsync(ct);
+        return submitted.Count == 0 ? BadRequest("Tiết học hoặc ngày đề xuất không hợp lệ.") : StatusCode(201, new { id });
     }
 
     private IQueryable<HomeroomClass> HomeroomClasses(Guid schoolId, Guid staffId) =>

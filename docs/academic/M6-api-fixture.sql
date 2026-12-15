@@ -143,6 +143,7 @@ CREATE TABLE public.notifications (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE public.tasks (
+    created_at timestamptz NOT NULL DEFAULT now(),
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     school_id uuid NOT NULL REFERENCES public.schools(id),
     department_id uuid REFERENCES public.departments(id),

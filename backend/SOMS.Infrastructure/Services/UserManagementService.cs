@@ -23,16 +23,17 @@ public class UserManagementService : IUserManagementService
     public async Task<PagedResult<UserItemDto>> GetUsersAsync(UserQueryFilter filter, CancellationToken cancellationToken = default)
     {
         var query = _dbContext.Profiles
-            .Include(p => p.SchoolMemberships)
+            .Include(p => p.SchoolMemberships.Where(m => m.SchoolId == filter.SchoolId))
                 .ThenInclude(m => m.Role)
-            .Include(p => p.SchoolMemberships)
+            .Include(p => p.SchoolMemberships.Where(m => m.SchoolId == filter.SchoolId))
                 .ThenInclude(m => m.School)
             .AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
         {
             var term = filter.SearchTerm.Trim().ToLower();
-            query = query.Where(p => p.FullName.ToLower().Contains(term) || (p.Phone != null && p.Phone.Contains(term)));
+            var matches = _dbContext.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM auth.users WHERE strpos(lower(email), {term}) > 0");
+            query = query.Where(p => p.FullName.ToLower().Contains(term) || matches.Contains(p.Id) || (p.Phone != null && p.Phone.Contains(term)));
         }
 
         if (!string.IsNullOrWhiteSpace(filter.Status))
@@ -42,7 +43,7 @@ public class UserManagementService : IUserManagementService
 
         if (!string.IsNullOrWhiteSpace(filter.RoleCode))
         {
-            query = query.Where(p => p.SchoolMemberships.Any(m => m.RoleCode == filter.RoleCode));
+            query = query.Where(p => p.SchoolMemberships.Any(m => m.SchoolId == filter.SchoolId && m.RoleCode == filter.RoleCode));
         }
 
         if (filter.SchoolId.HasValue)
@@ -74,7 +75,7 @@ public class UserManagementService : IUserManagementService
             {
                 Id = p.Id,
                 FullName = p.FullName,
-                Email = email ?? $"{p.Id.ToString()[..8]}@soms.edu.vn",
+                Email = email,
                 Phone = p.Phone,
                 AvatarPath = p.AvatarPath,
                 Status = p.Status,
@@ -83,7 +84,7 @@ public class UserManagementService : IUserManagementService
                 SchoolId = primaryMembership?.SchoolId,
                 SchoolName = primaryMembership?.School?.Name,
                 CreatedAt = p.CreatedAt,
-                LastLoginAt = p.UpdatedAt
+                LastLoginAt = null
             };
         }).ToList();
 
@@ -116,7 +117,7 @@ public class UserManagementService : IUserManagementService
         {
             Id = p.Id,
             FullName = p.FullName,
-            Email = email ?? $"{p.Id.ToString()[..8]}@soms.edu.vn",
+            Email = email,
             Phone = p.Phone,
             AvatarPath = p.AvatarPath,
             Status = p.Status,
@@ -125,35 +126,33 @@ public class UserManagementService : IUserManagementService
             SchoolId = primaryMembership?.SchoolId,
             SchoolName = primaryMembership?.School?.Name,
             CreatedAt = p.CreatedAt,
-            LastLoginAt = p.UpdatedAt
+            LastLoginAt = null
         };
     }
 
     public async Task<UserItemDto> CreateUserAsync(CreateUserRequest request, Guid? createdByUserId = null, CancellationToken cancellationToken = default)
     {
         var newUserId = Guid.NewGuid();
-        var hashedPassword = BCrypt.Net.BCrypt.HashPassword(string.IsNullOrWhiteSpace(request.Password) ? "Soms@2026" : request.Password);
+        var hashedPassword = BCrypt.Net.BCrypt.HashPassword(request.Password);
 
-        // 1. Create entry in auth.users if available
+        // A Supabase trigger may already have created the profile.
         await InsertAuthUserRecordAsync(newUserId, request.Email, hashedPassword, cancellationToken);
 
-        // 2. Create Profile
-        var profile = new Profile
+        var profile = await _dbContext.Profiles.SingleOrDefaultAsync(p => p.Id == newUserId, cancellationToken);
+        if (profile == null)
         {
-            Id = newUserId,
-            FullName = request.FullName,
-            Phone = request.Phone,
-            Status = "active",
-            CreatedAt = DateTimeOffset.UtcNow,
-            UpdatedAt = DateTimeOffset.UtcNow
-        };
-        _dbContext.Profiles.Add(profile);
+            profile = new Profile { Id = newUserId, Status = "active", CreatedAt = DateTimeOffset.UtcNow };
+            _dbContext.Profiles.Add(profile);
+        }
+        profile.FullName = request.FullName.Trim();
+        profile.Phone = request.Phone;
+        profile.UpdatedAt = DateTimeOffset.UtcNow;
 
         // 3. Assign School and Roles
-        var schoolId = request.SchoolId ?? await GetDefaultSchoolIdAsync(cancellationToken);
+        var schoolId = request.SchoolId ?? throw new ArgumentException(nameof(request.SchoolId));
         if (schoolId != Guid.Empty && request.RoleCodes.Any())
         {
-            foreach (var role in request.RoleCodes)
+            foreach (var role in request.RoleCodes.Distinct())
             {
                 _dbContext.SchoolMemberships.Add(new SchoolMembership
                 {
@@ -183,12 +182,12 @@ public class UserManagementService : IUserManagementService
 
         profile.FullName = request.FullName;
         profile.Phone = request.Phone;
-        profile.Status = request.Status;
+
         profile.UpdatedAt = DateTimeOffset.UtcNow;
 
         if (request.RoleCodes.Any())
         {
-            var defaultSchoolId = profile.SchoolMemberships.FirstOrDefault()?.SchoolId ?? await GetDefaultSchoolIdAsync(cancellationToken);
+            var defaultSchoolId = profile.SchoolMemberships.First().SchoolId;
 
             // Remove roles not in the new list
             var toRemove = profile.SchoolMemberships.Where(m => !request.RoleCodes.Contains(m.RoleCode)).ToList();
@@ -196,7 +195,7 @@ public class UserManagementService : IUserManagementService
 
             // Add missing roles
             var existingRoles = profile.SchoolMemberships.Select(m => m.RoleCode).ToHashSet();
-            foreach (var r in request.RoleCodes)
+            foreach (var r in request.RoleCodes.Distinct())
             {
                 if (!existingRoles.Contains(r))
                 {
@@ -222,6 +221,9 @@ public class UserManagementService : IUserManagementService
         var profile = await _dbContext.Profiles.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
         if (profile == null) return false;
 
+        if (status == "suspended")
+            await _dbContext.UserSessions.Where(s => s.UserId == id && s.RevokedAt == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(s => s.RevokedAt, DateTimeOffset.UtcNow), cancellationToken);
         profile.Status = status;
         profile.UpdatedAt = DateTimeOffset.UtcNow;
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -253,7 +255,10 @@ public class UserManagementService : IUserManagementService
             cmd.Parameters.Add(pId);
 
             var rows = await cmd.ExecuteNonQueryAsync(cancellationToken);
-            return rows > 0;
+            if (rows != 1) return false;
+            await _dbContext.UserSessions.Where(s => s.UserId == id && s.RevokedAt == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(s => s.RevokedAt, DateTimeOffset.UtcNow), cancellationToken);
+            return true;
         }
         catch (Exception ex)
         {
@@ -267,32 +272,16 @@ public class UserManagementService : IUserManagementService
         var result = new BulkImportResult { TotalProcessed = users.Count };
         foreach (var item in users)
         {
-            try
+            await CreateUserAsync(new CreateUserRequest
             {
-                if (string.IsNullOrWhiteSpace(item.FullName) || string.IsNullOrWhiteSpace(item.Email))
-                {
-                    result.FailureCount++;
-                    result.Errors.Add($"Bỏ qua dòng không có tên hoặc email: {item.Email}");
-                    continue;
-                }
-
-                await CreateUserAsync(new CreateUserRequest
-                {
-                    FullName = item.FullName.Trim(),
-                    Email = item.Email.Trim(),
-                    Phone = item.Phone?.Trim(),
-                    Password = string.IsNullOrWhiteSpace(item.Password) ? "Soms@2026" : item.Password,
-                    RoleCodes = string.IsNullOrWhiteSpace(item.RoleCode) ? new List<string> { RoleCodes.Student } : new List<string> { item.RoleCode },
-                    SchoolId = schoolId
-                }, null, cancellationToken);
-
-                result.SuccessCount++;
-            }
-            catch (Exception ex)
-            {
-                result.FailureCount++;
-                result.Errors.Add($"Lỗi tạo user {item.Email}: {ex.Message}");
-            }
+                FullName = item.FullName.Trim(),
+                Email = item.Email.Trim().ToLowerInvariant(),
+                Phone = item.Phone?.Trim(),
+                Password = item.Password!,
+                RoleCodes = [item.RoleCode],
+                SchoolId = schoolId
+            }, null, cancellationToken);
+            result.SuccessCount++;
         }
 
         return result;
@@ -312,8 +301,8 @@ public class UserManagementService : IUserManagementService
         try
         {
             await using var cmd = conn.CreateCommand();
-            var idList = string.Join(",", userIds.Select(id => $"'{id}'"));
-            cmd.CommandText = $"SELECT id, email FROM auth.users WHERE id IN ({idList});";
+            cmd.CommandText = "SELECT id, email FROM auth.users WHERE id = ANY(@ids)";
+            cmd.Parameters.Add(new Npgsql.NpgsqlParameter("ids", userIds.ToArray()));
 
             await using var rdr = await cmd.ExecuteReaderAsync(cancellationToken);
             while (await rdr.ReadAsync(cancellationToken))
@@ -325,7 +314,8 @@ public class UserManagementService : IUserManagementService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Could not query auth.users emails. Fallback to placeholder.");
+            _logger.LogError(ex, "Could not query account emails.");
+            throw;
         }
 
         return dict;
@@ -342,10 +332,10 @@ public class UserManagementService : IUserManagementService
         try
         {
             await using var cmd = conn.CreateCommand();
-            cmd.CommandText = @"
-                INSERT INTO auth.users (id, instance_id, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data, is_super_admin, role)
-                VALUES (@id, '00000000-0000-0000-0000-000000000000', @email, @pwd, NOW(), NOW(), NOW(), '{\""provider\"":\""email\""}', '{}', false, 'authenticated')
-                ON CONFLICT (id) DO NOTHING;";
+            cmd.CommandText = """
+                INSERT INTO auth.users (id, instance_id, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data, is_super_admin, role, aud)
+                VALUES (@id, '00000000-0000-0000-0000-000000000000', @email, @pwd, NOW(), NOW(), NOW(), '{"provider":"email","providers":["email"]}', '{}', false, 'authenticated','authenticated')
+                """;
 
             var pId = cmd.CreateParameter();
             pId.ParameterName = "id";
@@ -354,7 +344,7 @@ public class UserManagementService : IUserManagementService
 
             var pEmail = cmd.CreateParameter();
             pEmail.ParameterName = "email";
-            pEmail.Value = email;
+            pEmail.Value = email.Trim().ToLowerInvariant();
             cmd.Parameters.Add(pEmail);
 
             var pPwd = cmd.CreateParameter();
@@ -366,14 +356,9 @@ public class UserManagementService : IUserManagementService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Insert into auth.users skipped or failed for {Email}", email);
+            _logger.LogError(ex, "Cannot create account.");
+            throw;
         }
     }
 
-    private async Task<Guid> GetDefaultSchoolIdAsync(CancellationToken cancellationToken)
-    {
-        var school = await _dbContext.Schools.FirstOrDefaultAsync(cancellationToken);
-        return school?.Id ?? Guid.Empty;
-    }
 }
-

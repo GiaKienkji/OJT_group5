@@ -28,7 +28,8 @@ public class TaskManagementService : ITaskManagementService
             query = query.Where(t => t.Status == status);
         }
 
-        var list = await query.OrderByDescending(t => t.CreatedAt).ToListAsync(cancellationToken);
+        if (!string.IsNullOrWhiteSpace(category)) query = query.Where(t => t.Category == category);
+        var list = await query.OrderByDescending(t => t.CreatedAt.HasValue).ThenByDescending(t => t.CreatedAt).ToListAsync(cancellationToken);
         return list.Select(MapToDto).ToList();
     }
 
@@ -49,13 +50,15 @@ public class TaskManagementService : ITaskManagementService
         {
             Id = Guid.NewGuid(),
             SchoolId = request.SchoolId,
-            Title = request.Title,
+            Title = request.Title.Trim(),
+            Category = request.Category,
+            ProgressPercent = 0,
             Description = request.Description,
             Priority = string.IsNullOrWhiteSpace(request.Priority) ? "medium" : request.Priority,
-            Status = "open",
+            Status = "todo",
             CreatedBy = creatorId,
             AssignedTo = request.AssigneeIds.FirstOrDefault() == Guid.Empty ? null : request.AssigneeIds.FirstOrDefault(),
-            DueDate = request.DueDate,
+            DueDate = request.DueDate?.ToUniversalTime(),
             CreatedAt = DateTimeOffset.UtcNow
         };
 
@@ -68,12 +71,14 @@ public class TaskManagementService : ITaskManagementService
     public async Task<bool> UpdateProgressAsync(Guid taskId, Guid assigneeId, UpdateTaskProgressRequest request, CancellationToken cancellationToken = default)
     {
         var task = await _dbContext.SchoolTasks.FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken);
-        if (task == null) return false;
+        if (task == null || task.Status is "completed" or "done" or "cancelled") return false;
 
         var pct = Math.Clamp(request.ProgressPercent, 0, 100);
+        task.ProgressPercent = pct;
+        task.Status = "todo";
         if (pct >= 100)
         {
-            task.Status = "completed";
+            task.Status = "done";
             task.CompletedAt = DateTimeOffset.UtcNow;
         }
         else if (pct > 0)
@@ -99,10 +104,11 @@ public class TaskManagementService : ITaskManagementService
 
     public async Task<bool> CompleteTaskAsync(Guid taskId, CancellationToken cancellationToken = default)
     {
-        var task = await _dbContext.SchoolTasks.Include(t => t.Assignments).FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken);
-        if (task == null) return false;
+        var task = await _dbContext.SchoolTasks.FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken);
+        if (task == null || task.Status is "completed" or "done" or "cancelled") return false;
 
-        task.Status = "completed";
+        task.ProgressPercent = 100;
+        task.Status = "done";
         task.CompletedAt = DateTimeOffset.UtcNow;
 
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -127,9 +133,9 @@ public class TaskManagementService : ITaskManagementService
             {
                 Id = t.Id,
                 AssigneeId = t.AssignedTo.Value,
-                AssigneeName = t.Assignee?.FullName ?? "Cán bộ phụ trách",
+                AssigneeName = t.Assignee?.FullName ?? "",
                 RoleInTask = "Chủ trì",
-                ProgressPercent = t.Status == "completed" ? 100 : (t.Status == "in_progress" ? 50 : 0),
+                ProgressPercent = t.Status is "completed" or "done" ? 100 : t.ProgressPercent,
                 AssignedAt = t.CreatedAt
             });
         }
@@ -142,7 +148,7 @@ public class TaskManagementService : ITaskManagementService
             Category = t.Category,
             CategoryNameVi = catVi,
             CreatedBy = t.CreatedBy,
-            CreatorName = t.Creator?.FullName ?? "Ban giám hiệu",
+            CreatorName = t.Creator?.FullName ?? "",
             Priority = t.Priority,
             Status = t.Status,
             DueDate = t.DueDate,

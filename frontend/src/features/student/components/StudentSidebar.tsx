@@ -33,7 +33,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
   unreadCount
 }) => {
   const { user, logout } = useAuth();
-  const displaySchool = schoolName || user?.schoolName || 'Trường THPT Chuyên “Học Lại”';
+  const displaySchool = user?.schoolName || schoolName || 'Trường THPT Chuyên SOMS';
 
   const handleItemClick = (route: string) => {
     onNavigate(route);

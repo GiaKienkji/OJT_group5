@@ -306,6 +306,13 @@ export const studentApi = {
     return handleResponse<AnnouncementItem[]>(res);
   },
 
+  async bookmarkAnnouncement(id: string, enabled: boolean) {
+    const result = await fetch('/api/student/announcements/' + id + '/bookmark', {
+      method: 'PUT', headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(enabled)
+    });
+    return result.ok;
+  },
+
   async markAnnouncementAsRead(id: string): Promise<boolean> {
     const res = await fetch(`/api/student/announcements/${id}/read`, {
       method: 'POST',
@@ -322,7 +329,7 @@ export const studentApi = {
       });
       return res.ok;
     } catch {
-      return true;
+      return false;
     }
   },
 
@@ -335,7 +342,7 @@ export const studentApi = {
       });
       return res.ok;
     } catch {
-      return true;
+      return false;
     }
   },
 

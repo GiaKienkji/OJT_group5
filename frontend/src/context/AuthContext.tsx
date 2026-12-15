@@ -1,6 +1,6 @@
+import { teachingRoute } from '../features/teaching/teachingRoutes';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { CurrentUser, LoginResponse } from '../types/auth';
-import { schoolDataStore } from '../shared/store/schoolDataStore';
 
 interface AuthContextType {
   user: CurrentUser | null;
@@ -41,8 +41,8 @@ function restoredDashboard(user: CurrentUser) {
     return '/academic/reports';
   if (window.location.pathname === '/academic/account' && user.roles.includes('academic_affairs'))
     return '/academic/account';
-  if (window.location.pathname === '/teacher/schedule' && user.roles.includes('teacher'))
-    return '/teacher/schedule';
+  const teaching = teachingRoute(window.location.pathname);
+  if (teaching && user.roles.includes(teaching.role)) return window.location.pathname;
   if (window.location.pathname === '/parent/schedule' && user.permissions.includes('parent_academics.view'))
     return '/parent/schedule';
   if (window.location.pathname === '/academic/timetables' && user.permissions.includes('timetables.draft'))
@@ -62,27 +62,16 @@ function restoredDashboard(user: CurrentUser) {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<CurrentUser | null>(() => {
-    const token = localStorage.getItem(TOKEN_KEY);
-    if (!token || token.startsWith('mock_jwt_token_for_demo_')) return null;
-    const saved = localStorage.getItem(USER_KEY);
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        return null;
-      }
-    }
-    return null;
-  });
-
+  const [user, setUser] = useState<CurrentUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [currentDashboard, setCurrentDashboard] = useState<string>(() => {
-    return user?.defaultDashboard || '/login';
+    return '/login';
   });
 
   useEffect(() => {
+    const controller = new AbortController();
     const checkAuth = async () => {
+      localStorage.removeItem(USER_KEY);
       const token = localStorage.getItem(TOKEN_KEY);
       if (!token || token.startsWith('mock_jwt_token_for_demo_')) {
         handleLogoutCleanup();
@@ -92,17 +81,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       try {
         const res = await fetch('/api/auth/me', {
+          signal: controller.signal,
           headers: {
             Authorization: `Bearer ${token}`
           }
         });
 
+        if (controller.signal.aborted) return;
         if (res.ok) {
           const freshUser: CurrentUser = await res.json();
           setUser(freshUser);
-          localStorage.setItem(USER_KEY, JSON.stringify(freshUser));
           setCurrentDashboard(restoredDashboard(freshUser));
-          void schoolDataStore.syncFromBackend(freshUser.schoolId ?? undefined, freshUser.roles);
         } else if (res.status === 401) {
           // Attempt refresh
           const refreshToken = localStorage.getItem(REFRESH_KEY);
@@ -117,7 +106,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               const data: LoginResponse = await refreshRes.json();
               localStorage.setItem(TOKEN_KEY, data.accessToken);
               localStorage.setItem(REFRESH_KEY, data.refreshToken);
-              localStorage.setItem(USER_KEY, JSON.stringify(data.user));
               setUser(data.user);
               setCurrentDashboard(restoredDashboard(data.user));
             } else {
@@ -127,33 +115,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             handleLogoutCleanup();
           }
         }
+        else if (res.status === 404 || res.status === 403) handleLogoutCleanup();
+        else throw new Error();
       } catch {
-        // Network or server offline; keep local session if valid
+        if (!controller.signal.aborted) window.alert('Không thể xác minh phiên đăng nhập. Hãy kiểm tra kết nối và tải lại.');
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     };
 
-    checkAuth();
+    void checkAuth();
+    return () => controller.abort();
   }, []);
-
-  // Real-time account lock enforcement: If admin locks the account, revoke session immediately
-  useEffect(() => {
-    if (!user) return;
-
-    const checkLockStatus = () => {
-      const allUsers = schoolDataStore.getUsers();
-      const currentInStore = allUsers.find(
-        u => u.email.toLowerCase() === user.email.toLowerCase() || u.id === user.userId
-      );
-      if (currentInStore && currentInStore.status === 'locked') {
-        alert('Tài khoản của bạn đã bị Quản trị viên khóa. Phiên làm việc bị thu hồi ngay lập tức.');
-        handleLogoutCleanup();
-      }
-    };
-
-    return schoolDataStore.subscribe(checkLockStatus);
-  }, [user]);
 
   const handleLogoutCleanup = () => {
     localStorage.removeItem(TOKEN_KEY);
@@ -167,17 +140,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const login = async (emailOrCode: string, password: string, rememberMe: boolean) => {
-    const normalized = emailOrCode.trim().toLowerCase();
-
-    // 1. Kiểm tra trạng thái tài khoản: Nếu tài khoản bị khóa trong Store -> Từ chối đăng nhập ngay
-    const storeUser = schoolDataStore.getUsers().find(u => u.email.toLowerCase() === normalized);
-    if (storeUser && storeUser.status === 'locked') {
-      return {
-        success: false,
-        message: 'Tài khoản này đã bị khóa bởi Quản trị viên hệ thống. Vui lòng liên hệ Văn phòng nhà trường để được hỗ trợ.'
-      };
-    }
-
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
@@ -196,7 +158,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         localStorage.setItem(TOKEN_KEY, data.accessToken);
         localStorage.setItem(REFRESH_KEY, data.refreshToken);
-        localStorage.setItem(USER_KEY, JSON.stringify(data.user));
 
         setUser(data.user);
         const targetDashboard = data.user.defaultDashboard || '/admin/dashboard';
@@ -204,7 +165,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (window.location.pathname !== targetDashboard) {
           window.history.pushState(null, '', targetDashboard);
         }
-        void schoolDataStore.syncFromBackend(data.user.schoolId ?? undefined, data.user.roles);
 
         return { success: true };
       }
@@ -234,7 +194,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const data: LoginResponse = await res.json();
       localStorage.setItem(TOKEN_KEY, data.accessToken);
       localStorage.setItem(REFRESH_KEY, data.refreshToken);
-      localStorage.setItem(USER_KEY, JSON.stringify(data.user));
 
       setUser(data.user);
       setCurrentDashboard(data.user.defaultDashboard);
@@ -252,13 +211,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const refreshToken = localStorage.getItem(REFRESH_KEY);
     if (refreshToken) {
       try {
-        await fetch('/api/auth/logout', {
+        const result = await fetch('/api/auth/logout', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ refreshToken })
         });
+        if (!result.ok) throw new Error();
       } catch {
-        // Ignore network errors on logout
+        window.alert('Chưa thu hồi được phiên trên máy chủ.');
       }
     }
     handleLogoutCleanup();
@@ -278,10 +238,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(prev => {
       if (!prev) return null;
       const updated = { ...prev, ...updates };
-      localStorage.setItem(USER_KEY, JSON.stringify(updated));
       return updated;
     });
   };
+
+  useEffect(() => {
+    if (!user) return;
+    function restoreTeachingPage() {
+      const route = teachingRoute(window.location.pathname);
+      if (route && user?.roles.includes(route.role)) setCurrentDashboard(window.location.pathname);
+    }
+    window.addEventListener('popstate', restoreTeachingPage);
+    return () => window.removeEventListener('popstate', restoreTeachingPage);
+  }, [user]);
 
   const updateDashboardRoute = (route: string) => {
     setCurrentDashboard(route.split('?')[0]);

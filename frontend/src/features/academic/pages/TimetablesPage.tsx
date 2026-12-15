@@ -274,7 +274,7 @@ export function TimetablesPage() {
   }
 
   return <section className="space-y-5 rounded-2xl bg-white p-5" aria-label="Quản lý thời khóa biểu">
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="academic-filters flex flex-wrap items-end gap-3">
       <label className="grid gap-1">Trường
         <select className={field} value={schoolId} disabled={busy || schools.length === 1} onChange={event => {
           if (event.target.value === schoolId) return;
@@ -301,7 +301,7 @@ export function TimetablesPage() {
           </select>
         </label>
         {canDraft && <button className={`${field} academic-primary`} disabled={busy || pending > 0} onClick={() => newVersion()}>Tạo bản nháp</button>}
-        {canDraft && versionId && <button className={field} disabled={busy || pending > 0} onClick={() => newVersion(versionId)}>Nhân bản</button>}
+        {canDraft && versionId && <button className={`${field} academic-control`} disabled={busy || pending > 0} onClick={() => newVersion(versionId)}>Nhân bản</button>}
       </>}
     </div>
     {pending > 0 && <p role="status">Đang tải thời khóa biểu.</p>}
@@ -326,20 +326,20 @@ export function TimetablesPage() {
         <button type="button" aria-pressed={view === 'week'} onClick={() => setView('week')}>Tuần</button>
         <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>Danh sách</button>
       </div>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="academic-filters flex flex-wrap items-end gap-3">
         <label className="grid gap-1">Xem theo lớp, giáo viên hoặc phòng
           <select className={field} value={filter} onChange={event => setFilter(event.target.value)}>
             <option value="">Tất cả</option>
             {[...filterOptions.entries()].map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </label>
-        {editable && <button className={field} disabled={busy || pending > 0 || missingSlotOptions.length > 0}
+        {editable && <button className={`${field} academic-primary`} disabled={busy || pending > 0 || missingSlotOptions.length > 0}
           onClick={() => { setEntry(emptySlot); setChecked(null); setSuggestions(null); }}>Thêm ô lịch</button>}
-        <button className={field} disabled={busy} onClick={() => void action(() => academicRequest<Check>(
+        <button className={`${field} academic-control`} disabled={busy} onClick={() => void action(() => academicRequest<Check>(
           `timetables/${versionId}/validate?${scope}`, { method: 'POST' }), setChecked)}>Kiểm tra toàn lịch</button>
       </div>
-      <div className="flex flex-wrap items-end gap-2">
-        {editable && <button className={field} disabled={busy} onClick={() => changeVersion('submit', 'Đã gửi duyệt.')}>Gửi duyệt</button>}
+      <div className="academic-filters flex flex-wrap items-end gap-2">
+        {editable && <button className={`${field} academic-control`} disabled={busy} onClick={() => changeVersion('submit', 'Đã gửi duyệt.')}>Gửi duyệt</button>}
         {underReview && canApprove && !author && <>
           {!approved && <button className={field} disabled={busy} onClick={() => changeVersion('approve', 'Đã duyệt phiên bản.')}>Duyệt</button>}
           {!approved && <label className="grid gap-1">Lý do từ chối
@@ -354,16 +354,16 @@ export function TimetablesPage() {
           <label className="grid gap-1">Ngày bắt đầu hiệu lực
             <input className={field} type="date" value={effectiveFrom} onChange={event => setEffectiveFrom(event.target.value)} />
           </label>
-          <button className={field} disabled={busy} onClick={() => changeVersion('publish', 'Đã công bố lịch.')}>Công bố</button>
+          <button className={`${field} academic-primary`} disabled={busy} onClick={() => changeVersion('publish', 'Đã công bố lịch.')}>Công bố</button>
         </>}
         {detail.version.effectiveFrom && <p>Hiệu lực từ {detail.version.effectiveFrom}{detail.version.effectiveUntil
           ? ` đến trước ${detail.version.effectiveUntil}` : ''}</p>}
       </div>
       {editable && pending === 0 && missingSlotOptions.length > 0
         && <p role="status">Chưa thể thêm ô lịch vì thiếu {missingSlotOptions.join(', ')}.</p>}
-      {entry && <form id="academic-entry-form" className="space-y-3 rounded-xl bg-slate-50 p-4" onSubmit={saveEntry}>
+      {entry && <form id="academic-entry-form" className="academic-editor space-y-3 rounded-xl bg-slate-50 p-4" onSubmit={saveEntry}>
         <h2 className="font-semibold">{entry.id ? 'Sửa ô lịch' : 'Thêm ô lịch'}</h2>
-        <fieldset disabled={busy} className="flex flex-wrap items-end gap-3">
+        <fieldset disabled={busy} className="academic-filters flex flex-wrap items-end gap-3">
           <label className="grid gap-1">Phân công<select className={field} required value={entry.teachingAssignmentId}
             onChange={event => { setEntry({ ...entry, teachingAssignmentId: event.target.value }); setSuggestions(null); setChecked(null); }}>
             <option value="">Chọn phân công</option>
@@ -386,10 +386,10 @@ export function TimetablesPage() {
         </fieldset>
         <div className="flex flex-wrap gap-2">
           <button className={`${field} academic-primary`} disabled={busy}>Lưu ô lịch</button>
-          <button type="button" className={field} disabled={busy || !entry.teachingAssignmentId || !entry.roomId || !entry.periodId}
+          <button type="button" className={`${field} academic-control`} disabled={busy || !entry.teachingAssignmentId || !entry.roomId || !entry.periodId}
             onClick={checkEntry}>Kiểm tra ô</button>
-          <button type="button" className={field} disabled={busy || !entry.teachingAssignmentId} onClick={findSuggestions}>Gợi ý giờ, giáo viên và phòng</button>
-          <button type="button" className="underline" disabled={busy} onClick={() => { setEntry(null); setChecked(null); setSuggestions(null); }}>Hủy</button>
+          <button type="button" className={`${field} academic-control`} disabled={busy || !entry.teachingAssignmentId} onClick={findSuggestions}>Gợi ý giờ, giáo viên và phòng</button>
+          <button type="button" className="academic-control underline" disabled={busy} onClick={() => { setEntry(null); setChecked(null); setSuggestions(null); }}>Hủy</button>
         </div>
         {suggestions && <div className="space-y-1"><p>Phân công đã chọn còn {suggestions.remainingPeriods} tiết cần xếp. Định mức giáo viên: {suggestions.workloadConfigured ? 'Đã cấu hình' : 'Chưa cấu hình'}.</p>
           {suggestions.filledAssignments > 0 && <p>{suggestions.filledAssignments} phân công đã đủ tiết.</p>}
