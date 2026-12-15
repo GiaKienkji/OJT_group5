@@ -113,7 +113,7 @@ public sealed partial class TeacherGradebookController
     [HttpPut("schools/{schoolId:guid}/tasks/{taskId:guid}/progress")]
     public async Task<IActionResult> SaveTaskProgress(Guid schoolId, Guid taskId, TaskProgress input, CancellationToken ct)
     {
-        if (input.Status is not ("in_progress" or "blocked"))
+        if (input.Status is not ("in_progress" or "blocked" or "done"))
             return BadRequest("Trạng thái tiến độ không hợp lệ.");
         if (!await TeachingSchools().AnyAsync(school => school.SchoolId == schoolId, ct)) return NotFound();
         var note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
@@ -121,6 +121,7 @@ public sealed partial class TeacherGradebookController
         var updated = await db.Database.SqlQuery<Guid>($"""
             WITH updated AS (
                 UPDATE public.tasks SET status = {input.Status}
+                    , completed_at = CASE WHEN {input.Status} = 'done' THEN now() ELSE NULL END
                 WHERE id = {taskId} AND school_id = {schoolId} AND assigned_to = {ActorId}
                   AND status IN ('todo', 'in_progress', 'blocked')
                 RETURNING id
