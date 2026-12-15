@@ -126,6 +126,7 @@ CREATE TABLE public.student_guardians (
     relationship text NOT NULL CHECK (relationship IN ('mother', 'father', 'guardian', 'other')),
     is_primary boolean NOT NULL DEFAULT false,
     can_view_academics boolean NOT NULL,
+    can_view_finance boolean NOT NULL DEFAULT true,
     verified_at timestamptz,
     PRIMARY KEY (student_id, guardian_id)
 );
