@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +12,7 @@ namespace SOMS.Api.Controllers;
 [ApiController]
 [Route("api/admin/config")]
 [Authorize]
-public class AdminConfigController : ControllerBase
+public class AdminConfigController : SchoolScopedController
 {
     private readonly ISystemConfigService _configService;
     private readonly IAuditLogService _auditLogService;
@@ -26,8 +27,8 @@ public class AdminConfigController : ControllerBase
     [RequirePermission(PermissionCodes.SchoolConfigure)]
     public async Task<IActionResult> GetAllSchools(CancellationToken cancellationToken)
     {
-        var schools = await _configService.GetAllSchoolsAsync(cancellationToken);
-        return Ok(schools);
+        var school = await _configService.GetSchoolConfigAsync(SchoolId, cancellationToken);
+        return Ok(school == null ? Array.Empty<SchoolConfigDto>() : new[] { school });
     }
 
     [HttpGet("schools/{schoolId:guid}")]
@@ -43,6 +44,7 @@ public class AdminConfigController : ControllerBase
     [RequirePermission(PermissionCodes.SchoolConfigure)]
     public async Task<IActionResult> UpdateSchoolConfig(Guid schoolId, [FromBody] UpdateSchoolConfigRequest request, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(request.Name)) return BadRequest(new { message = "Nhập tên trường." });
         var updated = await _configService.UpdateSchoolConfigAsync(schoolId, request, cancellationToken);
         if (updated == null) return NotFound(new { message = "Không tìm thấy thông tin trường để cập nhật." });
 
@@ -72,12 +74,13 @@ public class AdminConfigController : ControllerBase
     [RequirePermission(PermissionCodes.SchoolConfigure)]
     public async Task<IActionResult> CreateAcademicYear([FromBody] CreateAcademicYearRequest request, CancellationToken cancellationToken)
     {
+        if (request.SchoolId != SchoolId) return Forbid();
         if (string.IsNullOrWhiteSpace(request.Code) || string.IsNullOrWhiteSpace(request.Name))
         {
             return BadRequest(new { message = "Mã năm học và tên năm học không được để trống." });
         }
 
-        if (request.EndDate <= request.StartDate ||
+        if (request.Semesters.Count(semester => semester.IsCurrent) > 1 || request.EndDate <= request.StartDate ||
             request.Semesters.Any(semester => semester.TermNumber is < 1 or > 3 ||
                 string.IsNullOrWhiteSpace(semester.Name) || semester.EndDate < semester.StartDate ||
                 semester.StartDate < request.StartDate || semester.EndDate > request.EndDate) ||

@@ -229,9 +229,9 @@ export const StudentAnnouncementsPage: React.FC = () => {
   };
 
   // Toggle bookmark
-  const handleToggleBookmark = (id: string, e?: React.MouseEvent) => {
+  const handleToggleBookmark = async (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    toggleBookmark(id);
+    if (!await toggleBookmark(id)) return;
     if (selectedItem?.id === id) {
       setSelectedItem((prev) => (prev ? { ...prev, isBookmarked: !prev.isBookmarked } : null));
     }
@@ -852,20 +852,11 @@ export const StudentAnnouncementsPage: React.FC = () => {
                     <div>
                       <h4 className="font-extrabold text-emerald-950">Đã hoàn thành xác nhận điện tử</h4>
                       <p className="text-emerald-700 text-[11px] mt-0.5">
-                        Hệ thống SOMS đã ghi nhận xác nhận của bạn lúc {selectedItem.acknowledgedAt || '14:26 ngày 08/11/2026'}.
+                        Hệ thống SOMS đã ghi nhận xác nhận của bạn {selectedItem.acknowledgedAt}.
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      acknowledgeAnnouncement(selectedItem.id);
-                      setSelectedItem(prev => prev ? { ...prev, isAcknowledged: false, acknowledgedAt: undefined } : null);
-                    }}
-                    className="px-3 py-1.5 rounded-lg text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold transition-colors cursor-pointer shrink-0"
-                  >
-                    Hủy xác nhận
-                  </button>
+
                 </div>
               ) : (
                 <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-200 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
@@ -882,8 +873,8 @@ export const StudentAnnouncementsPage: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      acknowledgeAnnouncement(selectedItem.id);
+                    onClick={async () => {
+                      if (!await acknowledgeAnnouncement(selectedItem.id)) return;
                       const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' ngày ' + new Date().toLocaleDateString('vi-VN');
                       setSelectedItem(prev => prev ? { ...prev, isAcknowledged: true, acknowledgedAt: nowTime } : null);
                     }}

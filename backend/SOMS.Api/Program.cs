@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi.Models;
 using SOMS.Api.Authorization;
@@ -157,13 +158,42 @@ app.UseStaticFiles(new StaticFileOptions
 
 app.UseCors("AllowFrontend");
 
+app.Use(async (context, next) =>
+{
+    try { await next(); }
+    catch (Exception ex) when (!context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested)
+    {
+        var conflict = ex is DbUpdateConcurrencyException ||
+            ex.GetBaseException() is Npgsql.PostgresException { SqlState: "23505" or "23503" or "23514" };
+        app.Logger.LogError("Request failed: {ErrorType}", ex.GetType().Name);
+        context.Response.StatusCode = conflict ? 409 : 500;
+        await context.Response.WriteAsJsonAsync(new { message = conflict
+            ? "Dữ liệu đã thay đổi, bị trùng hoặc không hợp lệ. Hãy tải lại."
+            : "Máy chủ không thể xử lý dữ liệu. Vui lòng thử lại." });
+    }
+});
 app.UseAuthentication();
+app.Use(async (context, next) =>
+{
+    if (Guid.TryParse(context.User.FindFirst("soms_session")?.Value, out var sessionId))
+    {
+        var db = context.RequestServices.GetRequiredService<SomsDbContext>();
+        var valid = await db.UserSessions.AnyAsync(s => s.Id == sessionId && s.Profile.Status == "active" &&
+            s.RevokedAt == null && s.ExpiresAt > DateTimeOffset.UtcNow, context.RequestAborted);
+        if (!valid)
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+    }
+    await next();
+});
 app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapControllers();
 
-// Seed initial system data (Roles, Permissions, Academic Year, Sample Approvals, Tasks)
+if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("SeedDemoData"))
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;

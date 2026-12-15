@@ -1770,185 +1770,6 @@ public class ParentPortalService : IParentPortalService
         return (bytes, fileName);
     }
 
-    private static List<ParentAnnouncementDto> BuildSeedAnnouncements()
-    {
-        var list = new List<ParentAnnouncementDto>
-        {
-            // 1. Kế hoạch kiểm tra giữa học kỳ I – Khối 11 (ACTIVE ITEM)
-            new()
-            {
-                Id = Guid.Parse("40000000-0000-0000-0000-000000000001"),
-                Title = "Kế hoạch kiểm tra giữa học kỳ I – Khối 11",
-                Sender = "Phòng Giáo vụ",
-                PublishedAt = "Hôm nay, 09:30",
-                Summary = "Nhà trường thông báo kế hoạch kiểm tra giữa học kỳ I năm học 2025 – 2026 đối với khối 11.",
-                Content = "Kính gửi Quý phụ huynh,\n\nNhà trường thông báo kế hoạch kiểm tra giữa học kỳ I năm học 2025 – 2026 đối với khối 11 như sau:\n\nĐề nghị Quý phụ huynh nhắc nhở học sinh ôn tập đầy đủ, chuẩn bị đồ dùng học tập và đi học đúng giờ.",
-                IsImportant = true,
-                IsRead = false,
-                IsNew = true,
-                IsStarred = false,
-                ViewsCount = 256,
-                IconType = "calendar",
-                Category = "kiem_tra",
-                CategoryBadge = "Quan trọng",
-                CategoryGroup = "academic",
-                Attachments = new List<AnnouncementAttachmentDto>
-                {
-                    new() { Name = "Ke_hoach_kiem_tra_GHKI.pdf", Size = "1.2 MB", Type = "pdf", Url = "/attachments/Ke_hoach_kiem_tra_GHKI.pdf" },
-                    new() { Name = "Lich_kiem_tra_khoi_11.xlsx", Size = "348 KB", Type = "xlsx", Url = "/attachments/Lich_kiem_tra_khoi_11.xlsx" }
-                },
-                ScheduleItems = new List<AnnouncementScheduleItemDto>
-                {
-                    new() { Subject = "Ngữ văn", Time = "Thứ Hai, 18/11/2026 (Tiết 2)", Room = "P.A203" },
-                    new() { Subject = "Toán", Time = "Thứ Tư, 20/11/2026 (Tiết 2)", Room = "P.A203" },
-                    new() { Subject = "Tiếng Anh", Time = "Thứ Sáu, 22/11/2026 (Tiết 3)", Room = "P.A203" }
-                }
-            },
-
-            // 2. Thông báo thu học phí học kỳ I
-            new()
-            {
-                Id = Guid.Parse("40000000-0000-0000-0000-000000000002"),
-                Title = "Thông báo thu học phí học kỳ I",
-                Sender = "Phòng Kế toán",
-                PublishedAt = "Hôm qua, 16:20",
-                Summary = "Thông báo định mức thu học phí và các khoản bảo hiểm học kỳ I năm học 2025 – 2026.",
-                Content = "Phòng Kế toán nhà trường thông báo thu các khoản học phí, BHYT và quỹ hoạt động lớp học kỳ I. Phụ huynh vui lòng xem chi tiết tại mục Khoản thu và hoàn tất trước ngày 20/11/2026.",
-                IsImportant = false,
-                IsRead = false,
-                IsNew = true,
-                IsStarred = false,
-                ViewsCount = 184,
-                IconType = "coins",
-                Category = "hoc_phi",
-                CategoryBadge = "Khoản thu",
-                CategoryGroup = "fee"
-            },
-
-            // 3. Họp phụ huynh học kỳ I
-            new()
-            {
-                Id = Guid.Parse("40000000-0000-0000-0000-000000000003"),
-                Title = "Họp phụ huynh học kỳ I",
-                Sender = "Ban Giám hiệu",
-                PublishedAt = "07/11/2026",
-                Summary = "Kính mời quý phụ huynh học sinh toàn trường tham dự buổi họp phụ huynh học kỳ I.",
-                Content = "Trường THPT Chuyên “Học Lại” trân trọng kính mời toàn thể Quý phụ huynh học sinh tham dự buổi Họp phụ huynh đầu năm học kỳ I vào lúc 08h00 Chủ nhật, ngày 15/11/2026 tại phòng học của từng lớp.",
-                IsImportant = true,
-                IsRead = true,
-                IsNew = false,
-                IsStarred = true,
-                ViewsCount = 512,
-                IconType = "people",
-                Category = "hop_phu_huynh",
-                CategoryBadge = "Sự kiện",
-                CategoryGroup = "activity"
-            },
-
-            // 4. Lịch ôn tập và nội dung trọng tâm
-            new()
-            {
-                Id = Guid.Parse("40000000-0000-0000-0000-000000000004"),
-                Title = "Lịch ôn tập và nội dung trọng tâm",
-                Sender = "Tổ Ngữ văn",
-                PublishedAt = "06/11/2026",
-                Summary = "Hướng dẫn đề cương ôn tập bài kiểm tra giữa kỳ I môn Ngữ văn khối 11.",
-                Content = "Tổ chuyên môn Ngữ văn gửi tới học sinh và phụ huynh đề cương ôn tập trọng tâm cho bài kiểm tra giữa kỳ I gồm các tác phẩm văn học trung đại và kỹ năng viết bài nghị luận xã hội.",
-                IsImportant = false,
-                IsRead = true,
-                IsNew = false,
-                IsStarred = false,
-                ViewsCount = 320,
-                IconType = "book",
-                Category = "on_tap",
-                CategoryBadge = "Học tập",
-                CategoryGroup = "academic"
-            },
-
-            // 5. Thay đổi thời khóa biểu tuần 12
-            new()
-            {
-                Id = Guid.Parse("40000000-0000-0000-0000-000000000005"),
-                Title = "Thay đổi thời khóa biểu tuần 12",
-                Sender = "Phòng Giáo vụ",
-                PublishedAt = "05/11/2026",
-                Summary = "Điều chỉnh một số tiết học tuần 12 do giáo viên tham gia tập huấn chuyên môn.",
-                Content = "Nhà trường có sự điều chỉnh thời khóa biểu tuần 12 đối với các lớp khối 11 từ ngày 09/11/2026. Học sinh và phụ huynh xem thời khóa biểu mới cập nhật tại mục Học tập.",
-                IsImportant = false,
-                IsRead = true,
-                IsNew = false,
-                IsStarred = false,
-                ViewsCount = 410,
-                IconType = "megaphone",
-                Category = "thoi_khoa_bieu",
-                CategoryBadge = "Lịch trình",
-                CategoryGroup = "schedule"
-            },
-
-            // 6. Phát động phong trào “Trường học xanh”
-            new()
-            {
-                Id = Guid.Parse("40000000-0000-0000-0000-000000000006"),
-                Title = "Phát động phong trào “Trường học xanh”",
-                Sender = "Đoàn trường",
-                PublishedAt = "03/11/2026",
-                Summary = "Tuần lễ trồng cây và phân loại rác thải tại khuôn viên trường học.",
-                Content = "Đoàn Thanh niên phát động phong trào 'Trường học xanh - Lớp học thân thiện'. Kính đề nghị Quý phụ huynh đồng hành, khích lệ các em tích cực tham gia bảo vệ môi trường.",
-                IsImportant = false,
-                IsRead = true,
-                IsNew = false,
-                IsStarred = false,
-                ViewsCount = 298,
-                IconType = "leaf",
-                Category = "phong_trao",
-                CategoryBadge = "Hoạt động",
-                CategoryGroup = "activity"
-            }
-        };
-
-        // Populate extra announcements to reach exactly 28 items
-        for (int i = 7; i <= 28; i++)
-        {
-            string group = (i % 5) switch
-            {
-                0 => "general",
-                1 => "schedule",
-                2 => "academic",
-                3 => "fee",
-                _ => "general"
-            };
-            string badge = group switch
-            {
-                "general" => "Thông báo",
-                "schedule" => "Lịch trình",
-                "academic" => "Học tập",
-                "fee" => "Khoản thu",
-                _ => "Hoạt động"
-            };
-
-            list.Add(new ParentAnnouncementDto
-            {
-                Id = Guid.Parse($"40000000-0000-0000-0000-00000000{i:D4}"),
-                Title = $"Thông báo số {i:D2}/TB-THPTNT về hoạt động giáo dục nhà trường",
-                Sender = i % 2 == 0 ? "Phòng Giáo vụ" : "Ban Giám hiệu",
-                PublishedAt = $"{28 - i:D2}/10/2026",
-                Summary = $"Nội dung thông báo công tác tháng của Ban Giám hiệu Trường THPT Chuyên “Học Lại”.",
-                Content = $"Trường THPT Chuyên “Học Lại” gửi thông báo tới toàn thể cán bộ, giáo viên, nhân viên và Quý phụ huynh học sinh về nội dung triển khai tuần lễ văn hóa, rèn luyện kỹ năng và phong trào thi đua.",
-                IsImportant = i % 7 == 0,
-                IsRead = true,
-                IsNew = false,
-                IsStarred = false,
-                ViewsCount = 120 + i * 8,
-                IconType = "megaphone",
-                Category = "chung",
-                CategoryBadge = badge,
-                CategoryGroup = group
-            });
-        }
-
-        return list;
-    }
-
     private async Task EnsureAnnouncementTablesAsync(CancellationToken ct = default)
     {
         var conn = _dbContext.Database.GetDbConnection();
@@ -1997,48 +1818,6 @@ public class ParentPortalService : IParentPortalService
             await cmd.ExecuteNonQueryAsync(ct);
         }
 
-        await using var countCmd = conn.CreateCommand();
-        countCmd.CommandText = "SELECT COUNT(*) FROM public.parent_announcements;";
-        var count = Convert.ToInt64(await countCmd.ExecuteScalarAsync(ct));
-        if (count == 0)
-        {
-            var seeds = BuildSeedAnnouncements();
-            int order = 1;
-            foreach (var item in seeds)
-            {
-                await using var ins = conn.CreateCommand();
-                ins.CommandText = @"
-                    INSERT INTO public.parent_announcements (
-                        id, title, sender, published_at_text, summary, content,
-                        is_important, default_is_read, is_new, views_count,
-                        icon_type, category, category_badge, category_group,
-                        academic_year, student_id, attachments_json, schedule_items_json, sort_order
-                    ) VALUES (
-                        @id, @title, @sender, @pub, @sum, @cont,
-                        @imp, @defRead, @isNew, @views,
-                        @icon, @cat, @badge, @grp,
-                        '2025 – 2026', NULL, @attJson, @schJson, @ord
-                    ) ON CONFLICT (id) DO NOTHING;";
-                var p1 = ins.CreateParameter(); p1.ParameterName = "id"; p1.Value = item.Id; ins.Parameters.Add(p1);
-                var p2 = ins.CreateParameter(); p2.ParameterName = "title"; p2.Value = item.Title; ins.Parameters.Add(p2);
-                var p3 = ins.CreateParameter(); p3.ParameterName = "sender"; p3.Value = item.Sender; ins.Parameters.Add(p3);
-                var p4 = ins.CreateParameter(); p4.ParameterName = "pub"; p4.Value = item.PublishedAt; ins.Parameters.Add(p4);
-                var p5 = ins.CreateParameter(); p5.ParameterName = "sum"; p5.Value = item.Summary; ins.Parameters.Add(p5);
-                var p6 = ins.CreateParameter(); p6.ParameterName = "cont"; p6.Value = item.Content; ins.Parameters.Add(p6);
-                var p7 = ins.CreateParameter(); p7.ParameterName = "imp"; p7.Value = item.IsImportant; ins.Parameters.Add(p7);
-                var p8 = ins.CreateParameter(); p8.ParameterName = "defRead"; p8.Value = item.IsRead; ins.Parameters.Add(p8);
-                var p9 = ins.CreateParameter(); p9.ParameterName = "isNew"; p9.Value = item.IsNew; ins.Parameters.Add(p9);
-                var p10 = ins.CreateParameter(); p10.ParameterName = "views"; p10.Value = item.ViewsCount; ins.Parameters.Add(p10);
-                var p11 = ins.CreateParameter(); p11.ParameterName = "icon"; p11.Value = item.IconType; ins.Parameters.Add(p11);
-                var p12 = ins.CreateParameter(); p12.ParameterName = "cat"; p12.Value = item.Category; ins.Parameters.Add(p12);
-                var p13 = ins.CreateParameter(); p13.ParameterName = "badge"; p13.Value = item.CategoryBadge; ins.Parameters.Add(p13);
-                var p14 = ins.CreateParameter(); p14.ParameterName = "grp"; p14.Value = item.CategoryGroup; ins.Parameters.Add(p14);
-                var p15 = ins.CreateParameter(); p15.ParameterName = "attJson"; p15.Value = item.Attachments != null && item.Attachments.Count > 0 ? System.Text.Json.JsonSerializer.Serialize(item.Attachments) : DBNull.Value; ins.Parameters.Add(p15);
-                var p16 = ins.CreateParameter(); p16.ParameterName = "schJson"; p16.Value = item.ScheduleItems != null && item.ScheduleItems.Count > 0 ? System.Text.Json.JsonSerializer.Serialize(item.ScheduleItems) : DBNull.Value; ins.Parameters.Add(p16);
-                var p17 = ins.CreateParameter(); p17.ParameterName = "ord"; p17.Value = order++; ins.Parameters.Add(p17);
-                await ins.ExecuteNonQueryAsync(ct);
-            }
-        }
     }
 
     public async Task<List<ParentAnnouncementDto>> GetAnnouncementsAsync(
@@ -2135,6 +1914,7 @@ public class ParentPortalService : IParentPortalService
                 });
             }
 
+            await rdr.CloseAsync();
             // 2. Synthesize real-time cross-module system alerts (Fees + Procedures)
             var dynamicAlerts = await BuildDynamicSystemAnnouncementsAsync(userId, studentId, search, ct);
             if (dynamicAlerts.Count > 0)
@@ -2142,17 +1922,24 @@ public class ParentPortalService : IParentPortalService
                 list.InsertRange(0, dynamicAlerts);
             }
 
-            // 3. Nối thông báo thật do Ban Giám Hiệu phát hành (public.school_announcements)
-            try
+            // Notifications delivered to this parent.
             {
                 await using var bghCmd = conn.CreateCommand();
                 bghCmd.CommandText = @"
-                    SELECT a.id, a.title, a.sender_name, a.content, a.priority, a.created_at
+                    SELECT a.id, a.title, a.sender_name, a.content, a.priority, a.created_at,
+                           n.read_at IS NOT NULL, COALESCE(st.is_starred,false), (SELECT count(DISTINCT v.user_id)::int FROM public.notifications v
+                     WHERE v.kind='announcement' AND v.payload->>'announcementId'=a.id::text AND v.read_at IS NOT NULL), COALESCE(st.is_acknowledged,false)
                     FROM public.school_announcements a
+                    JOIN public.notifications n ON n.kind='announcement' AND n.user_id=@uId AND n.payload->>'announcementId'=a.id::text
+                    LEFT JOIN public.parent_announcement_states st ON st.user_id=@uId AND st.announcement_id=a.id
                     WHERE a.status = 'published'
-                      AND a.target_audience IN ('all', 'parents')
+                      AND a.target_audience IN ('all', 'parents') AND EXISTS (SELECT 1 FROM public.school_memberships sm
+                    WHERE sm.school_id=a.school_id AND sm.user_id=@uId AND sm.role_code='parent'
+                      AND sm.status='active' AND (sm.valid_from IS NULL OR sm.valid_from<=CURRENT_DATE)
+                      AND (sm.valid_to IS NULL OR sm.valid_to>=CURRENT_DATE))
                     ORDER BY a.created_at DESC
-                    LIMIT 20;";
+                    ;";
+                bghCmd.Parameters.Add(new Npgsql.NpgsqlParameter("uId", userId));
                 var bghList = new List<ParentAnnouncementDto>();
                 await using var bghRdr = await bghCmd.ExecuteReaderAsync(ct);
                 while (await bghRdr.ReadAsync(ct))
@@ -2183,10 +1970,11 @@ public class ParentPortalService : IParentPortalService
                         Summary = content.Length > 140 ? content[..140] + "..." : content,
                         Content = content,
                         IsImportant = priority == "urgent" || priority == "important",
-                        IsRead = false,
+                        IsRead = bghRdr.GetBoolean(6),
                         IsNew = (DateTimeOffset.UtcNow - createdAt).TotalDays <= 3,
-                        IsStarred = false,
-                        ViewsCount = 1,
+                        IsStarred = bghRdr.GetBoolean(7),
+                        ViewsCount = bghRdr.GetInt32(8),
+                        IsAcknowledged = bghRdr.GetBoolean(9),
                         IconType = "megaphone",
                         Category = "school",
                         CategoryBadge = priority == "urgent" ? "Khẩn cấp" : priority == "important" ? "Quan trọng" : "Thông báo BGH",
@@ -2200,17 +1988,12 @@ public class ParentPortalService : IParentPortalService
                     list.InsertRange(0, bghList);
                 }
             }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Không thể tải thông báo BGH cho phụ huynh.");
-            }
-
             return list;
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Lỗi truy vấn thông báo từ DB, sử dụng dữ liệu mẫu.");
-            return BuildSeedAnnouncements();
+            _logger.LogError(ex, "Không thể tải thông báo.");
+            throw;
         }
     }
 
@@ -2368,7 +2151,10 @@ public class ParentPortalService : IParentPortalService
             ON CONFLICT (user_id, announcement_id) DO UPDATE
             SET is_read = EXCLUDED.is_read,
                 read_at = CASE WHEN EXCLUDED.is_read THEN now() ELSE NULL END,
-                updated_at = now();";
+                updated_at = now();
+            UPDATE public.notifications SET read_at=CASE WHEN @isRead THEN COALESCE(read_at,now()) ELSE NULL END
+            WHERE user_id=@uId AND kind IN ('announcement','announcement_reminder')
+            AND payload->>'announcementId'=CAST(@aId AS text);";
         var p1 = cmd.CreateParameter(); p1.ParameterName = "id"; p1.Value = Guid.NewGuid(); cmd.Parameters.Add(p1);
         var p2 = cmd.CreateParameter(); p2.ParameterName = "uId"; p2.Value = userId; cmd.Parameters.Add(p2);
         var p3 = cmd.CreateParameter(); p3.ParameterName = "aId"; p3.Value = announcementId; cmd.Parameters.Add(p3);
@@ -2437,7 +2223,10 @@ public class ParentPortalService : IParentPortalService
                 is_acknowledged = true,
                 acknowledged_at = COALESCE(public.parent_announcement_states.acknowledged_at, now()),
                 read_at = COALESCE(public.parent_announcement_states.read_at, now()),
-                updated_at = now();";
+                updated_at = now();
+            UPDATE public.notifications SET read_at=CASE WHEN true THEN COALESCE(read_at,now()) ELSE NULL END
+            WHERE user_id=@uId AND kind IN ('announcement','announcement_reminder')
+            AND payload->>'announcementId'=CAST(@aId AS text);";
         var p1 = cmd.CreateParameter(); p1.ParameterName = "id"; p1.Value = Guid.NewGuid(); cmd.Parameters.Add(p1);
         var p2 = cmd.CreateParameter(); p2.ParameterName = "uId"; p2.Value = userId; cmd.Parameters.Add(p2);
         var p3 = cmd.CreateParameter(); p3.ParameterName = "aId"; p3.Value = announcementId; cmd.Parameters.Add(p3);
@@ -2456,7 +2245,15 @@ public class ParentPortalService : IParentPortalService
         var conn = _dbContext.Database.GetDbConnection();
         if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
-        int affected = 0;
+        int affected = await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE public.notifications n SET read_at=now() FROM public.school_announcements a
+            WHERE n.user_id={userId} AND n.read_at IS NULL AND n.kind IN ('announcement','announcement_reminder')
+              AND n.payload->>'announcementId'=a.id::text AND a.target_audience IN ('all','parents')
+              AND EXISTS (SELECT 1 FROM public.school_memberships sm
+                    WHERE sm.school_id=a.school_id AND sm.user_id={userId} AND sm.role_code='parent'
+                      AND sm.status='active' AND (sm.valid_from IS NULL OR sm.valid_from<=CURRENT_DATE)
+                      AND (sm.valid_to IS NULL OR sm.valid_to>=CURRENT_DATE))
+            """,ct);
         await using (var cmd = conn.CreateCommand())
         {
             cmd.CommandText = @"

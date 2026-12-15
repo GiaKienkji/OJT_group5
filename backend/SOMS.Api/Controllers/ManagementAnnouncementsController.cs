@@ -1,9 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SOMS.Api.Authorization;
 using SOMS.Application.Common.Security;
@@ -15,7 +15,7 @@ namespace SOMS.Api.Controllers;
 [ApiController]
 [Route("api/management/announcements")]
 [Authorize]
-public class ManagementAnnouncementsController : ControllerBase
+public class ManagementAnnouncementsController : SchoolScopedController
 {
     private readonly SomsDbContext _dbContext;
     private readonly IAuditLogService _auditLogService;
@@ -54,13 +54,13 @@ public class ManagementAnnouncementsController : ControllerBase
                        a.status,
                        a.created_at,
                        COALESCE((
-                           SELECT COUNT(*) FROM public.notifications n
-                           WHERE n.payload ->> 'announcementId' = a.id::text
+                           SELECT COUNT(DISTINCT n.user_id) FROM public.notifications n
+                           WHERE n.kind = 'announcement' AND n.payload ->> 'announcementId' = a.id::text
                        ), a.total_target_count) AS real_target_count,
                        COALESCE((
-                           SELECT COUNT(*) FROM public.notifications n
-                           WHERE n.payload ->> 'announcementId' = a.id::text AND n.read_at IS NOT NULL
-                       ), 0) AS real_read_count
+                           SELECT COUNT(DISTINCT n.user_id) FROM public.notifications n
+                           WHERE n.kind = 'announcement' AND n.payload ->> 'announcementId' = a.id::text AND n.read_at IS NOT NULL
+                       ), 0) AS real_read_count, a.sender_id
                 FROM public.school_announcements a
                 WHERE a.school_id = @schoolId
                 ORDER BY a.created_at DESC
@@ -72,6 +72,7 @@ public class ManagementAnnouncementsController : ControllerBase
             {
                 items.Add(new AnnouncementItemResponse
                 {
+                    CanManage = !reader.IsDBNull(13) && reader.GetGuid(13) == ActorId,
                     Id = reader.GetGuid(0).ToString(),
                     SchoolId = reader.GetGuid(1).ToString(),
                     Title = reader.GetString(2),
@@ -101,10 +102,10 @@ public class ManagementAnnouncementsController : ControllerBase
                        n.read_at
                 FROM public.notifications n
                 LEFT JOIN public.profiles p ON p.id = n.user_id
-                WHERE (n.payload ->> 'announcementId') = ANY(@ids)
+                WHERE n.kind = 'announcement' AND (n.payload ->> 'announcementId') = ANY(@ids)
                   AND n.read_at IS NOT NULL
                 ORDER BY n.read_at DESC
-                LIMIT 50
+
                 """;
             readerCmd.Parameters.Add(new NpgsqlParameter("@ids", ids));
 
@@ -129,7 +130,7 @@ public class ManagementAnnouncementsController : ControllerBase
     }
 
     [HttpPost]
-    [RequirePermission(PermissionCodes.OperationsView)]
+    [RequirePermission(PermissionCodes.AnnouncementsPublishSchool)]
     public async Task<IActionResult> CreateAnnouncement([FromBody] CreateAnnouncementInput input, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(input.Title) || string.IsNullOrWhiteSpace(input.Content))
@@ -140,11 +141,13 @@ public class ManagementAnnouncementsController : ControllerBase
         await EnsureTableAsync(cancellationToken);
 
         var id = Guid.NewGuid();
-        var schoolId = input.SchoolId == Guid.Empty
-            ? Guid.Parse("11111111-1111-1111-1111-111111111111")
-            : input.SchoolId;
+        if (input.SchoolId != SchoolId) return Forbid();
+        var schoolId = SchoolId;
         var priority = string.IsNullOrWhiteSpace(input.Priority) ? "normal" : input.Priority.Trim().ToLowerInvariant();
         var audience = string.IsNullOrWhiteSpace(input.TargetAudience) ? "all" : input.TargetAudience.Trim().ToLowerInvariant();
+
+        if (audience is not ("teachers" or "students" or "parents" or "all") ||
+            priority is not ("normal" or "important" or "urgent")) return BadRequest();
 
         var (audienceNameVi, roleFilter) = audience switch
         {
@@ -154,9 +157,11 @@ public class ManagementAnnouncementsController : ControllerBase
             _ => ("Toàn trường (CB, GV, HS, PH)", new[] { "system_admin", "school_management", "academic_affairs", "head_of_department", "teacher", "accountant", "facility_staff", "student", "parent" })
         };
 
-        var currentUserId = GetCurrentUserId();
-        var senderName = string.IsNullOrWhiteSpace(input.SenderName) ? "Ban Giám Hiệu" : input.SenderName.Trim();
-        var senderRole = string.IsNullOrWhiteSpace(input.SenderRole) ? "Ban Giám Hiệu" : input.SenderRole.Trim();
+        var currentUserId = ActorId;
+        var senderName = await Db.Profiles.Where(p => p.Id == ActorId).Select(p => p.FullName).SingleAsync(cancellationToken);
+        var senderRole = await Db.SchoolMemberships.Where(m => m.UserId == ActorId && m.SchoolId == SchoolId &&
+            m.Status == "active" && m.Role.RolePermissions.Any(p => p.PermissionCode == PermissionCodes.AnnouncementsPublishSchool))
+            .Select(m => m.Role.NameVi).FirstAsync(cancellationToken);
 
         var conn = _dbContext.Database.GetDbConnection();
         if (conn.State != ConnectionState.Open)
@@ -196,10 +201,12 @@ public class ManagementAnnouncementsController : ControllerBase
                        'announcement',
                        jsonb_build_object('announcementId', @annId, 'priority', @priority, 'targetAudience', @audience)
                 FROM public.school_memberships sm
-                JOIN public.roles r ON r.id = sm.role_id
+                JOIN public.profiles p ON p.id = sm.user_id AND p.status = 'active'
                 WHERE sm.school_id = @schoolId
                   AND sm.status = 'active'
-                  AND r.code = ANY(@roles)
+                  AND (sm.valid_from IS NULL OR sm.valid_from <= CURRENT_DATE)
+                  AND (sm.valid_to IS NULL OR sm.valid_to >= CURRENT_DATE)
+                  AND sm.role_code = ANY(@roles)
                 """;
             notifyCmd.Parameters.Add(new NpgsqlParameter("@title", input.Title.Trim()));
             notifyCmd.Parameters.Add(new NpgsqlParameter("@content", input.Content.Trim()));
@@ -250,7 +257,7 @@ public class ManagementAnnouncementsController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
-    [RequirePermission(PermissionCodes.OperationsView)]
+    [RequirePermission(PermissionCodes.AnnouncementsPublishSchool)]
     public async Task<IActionResult> DeleteAnnouncement(Guid id, CancellationToken cancellationToken)
     {
         await EnsureTableAsync(cancellationToken);
@@ -262,19 +269,25 @@ public class ManagementAnnouncementsController : ControllerBase
         }
 
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "DELETE FROM public.school_announcements WHERE id = @id";
-        cmd.Parameters.Add(new NpgsqlParameter("@id", id));
+        cmd.CommandText = "DELETE FROM public.school_announcements WHERE id = @id AND school_id = @school AND sender_id = @actor";
+        cmd.Parameters.Add(new NpgsqlParameter("id", id));
+        cmd.Parameters.Add(new NpgsqlParameter("school", SchoolId));
+        cmd.Parameters.Add(new NpgsqlParameter("actor", ActorId));
         var affected = await cmd.ExecuteNonQueryAsync(cancellationToken);
         if (affected == 0)
         {
             return NotFound(new { message = "Không tìm thấy thông báo." });
         }
 
+        await Db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM public.notifications WHERE kind IN ('announcement','announcement_reminder')
+            AND payload->>'announcementId' = {id.ToString()}
+            """, cancellationToken);
         return Ok(new { message = "Đã xóa thông báo." });
     }
 
     [HttpPost("{id:guid}/remind")]
-    [RequirePermission(PermissionCodes.OperationsView)]
+    [RequirePermission(PermissionCodes.AnnouncementsPublishSchool)]
     public async Task<IActionResult> RemindUnread(Guid id, CancellationToken cancellationToken)
     {
         await EnsureTableAsync(cancellationToken);
@@ -284,6 +297,12 @@ public class ManagementAnnouncementsController : ControllerBase
         {
             await conn.OpenAsync(cancellationToken);
         }
+
+        var owned = await Db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM public.school_announcements
+            WHERE id = {id} AND sender_id = {ActorId} AND school_id = {SchoolId} FOR UPDATE
+            """).ToListAsync(cancellationToken);
+        if (owned.Count == 0) return NotFound();
 
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
@@ -295,7 +314,15 @@ public class ManagementAnnouncementsController : ControllerBase
                    jsonb_build_object('announcementId', a.id::text, 'reminder', true)
             FROM public.notifications n
             JOIN public.school_announcements a ON a.id = @id
-            WHERE n.payload ->> 'announcementId' = @idStr
+            WHERE n.kind = 'announcement' AND n.payload ->> 'announcementId' = @idStr
+              AND EXISTS (SELECT 1 FROM public.school_memberships m JOIN public.profiles p ON p.id=m.user_id
+                  WHERE m.school_id=a.school_id AND m.user_id=n.user_id AND m.status='active' AND p.status='active'
+                  AND (m.valid_from IS NULL OR m.valid_from<=CURRENT_DATE)
+                  AND (m.valid_to IS NULL OR m.valid_to>=CURRENT_DATE))
+              AND NOT EXISTS (SELECT 1 FROM public.notifications prior
+                  WHERE prior.user_id=n.user_id AND prior.payload->>'announcementId'=@idStr
+                    AND ((prior.kind='announcement_reminder' AND prior.read_at IS NULL)
+                         OR (prior.kind='announcement' AND prior.read_at IS NOT NULL)))
               AND n.read_at IS NULL
             """;
         cmd.Parameters.Add(new NpgsqlParameter("@id", id));
@@ -326,11 +353,6 @@ public class ManagementAnnouncementsController : ControllerBase
             """, cancellationToken);
     }
 
-    private Guid? GetCurrentUserId()
-    {
-        var sub = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        return Guid.TryParse(sub, out var g) ? g : null;
-    }
 }
 
 public class CreateAnnouncementInput
@@ -357,6 +379,7 @@ public class AnnouncementItemResponse
     public string TargetAudienceNameVi { get; set; } = string.Empty;
     public string SenderName { get; set; } = string.Empty;
     public string SenderRole { get; set; } = string.Empty;
+    public bool CanManage { get; set; }
     public int TotalTargetCount { get; set; }
     public int ReadCount { get; set; }
     public string Status { get; set; } = "published";

@@ -16,7 +16,7 @@ public class RolePermissionService : IRolePermissionService
         _dbContext = dbContext;
     }
 
-    public async Task<List<RoleDetailDto>> GetAllRolesAsync(CancellationToken cancellationToken = default)
+    public async Task<List<RoleDetailDto>> GetAllRolesAsync(Guid schoolId, CancellationToken cancellationToken = default)
     {
         var roles = await _dbContext.Roles
             .Include(r => r.RolePermissions)
@@ -24,8 +24,9 @@ public class RolePermissionService : IRolePermissionService
             .ToListAsync(cancellationToken);
 
         var membershipCounts = await _dbContext.SchoolMemberships
+            .Where(m => m.SchoolId == schoolId)
             .GroupBy(m => m.RoleCode)
-            .Select(g => new { RoleCode = g.Key, Count = g.Count() })
+            .Select(g => new { RoleCode = g.Key, Count = g.Select(m => m.UserId).Distinct().Count() })
             .ToDictionaryAsync(x => x.RoleCode, x => x.Count, cancellationToken);
 
         return roles.Select(r => new RoleDetailDto
@@ -66,10 +67,11 @@ public class RolePermissionService : IRolePermissionService
         if (role == null) return false;
 
         // Remove old permissions
-        _dbContext.RolePermissions.RemoveRange(role.RolePermissions);
+        var existing = role.RolePermissions.Select(p => p.PermissionCode).ToHashSet();
+        _dbContext.RolePermissions.RemoveRange(role.RolePermissions.Where(p => !request.PermissionCodes.Contains(p.PermissionCode)));
 
         // Add new permissions
-        foreach (var pCode in request.PermissionCodes.Distinct())
+        foreach (var pCode in request.PermissionCodes.Except(existing))
         {
             _dbContext.RolePermissions.Add(new RolePermission
             {

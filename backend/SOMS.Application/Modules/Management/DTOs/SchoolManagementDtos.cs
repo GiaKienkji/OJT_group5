@@ -3,9 +3,9 @@ namespace SOMS.Application.Modules.Management.DTOs;
 public class ExecutiveDashboardSummaryDto
 {
     public SchoolKpisDto Kpis { get; set; } = new();
-    public AttendanceMetricDto AttendanceToday { get; set; } = new();
-    public FinanceSummaryDto Finance { get; set; } = new();
-    public AcademicProgressDto AcademicProgress { get; set; } = new();
+    public AttendanceMetricDto? AttendanceToday { get; set; }
+    public FinanceSummaryDto? Finance { get; set; }
+    public AcademicProgressDto? AcademicProgress { get; set; }
     public List<AlertItemDto> UrgentAlerts { get; set; } = new();
     public List<ApprovalRequestItemDto> PendingApprovals { get; set; } = new();
     public List<SchoolTaskDto> ActiveTasks { get; set; } = new();

@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +12,7 @@ namespace SOMS.Api.Controllers;
 [ApiController]
 [Route("api/admin/users")]
 [Authorize]
-public class AdminUsersController : ControllerBase
+public class AdminUsersController : SchoolScopedController
 {
     private readonly IUserManagementService _userService;
     private readonly IAuditLogService _auditLogService;
@@ -26,6 +27,9 @@ public class AdminUsersController : ControllerBase
     [RequirePermission(PermissionCodes.UsersRead)]
     public async Task<IActionResult> GetUsers([FromQuery] UserQueryFilter filter, CancellationToken cancellationToken)
     {
+        if (filter.SchoolId.HasValue && filter.SchoolId != SchoolId) return Forbid();
+        filter.SchoolId = SchoolId;
+        if (filter.Page < 1 || filter.PageSize is < 1 or > 200) return BadRequest();
         var result = await _userService.GetUsersAsync(filter, cancellationToken);
         return Ok(result);
     }
@@ -34,6 +38,7 @@ public class AdminUsersController : ControllerBase
     [RequirePermission(PermissionCodes.UsersRead)]
     public async Task<IActionResult> GetUserById(Guid id, CancellationToken cancellationToken)
     {
+        if (id != ActorId && !await CanManageAccount(id, cancellationToken)) return Forbid();
         var user = await _userService.GetUserByIdAsync(id, cancellationToken);
         if (user == null) return NotFound(new { message = "Không tìm thấy người dùng." });
         return Ok(user);
@@ -41,8 +46,13 @@ public class AdminUsersController : ControllerBase
 
     [HttpPost]
     [RequirePermission(PermissionCodes.UsersCreate)]
+    [RequirePermission(PermissionCodes.RolesManage)]
     public async Task<IActionResult> CreateUser([FromBody] CreateUserRequest request, CancellationToken cancellationToken)
     {
+        if (!SystemAdmin || request.SchoolId != SchoolId) return Forbid();
+        if (request.RoleCodes.Count == 0 || string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8 ||
+            !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(request.Email))
+            return BadRequest(new { message = "Kiểm tra email, vai trò và mật khẩu (ít nhất 8 ký tự)." });
         if (string.IsNullOrWhiteSpace(request.FullName) || string.IsNullOrWhiteSpace(request.Email))
         {
             return BadRequest(new { message = "Họ tên và Email không được để trống." });
@@ -69,6 +79,9 @@ public class AdminUsersController : ControllerBase
     [RequirePermission(PermissionCodes.UsersUpdate)]
     public async Task<IActionResult> UpdateUser(Guid id, [FromBody] UpdateUserRequest request, CancellationToken cancellationToken)
     {
+        if (!await CanManageAccount(id, cancellationToken)) return Forbid();
+        if (string.IsNullOrWhiteSpace(request.FullName)) return BadRequest();
+        if (request.RoleCodes.Count > 0 && (!SystemAdmin || !Grants.Contains(PermissionCodes.RolesManage))) return Forbid();
         var updated = await _userService.UpdateUserAsync(id, request, cancellationToken);
         if (updated == null) return NotFound(new { message = "Không tìm thấy người dùng cần cập nhật." });
 
@@ -91,16 +104,20 @@ public class AdminUsersController : ControllerBase
     [RequirePermission(PermissionCodes.UsersDeactivate)]
     public async Task<IActionResult> SetUserStatus(Guid id, [FromBody] SetStatusRequest request, CancellationToken cancellationToken)
     {
+        if (!await CanManageAccount(id, cancellationToken)) return Forbid();
+        if (request.Status == "locked") request.Status = "suspended";
+        if (request.Status is not ("active" or "suspended")) return BadRequest();
         var success = await _userService.SetUserStatusAsync(id, request.Status, cancellationToken);
         if (!success) return NotFound(new { message = "Không tìm thấy người dùng." });
 
         var currentUserId = GetCurrentUserId();
         await _auditLogService.LogAsync(
-            action: request.Status == "locked" ? "LOCK_USER" : "UNLOCK_USER",
+            action: request.Status == "suspended" ? "LOCK_USER" : "UNLOCK_USER",
             entityName: "Profile",
             entityId: id.ToString(),
             details: $"Thay đổi trạng thái tài khoản thành: {request.Status}",
             userId: currentUserId,
+            schoolId: SchoolId,
             ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
             cancellationToken: cancellationToken
         );
@@ -112,9 +129,10 @@ public class AdminUsersController : ControllerBase
     [RequirePermission(PermissionCodes.UsersResetPassword)]
     public async Task<IActionResult> ResetPassword(Guid id, [FromBody] ResetPasswordRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 6)
+        if (!await CanManageAccount(id, cancellationToken)) return Forbid();
+        if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 8)
         {
-            return BadRequest(new { message = "Mật khẩu mới phải có tối thiểu 6 ký tự." });
+            return BadRequest(new { message = "Mật khẩu mới phải có tối thiểu 8 ký tự." });
         }
 
         var success = await _userService.ResetPasswordAsync(id, request.NewPassword, cancellationToken);
@@ -127,6 +145,7 @@ public class AdminUsersController : ControllerBase
             entityId: id.ToString(),
             details: "Quản trị viên đặt lại mật khẩu cho tài khoản.",
             userId: currentUserId,
+            schoolId: SchoolId,
             ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
             cancellationToken: cancellationToken
         );
@@ -136,6 +155,7 @@ public class AdminUsersController : ControllerBase
 
     [HttpPost("import")]
     [RequirePermission(PermissionCodes.UsersCreate)]
+    [RequirePermission(PermissionCodes.RolesManage)]
     public async Task<IActionResult> ImportUsers([FromBody] ImportUsersRequest request, CancellationToken cancellationToken)
     {
         if (request.Users == null || !request.Users.Any())
@@ -143,6 +163,11 @@ public class AdminUsersController : ControllerBase
             return BadRequest(new { message = "Danh sách người dùng import không được rỗng." });
         }
 
+        if (!SystemAdmin || request.SchoolId != SchoolId) return Forbid();
+        if (request.Users.Count > 200 || request.Users.Any(u => string.IsNullOrWhiteSpace(u.FullName) ||
+            string.IsNullOrWhiteSpace(u.RoleCode) || string.IsNullOrWhiteSpace(u.Password) || u.Password.Length < 8 ||
+            !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(u.Email)))
+            return BadRequest(new { message = "Kiểm tra họ tên, email, vai trò, mật khẩu và giới hạn 200 dòng." });
         var result = await _userService.BulkImportUsersAsync(request.Users, request.SchoolId, cancellationToken);
         return Ok(result);
     }
