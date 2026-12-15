@@ -390,38 +390,168 @@ public class ParentPortalService : IParentPortalService
             Address = string.Empty
         };
 
+        var viCulture = new System.Globalization.CultureInfo("vi-VN");
+        var today = _clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).Date;
+        var todayLabel = today.ToString("dddd, dd/MM/yyyy", viCulture);
+        if (todayLabel.Length > 0)
+        {
+            todayLabel = char.ToUpper(todayLabel[0], viCulture) + todayLabel[1..];
+        }
+
+        string academicPerformance = "Chưa có dữ liệu";
+        string attendanceRate = "Chưa có dữ liệu";
         decimal outstandingFeeAmount = 0;
+        string upcomingExamsText = "0 bài sắp tới";
+        var todayTimetable = new List<TodayPeriodDto>();
+        var recentAnnouncements = new List<ParentAnnouncementDto>();
+        var importantEvents = new List<ImportantEventDto>();
+
         if (selectedChild.StudentId != Guid.Empty)
         {
+            // 1. Academic performance from real published grades
             try
             {
-                outstandingFeeAmount = await _dbContext.StudentFeeRecords.AsNoTracking()
-                    .Where(r => r.StudentId == selectedChild.StudentId && r.Status != "paid")
-                    .SumAsync(r => r.RemainingAmount, ct);
+                var grades = await GetChildGradesAsync(userId, selectedChild.StudentId, null, null, ct);
+                if (grades.Subjects.Count > 0)
+                {
+                    academicPerformance = grades.OverallGpa > 0
+                        ? $"{grades.AcademicRank} ({grades.OverallGpa.ToString("0.0", viCulture)})"
+                        : grades.AcademicRank;
+                }
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Không thể truy vấn công nợ thực tế cho học sinh {StudentId}.", selectedChild.StudentId);
+                _logger.LogWarning(ex, "Không thể tổng hợp học lực cho Dashboard studentId={StudentId}.", selectedChild.StudentId);
+            }
+
+            // 2. Attendance rate from finalized attendance sessions
+            try
+            {
+                var att = await GetChildAttendanceAsync(userId, selectedChild.StudentId, null, ct);
+                if (att.TotalSessions > 0)
+                {
+                    attendanceRate = att.AttendanceRate.ToString("0.#", viCulture) + "%";
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Không thể tổng hợp chuyên cần cho Dashboard studentId={StudentId}.", selectedChild.StudentId);
+            }
+
+            // 3. Outstanding fees from unified PortalFeeLedger (consistent with /parent/fees)
+            if (selectedChild.CanViewFinance)
+            {
+                try
+                {
+                    var fees = await GetChildFeesAsync(userId, selectedChild.StudentId, null, null, ct);
+                    outstandingFeeAmount = fees.OutstandingBalance;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Không thể truy vấn công nợ thực tế cho học sinh {StudentId}.", selectedChild.StudentId);
+                }
+            }
+
+            // 4. Today's timetable
+            try
+            {
+                var vnWeekday = today.DayOfWeek == DayOfWeek.Sunday ? 8 : (int)today.DayOfWeek + 1;
+                var periods = await GetChildTimetableAsync(userId, selectedChild.StudentId, vnWeekday, ct);
+                todayTimetable = periods.Select(p => new TodayPeriodDto
+                {
+                    PeriodNo = p.PeriodNo,
+                    PeriodLabel = p.PeriodName,
+                    TimeRange = $"{p.StartTime} – {p.EndTime}",
+                    SubjectName = p.SubjectName,
+                    RoomName = string.IsNullOrWhiteSpace(p.RoomName) ? "Chưa xếp phòng" : p.RoomName
+                }).ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Không thể tải thời khóa biểu hôm nay cho studentId={StudentId}.", selectedChild.StudentId);
+            }
+
+            // 5. Upcoming exams + Important events (exams + parent meetings)
+            try
+            {
+                var exams = await GetChildExamsAsync(userId, selectedChild.StudentId, ct);
+                var upcomingExams = exams.Where(e => string.Equals(e.Status, "upcoming", StringComparison.OrdinalIgnoreCase)).ToList();
+                upcomingExamsText = $"{upcomingExams.Count} bài sắp tới";
+                foreach (var exItem in upcomingExams.Take(3))
+                {
+                    importantEvents.Add(new ImportantEventDto
+                    {
+                        Id = exItem.Id,
+                        DateFormatted = exItem.ExamDate,
+                        Title = exItem.ExamName,
+                        IsPrimary = importantEvents.Count == 0
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Không thể tải lịch thi cho Dashboard studentId={StudentId}.", selectedChild.StudentId);
+            }
+
+            try
+            {
+                var conn = _dbContext.Database.GetDbConnection();
+                if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+                await using var mCmd = conn.CreateCommand();
+                mCmd.CommandText = @"
+                    SELECT m.id, m.title, m.starts_at
+                    FROM public.meetings m
+                    JOIN public.meeting_rsvps r ON r.meeting_id = m.id AND r.user_id = @uId
+                    WHERE m.starts_at >= now() - interval '1 day'
+                    ORDER BY m.starts_at ASC
+                    LIMIT 3;";
+                var pu = mCmd.CreateParameter(); pu.ParameterName = "uId"; pu.Value = userId; mCmd.Parameters.Add(pu);
+                await using var rdr = await mCmd.ExecuteReaderAsync(ct);
+                while (await rdr.ReadAsync(ct))
+                {
+                    var mId = rdr.GetGuid(0);
+                    var mTitle = rdr.GetString(1);
+                    var startsAt = rdr.GetDateTime(2).ToLocalTime();
+                    importantEvents.Insert(0, new ImportantEventDto
+                    {
+                        Id = mId,
+                        DateFormatted = startsAt.ToString("dd/MM/yyyy"),
+                        Title = mTitle,
+                        IsPrimary = true
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Không thể truy vấn lịch họp phụ huynh cho Dashboard.");
+            }
+
+            // 6. Recent announcements (top 3)
+            try
+            {
+                var anns = await GetAnnouncementsAsync(userId, selectedChild.StudentId, null, null, ct);
+                recentAnnouncements = anns.Take(3).ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Không thể tải thông báo mới cho Dashboard.");
             }
         }
-
-        var viCulture = new System.Globalization.CultureInfo("vi-VN");
-        var todayLabel = DateTime.Today.ToString("dddd, dd/MM/yyyy", viCulture);
 
         return new ParentDashboardSummaryDto
         {
             Parent = profile,
             SelectedChild = selectedChild,
             Children = children,
-            AcademicPerformance = "Chưa có dữ liệu",
-            AttendanceRate = "0%",
+            AcademicPerformance = academicPerformance,
+            AttendanceRate = attendanceRate,
             OutstandingFeeFormatted = outstandingFeeAmount.ToString("N0", viCulture) + "đ",
             OutstandingFeeAmount = outstandingFeeAmount,
-            UpcomingExamsText = "0 bài sắp tới",
+            UpcomingExamsText = upcomingExamsText,
             TodayDateText = todayLabel,
-            TodayTimetable = new List<TodayPeriodDto>(),
-            RecentAnnouncements = new List<ParentAnnouncementDto>(),
-            ImportantEvents = new List<ImportantEventDto>(),
+            TodayTimetable = todayTimetable,
+            RecentAnnouncements = recentAnnouncements,
+            ImportantEvents = importantEvents.Take(5).ToList(),
             SchoolContact = schoolContact
         };
     }
@@ -449,7 +579,8 @@ public class ParentPortalService : IParentPortalService
                    sch.name AS school_name,
                    p.avatar_path,
                    sg.relationship,
-                   sg.is_primary
+                   sg.is_primary,
+                   sg.can_view_finance
             FROM public.guardians g
             JOIN public.student_guardians sg ON sg.guardian_id = g.id AND sg.verified_at IS NOT NULL
             JOIN public.students s ON s.id = sg.student_id AND s.school_id = g.school_id
@@ -461,7 +592,7 @@ public class ParentPortalService : IParentPortalService
             LEFT JOIN public.academic_years ay ON ay.id = c.academic_year_id
             LEFT JOIN public.staff st ON st.id = c.homeroom_staff_id
             WHERE g.user_id = @userId
-            ORDER BY s.id, sg.is_primary DESC, ce.enrolled_on DESC;";
+            ORDER BY s.id, sg.can_view_finance DESC, sg.is_primary DESC, ce.enrolled_on DESC;";
 
         var pUser = cmd.CreateParameter();
         pUser.ParameterName = "userId";
@@ -487,6 +618,7 @@ public class ParentPortalService : IParentPortalService
                 AvatarUrl = !rdr.IsDBNull(10) ? rdr.GetString(10) : string.Empty,
                 Relationship = MapRelationshipVi(!rdr.IsDBNull(11) ? rdr.GetString(11) : null),
                 IsPrimaryGuardian = !rdr.IsDBNull(12) && rdr.GetBoolean(12),
+                CanViewFinance = !rdr.IsDBNull(13) && rdr.GetBoolean(13),
                 Gender = string.Empty
             });
         }
@@ -603,6 +735,66 @@ public class ParentPortalService : IParentPortalService
             }
         }
 
+        // Load real academic enrollment history across academic years
+        try
+        {
+            await using var hCmd = conn.CreateCommand();
+            hCmd.CommandText = @"
+                SELECT COALESCE(ay.name, '') AS academic_year,
+                       COALESCE(c.name, '') AS class_name,
+                       COALESCE(sch.name, '') AS school_name,
+                       ce.status
+                FROM public.class_enrollments ce
+                JOIN public.classes c ON c.id = ce.class_id
+                LEFT JOIN public.academic_years ay ON ay.id = c.academic_year_id
+                LEFT JOIN public.schools sch ON sch.id = c.school_id
+                WHERE ce.student_id = @studentId
+                ORDER BY ce.enrolled_on DESC NULLS LAST, ay.name DESC;";
+            var phStudent = hCmd.CreateParameter(); phStudent.ParameterName = "studentId"; phStudent.Value = studentId; hCmd.Parameters.Add(phStudent);
+            await using var hRdr = await hCmd.ExecuteReaderAsync(ct);
+            while (await hRdr.ReadAsync(ct))
+            {
+                var st = !hRdr.IsDBNull(3) ? hRdr.GetString(3) : string.Empty;
+                detail.AcademicHistory.Add(new ChildAcademicHistoryDto
+                {
+                    AcademicYear = !hRdr.IsDBNull(0) ? hRdr.GetString(0) : string.Empty,
+                    ClassName = !hRdr.IsDBNull(1) ? hRdr.GetString(1) : string.Empty,
+                    SchoolName = !hRdr.IsDBNull(2) ? hRdr.GetString(2) : detail.SchoolName,
+                    Status = string.Equals(st, "active", StringComparison.OrdinalIgnoreCase) ? "Đang học" : "Hoàn thành",
+                    Gpa = 0,
+                    AcademicRank = string.Empty,
+                    ConductRank = string.Empty
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Không thể tải lịch sử học tập từ class_enrollments cho studentId={StudentId}.", studentId);
+        }
+
+        // Load persisted health profile if saved by parent
+        try
+        {
+            await using var hpCmd = conn.CreateCommand();
+            hpCmd.CommandText = @"
+                SELECT blood_type, health_insurance_code, note
+                FROM public.parent_child_health_profiles
+                WHERE student_id = @studentId
+                LIMIT 1;";
+            var pHp = hpCmd.CreateParameter(); pHp.ParameterName = "studentId"; pHp.Value = studentId; hpCmd.Parameters.Add(pHp);
+            await using var hpRdr = await hpCmd.ExecuteReaderAsync(ct);
+            if (await hpRdr.ReadAsync(ct))
+            {
+                detail.BloodType = !hpRdr.IsDBNull(0) ? hpRdr.GetString(0) : string.Empty;
+                detail.HealthInsuranceNo = !hpRdr.IsDBNull(1) ? hpRdr.GetString(1) : string.Empty;
+                detail.HealthNote = !hpRdr.IsDBNull(2) ? hpRdr.GetString(2) : string.Empty;
+            }
+        }
+        catch
+        {
+            // Table created lazily on first health-profile API access
+        }
+
         return detail;
     }
 
@@ -702,7 +894,7 @@ public class ParentPortalService : IParentPortalService
 
         var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
         var pStudent = cmd.CreateParameter(); pStudent.ParameterName = "studentId"; pStudent.Value = studentId; cmd.Parameters.Add(pStudent);
-        var pSem = cmd.CreateParameter(); pSem.ParameterName = "semOrdinal"; pSem.Value = semOrdinal.HasValue ? semOrdinal.Value : DBNull.Value; cmd.Parameters.Add(pSem);
+        var pSem = cmd.CreateParameter(); pSem.ParameterName = "semOrdinal"; pSem.DbType = DbType.Int32; pSem.Value = semOrdinal.HasValue ? semOrdinal.Value : DBNull.Value; cmd.Parameters.Add(pSem);
 
         var bySubject = new Dictionary<string, (string Code, string Name, string Teacher, List<(string Kind, double Score, double Weight, string Feedback)> Rows)>(StringComparer.OrdinalIgnoreCase);
 
@@ -774,9 +966,86 @@ public class ParentPortalService : IParentPortalService
             });
         }
 
+        if (summary.Subjects.Count == 0)
+        {
+            // Fallback to StudentGradeRecords (shared with Student Portal) when no published TV3 assessments exist yet
+            try
+            {
+                var keys = await PortalFeeLedger.StudentKeys(_dbContext, studentId, ct);
+                var efRows = await _dbContext.StudentGradeRecords.AsNoTracking()
+                    .Where(r => keys.Contains(r.StudentId))
+                    .OrderBy(r => r.OrderIndex)
+                    .ToListAsync(ct);
+
+                if (efRows.Count > 0)
+                {
+                    if (!string.IsNullOrWhiteSpace(normalizedYear))
+                    {
+                        var yearMatched = efRows.Where(r => string.Equals(NormalizeAcademicYear(r.AcademicYear), normalizedYear, StringComparison.OrdinalIgnoreCase)).ToList();
+                        if (yearMatched.Count > 0) efRows = yearMatched;
+                    }
+                    else
+                    {
+                        var latestYear = efRows.Select(r => r.AcademicYear).OrderByDescending(y => y).FirstOrDefault();
+                        if (!string.IsNullOrWhiteSpace(latestYear))
+                            efRows = efRows.Where(r => r.AcademicYear == latestYear).ToList();
+                    }
+
+                    if (semOrdinal.HasValue)
+                    {
+                        var targetSem = semOrdinal.Value == 1 ? "Học kỳ I" : "Học kỳ II";
+                        var semMatched = efRows.Where(r => string.Equals(r.Semester, targetSem, StringComparison.OrdinalIgnoreCase)).ToList();
+                        if (semMatched.Count > 0) efRows = semMatched;
+                    }
+                    else if (string.IsNullOrWhiteSpace(semester))
+                    {
+                        var firstSem = efRows.First().Semester;
+                        efRows = efRows.Where(r => r.Semester == firstSem).ToList();
+                    }
+
+                    static double? ParseScore(string? raw)
+                    {
+                        if (string.IsNullOrWhiteSpace(raw)) return null;
+                        return double.TryParse(raw.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+                    }
+
+                    summary.AcademicYear = efRows[0].AcademicYear;
+                    summary.Semester = efRows[0].Semester;
+
+                    foreach (var r in efRows)
+                    {
+                        var regList = new[] { ParseScore(r.DdgTx1), ParseScore(r.DdgTx2), ParseScore(r.DdgTx3) }.Where(x => x.HasValue).Select(x => x!.Value).ToList();
+                        var gk = ParseScore(r.DdgGk);
+                        var ck = ParseScore(r.DdgCk);
+                        var avg = r.ScoreTb.HasValue ? Math.Round((double)r.ScoreTb.Value, 1) : 0;
+
+                        summary.Subjects.Add(new ChildSubjectGradeDto
+                        {
+                            SubjectCode = r.SubjectCode,
+                            SubjectName = r.SubjectName,
+                            TeacherName = string.Empty,
+                            RegularScore = regList.Count > 0 ? Math.Round(regList.Average(), 1) : null,
+                            MidtermScore = gk,
+                            FinalScore = ck,
+                            AverageScore = avg,
+                            Evaluation = string.IsNullOrWhiteSpace(r.Evaluation) ? (avg >= 8.0 ? "Tốt" : avg >= 6.5 ? "Khá" : "Đạt") : r.Evaluation,
+                            TeacherComment = string.Empty
+                        });
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Không thể đọc điểm fallback từ StudentGradeRecords cho studentId={StudentId}.", studentId);
+            }
+        }
+
         if (summary.Subjects.Count > 0)
         {
-            summary.OverallGpa = Math.Round(summary.Subjects.Average(s => s.AverageScore), 1);
+            var numericSubjects = summary.Subjects.Where(s => s.AverageScore > 0).ToList();
+            summary.OverallGpa = numericSubjects.Count > 0
+                ? Math.Round(numericSubjects.Average(s => s.AverageScore), 1)
+                : 0;
             summary.AcademicRank = summary.OverallGpa >= 8.0 ? "Tốt"
                 : summary.OverallGpa >= 6.5 ? "Khá"
                 : summary.OverallGpa >= 5.0 ? "Đạt"
@@ -944,594 +1213,115 @@ public class ParentPortalService : IParentPortalService
         string? semester = null,
         CancellationToken ct = default)
     {
-        bool isPrimary = studentId != SecondaryChildId;
+        var keys = await PortalFeeLedger.StudentKeys(_dbContext, studentId, ct);
 
-        try
+        var year = string.Equals(academicYear, "Tất cả", StringComparison.OrdinalIgnoreCase) ? null : academicYear;
+        var cleanSemester = (semester ?? string.Empty).Trim();
+        var hasSemesterFilter = !string.IsNullOrWhiteSpace(cleanSemester) &&
+                                !cleanSemester.Equals("Tất cả", StringComparison.OrdinalIgnoreCase) &&
+                                !cleanSemester.Equals("Cả năm", StringComparison.OrdinalIgnoreCase);
+
+        var query = PortalFeeLedger.Fees(_dbContext, year).Where(r => keys.Contains(r.StudentId));
+        if (hasSemesterFilter)
         {
-            await StudentFeeDataSeeder.SeedAsync(_dbContext, studentId, ct);
+            var period = PortalFeeLedger.SemesterLabel(cleanSemester);
+            query = query.Where(r => r.Semester == "Cả năm" || r.Semester == period);
+        }
+        var records = await query.OrderBy(r => r.DueDate).ToListAsync(ct);
 
-            var parentProfile = await GetProfileAsync(userId, ct);
-            var payerName = !string.IsNullOrWhiteSpace(parentProfile?.FullName)
-                ? parentProfile.FullName
-                : "Phụ huynh học sinh";
+        var receipts = await PortalFeeLedger.Receipts(_dbContext)
+            .Where(r => keys.Contains(r.StudentId))
+            .OrderByDescending(r => r.IssuedAt)
+            .ToListAsync(ct);
 
-            var allRecords = await _dbContext.StudentFeeRecords.AsNoTracking()
-                .Where(r => r.StudentId == studentId)
-                .OrderBy(r => r.DueDate)
-                .ToListAsync(ct);
+        if (!string.IsNullOrWhiteSpace(year) || hasSemesterFilter)
+        {
+            var matchingReceiptCodes = records
+                .Where(r => !string.IsNullOrWhiteSpace(r.ReceiptCode))
+                .Select(r => r.ReceiptCode!)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            if (allRecords.Count > 0)
+            var chargeIds = records.Select(r => r.Id).ToArray();
+            var chargeIdStrings = chargeIds.Select(id => id.ToString()).ToArray();
+            var issued = await _dbContext.Database.SqlQuery<Guid>($"""
+                SELECT r.id AS "Value" FROM tv4.receipts r WHERE r.student_id=ANY({keys.ToArray()}) AND (
+                    EXISTS(SELECT 1 FROM public.payment_allocations a WHERE a.payment_id=r.payment_id AND a.charge_id=ANY({chargeIds}))
+                    OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(r.snapshot->'Items','[]'::jsonb)) item
+                              WHERE item->>'chargeId'=ANY({chargeIdStrings})))
+                """).ToListAsync(ct);
+            receipts = receipts.Where(rc => matchingReceiptCodes.Contains(rc.ReceiptCode) || issued.Contains(rc.Id)).ToList();
+        }
+
+        var totalAssigned = records.Sum(r => r.FinalAmount);
+        var totalPaid = records.Sum(r => r.PaidAmount);
+        var outstandingBalance = records.Sum(r => r.RemainingAmount);
+        var nearestUnpaid = records.Where(r => r.Status != "paid").OrderBy(r => r.DueDate).FirstOrDefault();
+
+        var feeItems = records.Select(r => new ChildFeeItemDto
+        {
+            Id = r.Id,
+            FeeName = r.Title,
+            Category = r.Category switch
             {
-                var normalizedYear = NormalizeAcademicYear(academicYear);
-                var cleanSemester = (semester ?? string.Empty).Trim();
+                "insurance" => "Bảo hiểm",
+                "tuition" => "Học phí chính khóa",
+                "activity" => "Hoạt động ngoại khóa",
+                _ => "Dịch vụ học đường"
+            },
+            Amount = r.FinalAmount,
+            PaidAmount = r.PaidAmount,
+            RemainingAmount = r.RemainingAmount,
+            DueDate = PortalFeeLedger.FormatDue(r.DueDate),
+            Status = r.Status,
+            StatusTextVi = r.StatusTextVi,
+            ReceiptNumber = r.ReceiptCode,
+            PaidDate = r.PaidAt?.AddHours(7).ToString("dd/MM/yyyy")
+        }).ToList();
 
-                var hasYearFilter = !string.IsNullOrWhiteSpace(normalizedYear) &&
-                                    !normalizedYear.Equals("Tất cả", StringComparison.OrdinalIgnoreCase);
-                var hasSemesterFilter = !string.IsNullOrWhiteSpace(cleanSemester) &&
-                                        !cleanSemester.Equals("Tất cả", StringComparison.OrdinalIgnoreCase) &&
-                                        !cleanSemester.Equals("Cả năm", StringComparison.OrdinalIgnoreCase);
-
-                var records = allRecords.Where(r =>
-                    (!hasYearFilter || NormalizeAcademicYear(r.AcademicYear).Equals(normalizedYear, StringComparison.OrdinalIgnoreCase)) &&
-                    (!hasSemesterFilter || r.Semester.Trim().Equals(cleanSemester, StringComparison.OrdinalIgnoreCase))
-                ).ToList();
-
-                var receipts = await _dbContext.ElectronicReceipts.AsNoTracking()
-                    .Where(r => r.StudentId == studentId)
-                    .OrderByDescending(r => r.IssuedAt)
-                    .ToListAsync(ct);
-
-                if (hasYearFilter || hasSemesterFilter)
-                {
-                    var matchingReceiptCodes = records
-                        .Where(r => !string.IsNullOrWhiteSpace(r.ReceiptCode))
-                        .Select(r => r.ReceiptCode!)
-                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-                    receipts = receipts
-                        .Where(rc => matchingReceiptCodes.Contains(rc.ReceiptCode))
-                        .ToList();
-                }
-
-                var totalAssigned = records.Sum(r => r.FinalAmount);
-                var totalPaid = records.Where(r => r.Status == "paid" || r.Status == "partially_paid").Sum(r => r.PaidAmount);
-                var outstandingBalance = records.Where(r => r.Status != "paid").Sum(r => r.RemainingAmount);
-                var nearestUnpaid = records.Where(r => r.Status != "paid").OrderBy(r => r.DueDate).FirstOrDefault();
-
-                var feeItems = records.Select(r => new ChildFeeItemDto
-                {
-                    Id = r.Id,
-                    FeeName = r.Title,
-                    Category = r.Category switch
-                    {
-                        "insurance" => "Bảo hiểm",
-                        "tuition" => "Học phí chính khóa",
-                        "activity" => "Hoạt động ngoại khóa",
-                        _ => "Dịch vụ học đường"
-                    },
-                    Amount = r.FinalAmount,
-                    PaidAmount = r.PaidAmount,
-                    DueDate = r.DueDate.ToString("dd/MM/yyyy"),
-                    Status = r.Status,
-                    StatusTextVi = r.StatusTextVi,
-                    ReceiptNumber = r.ReceiptCode,
-                    PaidDate = r.PaidAt?.ToString("dd/MM/yyyy")
-                }).ToList();
-
-                var paymentHistory = records
-                    .Where(r => r.PaidAmount > 0 && r.PaidAt.HasValue)
-                    .OrderByDescending(r => r.PaidAt)
-                    .Select(r => new FeePaymentHistoryItemDto
-                    {
-                        Date = r.PaidAt!.Value.ToString("dd/MM/yyyy"),
-                        Title = $"Thanh toán: {r.Title}",
-                        Amount = r.PaidAmount,
-                        ReceiptNumber = r.ReceiptCode ?? string.Empty
-                    }).ToList();
-
-                var receiptItems = receipts.Select(rc => new FeeReceiptItemDto
-                {
-                    ReceiptNumber = rc.ReceiptCode,
-                    Title = $"Biên lai {rc.ReceiptCode}",
-                    PaidDate = rc.IssuedAt.ToString("dd/MM/yyyy"),
-                    Amount = rc.TotalAmount,
-                    PayerName = payerName,
-                    StudentName = rc.StudentName,
-                    ClassName = rc.ClassName,
-                    DownloadUrl = $"/api/parent/children/{studentId}/fees/receipts/{Uri.EscapeDataString(rc.ReceiptCode)}/print"
-                }).ToList();
-
-                return new ChildFeeSummaryDto
-                {
-                    TotalAssigned = totalAssigned,
-                    TotalPaid = totalPaid,
-                    OutstandingBalance = outstandingBalance,
-                    NearestDueDate = nearestUnpaid?.DueDate.ToString("dd/MM/yyyy") ?? "Không có",
-                    FeeItems = feeItems,
-                    PaymentHistory = paymentHistory,
-                    Receipts = receiptItems
-                };
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Lỗi truy vấn khoản thu thực tế cho phụ huynh (studentId={StudentId}), sử dụng dữ liệu dự phòng.", studentId);
-        }
-
-        if (isPrimary)
-        {
-            var summary = new ChildFeeSummaryDto
+        var paymentHistory = records
+            .Where(r => r.PaidAmount > 0 && r.PaidAt.HasValue)
+            .OrderByDescending(r => r.PaidAt)
+            .Select(r => new FeePaymentHistoryItemDto
             {
-                TotalAssigned = 3250000,
-                TotalPaid = 2900000,
-                OutstandingBalance = 350000,
-                NearestDueDate = "20/11/2026",
-                FeeItems = new List<ChildFeeItemDto>
-                {
-                    new()
-                    {
-                        Id = Guid.Parse("50000000-0000-0000-0000-000000000001"),
-                        FeeName = "Học phí",
-                        Category = "Học phí chính khóa",
-                        Amount = 1200000,
-                        PaidAmount = 1200000,
-                        DueDate = "20/09/2026",
-                        Status = "paid",
-                        StatusTextVi = "Đã thanh toán",
-                        ReceiptNumber = "BL-2026-0915",
-                        PaidDate = "15/09/2026"
-                    },
-                    new()
-                    {
-                        Id = Guid.Parse("50000000-0000-0000-0000-000000000002"),
-                        FeeName = "Bảo hiểm y tế (BHYT)",
-                        Category = "Bảo hiểm bắt buộc",
-                        Amount = 563000,
-                        PaidAmount = 563000,
-                        DueDate = "30/09/2026",
-                        Status = "paid",
-                        StatusTextVi = "Đã thanh toán",
-                        ReceiptNumber = "BL-2026-0916",
-                        PaidDate = "15/09/2026"
-                    },
-                    new()
-                    {
-                        Id = Guid.Parse("50000000-0000-0000-0000-000000000003"),
-                        FeeName = "Bảo hiểm tai nạn",
-                        Category = "Bảo hiểm tự nguyện",
-                        Amount = 100000,
-                        PaidAmount = 100000,
-                        DueDate = "30/09/2026",
-                        Status = "paid",
-                        StatusTextVi = "Đã thanh toán",
-                        ReceiptNumber = "BL-2026-0917",
-                        PaidDate = "15/09/2026"
-                    },
-                    new()
-                    {
-                        Id = Guid.Parse("50000000-0000-0000-0000-000000000004"),
-                        FeeName = "Quỹ hoạt động lớp",
-                        Category = "Quỹ lớp & Phong trào",
-                        Amount = 300000,
-                        PaidAmount = 200000,
-                        DueDate = "20/11/2026",
-                        Status = "partially_paid",
-                        StatusTextVi = "Chưa hoàn tất"
-                    },
-                    new()
-                    {
-                        Id = Guid.Parse("50000000-0000-0000-0000-000000000005"),
-                        FeeName = "Học liệu, tài liệu",
-                        Category = "Tài liệu học tập",
-                        Amount = 250000,
-                        PaidAmount = 100000,
-                        DueDate = "20/11/2026",
-                        Status = "partially_paid",
-                        StatusTextVi = "Chưa hoàn tất"
-                    },
-                    new()
-                    {
-                        Id = Guid.Parse("50000000-0000-0000-0000-000000000006"),
-                        FeeName = "Hoạt động trải nghiệm",
-                        Category = "Hoạt động ngoại khóa",
-                        Amount = 150000,
-                        PaidAmount = 0,
-                        DueDate = "20/11/2026",
-                        Status = "unpaid",
-                        StatusTextVi = "Chưa thanh toán"
-                    }
-                },
-                PaymentHistory = new List<FeePaymentHistoryItemDto>
-                {
-                    new()
-                    {
-                        Date = "10/10/2026",
-                        Title = "Thanh toán: Quỹ hoạt động lớp",
-                        Amount = 100000,
-                        ReceiptNumber = "BL-2026-1010"
-                    },
-                    new()
-                    {
-                        Date = "15/09/2026",
-                        Title = "Thanh toán: Học phí",
-                        Amount = 1200000,
-                        ReceiptNumber = "BL-2026-0915"
-                    },
-                    new()
-                    {
-                        Date = "15/09/2026",
-                        Title = "Thanh toán: BHYT",
-                        Amount = 563000,
-                        ReceiptNumber = "BL-2026-0916"
-                    }
-                },
-                Receipts = new List<FeeReceiptItemDto>
-                {
-                    new()
-                    {
-                        ReceiptNumber = "BL-2026-0915",
-                        Title = "Biên lai thanh toán học phí",
-                        PaidDate = "15/09/2026",
-                        Amount = 1200000,
-                        PayerName = "Trần Thị Lan",
-                        StudentName = "Nguyễn Minh Anh",
-                        ClassName = "11A1",
-                        DownloadUrl = "/receipts/BL-2026-0915.pdf"
-                    },
-                    new()
-                    {
-                        ReceiptNumber = "BL-2026-0916",
-                        Title = "Biên lai Bảo hiểm y tế (BHYT)",
-                        PaidDate = "15/09/2026",
-                        Amount = 563000,
-                        PayerName = "Trần Thị Lan",
-                        StudentName = "Nguyễn Minh Anh",
-                        ClassName = "11A1",
-                        DownloadUrl = "/receipts/BL-2026-0916.pdf"
-                    },
-                    new()
-                    {
-                        ReceiptNumber = "BL-2026-0917",
-                        Title = "Biên lai Bảo hiểm tai nạn",
-                        PaidDate = "15/09/2026",
-                        Amount = 100000,
-                        PayerName = "Trần Thị Lan",
-                        StudentName = "Nguyễn Minh Anh",
-                        ClassName = "11A1",
-                        DownloadUrl = "/receipts/BL-2026-0917.pdf"
-                    }
-                }
-            };
-            return summary;
-        }
-        else
+                Date = r.PaidAt!.Value.AddHours(7).ToString("dd/MM/yyyy"),
+                Title = $"Thanh toán: {r.Title}",
+                Amount = r.PaidAmount,
+                ReceiptNumber = r.ReceiptCode ?? string.Empty
+            }).ToList();
+
+        var receiptItems = receipts.Select(rc => new FeeReceiptItemDto
         {
-            var summary = new ChildFeeSummaryDto
-            {
-                TotalAssigned = 2800000,
-                TotalPaid = 2800000,
-                OutstandingBalance = 0,
-                NearestDueDate = "15/12/2026",
-                FeeItems = new List<ChildFeeItemDto>
-                {
-                    new()
-                    {
-                        Id = Guid.Parse("50000000-0000-0000-0000-000000000007"),
-                        FeeName = "Học phí THCS Học kỳ I",
-                        Category = "Học phí chính khóa",
-                        Amount = 2000000,
-                        PaidAmount = 2000000,
-                        DueDate = "15/10/2025",
-                        Status = "paid",
-                        StatusTextVi = "Đã thanh toán",
-                        ReceiptNumber = "BL-THCS-0912",
-                        PaidDate = "12/10/2025"
-                    },
-                    new()
-                    {
-                        Id = Guid.Parse("50000000-0000-0000-0000-000000000008"),
-                        FeeName = "Bảo hiểm y tế",
-                        Category = "Bảo hiểm",
-                        Amount = 563000,
-                        PaidAmount = 563000,
-                        DueDate = "30/09/2025",
-                        Status = "paid",
-                        StatusTextVi = "Đã thanh toán",
-                        ReceiptNumber = "BL-THCS-1002",
-                        PaidDate = "25/09/2025"
-                    },
-                    new()
-                    {
-                        Id = Guid.Parse("50000000-0000-0000-0000-000000000009"),
-                        FeeName = "Quỹ Đội & Hoạt động Đoàn thể",
-                        Category = "Phong trào",
-                        Amount = 237000,
-                        PaidAmount = 237000,
-                        DueDate = "15/11/2025",
-                        Status = "paid",
-                        StatusTextVi = "Đã thanh toán",
-                        ReceiptNumber = "BL-THCS-1201",
-                        PaidDate = "10/11/2025"
-                    }
-                },
-                PaymentHistory = new List<FeePaymentHistoryItemDto>
-                {
-                    new() { Date = "12/10/2025", Title = "Thanh toán: Học phí THCS", Amount = 2000000, ReceiptNumber = "BL-THCS-0912" }
-                },
-                Receipts = new List<FeeReceiptItemDto>
-                {
-                    new() { ReceiptNumber = "BL-THCS-0912", Title = "Biên lai học phí THCS", PaidDate = "12/10/2025", Amount = 2000000, StudentName = "Nguyễn Hải Đăng", ClassName = "8A2" }
-                }
-            };
-            return summary;
-        }
+            ReceiptNumber = rc.ReceiptCode,
+            Title = $"Biên lai {rc.ReceiptCode}",
+            PaidDate = rc.IssuedAt.AddHours(7).ToString("dd/MM/yyyy"),
+            Amount = rc.TotalAmount,
+            PayerName = string.Empty,
+            StudentName = rc.StudentName,
+            ClassName = rc.ClassName,
+            DownloadUrl = $"/api/parent/children/{studentId}/fees/receipts/{Uri.EscapeDataString(rc.ReceiptCode)}/print"
+        }).ToList();
+
+        return new ChildFeeSummaryDto
+        {
+            TotalAssigned = totalAssigned,
+            TotalPaid = totalPaid,
+            OutstandingBalance = outstandingBalance,
+            NearestDueDate = nearestUnpaid == null ? "Không có" : PortalFeeLedger.FormatDue(nearestUnpaid.DueDate),
+            FeeItems = feeItems,
+            PaymentHistory = paymentHistory,
+            Receipts = receiptItems
+        };
     }
 
-    public async Task<string> GenerateChildReceiptPrintHtmlAsync(
-        Guid userId,
-        Guid studentId,
-        string receiptCode,
+    public async Task<string> GenerateChildReceiptPrintHtmlAsync(Guid userId, Guid studentId, string receiptCode,
         CancellationToken ct = default)
     {
-        var cleanCode = (receiptCode ?? string.Empty).Trim();
-        var viCulture = new System.Globalization.CultureInfo("vi-VN");
-
-        var parentProfile = await GetProfileAsync(userId, ct);
-        var payerName = !string.IsNullOrWhiteSpace(parentProfile?.FullName)
-            ? parentProfile.FullName
-            : "Phụ huynh học sinh";
-
-        SOMS.Domain.Entities.ElectronicReceipt? receipt = null;
-        try
-        {
-            await StudentFeeDataSeeder.SeedAsync(_dbContext, studentId, ct);
-            receipt = await _dbContext.ElectronicReceipts.AsNoTracking()
-                .FirstOrDefaultAsync(r => r.StudentId == studentId && r.ReceiptCode == cleanCode, ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Không thể truy vấn ElectronicReceipts cho studentId={StudentId}, receiptCode={ReceiptCode}", studentId, cleanCode);
-        }
-
-        if (receipt == null)
-        {
-            var children = await GetLinkedChildrenAsync(userId, ct);
-            var child = children.FirstOrDefault(c => c.StudentId == studentId) ?? children.FirstOrDefault();
-            var studentName = child?.FullName ?? (studentId == SecondaryChildId ? "Nguyễn Hải Đăng" : "Nguyễn Minh Anh");
-            var studentCode = child?.StudentCode ?? (studentId == SecondaryChildId ? "HS080112" : "HS110045");
-            var className = child?.ClassName ?? (studentId == SecondaryChildId ? "8A2" : "11A1");
-
-            decimal amount = 850000;
-            string feeTitle = "Khoản nộp học phí và dịch vụ học đường";
-            DateTime issuedAt = DateTime.UtcNow;
-
-            try
-            {
-                var feeRecord = await _dbContext.StudentFeeRecords.AsNoTracking()
-                    .FirstOrDefaultAsync(r => r.StudentId == studentId && r.ReceiptCode == cleanCode, ct);
-                if (feeRecord != null)
-                {
-                    amount = feeRecord.PaidAmount > 0 ? feeRecord.PaidAmount : feeRecord.FinalAmount;
-                    feeTitle = feeRecord.Title;
-                    issuedAt = feeRecord.PaidAt ?? feeRecord.UpdatedAt;
-                }
-            }
-            catch
-            {
-                // Ignore fallback query errors
-            }
-
-            receipt = new SOMS.Domain.Entities.ElectronicReceipt
-            {
-                Id = Guid.NewGuid(),
-                ReceiptCode = cleanCode.Length > 0 ? cleanCode : "BL-2026-0915",
-                FormNumber = "01GTTT0/001",
-                SerialNumber = $"SOMS/{DateTime.UtcNow:yy}E",
-                StudentId = studentId,
-                StudentName = studentName,
-                StudentCode = studentCode,
-                ClassName = className,
-                SchoolName = "TRƯỜNG THPT CHUYÊN “HỌC LẠI”",
-                SchoolTaxCode = "0101234567",
-                FeeItemsJson = System.Text.Json.JsonSerializer.Serialize(new[] { new { title = feeTitle, amount } }),
-                TotalAmount = amount,
-                TotalAmountInWords = $"{amount.ToString("N0", viCulture)} đồng",
-                PaymentMethod = "Chuyển khoản trực tuyến VietQR Napas 24/7",
-                IssuedAt = issuedAt,
-                IsDigitallySigned = true,
-                SignerName = "Phòng Kế toán & Tài chính",
-                VerificationQrUrl = $"https://soms.edu.vn/verify/{cleanCode}"
-            };
-        }
-
-        var itemsHtml = new System.Text.StringBuilder();
-        try
-        {
-            if (!string.IsNullOrWhiteSpace(receipt.FeeItemsJson))
-            {
-                using var doc = System.Text.Json.JsonDocument.Parse(receipt.FeeItemsJson);
-                int index = 1;
-                foreach (var el in doc.RootElement.EnumerateArray())
-                {
-                    var title = el.TryGetProperty("title", out var pTitle) ? pTitle.GetString() : "Khoản thu học đường";
-                    var amt = el.TryGetProperty("amount", out var pAmt) ? pAmt.GetDecimal() : receipt.TotalAmount;
-                    var encodedTitle = System.Net.WebUtility.HtmlEncode(title ?? "Khoản thu học đường");
-                    itemsHtml.Append($@"
-                    <tr>
-                        <td style=""text-align: center;"">{index++}</td>
-                        <td><strong>{encodedTitle}</strong></td>
-                        <td style=""text-align: center;"">Học sinh</td>
-                        <td style=""text-align: right;"">{amt.ToString("N0", viCulture)} đ</td>
-                        <td style=""text-align: right;"">0 đ</td>
-                        <td style=""text-align: right; font-weight: 600;"">{amt.ToString("N0", viCulture)} đ</td>
-                    </tr>");
-                }
-            }
-        }
-        catch
-        {
-            itemsHtml.Append($@"
-            <tr>
-                <td style=""text-align: center;"">1</td>
-                <td><strong>Khoản nộp học phí, bảo hiểm và dịch vụ học đường</strong></td>
-                <td style=""text-align: center;"">Học sinh</td>
-                <td style=""text-align: right;"">{receipt.TotalAmount.ToString("N0", viCulture)} đ</td>
-                <td style=""text-align: right;"">0 đ</td>
-                <td style=""text-align: right; font-weight: 600;"">{receipt.TotalAmount.ToString("N0", viCulture)} đ</td>
-            </tr>");
-        }
-
-        var verificationQr = $"https://api.qrserver.com/v1/create-qr-code/?size=130x130&data={Uri.EscapeDataString(receipt.VerificationQrUrl ?? $"https://soms.edu.vn/verify/{receipt.ReceiptCode}")}";
-        var encPayer = System.Net.WebUtility.HtmlEncode(payerName);
-        var encStudent = System.Net.WebUtility.HtmlEncode(receipt.StudentName);
-        var encStudentCode = System.Net.WebUtility.HtmlEncode(receipt.StudentCode);
-        var encClass = System.Net.WebUtility.HtmlEncode(receipt.ClassName);
-        var encReceiptCode = System.Net.WebUtility.HtmlEncode(receipt.ReceiptCode);
-
-        return $@"<!DOCTYPE html>
-<html lang=""vi"">
-<head>
-    <meta charset=""UTF-8"">
-    <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
-    <title>Biên lai điện tử {encReceiptCode} – {encStudent}</title>
-    <style>
-        * {{ box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }}
-        body {{ background-color: #f1f5f9; color: #1e293b; padding: 24px; font-size: 14px; line-height: 1.5; }}
-        .actions-bar {{ max-width: 800px; margin: 0 auto 16px auto; display: flex; justify-content: space-between; align-items: center; background: white; padding: 12px 20px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }}
-        .btn {{ display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border-radius: 6px; font-weight: 600; cursor: pointer; border: none; font-size: 14px; }}
-        .btn-primary {{ background: #2563eb; color: white; }}
-        .btn-primary:hover {{ background: #1d4ed8; }}
-        .btn-secondary {{ background: #e2e8f0; color: #334155; }}
-        .btn-secondary:hover {{ background: #cbd5e1; }}
-        .receipt-card {{ max-width: 800px; margin: 0 auto; background: white; padding: 40px; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; }}
-        .header-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; border-bottom: 2px solid #2563eb; padding-bottom: 16px; }}
-        .school-info h2 {{ font-size: 16px; color: #1e3a8a; font-weight: 700; text-transform: uppercase; margin-bottom: 4px; }}
-        .school-info p {{ font-size: 13px; color: #475569; margin: 2px 0; }}
-        .legal-header {{ text-align: right; font-size: 12px; color: #334155; }}
-        .national-title {{ font-weight: 700; text-transform: uppercase; font-size: 13px; color: #0f172a; }}
-        .national-sub {{ font-style: italic; font-weight: 600; margin-bottom: 6px; }}
-        .title-section {{ text-align: center; margin: 24px 0 20px 0; }}
-        .receipt-title {{ font-size: 22px; font-weight: 800; color: #1e3a8a; text-transform: uppercase; letter-spacing: 0.5px; }}
-        .receipt-subtitle {{ font-size: 12px; color: #64748b; font-style: italic; margin-top: 4px; }}
-        .receipt-meta {{ margin-top: 8px; font-size: 13px; color: #334155; }}
-        .info-section {{ background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 14px 18px; margin-bottom: 20px; }}
-        .info-grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 24px; font-size: 13.5px; }}
-        .info-item span.label {{ color: #64748b; min-width: 130px; display: inline-block; }}
-        .info-item strong {{ color: #0f172a; }}
-        table.items-table {{ width: 100%; border-collapse: collapse; margin-bottom: 20px; }}
-        table.items-table th, table.items-table td {{ border: 1px solid #cbd5e1; padding: 10px 12px; font-size: 13.5px; }}
-        table.items-table th {{ background: #f1f5f9; color: #1e293b; font-weight: 700; text-align: center; }}
-        .total-section {{ margin-top: 14px; font-size: 14px; }}
-        .total-row {{ display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 15px; }}
-        .total-row strong {{ font-size: 17px; color: #1e3a8a; }}
-        .amount-in-words {{ font-style: italic; color: #334155; margin-top: 4px; padding-top: 6px; border-top: 1px dashed #cbd5e1; }}
-        .signatures-grid {{ display: grid; grid-template-columns: 1fr 1fr; margin-top: 36px; padding-top: 12px; page-break-inside: avoid; }}
-        .sig-block {{ text-align: center; }}
-        .sig-title {{ font-weight: 700; text-transform: uppercase; font-size: 13px; }}
-        .sig-sub {{ font-size: 12px; color: #64748b; font-style: italic; margin-bottom: 20px; }}
-        .digital-stamp {{ display: inline-flex; flex-direction: column; align-items: center; border: 2px solid #dc2626; padding: 8px 14px; border-radius: 8px; color: #dc2626; text-transform: uppercase; font-weight: 800; font-size: 11px; background: rgba(254, 242, 242, 0.6); transform: rotate(-3deg); margin: 10px 0; }}
-        .footer-note {{ margin-top: 40px; padding-top: 16px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #64748b; }}
-        .qr-verify {{ display: flex; align-items: center; gap: 12px; }}
-        .qr-verify img {{ border: 1px solid #cbd5e1; border-radius: 4px; padding: 2px; width: 75px; height: 75px; }}
-        @media print {{
-            body {{ background: white; padding: 0; }}
-            .actions-bar {{ display: none !important; }}
-            .receipt-card {{ box-shadow: none; border: none; padding: 10px; max-width: 100%; }}
-        }}
-    </style>
-</head>
-<body>
-    <div class=""actions-bar"">
-        <div>
-            <span style=""font-weight: 600; color: #1e293b;"">Biên lai điện tử hợp chuẩn: </span>
-            <code style=""background: #e2e8f0; padding: 3px 8px; border-radius: 4px; font-weight: 700;"">{encReceiptCode}</code>
-        </div>
-        <div style=""display: flex; gap: 10px;"">
-            <button class=""btn btn-primary"" onclick=""window.print()"">🖨️ In biên lai / Lưu PDF</button>
-            <button class=""btn btn-secondary"" onclick=""window.close()"">✕ Đóng</button>
-        </div>
-    </div>
-    <div class=""receipt-card"">
-        <div class=""header-grid"">
-            <div class=""school-info"">
-                <h2>{receipt.SchoolName}</h2>
-                <p><strong>Mã số thuế:</strong> {receipt.SchoolTaxCode}</p>
-                <p><strong>Địa chỉ:</strong> 182 Lương Thế Vinh, Q. Thanh Xuân, Hà Nội</p>
-                <p><strong>Hotline tài vụ:</strong> (024) 3854 2345 &bull; support@soms.edu.vn</p>
-            </div>
-            <div class=""legal-header"">
-                <div class=""national-title"">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-                <div class=""national-sub"">Độc lập – Tự do – Hạnh phúc</div>
-                <div style=""margin-top: 8px;""><strong>Mẫu số (Form):</strong> {receipt.FormNumber}</div>
-                <div><strong>Ký hiệu (Serial):</strong> {receipt.SerialNumber}</div>
-                <div><strong>Số biên lai (No.):</strong> <span style=""color: #dc2626; font-weight: 700;"">{encReceiptCode}</span></div>
-            </div>
-        </div>
-        <div class=""title-section"">
-            <h1 class=""receipt-title"">BIÊN LAI ĐIỆN TỬ THU HỌC PHÍ VÀ LỆ PHÍ</h1>
-            <div class=""receipt-subtitle"">(Bản thể hiện điện tử theo Thông tư 78/2021/TT-BTC &amp; Nghị định 123/2020/NĐ-CP)</div>
-            <div class=""receipt-meta"">Ngày phát hành: <strong>{receipt.IssuedAt.ToString("dd/MM/yyyy HH:mm:ss")}</strong></div>
-        </div>
-        <div class=""info-section"">
-            <div class=""info-grid"">
-                <div class=""info-item""><span class=""label"">Người nộp tiền:</span> <strong>{encPayer} (Phụ huynh)</strong></div>
-                <div class=""info-item""><span class=""label"">Họ và tên học sinh:</span> <strong>{encStudent}</strong></div>
-                <div class=""info-item""><span class=""label"">Mã học sinh:</span> <strong>{encStudentCode}</strong></div>
-                <div class=""info-item""><span class=""label"">Lớp học:</span> <strong>{encClass}</strong></div>
-                <div class=""info-item"" style=""grid-column: span 2;""><span class=""label"">Phương thức nộp:</span> <strong>{System.Net.WebUtility.HtmlEncode(receipt.PaymentMethod)}</strong></div>
-            </div>
-        </div>
-        <table class=""items-table"">
-            <thead>
-                <tr>
-                    <th style=""width: 50px;"">STT</th>
-                    <th>Nội dung khoản thu học đường</th>
-                    <th style=""width: 90px;"">Đơn vị</th>
-                    <th style=""width: 120px;"">Mức thu</th>
-                    <th style=""width: 100px;"">Miễn giảm</th>
-                    <th style=""width: 130px;"">Thực nộp</th>
-                </tr>
-            </thead>
-            <tbody>{itemsHtml}</tbody>
-        </table>
-        <div class=""total-section"">
-            <div class=""total-row"">
-                <span>Tổng số tiền thực nộp:</span>
-                <strong>{receipt.TotalAmount.ToString("N0", viCulture)} VNĐ</strong>
-            </div>
-            <div class=""amount-in-words"">Số tiền viết bằng chữ: <strong>{System.Net.WebUtility.HtmlEncode(receipt.TotalAmountInWords)}</strong></div>
-        </div>
-        <div class=""signatures-grid"">
-            <div class=""sig-block"">
-                <div class=""sig-title"">Người nộp tiền</div>
-                <div class=""sig-sub"">(Phụ huynh xác nhận)</div>
-                <div style=""height: 60px;""></div>
-                <div style=""font-weight: 600;"">{encPayer}</div>
-            </div>
-            <div class=""sig-block"">
-                <div class=""sig-title"">Người thu tiền / Đại diện nhà trường</div>
-                <div class=""sig-sub"">(Ký bằng chữ ký số hợp chuẩn)</div>
-                <div class=""digital-stamp"">
-                    <div>ĐÃ KÝ ĐIỆN TỬ BỞI</div>
-                    <div style=""font-size: 10px; color: #991b1b;"">TRƯỜNG THPT CHUYÊN “HỌC LẠI”</div>
-                    <div style=""font-size: 9px; font-weight: normal; margin-top: 2px;"">Ngày ký: {receipt.IssuedAt.ToString("dd/MM/yyyy HH:mm:ss")}</div>
-                </div>
-                <div style=""font-weight: 600; margin-top: 6px;"">{System.Net.WebUtility.HtmlEncode(receipt.SignerName)}</div>
-            </div>
-        </div>
-        <div class=""footer-note"">
-            <div>
-                <div>Biên lai được lưu trữ và có giá trị pháp lý theo Nghị định 123/2020/NĐ-CP.</div>
-                <div>Tra cứu hóa đơn điện tử trường học tại: <strong>https://soms.edu.vn/tra-cuu</strong></div>
-            </div>
-            <div class=""qr-verify"">
-                <div style=""text-align: right; font-size: 11px;"">Quét mã tra cứu<br>gốc từ Tổng cục Thuế</div>
-                <img src=""{verificationQr}"" alt=""QR xác thực"">
-            </div>
-        </div>
-    </div>
-</body>
-</html>";
+        var keys = await PortalFeeLedger.StudentKeys(_dbContext, studentId, ct);
+        var code = receiptCode.Trim();
+        var receipt = await PortalFeeLedger.Receipts(_dbContext)
+            .SingleOrDefaultAsync(r => keys.Contains(r.StudentId) && r.ReceiptCode == code, ct)
+            ?? throw new KeyNotFoundException("Không tìm thấy biên nhận.");
+        return PortalReceiptHtml.Render(receipt);
     }
 
     public async Task<FamilyFeeOverviewDto> GetFamilyFeeOverviewAsync(
@@ -1543,7 +1333,7 @@ public class ParentPortalService : IParentPortalService
         var children = await GetLinkedChildrenAsync(userId, ct);
         var result = new FamilyFeeOverviewDto();
 
-        foreach (var child in children)
+        foreach (var child in children.Where(c => c.CanViewFinance))
         {
             var summary = await GetChildFeesAsync(userId, child.StudentId, academicYear, semester, ct);
             var overdue = summary.FeeItems.Count(f => f.Status == "overdue");
@@ -1577,10 +1367,10 @@ public class ParentPortalService : IParentPortalService
     {
         try
         {
-            await StudentFeeDataSeeder.SeedAsync(_dbContext, studentId, ct);
+            var keys = await PortalFeeLedger.StudentKeys(_dbContext, studentId, ct);
 
             var txns = await _dbContext.PaymentTransactions.AsNoTracking()
-                .Where(t => t.StudentId == studentId)
+                .Where(t => keys.Contains(t.StudentId))
                 .OrderByDescending(t => t.CreatedAt)
                 .Take(30)
                 .ToListAsync(ct);
@@ -1598,6 +1388,7 @@ public class ParentPortalService : IParentPortalService
                 {
                     "completed" => "Thành công",
                     "expired" => "Hết hạn",
+                    "needs_reconciliation" => "Chờ kế toán đối soát",
                     "failed" => "Thất bại",
                     "cancelled" => "Đã hủy",
                     _ => "Chờ đối soát"
@@ -1645,14 +1436,14 @@ public class ParentPortalService : IParentPortalService
 
         try
         {
-            await StudentFeeDataSeeder.SeedAsync(_dbContext, studentId, ct);
-            var records = await _dbContext.StudentFeeRecords.AsNoTracking()
-                .Where(r => r.StudentId == studentId && r.Status != "paid")
+            var keys = await PortalFeeLedger.StudentKeys(_dbContext, studentId, ct);
+            var records = await PortalFeeLedger.Fees(_dbContext)
+                .Where(r => keys.Contains(r.StudentId) && r.Status != "paid")
                 .OrderBy(r => r.DueDate)
                 .ToListAsync(ct);
 
-            var now = DateTime.UtcNow;
-            var overdueRecords = records.Where(r => r.Status == "overdue" || r.DueDate < now).ToList();
+            var now = DateTime.UtcNow.AddHours(7).Date;
+            var overdueRecords = records.Where(r => r.Status == "overdue" || PortalFeeLedger.DueDay(r.DueDate) < now).ToList();
             if (overdueRecords.Count > 0)
             {
                 var overdueSum = overdueRecords.Sum(r => r.RemainingAmount);
@@ -1667,7 +1458,7 @@ public class ParentPortalService : IParentPortalService
             }
 
             var dueSoonRecords = records
-                .Where(r => r.Status != "overdue" && r.DueDate >= now && r.DueDate <= now.AddDays(7))
+                .Where(r => r.Status != "overdue" && PortalFeeLedger.DueDay(r.DueDate) >= now && PortalFeeLedger.DueDay(r.DueDate) <= now.AddDays(7))
                 .ToList();
             if (dueSoonRecords.Count > 0)
             {
@@ -1677,8 +1468,8 @@ public class ParentPortalService : IParentPortalService
                     Id = $"duesoon-{nearest.Id}",
                     Type = "due_soon",
                     Title = $"Sắp đến hạn nộp: {nearest.Title}",
-                    Message = $"Hạn nộp {nearest.DueDate:dd/MM/yyyy} • Còn phải nộp {nearest.RemainingAmount:N0} đ.",
-                    CreatedAtFormatted = nearest.DueDate.ToString("dd/MM/yyyy")
+                    Message = $"Hạn nộp {PortalFeeLedger.FormatDue(nearest.DueDate)} • Còn phải nộp {nearest.RemainingAmount:N0} đ.",
+                    CreatedAtFormatted = PortalFeeLedger.FormatDue(nearest.DueDate)
                 });
             }
 
@@ -2816,24 +2607,12 @@ public class ParentPortalService : IParentPortalService
                 });
             }
 
-            if (dbList.Count > 0)
-            {
-                return dbList;
-            }
+            return dbList;
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to load leave requests from DB for parent, using in-memory store.");
-        }
-
-        lock (_inMemoryLeaveRequests)
-        {
-            var query = _inMemoryLeaveRequests.AsEnumerable();
-            if (studentId.HasValue && studentId.Value != Guid.Empty)
-            {
-                query = query.Where(r => r.StudentId == studentId.Value);
-            }
-            return query.OrderByDescending(r => r.CreatedAt).ToList();
+            _logger.LogWarning(ex, "Failed to load leave requests from DB for parent.");
+            return new List<ParentLeaveRequestDto>();
         }
     }
 
@@ -3797,13 +3576,119 @@ public class ParentPortalService : IParentPortalService
         }
     }
 
+    private async Task<List<TeacherConversationDto>> BuildRealTeacherRosterForChildAsync(Guid studentId, CancellationToken ct)
+    {
+        var roster = new List<TeacherConversationDto>();
+        var seenStaff = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            var conn = _dbContext.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+
+            // 1. Homeroom teacher of student's active class
+            await using (var hrCmd = conn.CreateCommand())
+            {
+                hrCmd.CommandText = @"
+                    SELECT st.id::text AS teacher_id,
+                           st.full_name,
+                           c.name AS class_name,
+                           COALESCE(p.phone, '') AS phone,
+                           COALESCE(u.email, '') AS email,
+                           COALESCE(p.avatar_path, '') AS avatar_url
+                    FROM public.class_enrollments ce
+                    JOIN public.classes c ON c.id = ce.class_id
+                    JOIN public.staff st ON st.id = c.homeroom_staff_id
+                    LEFT JOIN public.profiles p ON p.id = st.user_id
+                    LEFT JOIN auth.users u ON u.id = st.user_id
+                    WHERE ce.student_id = @sId AND ce.status = 'active'
+                    ORDER BY ce.enrolled_on DESC NULLS LAST
+                    LIMIT 1;";
+                var ps = hrCmd.CreateParameter(); ps.ParameterName = "sId"; ps.Value = studentId; hrCmd.Parameters.Add(ps);
+                await using var rdr = await hrCmd.ExecuteReaderAsync(ct);
+                if (await rdr.ReadAsync(ct))
+                {
+                    var tId = rdr.GetString(0);
+                    var tName = rdr.IsDBNull(1) ? "Giáo viên chủ nhiệm" : rdr.GetString(1);
+                    var cName = rdr.IsDBNull(2) ? "" : rdr.GetString(2);
+                    seenStaff.Add(tId);
+                    roster.Add(new TeacherConversationDto
+                    {
+                        TeacherId = tId,
+                        StudentId = studentId,
+                        TeacherName = $"{tName} (GVCN)",
+                        Subject = "Chủ nhiệm",
+                        Role = string.IsNullOrWhiteSpace(cName) ? "Giáo viên chủ nhiệm" : $"Giáo viên chủ nhiệm – Lớp {cName}",
+                        PhoneNumber = rdr.IsDBNull(3) ? string.Empty : rdr.GetString(3),
+                        Email = rdr.IsDBNull(4) ? string.Empty : rdr.GetString(4),
+                        AvatarUrl = rdr.IsDBNull(5) ? string.Empty : rdr.GetString(5),
+                        OfficeRoom = string.IsNullOrWhiteSpace(cName) ? "Văn phòng giáo viên" : $"Phụ trách lớp {cName}",
+                        IsOnline = true
+                    });
+                }
+            }
+
+            // 2. Subject teachers assigned to student's active class
+            await using (var sbCmd = conn.CreateCommand())
+            {
+                sbCmd.CommandText = @"
+                    SELECT DISTINCT ON (st.id, sb.id)
+                           st.id::text AS teacher_id,
+                           st.full_name,
+                           sb.subject_name,
+                           c.name AS class_name,
+                           COALESCE(p.phone, '') AS phone,
+                           COALESCE(u.email, '') AS email,
+                           COALESCE(p.avatar_path, '') AS avatar_url
+                    FROM public.class_enrollments ce
+                    JOIN public.classes c ON c.id = ce.class_id
+                    JOIN public.teaching_assignments ta ON ta.class_id = c.id AND COALESCE(ta.status, 'active') <> 'cancelled'
+                    JOIN public.staff st ON st.id = ta.staff_id
+                    JOIN public.subjects sb ON sb.id = ta.subject_id
+                    LEFT JOIN public.profiles p ON p.id = st.user_id
+                    LEFT JOIN auth.users u ON u.id = st.user_id
+                    WHERE ce.student_id = @sId AND ce.status = 'active'
+                    ORDER BY st.id, sb.id;";
+                var ps = sbCmd.CreateParameter(); ps.ParameterName = "sId"; ps.Value = studentId; sbCmd.Parameters.Add(ps);
+                await using var rdr = await sbCmd.ExecuteReaderAsync(ct);
+                while (await rdr.ReadAsync(ct))
+                {
+                    var tId = rdr.GetString(0);
+                    if (!seenStaff.Add(tId)) continue;
+                    var tName = rdr.IsDBNull(1) ? "Giáo viên bộ môn" : rdr.GetString(1);
+                    var subj = rdr.IsDBNull(2) ? "Bộ môn" : rdr.GetString(2);
+                    var cName = rdr.IsDBNull(3) ? "" : rdr.GetString(3);
+                    roster.Add(new TeacherConversationDto
+                    {
+                        TeacherId = tId,
+                        StudentId = studentId,
+                        TeacherName = $"{tName} ({subj})",
+                        Subject = subj,
+                        Role = string.IsNullOrWhiteSpace(cName) ? $"Giáo viên bộ môn {subj}" : $"Giáo viên bộ môn {subj} – Lớp {cName}",
+                        PhoneNumber = rdr.IsDBNull(4) ? string.Empty : rdr.GetString(4),
+                        Email = rdr.IsDBNull(5) ? string.Empty : rdr.GetString(5),
+                        AvatarUrl = rdr.IsDBNull(6) ? string.Empty : rdr.GetString(6),
+                        OfficeRoom = $"Tổ chuyên môn {subj}",
+                        IsOnline = true
+                    });
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể tải danh sách giáo viên thực tế cho studentId={StudentId}.", studentId);
+        }
+
+        return roster;
+    }
+
     public async Task<List<TeacherConversationDto>> GetTeacherConversationsAsync(
         Guid userId,
         Guid? studentId = null,
         CancellationToken ct = default)
     {
         var targetChildId = studentId.HasValue && studentId.Value != Guid.Empty ? studentId.Value : PrimaryChildId;
-        var roster = BuildTeacherRosterForChild(targetChildId);
+        var roster = await BuildRealTeacherRosterForChildAsync(targetChildId, ct);
 
         try
         {
@@ -3864,7 +3749,7 @@ public class ParentPortalService : IParentPortalService
                   AND (@tId IS NULL OR teacher_id = @tId)
                 ORDER BY created_at ASC;";
             var ps = cmd.CreateParameter(); ps.ParameterName = "sId"; ps.Value = targetChildId; cmd.Parameters.Add(ps);
-            var pt = cmd.CreateParameter(); pt.ParameterName = "tId"; pt.Value = string.IsNullOrWhiteSpace(teacherId) ? DBNull.Value : teacherId.Trim(); cmd.Parameters.Add(pt);
+            var pt = cmd.CreateParameter(); pt.ParameterName = "tId"; pt.DbType = DbType.String; pt.Value = string.IsNullOrWhiteSpace(teacherId) ? DBNull.Value : teacherId.Trim(); cmd.Parameters.Add(pt);
 
             var list = new List<ParentTeacherMessageDto>();
             await using var rdr = await cmd.ExecuteReaderAsync(ct);
@@ -3905,16 +3790,26 @@ public class ParentPortalService : IParentPortalService
         CancellationToken ct = default)
     {
         var targetChildId = request.StudentId != Guid.Empty ? request.StudentId : PrimaryChildId;
-        var roster = BuildTeacherRosterForChild(targetChildId);
-        var targetTeacher = roster.FirstOrDefault(t => t.TeacherId == request.TeacherId) ?? roster[0];
+        var roster = await BuildRealTeacherRosterForChildAsync(targetChildId, ct);
+        var targetTeacher = roster.FirstOrDefault(t => string.Equals(t.TeacherId, request.TeacherId, StringComparison.OrdinalIgnoreCase))
+                            ?? roster.FirstOrDefault();
+        var resolvedTeacherId = !string.IsNullOrWhiteSpace(request.TeacherId) && !string.Equals(request.TeacherId, "t1", StringComparison.OrdinalIgnoreCase)
+            ? request.TeacherId
+            : (targetTeacher?.TeacherId ?? request.TeacherId ?? "gvcn");
+        var resolvedTeacherName = !string.IsNullOrWhiteSpace(request.TeacherName)
+            ? request.TeacherName
+            : (targetTeacher?.TeacherName ?? "Giáo viên chủ nhiệm");
+        var resolvedTeacherRole = !string.IsNullOrWhiteSpace(request.TeacherRole)
+            ? request.TeacherRole
+            : (targetTeacher?.Role ?? "Giáo viên chủ nhiệm");
 
         var msg = new ParentTeacherMessageDto
         {
             Id = Guid.NewGuid(),
             StudentId = targetChildId,
-            TeacherId = targetTeacher.TeacherId,
-            TeacherName = !string.IsNullOrWhiteSpace(request.TeacherName) ? request.TeacherName : targetTeacher.TeacherName,
-            TeacherRole = !string.IsNullOrWhiteSpace(request.TeacherRole) ? request.TeacherRole : targetTeacher.Role,
+            TeacherId = resolvedTeacherId,
+            TeacherName = resolvedTeacherName,
+            TeacherRole = resolvedTeacherRole,
             SenderRole = "parent",
             Message = request.Message.Trim(),
             Timestamp = DateTime.Now.ToString("HH:mm"),
@@ -3964,16 +3859,17 @@ public class ParentPortalService : IParentPortalService
         CancellationToken ct = default)
     {
         var targetChildId = request.StudentId != Guid.Empty ? request.StudentId : PrimaryChildId;
-        var roster = BuildTeacherRosterForChild(targetChildId);
-        var targetTeacher = roster.FirstOrDefault(t => t.TeacherId == request.TeacherId) ?? roster[0];
+        var roster = await BuildRealTeacherRosterForChildAsync(targetChildId, ct);
+        var targetTeacher = roster.FirstOrDefault(t => string.Equals(t.TeacherId, request.TeacherId, StringComparison.OrdinalIgnoreCase))
+                            ?? roster.FirstOrDefault();
 
         var msg = new ParentTeacherMessageDto
         {
             Id = Guid.NewGuid(),
             StudentId = targetChildId,
-            TeacherId = targetTeacher.TeacherId,
-            TeacherName = !string.IsNullOrWhiteSpace(request.TeacherName) ? request.TeacherName : targetTeacher.TeacherName,
-            TeacherRole = !string.IsNullOrWhiteSpace(request.TeacherRole) ? request.TeacherRole : targetTeacher.Role,
+            TeacherId = !string.IsNullOrWhiteSpace(request.TeacherId) ? request.TeacherId : (targetTeacher?.TeacherId ?? "gvcn"),
+            TeacherName = !string.IsNullOrWhiteSpace(request.TeacherName) ? request.TeacherName : (targetTeacher?.TeacherName ?? "Giáo viên chủ nhiệm"),
+            TeacherRole = !string.IsNullOrWhiteSpace(request.TeacherRole) ? request.TeacherRole : (targetTeacher?.Role ?? "Giáo viên chủ nhiệm"),
             SenderRole = "teacher",
             Message = request.Message.Trim(),
             Timestamp = DateTime.Now.ToString("HH:mm"),

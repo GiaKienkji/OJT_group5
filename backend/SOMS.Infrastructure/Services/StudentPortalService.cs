@@ -2564,35 +2564,6 @@ public partial class StudentPortalService : IStudentPortalService
                 .OrderByDescending(d => d.CreatedAt)
                 .ToListAsync(ct);
 
-            if (disputes.Count == 0)
-            {
-                // Seed 1 default completed dispute for rich UI display
-                var sample = new StudentGradeDispute
-                {
-                    StudentId = userId,
-                    StudentName = "Nguyễn Minh Anh",
-                    ClassName = "11A1",
-                    SubjectCode = "VAN",
-                    SubjectName = "Ngữ văn",
-                    AcademicYear = "2025 – 2026",
-                    Semester = "Học kỳ I",
-                    GradeComponent = "Cuối kỳ",
-                    CurrentScore = "8,0",
-                    ExpectedScore = "8,5",
-                    Reason = "Em xin phúc khảo câu 2 phần Làm văn (nghị luận văn học). Em đã phân tích đủ 3 luận điểm chính và phần liên hệ thực tế, cô bộ môn chấm lại và đồng ý bổ sung 0.5 điểm.",
-                    Status = "approved",
-                    StatusTextVi = "Đã cập nhật điểm (+0.5)",
-                    NewScore = "8,5",
-                    ResolutionNote = "GVBM đã chấm lại bài thi và thống nhất điều chỉnh điểm từ 8.0 lên 8.5 do sót ý liên hệ mở rộng.",
-                    CreatedAt = DateTime.UtcNow.AddDays(-12),
-                    ResolvedAt = DateTime.UtcNow.AddDays(-10)
-                };
-
-                await _dbContext.StudentGradeDisputes.AddAsync(sample, ct);
-                await _dbContext.SaveChangesAsync(ct);
-                disputes.Add(sample);
-            }
-
             return disputes.Select(d => new StudentGradeDisputeDto
             {
                 Id = d.Id,
@@ -3324,7 +3295,7 @@ public partial class StudentPortalService : IStudentPortalService
             RoomName = item.RoomCode ?? string.Empty,
             Semester = item.SemesterName,
             AcademicYear = item.AcademicYearName,
-            Status = finished ? "completed" : underway ? "pending" : "upcoming",
+            Status = finished ? "completed" : underway ? "in_progress" : "upcoming",
             StatusTextVi = finished ? "Đã kết thúc" : underway ? "Đang diễn ra" : "Chưa diễn ra"
         };
     }
@@ -3991,149 +3962,56 @@ public partial class StudentPortalService : IStudentPortalService
 
     public async Task<StudentFeeSummaryDto> GetFeesAsync(Guid userId, string? academicYear, string? semester, CancellationToken ct = default)
     {
-        var targetYear = string.IsNullOrWhiteSpace(academicYear) ? "2025 – 2026" : academicYear.Trim();
-        var targetSemester = string.IsNullOrWhiteSpace(semester) ? "Học kỳ I" : semester.Trim();
+        var targetYear = academicYear?.Trim() ?? "";
+        var targetSemester = string.IsNullOrWhiteSpace(semester) ? "Cả năm" : PortalFeeLedger.SemesterLabel(semester);
+        var keys = await PortalFeeLedger.StudentKeys(_dbContext, userId, ct);
+        var query = PortalFeeLedger.Fees(_dbContext, academicYear).Where(r => keys.Contains(r.StudentId));
+        if (targetSemester != "Cả năm")
+            query = query.Where(r => r.Semester == targetSemester || r.Semester == "Cả năm");
+        var records = await query.OrderBy(r => r.DueDate).ToListAsync(ct);
 
-        try
+        var totalPayable = records.Sum(r => r.FinalAmount);
+        var totalPaid = records.Sum(r => r.PaidAmount);
+        var remainingBalance = records.Sum(r => r.RemainingAmount);
+
+        var viCulture = new System.Globalization.CultureInfo("vi-VN");
+
+        var feeItems = records.Select(r => new StudentFeeItemDto
         {
-            // Đảm bảo dữ liệu các khoản thu học đường đã được tạo trong Database
-            await StudentFeeDataSeeder.SeedAsync(_dbContext, userId, ct);
+            Id = r.Id,
+            Title = r.Title,
+            Category = r.Category,
+            AcademicYear = r.AcademicYear,
+            Semester = r.Semester,
+            Amount = r.OriginalAmount,
+            Discount = r.DiscountAmount,
+            DiscountReason = r.DiscountReason,
+            FinalAmount = r.FinalAmount,
+            PaidAmount = r.PaidAmount,
+            RemainingAmount = r.RemainingAmount,
+            AmountFormatted = r.FinalAmount.ToString("N0", viCulture) + "đ",
+            DueDate = r.DueDate,
+            DueDateFormatted = PortalFeeLedger.FormatDue(r.DueDate),
+            Status = r.Status,
+            StatusTextVi = r.StatusTextVi,
+            ReceiptCode = r.ReceiptCode,
+            PaidAt = r.PaidAt,
+            PaidAtFormatted = r.PaidAt?.AddHours(7).ToString("dd/MM/yyyy – HH:mm"),
+            Description = r.Description
+        }).ToList();
 
-            // Truy vấn công nợ học sinh theo Năm học & Học kỳ
-            var query = _dbContext.StudentFeeRecords.AsNoTracking()
-                .Where(r => r.StudentId == userId && r.AcademicYear == targetYear);
-
-            if (!targetSemester.Equals("Cả năm", StringComparison.OrdinalIgnoreCase))
-            {
-                query = query.Where(r => r.Semester == targetSemester);
-            }
-
-            var records = await query.OrderBy(r => r.DueDate).ToListAsync(ct);
-
-            // Tính toán động các chỉ số KPI tài chính
-            var totalPayable = records.Sum(r => r.FinalAmount);
-            var totalPaid = records.Where(r => r.Status == "paid").Sum(r => r.PaidAmount);
-            var remainingBalance = records.Where(r => r.Status == "unpaid").Sum(r => r.RemainingAmount);
-
-            var viCulture = new System.Globalization.CultureInfo("vi-VN");
-
-            var feeItems = records.Select(r => new StudentFeeItemDto
-            {
-                Id = r.Id,
-                Title = r.Title,
-                Category = r.Category,
-                AcademicYear = r.AcademicYear,
-                Semester = r.Semester,
-                Amount = r.OriginalAmount,
-                Discount = r.DiscountAmount,
-                DiscountReason = r.DiscountReason,
-                FinalAmount = r.FinalAmount,
-                PaidAmount = r.PaidAmount,
-                RemainingAmount = r.RemainingAmount,
-                AmountFormatted = r.FinalAmount.ToString("N0", viCulture) + "đ",
-                DueDate = r.DueDate,
-                DueDateFormatted = r.DueDate.ToString("dd/MM/yyyy"),
-                Status = r.Status,
-                StatusTextVi = r.StatusTextVi,
-                ReceiptCode = r.ReceiptCode,
-                PaidAt = r.PaidAt,
-                PaidAtFormatted = r.PaidAt?.ToString("dd/MM/yyyy – HH:mm"),
-                Description = r.Description
-            }).ToList();
-
-            return new StudentFeeSummaryDto
-            {
-                AcademicYear = targetYear,
-                Semester = targetSemester,
-                TotalPayable = totalPayable,
-                TotalPaid = totalPaid,
-                RemainingBalance = remainingBalance,
-                TotalPayableFormatted = totalPayable.ToString("N0", viCulture) + "đ",
-                TotalPaidFormatted = totalPaid.ToString("N0", viCulture) + "đ",
-                RemainingBalanceFormatted = remainingBalance.ToString("N0", viCulture) + "đ",
-                FeeItems = feeItems
-            };
-        }
-        catch (Exception ex)
+        return new StudentFeeSummaryDto
         {
-            _logger.LogError(ex, "Lỗi truy vấn dữ liệu khoản thu từ CSDL cho học sinh {UserId}", userId);
-
-            // Fallback an toàn nếu có sự cố kết nối CSDL Supabase
-            return new StudentFeeSummaryDto
-            {
-                AcademicYear = targetYear,
-                Semester = targetSemester,
-                TotalPayable = 1200000,
-                TotalPaid = 850000,
-                RemainingBalance = 350000,
-                TotalPayableFormatted = "1.200.000đ",
-                TotalPaidFormatted = "850.000đ",
-                RemainingBalanceFormatted = "350.000đ",
-                FeeItems = new List<StudentFeeItemDto>
-                {
-                    new()
-                    {
-                        Id = Guid.Parse("fee00001-0000-0000-0000-000000000001"),
-                        Title = "Bảo hiểm y tế",
-                        Category = "insurance",
-                        AcademicYear = "2025 – 2026",
-                        Semester = "Học kỳ I",
-                        Amount = 850000,
-                        Discount = 0,
-                        FinalAmount = 850000,
-                        PaidAmount = 850000,
-                        RemainingAmount = 0,
-                        AmountFormatted = "850.000đ",
-                        DueDate = new DateTime(2025, 10, 15),
-                        DueDateFormatted = "15/10/2025",
-                        Status = "paid",
-                        StatusTextVi = "Đã thanh toán",
-                        ReceiptCode = "BL-2025-10-8542",
-                        PaidAt = new DateTime(2025, 10, 14, 9, 30, 0),
-                        PaidAtFormatted = "14/10/2025 – 09:30",
-                        Description = "Bảo hiểm y tế học sinh bắt buộc 12 tháng năm học 2025 – 2026 theo quy định của BHXH Việt Nam."
-                    },
-                    new()
-                    {
-                        Id = Guid.Parse("fee00002-0000-0000-0000-000000000002"),
-                        Title = "Khoản dịch vụ theo quy định",
-                        Category = "service",
-                        AcademicYear = "2025 – 2026",
-                        Semester = "Học kỳ I",
-                        Amount = 350000,
-                        Discount = 0,
-                        FinalAmount = 350000,
-                        PaidAmount = 0,
-                        RemainingAmount = 350000,
-                        AmountFormatted = "350.000đ",
-                        DueDate = new DateTime(2025, 11, 20),
-                        DueDateFormatted = "20/11/2025",
-                        Status = "unpaid",
-                        StatusTextVi = "Chưa thanh toán",
-                        Description = "Học phẩm kiểm tra định kỳ, ứng dụng sổ liên lạc điện tử SOMS và vệ sinh môi trường học đường HKI."
-                    },
-                    new()
-                    {
-                        Id = Guid.Parse("fee00003-0000-0000-0000-000000000003"),
-                        Title = "Hoạt động trải nghiệm, hướng nghiệp",
-                        Category = "activity",
-                        AcademicYear = "2025 – 2026",
-                        Semester = "Học kỳ I",
-                        Amount = 200000,
-                        Discount = 0,
-                        FinalAmount = 200000,
-                        PaidAmount = 0,
-                        RemainingAmount = 200000,
-                        AmountFormatted = "200.000đ",
-                        DueDate = new DateTime(2025, 11, 30),
-                        DueDateFormatted = "30/11/2025",
-                        Status = "pending",
-                        StatusTextVi = "Chưa đến hạn",
-                        Description = "Kinh phí tổ chức chương trình trải nghiệm thực tế và tư vấn hướng nghiệp Khối 11 tại Trung tâm Khởi nghiệp."
-                    }
-                }
-            };
-        }
+            AcademicYear = targetYear,
+            Semester = targetSemester,
+            TotalPayable = totalPayable,
+            TotalPaid = totalPaid,
+            RemainingBalance = remainingBalance,
+            TotalPayableFormatted = totalPayable.ToString("N0", viCulture) + "đ",
+            TotalPaidFormatted = totalPaid.ToString("N0", viCulture) + "đ",
+            RemainingBalanceFormatted = remainingBalance.ToString("N0", viCulture) + "đ",
+            FeeItems = feeItems
+        };
     }
 
     public async Task<ElectronicReceiptDto?> GetReceiptDetailAsync(Guid userId, string receiptCode, CancellationToken ct = default)
@@ -4145,8 +4023,9 @@ public partial class StudentPortalService : IStudentPortalService
 
         try
         {
-            var receipt = await _dbContext.ElectronicReceipts.AsNoTracking()
-                .FirstOrDefaultAsync(r => r.ReceiptCode == cleanCode, ct);
+            var keys = await PortalFeeLedger.StudentKeys(_dbContext, userId, ct);
+            var receipt = await PortalFeeLedger.Receipts(_dbContext)
+                .SingleOrDefaultAsync(r => keys.Contains(r.StudentId) && r.ReceiptCode == cleanCode, ct);
 
             if (receipt == null) return null;
 
@@ -4167,7 +4046,7 @@ public partial class StudentPortalService : IStudentPortalService
                 TotalAmountInWords = receipt.TotalAmountInWords,
                 PaymentMethod = receipt.PaymentMethod,
                 IssuedAt = receipt.IssuedAt,
-                IssuedAtFormatted = receipt.IssuedAt.ToString("dd/MM/yyyy – HH:mm"),
+                IssuedAtFormatted = receipt.IssuedAt.AddHours(7).ToString("dd/MM/yyyy – HH:mm"),
                 IsDigitallySigned = receipt.IsDigitallySigned,
                 SignerName = receipt.SignerName ?? _paymentSettings.SignerName,
                 VerificationQrUrl = receipt.VerificationQrUrl,
@@ -4181,39 +4060,34 @@ public partial class StudentPortalService : IStudentPortalService
         }
     }
 
-    public async Task<CreatePaymentResponseDto> CreatePaymentAsync(Guid userId, CreatePaymentRequestDto request, CancellationToken ct = default)
+    public async Task<CreatePaymentResponseDto> CreatePaymentAsync(Guid userId, CreatePaymentRequestDto request,
+        CancellationToken ct = default, Guid? payerId = null)
     {
-        await StudentFeeDataSeeder.SeedAsync(_dbContext, userId, ct);
+        var student = await PortalFeeLedger.FindStudent(_dbContext, userId, ct)
+            ?? throw new KeyNotFoundException("Không tìm thấy hồ sơ học sinh.");
+        var keys = await PortalFeeLedger.StudentKeys(_dbContext, userId, ct);
+        var requested = request.FeeIds?.Distinct().ToArray() ?? [];
+        if (requested.Length == 0) throw new ArgumentException("Vui lòng chọn khoản thu cần thanh toán.");
+        var feeRecords = await PortalFeeLedger.Fees(_dbContext)
+            .Where(r => keys.Contains(r.StudentId) && requested.Contains(r.Id) && r.RemainingAmount > 0)
+            .ToListAsync(ct);
+        if (feeRecords.Count != requested.Length)
+            throw new InvalidOperationException("Một hoặc nhiều khoản được chọn đã thay đổi hoặc không còn công nợ.");
+        var historical = await _dbContext.StudentFeeRecords.CountAsync(r => requested.Contains(r.Id), ct);
+        if (historical > 0 && historical != requested.Length)
+            throw new InvalidOperationException("Vui lòng thanh toán khoản thu lịch sử và khoản thu mới trong hai giao dịch riêng.");
 
-        // Lấy danh sách các khoản nợ cần thanh toán
-        var feeQuery = _dbContext.StudentFeeRecords.Where(r => r.StudentId == userId);
-        if (request.FeeIds != null && request.FeeIds.Count > 0)
-        {
-            feeQuery = feeQuery.Where(r => request.FeeIds.Contains(r.Id));
-        }
-        else
-        {
-            feeQuery = feeQuery.Where(r => r.Status != "paid");
-        }
+        var totalAmount = feeRecords.Sum(r => r.RemainingAmount);
+        if (totalAmount != decimal.Truncate(totalAmount) || totalAmount > 999999999999m)
+            throw new InvalidOperationException("Tổng số tiền VND không hợp lệ.");
+        if (_payOsClient?.IsConfigured != true && (string.IsNullOrWhiteSpace(_paymentSettings.WebhookSecret) ||
+            string.IsNullOrWhiteSpace(_paymentSettings.BankBin) || string.IsNullOrWhiteSpace(_paymentSettings.BankAccount) ||
+            string.IsNullOrWhiteSpace(_paymentSettings.AccountName)))
+            throw new InvalidOperationException("Kênh thanh toán chưa được cấu hình.");
 
-        var feeRecords = await feeQuery.ToListAsync(ct);
-        if (feeRecords.Count == 0)
-        {
-            // Fallback: nếu không tìm thấy record cụ thể, lấy bản ghi chưa thanh toán đầu tiên
-            feeRecords = await _dbContext.StudentFeeRecords
-                .Where(r => r.StudentId == userId && r.Status != "paid")
-                .ToListAsync(ct);
-        }
-
-        decimal totalAmount = feeRecords.Count > 0
-            ? feeRecords.Sum(r => r.RemainingAmount > 0 ? r.RemainingAmount : r.FinalAmount)
-            : 350000;
-
-        if (totalAmount <= 0) totalAmount = 350000;
-
-        // Sinh mã đơn hàng số nguyên 6-8 chữ số độc nhất cho VietQR Napas / PayOS
-        long orderCode = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % 9000000) + 1000000;
-        var txnCode = $"TXN-{DateTime.UtcNow:yyyyMMdd}-{new Random().Next(1000, 9999)}";
+        var orderCode = await _dbContext.Database.SqlQueryRaw<long>(
+            "SELECT nextval('tv4.portal_order_code') AS \"Value\"").SingleAsync(ct);
+        var txnCode = "TXN-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
         var transferContent = $"SOMS{orderCode}";
         var createdAt = DateTime.UtcNow;
         var expiresAt = createdAt.AddMinutes(_paymentSettings.PaymentExpiryMinutes);
@@ -4227,10 +4101,7 @@ public partial class StudentPortalService : IStudentPortalService
         string? checkoutUrl = null;
         string? providerTransactionId = null;
 
-        // Lấy tên học sinh để hiển thị tên chủ tài khoản theo định dạng: Tên học sinh - Tên trường - Mã code tự động
-        var (studentNameForPay, _, _, _) = await GetStudentIdentityForFeeAsync(userId, ct);
-        const string displaySchoolName = "THPT Chuyên “Học Lại”";
-        var displayAccountName = $"{studentNameForPay} - {displaySchoolName} - {transferContent}";
+        var displayAccountName = accountName;
 
         // Chuẩn URL VietQR Napas 24/7 mặc định (fallback)
         var encodedAccountName = Uri.EscapeDataString(displayAccountName);
@@ -4247,27 +4118,25 @@ public partial class StudentPortalService : IStudentPortalService
                 expiresAt,
                 ct);
 
-            if (payOsResult != null)
-            {
-                provider = "payos";
-                providerTransactionId = payOsResult.PaymentLinkId;
-                checkoutUrl = payOsResult.CheckoutUrl;
+            if (payOsResult is null || payOsResult.Amount != totalAmount)
+                throw new InvalidOperationException("Không tạo được liên kết thanh toán PayOS.");
 
-                if (!string.IsNullOrWhiteSpace(payOsResult.Bin)) bankBin = payOsResult.Bin;
-                if (!string.IsNullOrWhiteSpace(payOsResult.AccountNumber)) bankAccount = payOsResult.AccountNumber;
-                if (!string.IsNullOrWhiteSpace(payOsResult.Description)) transferContent = payOsResult.Description;
-                bankName = _payOsClient.ResolveBankName(bankBin, bankName);
+            provider = "payos";
+            providerTransactionId = payOsResult.PaymentLinkId;
+            checkoutUrl = payOsResult.CheckoutUrl;
 
-                displayAccountName = $"{studentNameForPay} - {displaySchoolName} - {transferContent}";
-                var payOsEncodedName = Uri.EscapeDataString(displayAccountName);
-                qrCodeUrl = !string.IsNullOrWhiteSpace(payOsResult.QrCode)
-                    ? $"https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=10&data={Uri.EscapeDataString(payOsResult.QrCode)}"
-                    : $"https://img.vietqr.io/image/{bankBin}-{bankAccount}-qr_only.png?amount={payOsResult.Amount}&addInfo={Uri.EscapeDataString(transferContent)}&accountName={payOsEncodedName}";
-                qrCardUrl = $"https://img.vietqr.io/image/{bankBin}-{bankAccount}-compact2.png?amount={payOsResult.Amount}&addInfo={Uri.EscapeDataString(transferContent)}&accountName={payOsEncodedName}";
-            }
+            if (!string.IsNullOrWhiteSpace(payOsResult.Bin)) bankBin = payOsResult.Bin;
+            if (!string.IsNullOrWhiteSpace(payOsResult.AccountNumber)) bankAccount = payOsResult.AccountNumber;
+            if (!string.IsNullOrWhiteSpace(payOsResult.AccountName)) accountName = displayAccountName = payOsResult.AccountName;
+            if (!string.IsNullOrWhiteSpace(payOsResult.Description)) transferContent = payOsResult.Description;
+            bankName = _payOsClient.ResolveBankName(bankBin, bankName);
+
+            var payOsEncodedName = Uri.EscapeDataString(displayAccountName);
+            qrCodeUrl = !string.IsNullOrWhiteSpace(payOsResult.QrCode)
+                ? $"https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=10&data={Uri.EscapeDataString(payOsResult.QrCode)}"
+                : $"https://img.vietqr.io/image/{bankBin}-{bankAccount}-qr_only.png?amount={payOsResult.Amount}&addInfo={Uri.EscapeDataString(transferContent)}&accountName={payOsEncodedName}";
+            qrCardUrl = $"https://img.vietqr.io/image/{bankBin}-{bankAccount}-compact2.png?amount={payOsResult.Amount}&addInfo={Uri.EscapeDataString(transferContent)}&accountName={payOsEncodedName}";
         }
-
-        accountName = displayAccountName;
 
         var feeRecordIds = feeRecords.Select(f => f.Id).ToList();
 
@@ -4276,11 +4145,12 @@ public partial class StudentPortalService : IStudentPortalService
             Id = Guid.NewGuid(),
             TransactionCode = txnCode,
             OrderCode = orderCode,
-            StudentId = userId,
+            StudentId = student.Id,
+            InitiatedBy = payerId ?? userId,
             StudentFeeRecordId = feeRecordIds.Count == 1 ? feeRecordIds[0] : null,
             FeeRecordIdsJson = JsonSerializer.Serialize(feeRecordIds),
             Amount = totalAmount,
-            PaymentMethod = request.PaymentMethod ?? "vietqr",
+            PaymentMethod = "vietqr",
             Status = "pending",
             Provider = provider,
             ProviderTransactionId = providerTransactionId,
@@ -4320,14 +4190,15 @@ public partial class StudentPortalService : IStudentPortalService
 
     public async Task<PaymentStatusResponseDto?> GetPaymentStatusAsync(Guid userId, Guid transactionId, CancellationToken ct = default)
     {
+        var keys = await PortalFeeLedger.StudentKeys(_dbContext, userId, ct);
         var txn = await _dbContext.PaymentTransactions.AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Id == transactionId && t.StudentId == userId, ct);
+            .FirstOrDefaultAsync(t => t.Id == transactionId && keys.Contains(t.StudentId), ct);
 
         if (txn == null) return null;
 
         // Nếu giao dịch đang chờ và sử dụng PayOS -> chủ động đồng bộ trạng thái thật từ PayOS
         // (giúp tự động gạch nợ ngay cả khi chạy localhost không có webhook public)
-        if (txn.Status == "pending" &&
+        if (txn.Status is ("pending" or "expired" or "cancelled") &&
             string.Equals(txn.Provider, "payos", StringComparison.OrdinalIgnoreCase) &&
             _payOsClient != null &&
             _payOsClient.IsConfigured)
@@ -4340,13 +4211,13 @@ public partial class StudentPortalService : IStudentPortalService
                     await ProcessPaymentWebhookAsync(new PaymentWebhookDto
                     {
                         OrderCode = payOsInfo.OrderCode,
-                        Amount = payOsInfo.AmountPaid > 0 ? payOsInfo.AmountPaid : txn.Amount,
+                        Amount = payOsInfo.AmountPaid,
                         Description = payOsInfo.Description ?? txn.TransferContent,
-                        Reference = payOsInfo.Reference ?? $"PAYOS-{payOsInfo.OrderCode}"
-                    }, ct);
+                        Reference = payOsInfo.Reference
+                    }, ct, "payos");
 
                     txn = await _dbContext.PaymentTransactions.AsNoTracking()
-                        .FirstOrDefaultAsync(t => t.Id == transactionId && t.StudentId == userId, ct) ?? txn;
+                        .FirstOrDefaultAsync(t => t.Id == transactionId && keys.Contains(t.StudentId), ct) ?? txn;
                 }
                 else if (string.Equals(payOsInfo.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(payOsInfo.Status, "EXPIRED", StringComparison.OrdinalIgnoreCase))
@@ -4367,8 +4238,8 @@ public partial class StudentPortalService : IStudentPortalService
         string? receiptCode = null;
         if (txn.Status == "completed")
         {
-            var receipt = await _dbContext.ElectronicReceipts.AsNoTracking()
-                .FirstOrDefaultAsync(r => r.PaymentTransactionId == txn.Id || r.StudentId == userId, ct);
+            var receipt = await PortalFeeLedger.Receipts(_dbContext)
+                .FirstOrDefaultAsync(r => r.PaymentTransactionId == txn.Id && keys.Contains(r.StudentId), ct);
             receiptCode = receipt?.ReceiptCode;
         }
 
@@ -4401,397 +4272,23 @@ public partial class StudentPortalService : IStudentPortalService
         };
     }
 
-    public async Task<bool> ProcessPaymentWebhookAsync(PaymentWebhookDto webhook, CancellationToken ct = default)
-    {
-        // 1. Tìm transaction theo OrderCode hoặc cú pháp SOMS trong Description
-        PaymentTransaction? txn = null;
-        if (webhook.OrderCode > 0)
-        {
-            txn = await _dbContext.PaymentTransactions.FirstOrDefaultAsync(t => t.OrderCode == webhook.OrderCode, ct);
-        }
-
-        if (txn == null && !string.IsNullOrWhiteSpace(webhook.Description))
-        {
-            var match = System.Text.RegularExpressions.Regex.Match(webhook.Description, @"SOMS(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            if (match.Success && long.TryParse(match.Groups[1].Value, out var parsedOrderCode))
-            {
-                txn = await _dbContext.PaymentTransactions.FirstOrDefaultAsync(t => t.OrderCode == parsedOrderCode, ct);
-            }
-        }
-
-        if (txn == null)
-        {
-            _logger.LogWarning("Webhook thanh toán: Không tìm thấy giao dịch với OrderCode {OrderCode} hoặc Description '{Desc}'", webhook.OrderCode, webhook.Description);
-            return false;
-        }
-
-        // Idempotency: nếu đã hoàn thành rồi thì bỏ qua
-        if (txn.Status == "completed")
-        {
-            return true;
-        }
-
-        // Kiểm tra hết hạn phiên thanh toán
-        if (txn.Status == "expired" || txn.CreatedAt.AddMinutes(_paymentSettings.PaymentExpiryMinutes) < DateTime.UtcNow)
-        {
-            txn.Status = "expired";
-            txn.UpdatedAt = DateTime.UtcNow;
-            await _dbContext.SaveChangesAsync(ct);
-            _logger.LogWarning("Webhook thanh toán: Giao dịch {TxnCode} đã hết hạn.", txn.TransactionCode);
-            return false;
-        }
-
-        // Kiểm tra số tiền thực nhận phải khớp hoặc lớn hơn số tiền giao dịch
-        if (webhook.Amount > 0 && webhook.Amount < txn.Amount)
-        {
-            _logger.LogWarning("Webhook thanh toán: Số tiền nhận ({Paid}) nhỏ hơn số tiền yêu cầu ({Expected}) cho giao dịch {TxnCode}.",
-                webhook.Amount, txn.Amount, txn.TransactionCode);
-            return false;
-        }
-
-        // 2. Cập nhật transaction
-        txn.Status = "completed";
-        txn.PaidAt = DateTime.UtcNow;
-        txn.ProviderTransactionId = webhook.Reference ?? $"REF{DateTime.UtcNow:yyyyMMddHHmmss}";
-        txn.UpdatedAt = DateTime.UtcNow;
-
-        // 3. Gạch nợ các khoản thu tương ứng
-        List<Guid> feeIds = new();
-        if (!string.IsNullOrWhiteSpace(txn.FeeRecordIdsJson))
-        {
-            try
-            {
-                feeIds = JsonSerializer.Deserialize<List<Guid>>(txn.FeeRecordIdsJson) ?? new();
-            }
-            catch {}
-        }
-        else if (txn.StudentFeeRecordId.HasValue)
-        {
-            feeIds.Add(txn.StudentFeeRecordId.Value);
-        }
-
-        var feeRecords = feeIds.Count > 0
-            ? await _dbContext.StudentFeeRecords.Where(r => feeIds.Contains(r.Id)).ToListAsync(ct)
-            : await _dbContext.StudentFeeRecords.Where(r => r.StudentId == txn.StudentId && r.Status != "paid").ToListAsync(ct);
-
-        var receiptCode = $"BL-{DateTime.UtcNow:yyyy-MM}-{new Random().Next(1000, 9999)}";
-        var viCulture = new System.Globalization.CultureInfo("vi-VN");
-
-        foreach (var fee in feeRecords)
-        {
-            fee.Status = "paid";
-            fee.StatusTextVi = "Đã thanh toán";
-            fee.PaidAmount = fee.FinalAmount;
-            fee.RemainingAmount = 0;
-            fee.PaidAt = DateTime.UtcNow;
-            fee.PaymentMethod = "vietqr";
-            fee.ReceiptCode = receiptCode;
-            fee.UpdatedAt = DateTime.UtcNow;
-        }
-
-        // 4. Tự động phát hành Biên lai điện tử
-        var (studentName, studentCode, className, schoolName) = await GetStudentIdentityForFeeAsync(txn.StudentId, ct);
-
-        var feeItemsJson = JsonSerializer.Serialize(feeRecords.Select(f => new
-        {
-            title = f.Title,
-            amount = f.FinalAmount
-        }));
-
-        var receipt = new ElectronicReceipt
-        {
-            Id = Guid.NewGuid(),
-            ReceiptCode = receiptCode,
-            FormNumber = "01GTTT0/001",
-            SerialNumber = $"SOMS/{DateTime.UtcNow:yy}E",
-            StudentId = txn.StudentId,
-            StudentName = studentName,
-            StudentCode = studentCode,
-            ClassName = className,
-            SchoolName = schoolName,
-            SchoolTaxCode = _paymentSettings.SchoolTaxCode,
-            FeeItemsJson = feeItemsJson,
-            TotalAmount = txn.Amount,
-            TotalAmountInWords = $"{txn.Amount.ToString("N0", viCulture)} đồng chẵn",
-            PaymentMethod = "Chuyển khoản QR Napas 24/7 (Vietcombank)",
-            PaymentTransactionId = txn.Id,
-            IssuedAt = DateTime.UtcNow,
-            IsDigitallySigned = true,
-            SignerName = _paymentSettings.SignerName,
-            VerificationQrUrl = $"https://soms.edu.vn/verify/{receiptCode}",
-            CreatedAt = DateTime.UtcNow
-        };
-
-        await _dbContext.ElectronicReceipts.AddAsync(receipt, ct);
-        await _dbContext.SaveChangesAsync(ct);
-
-        _logger.LogInformation("Webhook gạch nợ thành công cho giao dịch {TxnCode}, phát hành biên lai {ReceiptCode}", txn.TransactionCode, receiptCode);
-        return true;
-    }
-
     public async Task<string> GenerateReceiptPrintHtmlAsync(Guid userId, string receiptCode, CancellationToken ct = default)
     {
-        await StudentFeeDataSeeder.SeedAsync(_dbContext, userId, ct);
-
-        var cleanCode = (receiptCode ?? string.Empty).Trim();
-        var viCulture = new System.Globalization.CultureInfo("vi-VN");
-
-        var receipt = await _dbContext.ElectronicReceipts.AsNoTracking()
-            .FirstOrDefaultAsync(r => r.ReceiptCode == cleanCode, ct);
-
-        if (receipt == null)
-        {
-            var (studentName, studentCode, className, schoolName) = await GetStudentIdentityForFeeAsync(userId, ct);
-
-            // Fallback sample receipt
-            receipt = new ElectronicReceipt
-            {
-                Id = Guid.NewGuid(),
-                ReceiptCode = cleanCode.Length > 0 ? cleanCode : "BL-2025-10-8542",
-                FormNumber = "01GTTT0/001",
-                SerialNumber = $"SOMS/{DateTime.UtcNow:yy}E",
-                StudentId = userId,
-                StudentName = studentName,
-                StudentCode = studentCode,
-                ClassName = className,
-                SchoolName = schoolName.ToUpperInvariant(),
-                SchoolTaxCode = _paymentSettings.SchoolTaxCode,
-                FeeItemsJson = "[{\"title\":\"Bảo hiểm y tế học sinh bắt buộc\",\"amount\":850000}]",
-                TotalAmount = 850000,
-                TotalAmountInWords = "Tám trăm năm mươi nghìn đồng chẵn",
-                PaymentMethod = "Chuyển khoản trực tuyến VietQR Napas 24/7",
-                IssuedAt = DateTime.UtcNow,
-                IsDigitallySigned = true,
-                SignerName = _paymentSettings.SignerName,
-                VerificationQrUrl = $"https://soms.edu.vn/verify/{cleanCode}"
-            };
-        }
-
-        // Parse items
-        var itemsHtml = new System.Text.StringBuilder();
-        try
-        {
-            if (!string.IsNullOrWhiteSpace(receipt.FeeItemsJson))
-            {
-                using var doc = System.Text.Json.JsonDocument.Parse(receipt.FeeItemsJson);
-                int index = 1;
-                foreach (var el in doc.RootElement.EnumerateArray())
-                {
-                    var title = el.TryGetProperty("title", out var pTitle) ? pTitle.GetString() : "Khoản thu học đường";
-                    var amt = el.TryGetProperty("amount", out var pAmt) ? pAmt.GetDecimal() : receipt.TotalAmount;
-                    itemsHtml.Append($@"
-                    <tr>
-                        <td style=""text-align: center;"">{index++}</td>
-                        <td><strong>{title}</strong></td>
-                        <td style=""text-align: center;"">Học sinh</td>
-                        <td style=""text-align: right;"">{amt.ToString("N0", viCulture)} đ</td>
-                        <td style=""text-align: right;"">0 đ</td>
-                        <td style=""text-align: right; font-weight: 600;"">{amt.ToString("N0", viCulture)} đ</td>
-                    </tr>");
-                }
-            }
-        }
-        catch
-        {
-            itemsHtml.Append($@"
-            <tr>
-                <td style=""text-align: center;"">1</td>
-                <td><strong>Khoản nộp học phí, bảo hiểm và dịch vụ học đường</strong></td>
-                <td style=""text-align: center;"">Học sinh</td>
-                <td style=""text-align: right;"">{receipt.TotalAmount.ToString("N0", viCulture)} đ</td>
-                <td style=""text-align: right;"">0 đ</td>
-                <td style=""text-align: right; font-weight: 600;"">{receipt.TotalAmount.ToString("N0", viCulture)} đ</td>
-            </tr>");
-        }
-
-        var verificationQr = $"https://api.qrserver.com/v1/create-qr-code/?size=130x130&data={Uri.EscapeDataString(receipt.VerificationQrUrl ?? $"https://soms.edu.vn/verify/{receipt.ReceiptCode}")}";
-
-        var html = $@"<!DOCTYPE html>
-<html lang=""vi"">
-<head>
-    <meta charset=""UTF-8"">
-    <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
-    <title>Biên lai điện tử {receipt.ReceiptCode} – {receipt.StudentName}</title>
-    <style>
-        * {{ box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }}
-        body {{ background-color: #f1f5f9; color: #1e293b; padding: 24px; font-size: 14px; line-height: 1.5; }}
-        .actions-bar {{ max-width: 800px; margin: 0 auto 16px auto; display: flex; justify-content: space-between; align-items: center; background: white; padding: 12px 20px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }}
-        .btn {{ display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border-radius: 6px; font-weight: 600; cursor: pointer; border: none; font-size: 14px; transition: all 0.2s; }}
-        .btn-primary {{ background: #2563eb; color: white; }}
-        .btn-primary:hover {{ background: #1d4ed8; }}
-        .btn-secondary {{ background: #e2e8f0; color: #334155; }}
-        .btn-secondary:hover {{ background: #cbd5e1; }}
-        .receipt-card {{ max-width: 800px; margin: 0 auto; background: white; padding: 40px; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; position: relative; }}
-        
-        .header-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; border-bottom: 2px solid #2563eb; padding-bottom: 16px; }}
-        .school-info h2 {{ font-size: 16px; color: #1e3a8a; font-weight: 700; text-transform: uppercase; margin-bottom: 4px; }}
-        .school-info p {{ font-size: 13px; color: #475569; margin: 2px 0; }}
-        .legal-header {{ text-align: right; font-size: 12px; color: #334155; }}
-        .national-title {{ font-weight: 700; text-transform: uppercase; font-size: 13px; color: #0f172a; }}
-        .national-sub {{ font-style: italic; font-weight: 600; margin-bottom: 6px; }}
-        
-        .title-section {{ text-align: center; margin: 24px 0 20px 0; }}
-        .receipt-title {{ font-size: 22px; font-weight: 800; color: #1e3a8a; text-transform: uppercase; letter-spacing: 0.5px; }}
-        .receipt-subtitle {{ font-size: 12px; color: #64748b; font-style: italic; margin-top: 4px; }}
-        .receipt-meta {{ margin-top: 8px; font-size: 13px; color: #334155; }}
-        .receipt-meta span {{ margin: 0 10px; font-weight: 600; }}
-
-        .info-section {{ background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 14px 18px; margin-bottom: 20px; }}
-        .info-grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 24px; font-size: 13.5px; }}
-        .info-item span.label {{ color: #64748b; min-width: 130px; display: inline-block; }}
-        .info-item strong {{ color: #0f172a; }}
-
-        table.items-table {{ width: 100%; border-collapse: collapse; margin-bottom: 20px; }}
-        table.items-table th, table.items-table td {{ border: 1px solid #cbd5e1; padding: 10px 12px; font-size: 13.5px; }}
-        table.items-table th {{ background: #f1f5f9; color: #1e293b; font-weight: 700; text-align: center; }}
-        
-        .total-section {{ margin-top: 14px; font-size: 14px; }}
-        .total-row {{ display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 15px; }}
-        .total-row strong {{ font-size: 17px; color: #1e3a8a; }}
-        .amount-in-words {{ font-style: italic; color: #334155; margin-top: 4px; padding-top: 6px; border-top: 1px dashed #cbd5e1; }}
-
-        .signatures-grid {{ display: grid; grid-template-columns: 1fr 1fr; margin-top: 36px; padding-top: 12px; page-break-inside: avoid; }}
-        .sig-block {{ text-align: center; }}
-        .sig-title {{ font-weight: 700; text-transform: uppercase; font-size: 13px; }}
-        .sig-sub {{ font-size: 12px; color: #64748b; font-style: italic; margin-bottom: 20px; }}
-        
-        .digital-stamp {{ display: inline-flex; flex-direction: column; align-items: center; border: 2px solid #dc2626; padding: 8px 14px; border-radius: 8px; color: #dc2626; text-transform: uppercase; font-weight: 800; font-size: 11px; background: rgba(254, 242, 242, 0.6); position: relative; box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.2); transform: rotate(-3deg); margin: 10px 0; }}
-        .digital-stamp svg {{ width: 22px; height: 22px; fill: #dc2626; margin-bottom: 2px; }}
-
-        .footer-note {{ margin-top: 40px; padding-top: 16px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #64748b; }}
-        .qr-verify {{ display: flex; align-items: center; gap: 12px; }}
-        .qr-verify img {{ border: 1px solid #cbd5e1; border-radius: 4px; padding: 2px; width: 75px; height: 75px; }}
-
-        @media print {{
-            body {{ background: white; padding: 0; }}
-            .actions-bar {{ display: none !important; }}
-            .receipt-card {{ box-shadow: none; border: none; padding: 10px; max-width: 100%; }}
-        }}
-    </style>
-</head>
-<body>
-    <div class=""actions-bar"">
-        <div>
-            <span style=""font-weight: 600; color: #1e293b;"">Biên lai điện tử hợp chuẩn: </span>
-            <code style=""background: #e2e8f0; padding: 3px 8px; border-radius: 4px; font-weight: 700;"">{receipt.ReceiptCode}</code>
-        </div>
-        <div style=""display: flex; gap: 10px;"">
-            <button class=""btn btn-primary"" onclick=""window.print()"">
-                🖨️ In biên lai / Lưu PDF
-            </button>
-            <button class=""btn btn-secondary"" onclick=""window.close()"">
-                ✕ Đóng
-            </button>
-        </div>
-    </div>
-
-    <div class=""receipt-card"">
-        <div class=""header-grid"">
-            <div class=""school-info"">
-                <h2>{receipt.SchoolName}</h2>
-                <p><strong>Mã số thuế:</strong> {receipt.SchoolTaxCode}</p>
-                <p><strong>Địa chỉ:</strong> 182 Lương Thế Vinh, Q. Thanh Xuân, Hà Nội</p>
-                <p><strong>Hotline tài vụ:</strong> (024) 3854 2345 &bull; support@soms.edu.vn</p>
-            </div>
-            <div class=""legal-header"">
-                <div class=""national-title"">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-                <div class=""national-sub"">Độc lập – Tự do – Hạnh phúc</div>
-                <div style=""margin-top: 8px;""><strong>Mẫu số (Form):</strong> {receipt.FormNumber}</div>
-                <div><strong>Ký hiệu (Serial):</strong> {receipt.SerialNumber}</div>
-                <div><strong>Số biên lai (No.):</strong> <span style=""color: #dc2626; font-weight: 700;"">{receipt.ReceiptCode}</span></div>
-            </div>
-        </div>
-
-        <div class=""title-section"">
-            <h1 class=""receipt-title"">BIÊN LAI ĐIỆN TỬ THU HỌC PHÍ VÀ LỆ PHÍ</h1>
-            <div class=""receipt-subtitle"">(Bản thể hiện điện tử theo Thông tư 78/2021/TT-BTC & Nghị định 123/2020/NĐ-CP của Bộ Tài chính)</div>
-            <div class=""receipt-meta"">
-                Ngày phát hành: <span>{receipt.IssuedAt.ToString("dd/MM/yyyy HH:mm:ss")}</span>
-            </div>
-        </div>
-
-        <div class=""info-section"">
-            <div class=""info-grid"">
-                <div class=""info-item""><span class=""label"">Họ và tên học sinh:</span> <strong>{receipt.StudentName}</strong></div>
-                <div class=""info-item""><span class=""label"">Mã định danh học sinh:</span> <strong>{receipt.StudentCode}</strong></div>
-                <div class=""info-item""><span class=""label"">Lớp học:</span> <strong>{receipt.ClassName}</strong></div>
-                <div class=""info-item""><span class=""label"">Năm học:</span> <strong>2025 – 2026 (Học kỳ I)</strong></div>
-                <div class=""info-item"" style=""grid-column: span 2;""><span class=""label"">Phương thức nộp:</span> <strong>{receipt.PaymentMethod}</strong></div>
-            </div>
-        </div>
-
-        <table class=""items-table"">
-            <thead>
-                <tr>
-                    <th style=""width: 50px;"">STT</th>
-                    <th>Nội dung khoản thu học đường</th>
-                    <th style=""width: 90px;"">Đơn vị</th>
-                    <th style=""width: 120px;"">Mức thu</th>
-                    <th style=""width: 100px;"">Miễn giảm</th>
-                    <th style=""width: 130px;"">Thực nộp</th>
-                </tr>
-            </thead>
-            <tbody>
-                {itemsHtml}
-            </tbody>
-        </table>
-
-        <div class=""total-section"">
-            <div class=""total-row"">
-                <span>Tổng số tiền thực nộp:</span>
-                <strong>{receipt.TotalAmount.ToString("N0", viCulture)} VNĐ</strong>
-            </div>
-            <div class=""amount-in-words"">
-                Số tiền viết bằng chữ: <strong>{receipt.TotalAmountInWords}</strong>
-            </div>
-        </div>
-
-        <div class=""signatures-grid"">
-            <div class=""sig-block"">
-                <div class=""sig-title"">Người nộp tiền</div>
-                <div class=""sig-sub"">(Học sinh / Phụ huynh xác nhận)</div>
-                <div style=""height: 60px;""></div>
-                <div style=""font-weight: 600;"">{receipt.StudentName}</div>
-            </div>
-            <div class=""sig-block"">
-                <div class=""sig-title"">Người thu tiền / Đại diện nhà trường</div>
-                <div class=""sig-sub"">(Ký bằng chữ ký số hợp chuẩn)</div>
-                <div class=""digital-stamp"">
-                    <svg viewBox=""0 0 24 24""><path d=""M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z""/></svg>
-                    <div>ĐÃ KÝ ĐIỆN TỬ BỞI</div>
-                    <div style=""font-size: 10px; color: #991b1b;"">TRƯỜNG THPT CHUYÊN “HỌC LẠI”</div>
-                    <div style=""font-size: 9px; font-weight: normal; margin-top: 2px;"">Ngày ký: {receipt.IssuedAt.ToString("dd/MM/yyyy HH:mm:ss")}</div>
-                </div>
-                <div style=""font-weight: 600; margin-top: 6px;"">{receipt.SignerName}</div>
-            </div>
-        </div>
-
-        <div class=""footer-note"">
-            <div>
-                <div>Biên lai được lưu trữ và có giá trị pháp lý theo Nghị định 123/2020/NĐ-CP.</div>
-                <div>Tra cứu hóa đơn điện tử trường học tại: <strong>https://soms.edu.vn/tra-cuu</strong></div>
-            </div>
-            <div class=""qr-verify"">
-                <div style=""text-align: right; font-size: 11px;"">
-                    Quét mã tra cứu<br>gốc từ Tổng cục Thuế
-                </div>
-                <img src=""{verificationQr}"" alt=""QR xác thực"">
-            </div>
-        </div>
-    </div>
-</body>
-</html>";
-
-        return html;
+        var keys = await PortalFeeLedger.StudentKeys(_dbContext, userId, ct);
+        var cleanCode = receiptCode.Trim();
+        var receipt = await PortalFeeLedger.Receipts(_dbContext)
+            .SingleOrDefaultAsync(r => keys.Contains(r.StudentId) && r.ReceiptCode == cleanCode, ct)
+            ?? throw new KeyNotFoundException("Không tìm thấy biên nhận.");
+        return PortalReceiptHtml.Render(receipt);
     }
 
     public async Task<List<StudentFeeExemptionRequestDto>> GetFeeExemptionsAsync(Guid userId, CancellationToken ct = default)
     {
-        await StudentFeeDataSeeder.SeedAsync(_dbContext, userId, ct);
+        var keys = await PortalFeeLedger.StudentKeys(_dbContext, userId, ct);
 
         var viCulture = new System.Globalization.CultureInfo("vi-VN");
         var requests = await _dbContext.StudentFeeExemptionRequests.AsNoTracking()
-            .Where(r => r.StudentId == userId)
+            .Where(r => keys.Contains(r.StudentId))
             .OrderByDescending(r => r.CreatedAt)
             .ToListAsync(ct);
 
@@ -4815,7 +4312,7 @@ public partial class StudentPortalService : IStudentPortalService
             StatusTextVi = r.StatusTextVi,
             ReviewedBy = r.ReviewedBy,
             ReviewedAt = r.ReviewedAt,
-            ReviewedAtFormatted = r.ReviewedAt?.ToString("dd/MM/yyyy – HH:mm"),
+            ReviewedAtFormatted = r.ReviewedAt?.AddHours(7).ToString("dd/MM/yyyy – HH:mm"),
             ReviewNotes = r.ReviewNotes,
             ApprovedDiscountAmount = r.ApprovedDiscountAmount,
             ApprovedDiscountAmountFormatted = r.ApprovedDiscountAmount.ToString("N0", viCulture) + "đ",
@@ -4850,11 +4347,20 @@ public partial class StudentPortalService : IStudentPortalService
 
     public async Task<StudentFeeExemptionRequestDto> CreateFeeExemptionAsync(Guid userId, CreateFeeExemptionRequestInput input, CancellationToken ct = default)
     {
-        await StudentFeeDataSeeder.SeedAsync(_dbContext, userId, ct);
+        var student = await PortalFeeLedger.FindStudent(_dbContext, userId, ct)
+            ?? throw new KeyNotFoundException("Không tìm thấy hồ sơ học sinh.");
+        var identity = await PortalFeeLedger.StudentIdentity(_dbContext, student.Id, ct);
+        if (string.IsNullOrWhiteSpace(input.AcademicYear) || PortalFeeLedger.YearKey(input.AcademicYear).Length != 8 ||
+            input.CategoryCode is not ("HOC_PHI" or "DICH_VU" or "ALL") || string.IsNullOrWhiteSpace(input.Reason) ||
+            (input.PolicyType == "gia_han"
+                ? input.DiscountPercentage != 0 || input.CategoryCode != "HOC_PHI"
+                : input.DiscountPercentage is <= 0 or > 100))
+            throw new ArgumentException("Phạm vi hoặc tỷ lệ miễn giảm không hợp lệ.");
+        var semesterLabel = PortalFeeLedger.SemesterLabel(input.Semester);
 
-        var (studentName, studentCode, className, _) = await GetStudentIdentityForFeeAsync(userId, ct);
+        var (studentName, studentCode, className) = (identity.Name, identity.Code, identity.ClassName);
 
-        var policyName = input.PolicyTypeName;
+        var policyName = input.PolicyType == "gia_han" ? "Xin gia hạn đóng học phí (thêm 15 ngày)" : input.PolicyTypeName;
         if (string.IsNullOrWhiteSpace(policyName))
         {
             policyName = input.PolicyType switch
@@ -4869,19 +4375,19 @@ public partial class StudentPortalService : IStudentPortalService
         var entity = new StudentFeeExemptionRequest
         {
             Id = Guid.NewGuid(),
-            StudentId = userId,
+            StudentId = student.Id,
             StudentName = studentName,
             StudentCode = studentCode,
             ClassName = className,
-            AcademicYear = string.IsNullOrWhiteSpace(input.AcademicYear) ? "2025 – 2026" : input.AcademicYear,
-            Semester = string.IsNullOrWhiteSpace(input.Semester) ? "Học kỳ I" : input.Semester,
-            CategoryCode = string.IsNullOrWhiteSpace(input.CategoryCode) ? "HOC_PHI" : input.CategoryCode,
+            AcademicYear = input.AcademicYear.Trim(),
+            Semester = semesterLabel,
+            CategoryCode = input.CategoryCode,
             PolicyType = input.PolicyType ?? "mien_100",
             PolicyTypeName = policyName,
-            DiscountPercentage = input.DiscountPercentage > 0 ? input.DiscountPercentage : (input.PolicyType == "giam_70" ? 70 : (input.PolicyType == "giam_50" ? 50 : 100)),
-            Reason = input.Reason ?? string.Empty,
-            AttachmentFileName = input.AttachmentFileName ?? "Minh_chung_chinh_sach_ND81.pdf",
-            AttachmentUrl = input.AttachmentUrl ?? "https://soms.edu.vn/storage/exemptions/minh_chung_nd81.pdf",
+            DiscountPercentage = input.DiscountPercentage,
+            Reason = input.Reason.Trim(),
+            AttachmentFileName = input.AttachmentFileName,
+            AttachmentUrl = input.AttachmentUrl,
             Status = "pending",
             StatusTextVi = "Chờ phòng Kế toán duyệt",
             ApprovedDiscountAmount = 0,
@@ -4916,69 +4422,6 @@ public partial class StudentPortalService : IStudentPortalService
             CreatedAt = entity.CreatedAt,
             CreatedAtFormatted = entity.CreatedAt.ToString("dd/MM/yyyy – HH:mm")
         };
-    }
-
-    public async Task<bool> ReviewFeeExemptionAsync(Guid requestId, ReviewFeeExemptionRequestInput input, CancellationToken ct = default)
-    {
-        var request = await _dbContext.StudentFeeExemptionRequests.FirstOrDefaultAsync(r => r.Id == requestId, ct);
-        if (request == null) return false;
-
-        request.UpdatedAt = DateTime.UtcNow;
-        request.ReviewedAt = DateTime.UtcNow;
-        request.ReviewedBy = string.IsNullOrWhiteSpace(input.ReviewerName) ? _paymentSettings.SignerName : input.ReviewerName;
-
-        if (input.Approve)
-        {
-            request.Status = "approved";
-            request.StatusTextVi = $"Đã phê duyệt miễn giảm {request.DiscountPercentage}%";
-            request.ReviewNotes = !string.IsNullOrWhiteSpace(input.ReviewNotes)
-                ? input.ReviewNotes
-                : "Hồ sơ và căn cứ minh chứng hợp lệ theo Nghị định 81/2021/NĐ-CP.";
-
-            // Tự động cập nhật giảm trừ học phí cho học sinh
-            var discountRatio = request.DiscountPercentage / 100m;
-            decimal totalDeducted = 0;
-
-            var fees = await _dbContext.StudentFeeRecords
-                .Where(f => f.StudentId == request.StudentId && (f.AcademicYear == request.AcademicYear || string.IsNullOrEmpty(request.AcademicYear)))
-                .ToListAsync(ct);
-
-            foreach (var fee in fees)
-            {
-                // Áp dụng cho các khoản chưa thanh toán hoặc khoản học phí
-                if (fee.Status != "paid")
-                {
-                    decimal discount = Math.Round(fee.OriginalAmount * discountRatio, 0);
-                    fee.DiscountAmount = discount;
-                    fee.DiscountReason = $"Miễn giảm chính sách {request.PolicyTypeName} (NĐ 81/2021)";
-                    fee.FinalAmount = Math.Max(0, fee.OriginalAmount - discount);
-                    fee.RemainingAmount = Math.Max(0, fee.FinalAmount - fee.PaidAmount);
-
-                    if (fee.RemainingAmount == 0)
-                    {
-                        fee.Status = "paid";
-                        fee.StatusTextVi = "Đã miễn giảm 100%";
-                        fee.PaidAt = DateTime.UtcNow;
-                    }
-
-                    fee.UpdatedAt = DateTime.UtcNow;
-                    totalDeducted += discount;
-                }
-            }
-
-            request.ApprovedDiscountAmount = input.CustomDiscountAmount ?? (totalDeducted > 0 ? totalDeducted : 1500000);
-        }
-        else
-        {
-            request.Status = "rejected";
-            request.StatusTextVi = "Hồ sơ bị từ chối / Chưa đủ điều kiện";
-            request.ReviewNotes = !string.IsNullOrWhiteSpace(input.ReviewNotes)
-                ? input.ReviewNotes
-                : "Hồ sơ và giấy tờ minh chứng chưa đáp ứng điều kiện theo Nghị định 81/2021/NĐ-CP.";
-        }
-
-        await _dbContext.SaveChangesAsync(ct);
-        return true;
     }
 
     private static bool _examPostponementsTableEnsured = false;
@@ -5347,17 +4790,6 @@ public partial class StudentPortalService : IStudentPortalService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Không thể đọc đơn cấp giấy tờ từ DB.");
-        }
-
-        lock (_syncLock)
-        {
-            foreach (var item in _mockDocumentRequests)
-            {
-                if (!merged.ContainsKey(item.Id))
-                {
-                    merged[item.Id] = item;
-                }
-            }
         }
 
         return merged.Values.OrderByDescending(r => r.CreatedAt).ToList();
@@ -6633,55 +6065,32 @@ public partial class StudentPortalService : IStudentPortalService
 
     public async Task<List<StudentExamPostponementDto>> GetExamPostponementsAsync(Guid userId, CancellationToken ct = default)
     {
-        try
-        {
-            await EnsureExamPostponementsTableAsync(ct);
-            var dbList = await _dbContext.StudentExamPostponements
-                .Where(p => p.StudentId == userId)
-                .OrderByDescending(p => p.CreatedAt)
-                .ToListAsync(ct);
+        await EnsureExamPostponementsTableAsync(ct);
+        var dbList = await _dbContext.StudentExamPostponements
+            .Where(p => p.StudentId == userId)
+            .OrderByDescending(p => p.CreatedAt)
+            .ToListAsync(ct);
 
-            if (dbList.Count > 0)
-            {
-                return dbList.Select(MapPostponementDto).ToList();
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Lỗi khi truy vấn đơn hoãn thi từ DB, trả về dữ liệu mẫu.");
-        }
-
-        return new List<StudentExamPostponementDto>
-        {
-            new()
-            {
-                Id = Guid.Parse("33333333-3333-3333-3333-333333333331"),
-                StudentId = userId,
-                StudentName = "Nguyễn Minh Anh",
-                ClassName = "11A1",
-                ExamTitle = "Kiểm tra cuối kỳ I",
-                SubjectCode = "TIN11",
-                SubjectName = "Tin học",
-                OriginalExamDate = "Thứ Sáu, 21/11/2025",
-                ReasonCategory = "medical",
-                Reason = "Em bị sốt xuất huyết nhập viện điều trị nội trú tại Bệnh viện Bạch Mai, xin phép Hội đồng cho em thi bù đợt 2.",
-                ParentPhone = "0988 123 456",
-                AttachmentFileName = "Giay_nhap_vien_Bach_Mai.pdf",
-                AttachmentUrl = "https://example.com/medical_cert.pdf",
-                Status = "approved",
-                StatusTextVi = "Đã duyệt thi bù đợt 2",
-                MakeupExamDate = "Thứ Bảy, 29/11/2025 (08:00)",
-                MakeupRoomName = "B102 (Phòng thi phụ)",
-                ReviewerNote = "Đã nhận giấy viện hợp lệ. Học sinh có mặt tại phòng B102 lúc 07:45 ngày 29/11 mang theo bút và thẻ HS.",
-                CreatedAt = DateTime.UtcNow.AddDays(-2),
-                ReviewedAt = DateTime.UtcNow.AddDays(-1)
-            }
-        };
+        return dbList.Select(MapPostponementDto).ToList();
     }
 
     public async Task<StudentExamPostponementDto> CreateExamPostponementAsync(Guid userId, CreateExamPostponementInput input, CancellationToken ct = default)
     {
         await EnsureExamPostponementsTableAsync(ct);
+
+        var normalizedCode = (input.SubjectCode ?? string.Empty).Trim();
+        var normalizedName = (input.SubjectName ?? string.Empty).Trim();
+        var hasDuplicate = await _dbContext.StudentExamPostponements.AnyAsync(
+            p => p.StudentId == userId
+                 && (p.Status == "pending" || p.Status == "approved")
+                 && ((normalizedCode != "" && p.SubjectCode.ToLower() == normalizedCode.ToLower())
+                     || (normalizedName != "" && p.SubjectName.ToLower() == normalizedName.ToLower())),
+            ct);
+        if (hasDuplicate)
+        {
+            throw new InvalidOperationException($"Bạn đã có đơn xin hoãn thi đang chờ duyệt hoặc đã được duyệt cho môn {normalizedName}.");
+        }
+
         var (studentName, _, className, _) = await GetStudentIdentityForFeeAsync(userId, ct);
 
         var item = new StudentExamPostponement
@@ -6690,13 +6099,13 @@ public partial class StudentPortalService : IStudentPortalService
             StudentId = userId,
             StudentName = studentName,
             ClassName = className,
-            ExamTitle = string.IsNullOrWhiteSpace(input.ExamTitle) ? "Kiểm tra cuối kỳ I" : input.ExamTitle,
-            SubjectCode = input.SubjectCode,
-            SubjectName = input.SubjectName,
-            OriginalExamDate = input.OriginalExamDate,
+            ExamTitle = string.IsNullOrWhiteSpace(input.ExamTitle) ? "Kiểm tra cuối kỳ I" : input.ExamTitle.Trim(),
+            SubjectCode = normalizedCode,
+            SubjectName = normalizedName,
+            OriginalExamDate = input.OriginalExamDate?.Trim() ?? string.Empty,
             ReasonCategory = input.ReasonCategory,
-            Reason = input.Reason,
-            ParentPhone = input.ParentPhone,
+            Reason = input.Reason.Trim(),
+            ParentPhone = input.ParentPhone?.Trim(),
             AttachmentUrl = input.AttachmentUrl,
             AttachmentFileName = input.AttachmentFileName,
             Status = "pending",
@@ -6704,37 +6113,23 @@ public partial class StudentPortalService : IStudentPortalService
             CreatedAt = DateTime.UtcNow
         };
 
-        try
-        {
-            await _dbContext.StudentExamPostponements.AddAsync(item, ct);
-            await _dbContext.SaveChangesAsync(ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Lỗi khi lưu đơn hoãn thi vào DB, trả về bản ghi trực tiếp.");
-        }
+        await _dbContext.StudentExamPostponements.AddAsync(item, ct);
+        await _dbContext.SaveChangesAsync(ct);
 
         return MapPostponementDto(item);
     }
 
     public async Task<bool> CancelExamPostponementAsync(Guid userId, Guid postponementId, CancellationToken ct = default)
     {
-        try
-        {
-            var item = await _dbContext.StudentExamPostponements
-                .FirstOrDefaultAsync(p => p.Id == postponementId && p.StudentId == userId, ct);
+        await EnsureExamPostponementsTableAsync(ct);
+        var item = await _dbContext.StudentExamPostponements
+            .FirstOrDefaultAsync(p => p.Id == postponementId && p.StudentId == userId, ct);
 
-            if (item != null && item.Status == "pending")
-            {
-                _dbContext.StudentExamPostponements.Remove(item);
-                await _dbContext.SaveChangesAsync(ct);
-                return true;
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Lỗi khi hủy đơn hoãn thi trong DB.");
-        }
+        if (item == null || item.Status != "pending")
+            return false;
+
+        _dbContext.StudentExamPostponements.Remove(item);
+        await _dbContext.SaveChangesAsync(ct);
         return true;
     }
 

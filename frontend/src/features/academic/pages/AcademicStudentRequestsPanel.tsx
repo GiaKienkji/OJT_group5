@@ -125,6 +125,13 @@ export function AcademicStudentRequestsPanel() {
   }, [loadInbox]);
 
   const handleReviewExam = async (item: ExamPostponementItem, approve: boolean) => {
+    const makeupDate = makeupDateDrafts[item.id]?.trim() || '';
+    const makeupRoom = makeupRoomDrafts[item.id]?.trim() || '';
+    if (approve && (!makeupDate || !makeupRoom)) {
+      setError('Vui lòng nhập đầy đủ Ngày giờ thi bù và Phòng thi bù trước khi duyệt đơn hoãn thi.');
+      return;
+    }
+
     setBusyId(item.id);
     setMessage('');
     setError('');
@@ -134,8 +141,8 @@ export function AcademicStudentRequestsPanel() {
         headers: authHeaders(),
         body: JSON.stringify({
           approve,
-          makeupExamDate: approve ? (makeupDateDrafts[item.id]?.trim() || '28/12/2026 (08:00)') : null,
-          makeupRoomName: approve ? (makeupRoomDrafts[item.id]?.trim() || 'Phòng thi dự phòng A201') : null,
+          makeupExamDate: approve ? makeupDate : null,
+          makeupRoomName: approve ? makeupRoom : null,
           reviewerNote: noteDrafts[item.id]?.trim() || undefined,
         }),
       });

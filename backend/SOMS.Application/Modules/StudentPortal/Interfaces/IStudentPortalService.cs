@@ -1,3 +1,4 @@
+using Tv4Identity = SOMS.Application.Common.Models.Tv4Identity;
 using SOMS.Application.Modules.StudentPortal.DTOs;
 
 namespace SOMS.Application.Modules.StudentPortal.Interfaces;
@@ -26,12 +27,12 @@ public interface IStudentPortalService
     Task<StudentFeeSummaryDto> GetFeesAsync(Guid userId, string? academicYear, string? semester, CancellationToken ct = default);
     Task<ElectronicReceiptDto?> GetReceiptDetailAsync(Guid userId, string receiptCode, CancellationToken ct = default);
     Task<string> GenerateReceiptPrintHtmlAsync(Guid userId, string receiptCode, CancellationToken ct = default);
-    Task<CreatePaymentResponseDto> CreatePaymentAsync(Guid userId, CreatePaymentRequestDto request, CancellationToken ct = default);
+    Task<CreatePaymentResponseDto> CreatePaymentAsync(Guid userId, CreatePaymentRequestDto request, CancellationToken ct = default, Guid? payerId = null);
     Task<PaymentStatusResponseDto?> GetPaymentStatusAsync(Guid userId, Guid transactionId, CancellationToken ct = default);
-    Task<bool> ProcessPaymentWebhookAsync(PaymentWebhookDto webhook, CancellationToken ct = default);
+    Task<bool> ProcessPaymentWebhookAsync(PaymentWebhookDto webhook, CancellationToken ct = default, string provider = "vietqr");
     Task<List<StudentFeeExemptionRequestDto>> GetFeeExemptionsAsync(Guid userId, CancellationToken ct = default);
     Task<StudentFeeExemptionRequestDto> CreateFeeExemptionAsync(Guid userId, CreateFeeExemptionRequestInput input, CancellationToken ct = default);
-    Task<bool> ReviewFeeExemptionAsync(Guid requestId, ReviewFeeExemptionRequestInput input, CancellationToken ct = default);
+    Task<bool> ReviewFeeExemptionAsync(Guid requestId, ReviewFeeExemptionRequestInput input, Tv4Identity reviewer, CancellationToken ct = default);
     Task<List<SupportRequestDto>> GetSupportRequestsAsync(Guid userId, CancellationToken ct = default);
     Task<SupportRequestDto?> GetSupportRequestDetailAsync(Guid userId, Guid requestId, CancellationToken ct = default);
     Task<SupportRequestDto> CreateSupportRequestAsync(Guid userId, CreateSupportRequestDto request, CancellationToken ct = default);

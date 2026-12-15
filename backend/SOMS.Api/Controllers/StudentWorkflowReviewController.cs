@@ -359,6 +359,11 @@ public sealed class StudentWorkflowReviewController(
         [FromBody] ReviewExamPostponementInput input,
         CancellationToken ct)
     {
+        if (input.Approve && (string.IsNullOrWhiteSpace(input.MakeupExamDate) || string.IsNullOrWhiteSpace(input.MakeupRoomName)))
+        {
+            return BadRequest(new { error = "Vui lòng nhập đầy đủ Ngày giờ thi bù và Phòng thi bù trước khi phê duyệt." });
+        }
+
         var conn = db.Database.GetDbConnection();
         if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
@@ -371,6 +376,11 @@ public sealed class StudentWorkflowReviewController(
 
         Guid? studentId = null;
         string subjectName = "môn thi";
+        string subjectCode = "";
+        string studentName = "";
+        string className = "11A1";
+        string originalExamDate = "";
+        string examTitle = "";
         try
         {
             await using var cmd = conn.CreateCommand();
@@ -383,7 +393,7 @@ public sealed class StudentWorkflowReviewController(
                     reviewer_note = @note,
                     reviewed_at = now()
                 WHERE id = @id
-                RETURNING student_id, subject_name;";
+                RETURNING student_id, subject_name, subject_code, student_name, class_name, original_exam_date, exam_title;";
             var pStatus = cmd.CreateParameter(); pStatus.ParameterName = "status"; pStatus.Value = status; cmd.Parameters.Add(pStatus);
             var pText = cmd.CreateParameter(); pText.ParameterName = "statusText"; pText.Value = statusText; cmd.Parameters.Add(pText);
             var pDate = cmd.CreateParameter(); pDate.ParameterName = "makeupDate"; pDate.Value = input.Approve && !string.IsNullOrWhiteSpace(input.MakeupExamDate) ? input.MakeupExamDate.Trim() : DBNull.Value; cmd.Parameters.Add(pDate);
@@ -397,11 +407,63 @@ public sealed class StudentWorkflowReviewController(
 
             studentId = rdr.GetGuid(0);
             if (!rdr.IsDBNull(1)) subjectName = rdr.GetString(1);
+            if (!rdr.IsDBNull(2)) subjectCode = rdr.GetString(2);
+            if (!rdr.IsDBNull(3)) studentName = rdr.GetString(3);
+            if (!rdr.IsDBNull(4)) className = rdr.GetString(4);
+            if (!rdr.IsDBNull(5)) originalExamDate = rdr.GetString(5);
+            if (!rdr.IsDBNull(6)) examTitle = rdr.GetString(6);
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Lỗi duyệt đơn xin hoãn thi {Id}", id);
             return StatusCode(500, new { error = "Không thể cập nhật đơn xin hoãn thi." });
+        }
+
+        // Sync approved postponement to exam_attendance_records as absent_excused
+        if (input.Approve && studentId.HasValue)
+        {
+            try
+            {
+                await ExamAttendanceController.EnsureTableAsync(db, ct);
+                var examKey = !string.IsNullOrWhiteSpace(subjectCode)
+                    ? $"{subjectCode.ToUpperInvariant()}|{className}"
+                    : $"{subjectName}|{className}";
+                var makeupInfo = string.IsNullOrWhiteSpace(input.MakeupExamDate)
+                    ? "Đã duyệt hoãn thi"
+                    : $"Đã duyệt hoãn thi – Thi bù: {input.MakeupExamDate.Trim()}" +
+                      (string.IsNullOrWhiteSpace(input.MakeupRoomName) ? "" : $" (Phòng {input.MakeupRoomName.Trim()})");
+
+                await using var syncCmd = conn.CreateCommand();
+                syncCmd.CommandText = @"
+                    INSERT INTO public.exam_attendance_records
+                        (id, exam_key, exam_title, subject_code, subject_name, class_name, exam_date,
+                         student_user_id, student_code, student_name, attendance_status, note, recorded_by_name, recorded_at)
+                    VALUES
+                        (@id, @ek, @etitle, @scode, @sname, @cls, @edate,
+                         @uid, '', @stName, 'absent_excused', @note, @recBy, now())
+                    ON CONFLICT (exam_key, student_user_id) DO UPDATE SET
+                        attendance_status = 'absent_excused',
+                        note = EXCLUDED.note,
+                        recorded_by_name = EXCLUDED.recorded_by_name,
+                        recorded_at = now();";
+                void AddP(string n, object? v) { var p = syncCmd.CreateParameter(); p.ParameterName = n; p.Value = v ?? DBNull.Value; syncCmd.Parameters.Add(p); }
+                AddP("id", Guid.NewGuid());
+                AddP("ek", examKey);
+                AddP("etitle", string.IsNullOrWhiteSpace(examTitle) ? $"Kiểm tra {subjectName}" : examTitle);
+                AddP("scode", subjectCode);
+                AddP("sname", subjectName);
+                AddP("cls", className);
+                AddP("edate", originalExamDate);
+                AddP("uid", studentId.Value);
+                AddP("stName", studentName);
+                AddP("note", makeupInfo);
+                AddP("recBy", reviewer);
+                await syncCmd.ExecuteNonQueryAsync(ct);
+            }
+            catch (Exception ex)
+            {
+                logger.LogDebug(ex, "Không đồng bộ được điểm danh hoãn thi cho đơn {Id}", id);
+            }
         }
 
         if (studentId.HasValue)

@@ -979,27 +979,27 @@ const FALLBACK_TIMETABLE_CHANGES: TimetableChangeNotification[] = [
     title: 'Giáo viên dạy thay môn Hóa học',
     type: 'substitute',
     badgeText: 'Dạy thay',
-    description: 'Thứ Tư (09/12) – Tiết 2: Môn Hóa học',
+    description: 'Thứ Tư (16/12) – Tiết 2: Môn Hóa học',
     detail: 'Giáo viên dạy thay: Thầy Phan Văn Hùng (Cô Nguyễn Thanh Tâm đi công tác bồi dưỡng chuyên môn).',
-    effectiveDate: '09/12/2026'
+    effectiveDate: '16/12/2026'
   },
   {
     id: 'change-2',
     title: 'Chuyển phòng học thực hành Hóa',
     type: 'room_change',
     badgeText: 'Đổi phòng',
-    description: 'Thứ Năm (10/12) – Tiết 4: Môn Hóa học',
+    description: 'Thứ Năm (17/12) – Tiết 4: Môn Hóa học',
     detail: 'Chuyển từ Phòng học 302 - Nhà A sang Phòng thực hành Hóa học B101 để học sinh thực hành.',
-    effectiveDate: '10/12/2026'
+    effectiveDate: '17/12/2026'
   },
   {
     id: 'change-3',
     title: 'Lịch dạy bù môn Hóa học',
     type: 'substitute',
     badgeText: 'Dạy bù',
-    description: 'Chiều Thứ Sáu (11/12) – 13:30 tại Phòng B204',
+    description: 'Chiều Thứ Sáu (18/12) – 13:30 tại Phòng B204',
     detail: 'Dạy bù bài học bị hoãn tuần trước do bảo trì điện toàn khu.',
-    effectiveDate: '11/12/2026'
+    effectiveDate: '18/12/2026'
   }
 ];
 

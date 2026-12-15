@@ -47,11 +47,11 @@ export const AccountantFeesDashboard: React.FC = () => {
   const [newPlan, setNewPlan] = useState({
     feeCategoryId: '',
     title: '',
-    academicYear: '2025 – 2026',
+    academicYear: '',
     semester: 'Học kỳ I',
-    gradeLevel: 'Khối 11',
+    gradeLevel: '',
     standardAmount: 500000,
-    dueDate: '2026-12-15',
+    dueDate: '',
     description: ''
   });
 
@@ -117,7 +117,6 @@ export const AccountantFeesDashboard: React.FC = () => {
     try {
       const res = await accountantApi.reviewExemption(id, {
         approve,
-        reviewerName: 'Phòng Kế toán – Trường THPT Chuyên “Học Lại”',
         reviewNotes: notes
       });
       showToast(res.message);
@@ -244,14 +243,14 @@ export const AccountantFeesDashboard: React.FC = () => {
                 <span>Gửi nhắc nợ tự động</span>
               </button>
 
-              <a
-                href={accountantApi.getExportCsvUrl({ status: statusFilter, search: searchTerm })}
-                download
+              <button
+                type="button"
+                onClick={() => void accountantApi.exportCsv({ status: statusFilter, search: searchTerm }).catch(() => showToast("Không xuất được báo cáo."))}
                 className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Xuất báo cáo Excel (CSV)</span>
-              </a>
+              </button>
             </div>
           </div>
 
@@ -383,7 +382,7 @@ export const AccountantFeesDashboard: React.FC = () => {
               <tbody className="divide-y divide-slate-100">
                 {(overview?.records ?? []).map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-3 font-semibold text-slate-900">{r.studentName}</td>
+                    <td className="py-3 px-3 font-semibold text-slate-900">{r.studentName}<div className="text-slate-500">{r.studentCode}</div></td>
                     <td className="py-3 px-3">
                       <div className="font-bold text-slate-800 flex items-center gap-1.5">
                         <span>{r.title}</span>
@@ -401,7 +400,7 @@ export const AccountantFeesDashboard: React.FC = () => {
                       <div className="text-[11px] text-slate-400">Hạn: {r.dueDateFormatted}</div>
                     </td>
                     <td className="py-3 px-3 text-slate-600">{r.semester} ({r.academicYear})</td>
-                    <td className="py-3 px-3 text-right font-bold text-slate-900">{formatVND(r.finalAmount)}</td>
+                    <td className="py-3 px-3 text-right font-bold text-slate-900">{formatVND(r.finalAmount)}{r.paidAmount > 0 && r.remainingAmount > 0 && <div>Còn {formatVND(r.remainingAmount)}</div>}</td>
                     <td className="py-3 px-3 text-right text-emerald-700 font-semibold">
                       {r.discountAmount > 0 ? `-${formatVND(r.discountAmount)}` : '0đ'}
                     </td>
@@ -430,7 +429,7 @@ export const AccountantFeesDashboard: React.FC = () => {
                           Thu tiền mặt
                         </button>
                       ) : (
-                        <span className="text-[11px] text-slate-400">Đã đối soát</span>
+                        <span className="text-[11px] text-slate-400">Đã hoàn tất</span>
                       )}
                     </td>
                   </tr>
@@ -468,7 +467,7 @@ export const AccountantFeesDashboard: React.FC = () => {
                       <div className="font-bold text-slate-900 flex items-center gap-2">
                         <span>{req.studentName} ({req.studentCode} - {req.className})</span>
                         <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold text-[10px]">
-                          Giảm {req.discountPercentage}%
+                          {req.policyType === 'gia_han' ? 'Gia hạn 15 ngày' : `Giảm ${req.discountPercentage}%`}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-500 mt-0.5">
@@ -484,7 +483,7 @@ export const AccountantFeesDashboard: React.FC = () => {
                             className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" />
-                            <span>Phê duyệt &amp; Cấn trừ</span>
+                            <span>{req.policyType === 'gia_han' ? 'Duyệt gia hạn 15 ngày' : 'Phê duyệt & Cấn trừ'}</span>
                           </button>
                           <button
                             onClick={() => handleReviewExemption(req.id, false)}
@@ -550,7 +549,7 @@ export const AccountantFeesDashboard: React.FC = () => {
 
           {showNewPlanForm && (
             <form onSubmit={handleCreatePlan} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Danh mục khoản thu</label>
                   <select
@@ -591,7 +590,7 @@ export const AccountantFeesDashboard: React.FC = () => {
                   <label className="block font-bold text-slate-700 mb-1">Năm học</label>
                   <input
                     type="text"
-                    value={newPlan.academicYear}
+                    required placeholder="VD: 2026 – 2027" value={newPlan.academicYear}
                     onChange={(e) => setNewPlan(prev => ({ ...prev, academicYear: e.target.value }))}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
                   />
@@ -605,13 +604,27 @@ export const AccountantFeesDashboard: React.FC = () => {
                   >
                     <option value="Học kỳ I">Học kỳ I</option>
                     <option value="Học kỳ II">Học kỳ II</option>
+                    <option value="Cả năm">Cả năm</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1" htmlFor="portal-fee-grade">Phạm vi</label>
+                  <select
+                    id="portal-fee-grade"
+                    required value={newPlan.gradeLevel}
+                    onChange={(e) => setNewPlan(prev => ({ ...prev, gradeLevel: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                  >
+                    <option value="" disabled>Chọn phạm vi</option>
+                    <option>Toàn trường</option>
+                    {Array.from({ length: 12 }, (_, i) => `Khối ${i + 1}`).map(grade => <option key={grade}>{grade}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Hạn nộp</label>
                   <input
                     type="date"
-                    value={newPlan.dueDate}
+                    required value={newPlan.dueDate}
                     onChange={(e) => setNewPlan(prev => ({ ...prev, dueDate: e.target.value }))}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
                   />

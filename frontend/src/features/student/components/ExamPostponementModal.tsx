@@ -8,6 +8,7 @@ interface ExamPostponementModalProps {
   onClose: () => void;
   exams: ExamItem[];
   selectedExam?: ExamItem | null;
+  existingPostponements?: StudentExamPostponement[];
   onSuccess: (newPostponement: StudentExamPostponement) => void;
 }
 
@@ -16,12 +17,13 @@ export const ExamPostponementModal: React.FC<ExamPostponementModalProps> = ({
   onClose,
   exams,
   selectedExam,
+  existingPostponements = [],
   onSuccess
 }) => {
   const [subjectCode, setSubjectCode] = useState<string>(selectedExam?.subjectCode || exams[0]?.subjectCode || 'TOAN11');
   const [reasonCategory, setReasonCategory] = useState<'medical' | 'family' | 'accident' | 'other'>('medical');
   const [reason, setReason] = useState<string>('');
-  const [parentPhone, setParentPhone] = useState<string>('0988 123 456');
+  const [parentPhone, setParentPhone] = useState<string>('');
   const [attachmentFileName, setAttachmentFileName] = useState<string>('');
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -38,6 +40,21 @@ export const ExamPostponementModal: React.FC<ExamPostponementModalProps> = ({
 
   const currentExamObj = exams.find(e => e.subjectCode === subjectCode) || exams[0];
 
+  const getActivePostponementForExam = (exam?: ExamItem) => {
+    if (!exam) return undefined;
+    return existingPostponements.find(
+      p =>
+        (p.status === 'pending' || p.status === 'approved') &&
+        ((p.subjectCode && exam.subjectCode && p.subjectCode.toLowerCase() === exam.subjectCode.toLowerCase()) ||
+          p.subjectName.trim().toLowerCase() === exam.subjectName.trim().toLowerCase())
+    );
+  };
+
+  const activePostponement = getActivePostponementForExam(currentExamObj);
+  const isAlreadyPastExam = Boolean(
+    currentExamObj?.endsAt && Number.isFinite(new Date(currentExamObj.endsAt).getTime()) && Date.now() >= new Date(currentExamObj.endsAt).getTime()
+  );
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       setAttachmentFile(e.target.files[0]);
@@ -47,6 +64,10 @@ export const ExamPostponementModal: React.FC<ExamPostponementModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (activePostponement) {
+      setErrorMsg(`Bạn đã có đơn xin hoãn thi (${activePostponement.status === 'approved' ? 'đã duyệt' : 'đang chờ duyệt'}) cho môn ${currentExamObj?.subjectName}.`);
+      return;
+    }
     if (!reason.trim()) {
       setErrorMsg('Vui lòng nhập rõ lý do xin hoãn thi hoặc đăng ký thi bù.');
       return;
@@ -139,15 +160,32 @@ export const ExamPostponementModal: React.FC<ExamPostponementModalProps> = ({
             </label>
             <select
               value={subjectCode}
-              onChange={(e) => setSubjectCode(e.target.value)}
+              onChange={(e) => {
+                setSubjectCode(e.target.value);
+                setErrorMsg('');
+              }}
               className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500/20 text-slate-800 dark:text-slate-200 font-semibold"
             >
-              {exams.map(e => (
-                <option key={e.id} value={e.subjectCode}>
-                  {e.subjectName} ({e.examType}) – Ngày thi: {e.examDateFormatted}
-                </option>
-              ))}
+              {exams.map(e => {
+                const existing = getActivePostponementForExam(e);
+                return (
+                  <option key={e.id} value={e.subjectCode} disabled={Boolean(existing)}>
+                    {e.subjectName} ({e.examType}) – Ngày thi: {e.examDateFormatted}
+                    {existing ? (existing.status === 'approved' ? ' [Đã duyệt thi bù]' : ' [Đang chờ duyệt]') : ''}
+                  </option>
+                );
+              })}
             </select>
+            {activePostponement && (
+              <p className="mt-1.5 text-[11px] font-semibold text-amber-700">
+                Môn {currentExamObj?.subjectName} đã có đơn xin hoãn thi. Vui lòng chọn môn khác.
+              </p>
+            )}
+            {!activePostponement && isAlreadyPastExam && (
+              <p className="mt-1.5 text-[11px] font-semibold text-amber-700">
+                Lưu ý: Ca thi này đã qua giờ kết thúc — đơn xin thi bù bổ sung cần đính kèm minh chứng lý do đột xuất (giấy viện / xác nhận y tế).
+              </p>
+            )}
           </div>
 
           {/* Exam Details Card */}

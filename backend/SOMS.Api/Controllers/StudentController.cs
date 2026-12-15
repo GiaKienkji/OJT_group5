@@ -510,8 +510,15 @@ public class StudentController : ControllerBase
             return BadRequest(new { message = "Vui lòng chọn môn thi và nhập rõ lý do xin hoãn thi." });
         }
 
-        var created = await _studentPortalService.CreateExamPostponementAsync(userId, input, cancellationToken);
-        return StatusCode(StatusCodes.Status201Created, created);
+        try
+        {
+            var created = await _studentPortalService.CreateExamPostponementAsync(userId, input, cancellationToken);
+            return StatusCode(StatusCodes.Status201Created, created);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     /// <summary>
@@ -751,16 +758,19 @@ public class StudentController : ControllerBase
     /// Xuất bản in biên lai điện tử chuẩn Thông tư 78/2021/TT-BTC & Nghị định 123/2020/NĐ-CP (hỗ trợ in trực tiếp / lưu PDF).
     /// </summary>
     [HttpGet("fees/receipts/{receiptCode}/print")]
-    [AllowAnonymous]
+    [Authorize(Roles = "student,system_admin")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> PrintReceipt(
         string receiptCode,
         CancellationToken cancellationToken)
     {
-        TryGetUserId(out var userId);
-
-        var html = await _studentPortalService.GenerateReceiptPrintHtmlAsync(userId, receiptCode, cancellationToken);
-        return Content(html, "text/html; charset=utf-8");
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        try
+        {
+            var html = await _studentPortalService.GenerateReceiptPrintHtmlAsync(userId, receiptCode, cancellationToken);
+            return Content(html, "text/html; charset=utf-8");
+        }
+        catch (KeyNotFoundException) { return NotFound(); }
     }
 
     /// <summary>
@@ -850,8 +860,13 @@ public class StudentController : ControllerBase
             return BadRequest(new { message = "Dữ liệu hồ sơ miễn giảm không hợp lệ." });
         }
 
-        var result = await _studentPortalService.CreateFeeExemptionAsync(userId, input, cancellationToken);
-        return Ok(result);
+        try
+        {
+            var result = await _studentPortalService.CreateFeeExemptionAsync(userId, input, cancellationToken);
+            return Ok(result);
+        }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
     }
 
     /// <summary>
@@ -859,6 +874,8 @@ public class StudentController : ControllerBase
     /// </summary>
     [HttpPost("fees/exemptions/{id:guid}/review")]
     [Authorize(Roles = "accountant,school_management,system_admin")]
+    [SOMS.Api.Authorization.RequirePermission(SOMS.Application.Common.Security.PermissionCodes.WorkflowApprove,
+        SOMS.Application.Common.Security.PermissionCodes.FinanceManage)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ReviewFeeExemption(
@@ -866,13 +883,22 @@ public class StudentController : ControllerBase
         [FromBody] ReviewFeeExemptionRequestInput input,
         CancellationToken cancellationToken)
     {
-        var ok = await _studentPortalService.ReviewFeeExemptionAsync(id, input, cancellationToken);
-        if (!ok)
+        try
         {
-            return NotFound(new { message = "Không tìm thấy hồ sơ miễn giảm cần duyệt." });
+            var store = HttpContext.RequestServices.GetRequiredService<SOMS.Infrastructure.Services.Tv4Store>();
+            await store.Run(false, async s =>
+            {
+                await s.RequireAnyPermission([SOMS.Application.Common.Security.PermissionCodes.WorkflowApprove,
+                    SOMS.Application.Common.Security.PermissionCodes.FinanceManage]);
+                return true;
+            }, cancellationToken);
+            var reviewer = HttpContext.RequestServices.GetRequiredService<SOMS.Application.Common.Models.ITv4Identity>().Current;
+            var ok = await _studentPortalService.ReviewFeeExemptionAsync(id, input, reviewer, cancellationToken);
+            return ok ? Ok(new { success = true }) : NotFound(new { message = "Không tìm thấy hồ sơ miễn giảm cần duyệt." });
         }
-
-        return Ok(new { success = true, message = input.Approve ? "Đã phê duyệt miễn giảm và cập nhật công nợ học phí." : "Đã cập nhật trạng thái từ chối hồ sơ." });
+        catch (SOMS.Application.Common.Models.Tv4ForbiddenException) { return Forbid(); }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return Conflict(new { message = ex.Message }); }
     }
 
     /// <summary>
@@ -891,8 +917,14 @@ public class StudentController : ControllerBase
             return BadRequest(new { message = "Dữ liệu yêu cầu thanh toán không hợp lệ." });
         }
 
-        var response = await _studentPortalService.CreatePaymentAsync(userId, request, cancellationToken);
-        return Ok(response);
+        try
+        {
+            var response = await _studentPortalService.CreatePaymentAsync(userId, request, cancellationToken);
+            return Ok(response);
+        }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return Conflict(new { message = ex.Message }); }
     }
 
     /// <summary>
@@ -926,31 +958,8 @@ public class StudentController : ControllerBase
         [FromBody] PaymentWebhookDto webhook,
         CancellationToken cancellationToken)
     {
-        var paymentSettings = HttpContext.RequestServices
-            .GetService<Microsoft.Extensions.Options.IOptions<SOMS.Application.Common.Models.PaymentSettings>>()?.Value;
-
-        if (paymentSettings != null && !string.IsNullOrWhiteSpace(paymentSettings.WebhookSecret))
-        {
-            var signatureHeader = Request.Headers["X-Webhook-Signature"].FirstOrDefault();
-            if (string.IsNullOrWhiteSpace(signatureHeader))
-            {
-                return Unauthorized(new { success = false, message = "Thiếu chữ ký xác thực X-Webhook-Signature." });
-            }
-
-            var payloadToSign = $"{webhook.OrderCode}|{Convert.ToInt64(webhook.Amount)}|{webhook.Reference ?? string.Empty}";
-            using var hmac = new System.Security.Cryptography.HMACSHA256(System.Text.Encoding.UTF8.GetBytes(paymentSettings.WebhookSecret));
-            var expectedBytes = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(payloadToSign));
-            var expectedHex = Convert.ToHexString(expectedBytes).ToLowerInvariant();
-            var providedHex = signatureHeader.Trim().ToLowerInvariant();
-
-            if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
-                    System.Text.Encoding.UTF8.GetBytes(expectedHex),
-                    System.Text.Encoding.UTF8.GetBytes(providedHex)))
-            {
-                _logger.LogWarning("Webhook thanh toán từ chối: Chữ ký X-Webhook-Signature không hợp lệ cho OrderCode {OrderCode}", webhook.OrderCode);
-                return Unauthorized(new { success = false, message = "Chữ ký xác thực webhook không hợp lệ." });
-            }
-        }
+        if (!BankPaymentWebhook.IsAuthentic(HttpContext, webhook))
+            return Unauthorized(new { success = false, message = "Không xác thực được thông báo thanh toán." });
 
         var success = await _studentPortalService.ProcessPaymentWebhookAsync(webhook, cancellationToken);
         if (!success)
@@ -1020,6 +1029,8 @@ public class StudentController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!TryGetAuthenticatedUser(out var userId)) return Unauthorized();
+        if (!HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>().IsDevelopment()) return Forbid();
+
         var payOsClient = HttpContext.RequestServices.GetService<IPayOsClient>();
         if (payOsClient != null && payOsClient.IsConfigured)
         {

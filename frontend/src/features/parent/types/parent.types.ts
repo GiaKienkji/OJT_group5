@@ -11,6 +11,7 @@ export interface ParentProfile {
 }
 
 export interface LinkedChild {
+  canViewFinance?: boolean;
   studentId: string;
   studentCode: string;
   fullName: string;
@@ -147,6 +148,7 @@ export interface ChildFeeItem {
   category: string;
   amount: number;
   paidAmount: number;
+  remainingAmount?: number;
   dueDate: string;
   status: 'paid' | 'partially_paid' | 'unpaid' | 'overdue';
   statusTextVi: string;

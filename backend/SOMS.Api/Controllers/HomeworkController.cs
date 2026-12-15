@@ -50,7 +50,7 @@ public sealed class HomeworkController(SomsDbContext db, ILogger<HomeworkControl
                     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
                 );
 
-                CREATE TABLE IF NOT EXISTS public.student_homework_submissions (
+                CREATE TABLE IF NOT EXISTS public.homework_submissions (
                     id UUID PRIMARY KEY,
                     assignment_id TEXT NOT NULL REFERENCES public.student_homework_assignments(id) ON DELETE CASCADE,
                     student_user_id UUID NOT NULL,
@@ -168,7 +168,7 @@ public sealed class HomeworkController(SomsDbContext db, ILogger<HomeworkControl
                    sub.submission_text, sub.submission_link, sub.student_note, sub.submitted_at,
                    sub.grade, sub.teacher_feedback, sub.graded_at, sub.graded_by_name
             FROM public.student_homework_assignments a
-            LEFT JOIN public.student_homework_submissions sub
+            LEFT JOIN public.homework_submissions sub
                 ON sub.assignment_id = a.id AND sub.student_user_id = @uId
             ORDER BY a.created_at DESC, a.deadline ASC;";
         var pU = cmd.CreateParameter(); pU.ParameterName = "uId"; pU.Value = userId; cmd.Parameters.Add(pU);
@@ -243,7 +243,7 @@ public sealed class HomeworkController(SomsDbContext db, ILogger<HomeworkControl
         // Prevent overwriting an already-graded submission
         await using (var gradedChk = conn.CreateCommand())
         {
-            gradedChk.CommandText = "SELECT grade FROM public.student_homework_submissions WHERE assignment_id = @aId AND student_user_id = @uId LIMIT 1;";
+            gradedChk.CommandText = "SELECT grade FROM public.homework_submissions WHERE assignment_id = @aId AND student_user_id = @uId LIMIT 1;";
             var pA = gradedChk.CreateParameter(); pA.ParameterName = "aId"; pA.Value = assignmentId; gradedChk.Parameters.Add(pA);
             var pU = gradedChk.CreateParameter(); pU.ParameterName = "uId"; pU.Value = userId; gradedChk.Parameters.Add(pU);
             var existingGrade = await gradedChk.ExecuteScalarAsync(ct);
@@ -256,7 +256,7 @@ public sealed class HomeworkController(SomsDbContext db, ILogger<HomeworkControl
 
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
-            INSERT INTO public.student_homework_submissions
+            INSERT INTO public.homework_submissions
                 (id, assignment_id, student_user_id, student_code, student_name, class_name,
                  submission_method, submission_file_name, submission_file_size, submission_file_url,
                  submission_text, submission_link, student_note, submitted_at)
@@ -306,7 +306,7 @@ public sealed class HomeworkController(SomsDbContext db, ILogger<HomeworkControl
 
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
-            DELETE FROM public.student_homework_submissions
+            DELETE FROM public.homework_submissions
             WHERE assignment_id = @aId AND student_user_id = @uId AND grade IS NULL;";
         var pA = cmd.CreateParameter(); pA.ParameterName = "aId"; pA.Value = assignmentId; cmd.Parameters.Add(pA);
         var pU = cmd.CreateParameter(); pU.ParameterName = "uId"; pU.Value = userId; cmd.Parameters.Add(pU);
@@ -365,7 +365,7 @@ public sealed class HomeworkController(SomsDbContext db, ILogger<HomeworkControl
                        submission_method, submission_file_name, submission_file_size, submission_file_url,
                        submission_text, submission_link, student_note, submitted_at,
                        grade, teacher_feedback, graded_at, graded_by_name
-                FROM public.student_homework_submissions
+                FROM public.homework_submissions
                 ORDER BY submitted_at DESC;";
             await using var rdr = await subCmd.ExecuteReaderAsync(ct);
             while (await rdr.ReadAsync(ct))
@@ -461,7 +461,7 @@ public sealed class HomeworkController(SomsDbContext db, ILogger<HomeworkControl
 
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
-            UPDATE public.student_homework_submissions
+            UPDATE public.homework_submissions
             SET grade = @grade,
                 teacher_feedback = @feedback,
                 graded_at = now(),

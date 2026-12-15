@@ -89,56 +89,35 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
     bloodType: 'Chưa cập nhật',
     allergies: 'Không có',
     medicalConditions: 'Không có',
-    healthInsuranceCode: 'HS-4-01-2026-0045',
-    emergencyContact: '0912 345 678 (Phụ huynh)',
+    healthInsuranceCode: '',
+    emergencyContact: '',
     note: 'Chưa có thông tin đặc biệt về sức khỏe.'
   });
   const [isHealthSuccess, setIsHealthSuccess] = useState(false);
 
-  // Fetch child details
+  // Fetch child details, persisted health profile & profile update requests from DB
   useEffect(() => {
     if (!selectedChild) return;
 
     let isMounted = true;
     const fetchDetail = async () => {
       try {
-        const data = await parentApi.getChildDetail(selectedChild.studentId);
+        const [data, hp, reqs] = await Promise.all([
+          parentApi.getChildDetail(selectedChild.studentId),
+          parentApi.getChildHealthProfile(selectedChild.studentId),
+          parentApi.getChildProfileUpdates(selectedChild.studentId)
+        ]);
         if (isMounted) {
           setProfileDetail(data);
-          const sid = selectedChild.studentId;
-          try {
-            const savedHealth = localStorage.getItem(`soms_child_health_${sid}`);
-            if (savedHealth) {
-              setHealthProfile(JSON.parse(savedHealth));
-            } else {
-              setHealthProfile((prev) => ({
-                ...prev,
-                bloodType: (data as any).bloodType || prev.bloodType,
-                healthInsuranceCode: (data as any).healthInsuranceNo || prev.healthInsuranceCode,
-                note: data.healthNote || 'Chưa có thông tin đặc biệt về sức khỏe.'
-              }));
-            }
-          } catch {}
-
-          try {
-            const savedReqs = localStorage.getItem(`soms_child_profile_updates_${sid}`);
-            if (savedReqs) {
-              setUpdateRequests(JSON.parse(savedReqs));
-            } else {
-              setUpdateRequests([
-                {
-                  id: 'yc-init-1',
-                  code: 'YC-2026-001',
-                  fieldLabel: 'Số điện thoại phụ huynh',
-                  oldValue: '0912 000 111',
-                  newValue: '0912 345 678',
-                  reason: 'Cập nhật số điện thoại liên lạc chính',
-                  status: 'approved',
-                  createdAt: '05/11/2026'
-                }
-              ]);
-            }
-          } catch {}
+          setHealthProfile({
+            bloodType: hp.bloodType || (data as any).bloodType || 'Chưa cập nhật',
+            allergies: hp.allergies || 'Không có',
+            medicalConditions: hp.medicalConditions || 'Không có',
+            healthInsuranceCode: hp.healthInsuranceCode || (data as any).healthInsuranceNo || '',
+            emergencyContact: hp.emergencyContact || data.guardians?.[0]?.phone || '',
+            note: hp.note || data.healthNote || 'Chưa có thông tin đặc biệt về sức khỏe.'
+          });
+          setUpdateRequests(reqs);
         }
       } catch (err: any) {
         console.error('Không thể tải hồ sơ học sinh:', err);
@@ -182,52 +161,49 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
     return 'Thông tin khác';
   };
 
-  // Submit update request (persisted in history)
-  const handleSubmitUpdateRequest = (e: React.FormEvent) => {
+  // Submit update request (persisted to DB)
+  const handleSubmitUpdateRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newValue.trim() || !updateReason.trim() || !selectedChild) return;
 
     setIsSubmittingUpdate(true);
-    const created: ProfileUpdateRequestItem = {
-      id: `yc-${Date.now()}`,
-      code: `YC-${new Date().getFullYear()}-${String(updateRequests.length + 1).padStart(3, '0')}`,
-      fieldLabel: getFieldLabel(updateField),
-      oldValue: getDynamicCurrentValue(updateField),
-      newValue: newValue.trim(),
-      reason: updateReason.trim(),
-      status: 'pending',
-      createdAt: new Date().toLocaleDateString('vi-VN')
-    };
-
-    const nextList = [created, ...updateRequests];
-    setUpdateRequests(nextList);
     try {
-      localStorage.setItem(`soms_child_profile_updates_${selectedChild.studentId}`, JSON.stringify(nextList));
-    } catch {}
-
-    setIsSubmittingUpdate(false);
-    setUpdateSuccessMsg('Yêu cầu điều chỉnh hồ sơ đã được gửi và lưu vào lịch sử theo dõi!');
-    setTimeout(() => {
-      setUpdateSuccessMsg('');
-      setIsUpdateRequestModalOpen(false);
-      setNewValue('');
-      setUpdateReason('');
-    }, 1300);
+      const created = await parentApi.createChildProfileUpdate(selectedChild.studentId, {
+        fieldKey: updateField,
+        fieldLabel: getFieldLabel(updateField),
+        oldValue: getDynamicCurrentValue(updateField),
+        newValue: newValue.trim(),
+        reason: updateReason.trim()
+      });
+      setUpdateRequests((prev) => [created, ...prev]);
+      setUpdateSuccessMsg('Yêu cầu điều chỉnh hồ sơ đã được gửi và lưu vào hệ thống!');
+      setTimeout(() => {
+        setUpdateSuccessMsg('');
+        setIsUpdateRequestModalOpen(false);
+        setNewValue('');
+        setUpdateReason('');
+      }, 1300);
+    } catch (err: any) {
+      setUpdateSuccessMsg(err?.message || 'Không thể gửi yêu cầu điều chỉnh hồ sơ.');
+    } finally {
+      setIsSubmittingUpdate(false);
+    }
   };
 
-  // Submit structured health profile
-  const handleSubmitHealthNote = (e: React.FormEvent) => {
+  // Submit structured health profile (persisted to DB)
+  const handleSubmitHealthNote = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedChild) {
-      try {
-        localStorage.setItem(`soms_child_health_${selectedChild.studentId}`, JSON.stringify(healthProfile));
-      } catch {}
+    if (!selectedChild) return;
+    try {
+      await parentApi.updateChildHealthProfile(selectedChild.studentId, healthProfile);
+      setIsHealthSuccess(true);
+      setTimeout(() => {
+        setIsHealthSuccess(false);
+        setIsHealthModalOpen(false);
+      }, 1000);
+    } catch (err) {
+      console.error('Không thể lưu hồ sơ y tế:', err);
     }
-    setIsHealthSuccess(true);
-    setTimeout(() => {
-      setIsHealthSuccess(false);
-      setIsHealthModalOpen(false);
-    }, 1000);
   };
 
   return (
@@ -569,7 +545,9 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
                       Ngày sinh
                     </span>
                     <span className="text-slate-900 font-semibold">
-                      {child?.dateOfBirth || '15/08/2008'} ({profileDetail?.age || 17} tuổi)
+                      {child?.dateOfBirth
+                        ? `${child.dateOfBirth}${profileDetail?.age ? ` (${profileDetail.age} tuổi)` : ''}`
+                        : 'Chưa cập nhật'}
                     </span>
                   </div>
 
@@ -578,7 +556,7 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
                       <User className="w-3.5 h-3.5 text-slate-400" />
                       Giới tính
                     </span>
-                    <span className="text-slate-900 font-semibold">{child?.gender || 'Nữ'}</span>
+                    <span className="text-slate-900 font-semibold">{child?.gender || 'Chưa cập nhật'}</span>
                   </div>
 
                   <div className="py-2.5 flex items-center justify-between">
@@ -586,7 +564,7 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
                       <MapPin className="w-3.5 h-3.5 text-slate-400" />
                       Nơi sinh
                     </span>
-                    <span className="text-slate-900 font-semibold">{profileDetail?.birthPlace || 'Quảng Nam'}</span>
+                    <span className="text-slate-900 font-semibold">{profileDetail?.birthPlace || 'Chưa cập nhật'}</span>
                   </div>
 
                   <div className="py-2.5 flex items-start justify-between gap-3">
@@ -595,7 +573,7 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
                       Địa chỉ thường trú
                     </span>
                     <span className="text-slate-900 font-semibold text-right">
-                      {profileDetail?.permanentAddress || 'Thôn Quế Long, xã Quế Sơn, TP. Đà Nẵng'}
+                      {profileDetail?.permanentAddress || 'Chưa cập nhật'}
                     </span>
                   </div>
 
@@ -605,7 +583,7 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
                       Địa chỉ hiện tại
                     </span>
                     <span className="text-slate-900 font-semibold text-right">
-                      {profileDetail?.contactAddress || 'Thôn Quế Long, xã Quế Sơn, TP. Đà Nẵng'}
+                      {profileDetail?.contactAddress || 'Chưa cập nhật'}
                     </span>
                   </div>
 
@@ -614,7 +592,7 @@ export const ChildrenProfilePage: React.FC<ChildrenProfilePageProps> = ({ onNavi
                       <Users className="w-3.5 h-3.5 text-slate-400" />
                       Dân tộc
                     </span>
-                    <span className="text-slate-900 font-semibold">{profileDetail?.ethnicity || 'Kinh'}</span>
+                    <span className="text-slate-900 font-semibold">{profileDetail?.ethnicity || 'Chưa cập nhật'}</span>
                   </div>
 
                   <div className="py-2.5 flex items-center justify-between">

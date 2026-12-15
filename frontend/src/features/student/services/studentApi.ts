@@ -376,6 +376,22 @@ export const studentApi = {
     return handleResponse<StudentFeeSummary>(res);
   },
 
+  async openReceiptPrint(receiptCode: string): Promise<void> {
+    const target = window.open('', '_blank');
+    try {
+      const url = `/api/student/fees/receipts/${encodeURIComponent(receiptCode)}/print`;
+      const response = await fetch(url, { headers: getAuthHeaders() });
+      if (!response.ok || !target) throw new Error("Không mở được biên nhận.");
+      const preview = URL.createObjectURL(await response.blob());
+      target.opener = null;
+      target.location.replace(preview);
+      setTimeout(() => URL.revokeObjectURL(preview), 60000);
+    } catch (error) {
+      target?.close();
+      throw error;
+    }
+  },
+
   async getFeeReceipt(receiptCode: string): Promise<ElectronicReceipt> {
     const res = await fetch(`/api/student/fees/receipts/${encodeURIComponent(receiptCode)}`, { headers: getAuthHeaders() });
     return handleResponse<ElectronicReceipt>(res);

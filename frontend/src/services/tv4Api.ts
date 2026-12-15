@@ -222,6 +222,7 @@ export interface PaymentCreate {
   studentId: string;
   amount: number;
   paymentMethod: 'cash' | 'bank_transfer' | 'gateway';
+  externalReference?: string;
   paidAt?: string;
   allocations: { chargeId: string; amount: number }[];
 }

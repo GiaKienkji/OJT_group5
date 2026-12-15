@@ -299,7 +299,7 @@ export const FeeCampaignsPage: React.FC = () => {
     try {
       const res = await financeApi.createCampaignAssignments(applyCampaign.id, { studentIds: applyStudents });
       setApplyResult(res);
-      showToast(`Đã áp dụng khoản thu cho ${res.createdCount} học sinh (${res.duplicateCount} trùng).`);
+      showToast(`Đã tạo ${res.createdCount} khoản thu (${res.duplicateCount} trùng).`);
     } catch (e: unknown) {
       setApplyError(e instanceof Error ? e.message : 'Áp dụng khoản thu thất bại.');
     } finally {

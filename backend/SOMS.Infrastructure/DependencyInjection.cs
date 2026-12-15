@@ -35,7 +35,12 @@ public static class DependencyInjection
             if (!string.IsNullOrWhiteSpace(connectionString) &&
                 !connectionString.Contains("YOUR_SUPABASE_HOST", StringComparison.OrdinalIgnoreCase))
             {
-                options.UseNpgsql(connectionString, npgsqlOptions =>
+                var settings = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
+                // Reserve connections for other clients on the Supabase session pooler.
+                if (settings.Host?.EndsWith(".pooler.supabase.com", StringComparison.OrdinalIgnoreCase) == true &&
+                    settings.Port == 5432 && !settings.ShouldSerialize("Maximum Pool Size"))
+                    settings.MaxPoolSize = 10;
+                options.UseNpgsql(settings.ConnectionString, npgsqlOptions =>
                 {
                     npgsqlOptions.EnableRetryOnFailure(
                         maxRetryCount: 3,

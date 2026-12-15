@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { ScheduleNotices } from '../academic/pages/ScheduleNotices';
 import { TeacherHomeworkPanel } from './TeacherHomeworkPanel';
+import { TeacherExamAttendancePanel } from './TeacherExamAttendancePanel';
 import { TeacherStudentRequestsPanel } from './TeacherStudentRequestsPanel';
 import { TeacherStudentMessagesPanel } from './TeacherStudentMessagesPanel';
 import { TeacherParentConnectPanel } from './TeacherParentConnectPanel';
@@ -616,6 +617,7 @@ export function TeacherPortal() {
     {school && <TeacherSchool key={school} id={school} />}
     <TeacherNotifications />
     <TeacherHomeworkPanel />
+    <TeacherExamAttendancePanel />
     <TeacherMaterialsPanel />
     <TeacherStudentRequestsPanel />
     <TeacherStudentMessagesPanel />

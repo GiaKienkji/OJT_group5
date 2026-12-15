@@ -36,6 +36,7 @@
   <ItemGroup>
     <None Include="Fixtures\tv4_shared_schema.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\SOMS.Infrastructure\Data\Migrations\20261118_tv4_operations.sql" Link="Fixtures\20261118_tv4_operations.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../supabase/migrations/20261214130000_portal_fee_ledger.sql" Link="Fixtures/portal_fee_ledger.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

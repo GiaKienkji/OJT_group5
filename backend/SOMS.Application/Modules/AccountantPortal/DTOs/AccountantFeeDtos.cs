@@ -37,6 +37,7 @@ public class AccountantStudentFeeRecordDto
     public Guid Id { get; set; }
     public Guid StudentId { get; set; }
     public string StudentName { get; set; } = string.Empty;
+    public string StudentCode { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public string Category { get; set; } = string.Empty;
     public string AcademicYear { get; set; } = string.Empty;

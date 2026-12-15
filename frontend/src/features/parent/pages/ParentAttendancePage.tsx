@@ -44,8 +44,11 @@ export const ParentAttendancePage: React.FC = () => {
   const [leaveFilter, setLeaveFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [isLoading, setIsLoading] = useState(true);
 
-  // Month navigation for calendar view
-  const [currentMonth, setCurrentMonth] = useState({ month: 11, year: 2026 });
+  // Month navigation for calendar view (default to current real month/year)
+  const [currentMonth, setCurrentMonth] = useState(() => {
+    const now = new Date();
+    return { month: now.getMonth() + 1, year: now.getFullYear() };
+  });
 
   // Selected attendance record for detail view / tooltip
   const [selectedDateDetail, setSelectedDateDetail] = useState<{ day: number; status: string; note: string } | null>(null);
@@ -73,7 +76,7 @@ export const ParentAttendancePage: React.FC = () => {
       setIsLoading(true);
       try {
         const [attData, leaveData] = await Promise.all([
-          parentApi.getChildAttendance(selectedChild.studentId),
+          parentApi.getChildAttendance(selectedChild.studentId, undefined, selectedYear),
           parentApi.getLeaveRequests(selectedChild.studentId)
         ]);
 
@@ -151,8 +154,8 @@ export const ParentAttendancePage: React.FC = () => {
         setFormAttachmentName(null);
         setFormAttachmentFile(null);
       }, 1200);
-    } catch (err) {
-      studentToast('Không thể gửi đơn xin nghỉ. Vui lòng thử lại sau.', 'error');
+    } catch (err: any) {
+      studentToast(err?.message || 'Không thể gửi đơn xin nghỉ. Vui lòng thử lại sau.', 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -283,7 +286,7 @@ export const ParentAttendancePage: React.FC = () => {
       } else if (cellDate > today) {
         cells.push({ day: d, isCurrentMonth: true, status: 'future' });
       } else {
-        cells.push({ day: d, isCurrentMonth: true, status: 'present' });
+        cells.push({ day: d, isCurrentMonth: true, status: 'none' });
       }
     }
 

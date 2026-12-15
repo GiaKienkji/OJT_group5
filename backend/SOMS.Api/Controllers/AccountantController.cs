@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SOMS.Api.Authorization;
+using SOMS.Application.Common.Security;
 using SOMS.Application.Modules.AccountantPortal.DTOs;
 using SOMS.Application.Modules.AccountantPortal.Interfaces;
 using SOMS.Application.Modules.StudentPortal.DTOs;
@@ -7,8 +9,9 @@ using SOMS.Application.Modules.StudentPortal.DTOs;
 namespace SOMS.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/accountant")]
-public class AccountantController : ControllerBase
+public class AccountantController : Tv4Controller
 {
     private readonly IAccountantFeeService _accountantFeeService;
 
@@ -18,7 +21,7 @@ public class AccountantController : ControllerBase
     }
 
     [HttpGet("fees/overview")]
-    [AllowAnonymous]
+    [RequirePermission(PermissionCodes.DebtsTrack, PermissionCodes.FinanceManage)]
     [ProducesResponseType(typeof(AccountantFeeOverviewDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetOverview(
         [FromQuery] string? academicYear,
@@ -32,7 +35,7 @@ public class AccountantController : ControllerBase
     }
 
     [HttpGet("fees/categories")]
-    [AllowAnonymous]
+    [RequirePermission(PermissionCodes.FeeCampaignsManage, PermissionCodes.FeeCategoriesManage, PermissionCodes.FinanceManage)]
     [ProducesResponseType(typeof(List<AccountantFeeCategoryDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCategories(CancellationToken cancellationToken)
     {
@@ -41,7 +44,7 @@ public class AccountantController : ControllerBase
     }
 
     [HttpGet("fees/plans")]
-    [AllowAnonymous]
+    [RequirePermission(PermissionCodes.FeeCampaignsManage, PermissionCodes.FinanceManage)]
     [ProducesResponseType(typeof(List<AccountantFeePlanDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPlans(CancellationToken cancellationToken)
     {
@@ -50,7 +53,7 @@ public class AccountantController : ControllerBase
     }
 
     [HttpPost("fees/plans")]
-    [AllowAnonymous]
+    [RequirePermission(PermissionCodes.FeeCampaignsManage)]
     [ProducesResponseType(typeof(AccountantFeePlanDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> CreatePlan(
         [FromBody] CreateFeePlanInput input,
@@ -61,25 +64,23 @@ public class AccountantController : ControllerBase
             return BadRequest(new { message = "Vui lòng nhập tên khoản thu và mức thu hợp lệ." });
         }
 
-        var result = await _accountantFeeService.CreateFeePlanAsync(input, cancellationToken);
-        return Ok(result);
+        return await Execute(async () => await _accountantFeeService.CreateFeePlanAsync(input, cancellationToken));
     }
 
     [HttpPost("fees/records/{id:guid}/manual-pay")]
-    [AllowAnonymous]
+    [RequirePermission(PermissionCodes.PaymentsRecord)]
     [ProducesResponseType(typeof(AccountantStudentFeeRecordDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> ConfirmManualPayment(
         Guid id,
         [FromBody] ManualCashPaymentInput input,
         CancellationToken cancellationToken)
     {
-        var result = await _accountantFeeService.ConfirmManualPaymentAsync(id, input, cancellationToken);
-        if (result == null) return NotFound(new { message = "Không tìm thấy bản ghi công nợ." });
-        return Ok(result);
+        return await Execute(async () => await _accountantFeeService.ConfirmManualPaymentAsync(id, input, cancellationToken)
+            ?? throw new KeyNotFoundException("Không tìm thấy bản ghi công nợ."));
     }
 
     [HttpGet("fees/exemptions")]
-    [AllowAnonymous]
+    [RequirePermission(PermissionCodes.FinanceManage, PermissionCodes.WorkflowApprove)]
     [ProducesResponseType(typeof(List<StudentFeeExemptionRequestDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAllExemptions(
         [FromQuery] string? status,
@@ -90,26 +91,27 @@ public class AccountantController : ControllerBase
     }
 
     [HttpPost("fees/exemptions/{id:guid}/review")]
-    [AllowAnonymous]
+    [RequirePermission(PermissionCodes.WorkflowApprove, PermissionCodes.FinanceManage)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> ReviewExemption(
         Guid id,
         [FromBody] ReviewFeeExemptionRequestInput input,
         CancellationToken cancellationToken)
     {
-        var ok = await _accountantFeeService.ReviewExemptionAsync(id, input, cancellationToken);
-        if (!ok) return NotFound(new { message = "Không tìm thấy hồ sơ miễn giảm." });
-        return Ok(new
+        return await Execute(async () =>
         {
-            success = true,
-            message = input.Approve
-                ? "Đã phê duyệt hồ sơ miễn giảm và tự động cấn trừ công nợ."
-                : "Đã từ chối hồ sơ miễn giảm."
+            if (!await _accountantFeeService.ReviewExemptionAsync(id, input, cancellationToken))
+                throw new KeyNotFoundException("Không tìm thấy hồ sơ miễn giảm.");
+            return new
+            {
+                success = true,
+                message = input.Approve ? "Đã phê duyệt hồ sơ." : "Đã từ chối hồ sơ miễn giảm."
+            };
         });
     }
 
     [HttpGet("fees/export")]
-    [AllowAnonymous]
+    [RequirePermission(PermissionCodes.DebtsTrack, PermissionCodes.FinanceManage)]
     public async Task<IActionResult> ExportOverviewCsv(
         [FromQuery] string? academicYear,
         [FromQuery] string? semester,
@@ -123,7 +125,7 @@ public class AccountantController : ControllerBase
     }
 
     [HttpPost("fees/send-reminders")]
-    [AllowAnonymous]
+    [RequirePermission(PermissionCodes.DebtsTrack)]
     [ProducesResponseType(typeof(FeeReminderResultDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> SendReminders(CancellationToken cancellationToken)
     {

@@ -192,7 +192,7 @@ public class FeesAndReceiptsPortalTests : IClassFixture<WebApplicationFactory<Pr
 
         var parentMock = new Mock<IParentPortalService>();
         parentMock.Setup(s => s.GetLinkedChildrenAsync(parentId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<LinkedChildDto> { new() { StudentId = childId, FullName = "Nguyễn Minh" } });
+            .ReturnsAsync(new List<LinkedChildDto> { new() { StudentId = childId, CanViewFinance = true, FullName = "Nguyễn Minh" } });
         parentMock.Setup(s => s.GetChildFeesAsync(parentId, childId, null, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ChildFeeSummaryDto
             {

@@ -573,7 +573,7 @@ export interface ExamItem {
   roomName: string;
   durationMinutes: number;
   examFormat: string;
-  status: 'completed' | 'upcoming' | 'pending' | 'scheduled' | 'cancelled';
+  status: 'completed' | 'upcoming' | 'pending' | 'in_progress' | 'scheduled' | 'cancelled';
   statusTextVi?: string;
   semester?: string;
   academicYear?: string;
