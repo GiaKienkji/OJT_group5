@@ -665,7 +665,9 @@ async function run() {
     const submittedTeacherLeave = await leaveSubmitted;
     assert.equal(submittedTeacherLeave.status(), 201);
     const { id: teacherLeaveId } = await submittedTeacherLeave.json();
-    await leaveTeacher.getByText(teacherLeaveTitle + ' · submitted', { exact: true }).waitFor();
+    const leaveCard = leaveTeacher.getByRole('article').filter({ hasText: teacherLeaveTitle });
+    await leaveCard.getByText('Đã gửi', { exact: true }).waitFor();
+    await leaveCard.getByText(tomorrow.split('-').reverse().join('/'), { exact: true }).waitFor();
 
     const scheduleRequests = () => academic.evaluate(async day => {
       const response = await fetch('/api/academic/schedule-requests?onDate=' + day, {
@@ -710,7 +712,7 @@ async function run() {
     assert.ok((await scheduleRequests()).some(item => item.id === teacherLeaveId && item.status === 'approved'));
     await leaveTeacher.reload();
     await leaveTeacher.getByLabel('Trường', { exact: true }).selectOption({ label: 'Trường Giáo vụ Demo' });
-    await leaveTeacher.getByText(teacherLeaveTitle + ' · approved', { exact: true }).waitFor();
+    await leaveCard.getByText('Đã duyệt', { exact: true }).waitFor();
 
     page = academic;
     await button(academic, 'Tổng quan').click();

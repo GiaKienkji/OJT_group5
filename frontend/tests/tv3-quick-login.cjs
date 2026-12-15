@@ -20,6 +20,37 @@ const teacherDashboardApis = [
   '/api/homeroom-chat/contacts',
 ];
 
+async function verifyLeaveDates(teacher, head) {
+  const title = 'Xin nghỉ phép ' + randomUUID().slice(0, 8);
+  const iso = offset => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+  const dates = [[iso(30), iso(30)], [iso(31), iso(32)]];
+  const card = (page, start) => page.getByRole('article').filter({ hasText: title })
+    .filter({ hasText: start.split('-').reverse().join('/') });
+  await teacher.getByRole('navigation').getByRole('button', { name: 'Đơn nghỉ', exact: true }).click();
+  for (const [start, end] of dates) {
+    await teacher.getByLabel('Tiêu đề', { exact: true }).fill(title);
+    await teacher.getByLabel('Từ ngày', { exact: true }).fill(start);
+    await teacher.getByLabel('Đến ngày', { exact: true }).fill(end);
+    await teacher.getByLabel('Lý do', { exact: true }).fill('Việc gia đình');
+    await teacher.getByRole('button', { name: 'Gửi đơn', exact: true }).click();
+    await card(teacher, start).getByText('Đã gửi', { exact: true }).waitFor();
+  }
+  await head.getByRole('navigation').getByRole('button', { name: 'Đơn nghỉ & đổi tiết' }).click();
+  for (const [start, end] of dates) {
+    const row = card(head, start);
+    await row.getByLabel('Nhận xét đơn nghỉ').waitFor();
+    for (const page of [teacher, head]) {
+      const times = card(page, start).locator('time');
+      const values = await times.evaluateAll(nodes => nodes.map(node => node.dateTime));
+      assert.deepEqual(values.slice(0, -1), start === end ? [start] : [start, end]);
+      assert.ok(Number.isFinite(Date.parse(values.at(-1))));
+    }
+  }
+  if (process.env.TV3_SCREENSHOTS) {
+    await head.screenshot({ path: process.env.TV3_SCREENSHOTS + '/requests.png' });
+  }
+}
+
 async function verifyTaskFeedback(browser) {
   const head = await browser.newPage();
   const teacher = await browser.newPage();
@@ -79,6 +110,8 @@ async function verifyTaskFeedback(browser) {
     await teacher.reload();
     await received.getByRole('heading', { name: notice, exact: true }).waitFor();
     assert.equal(await received.getByRole('button', { name: 'Xác nhận đã đọc' }).count(), 0);
+
+    await verifyLeaveDates(teacher, head);
 
     // The other member has an active staff link but no teaching assignment.
     const unassigned = await browser.newPage();
