@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus } from 'lucide-react';
+import { Megaphone, Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
   financeApi,
@@ -324,6 +324,7 @@ export const FeeCampaignsPage: React.FC = () => {
       <PageHeader
         title="Chiến dịch Học phí"
         subtitle="Tạo đợt thu, thiết lập quy định mức thu theo khối/lớp và áp dụng cho học sinh"
+        icon={<Megaphone className="w-6 h-6" />}
         action={
           <PrimaryButton onClick={openCreateModal}>
             <Plus className="w-4 h-4" aria-hidden="true" />
@@ -343,7 +344,7 @@ export const FeeCampaignsPage: React.FC = () => {
             <Empty text="Chưa có chiến dịch học phí." hint="Nhấn 'Tạo chiến dịch' để mở đợt thu học phí mới theo năm học." />
           ) : (
             <TableWrap label="Danh sách chiến dịch học phí">
-              <table className="min-w-full">
+              <table className="min-w-full border-separate border-spacing-0">
                 <thead className="bg-slate-50">
                   <tr>
                     <Th>Tên chiến dịch</Th>
@@ -565,7 +566,7 @@ export const FeeCampaignsPage: React.FC = () => {
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleStudent(st.id)}
-                        className="rounded text-[#0B4F8A] focus:ring-[#0B4F8A]"
+                        className="rounded text-[#1877F2] focus:ring-[#1877F2]"
                       />
                       <span className="font-medium text-slate-900">{st.code} - {st.name}</span>
                       <span className="text-xs text-slate-600 ml-auto">{st.className}</span>

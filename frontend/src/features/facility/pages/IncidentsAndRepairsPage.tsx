@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Wrench } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
   facilityApi, Incident, RepairRequest, Handler, Asset,
@@ -310,6 +310,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
   return (
     <div>
       <PageHeader
+        icon={<Wrench className="w-6 h-6" />}
         title="Quản lý Sự cố & Sửa chữa"
         subtitle="Tiếp nhận báo cáo sự cố, phân loại, lập phiếu sửa chữa và theo dõi kết quả"
         action={
@@ -339,9 +340,9 @@ export const IncidentsAndRepairsPage: React.FC = () => {
               tabIndex={selected ? 0 : -1}
               onKeyDown={(e) => handleTabKeyDown(idx, e)}
               onClick={() => setActiveTab(t.key)}
-              className={`flex-none px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0B4F8A] ${
+              className={`flex-none px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1877F2] ${
                 selected
-                  ? 'border-[#0B4F8A] text-[#0B4F8A]'
+                  ? 'border-[#1877F2] text-[#1877F2]'
                   : 'border-transparent text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -364,7 +365,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
             <Empty text="Chưa có sự cố nào được ghi nhận." hint="Nhấn 'Báo cáo sự cố' để tiếp nhận thiết bị hỏng hóc cần kiểm tra." />
           ) : (
             <TableWrap label="Danh sách báo cáo sự cố thiết bị">
-              <table className="min-w-full">
+              <table className="min-w-full border-separate border-spacing-0">
                 <thead className="bg-slate-50">
                   <tr>
                     <Th>Thiết bị</Th>
@@ -473,7 +474,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
             <Empty text="Chưa có phiếu sửa chữa nào." hint="Từ một sự cố đang mở, nhấn 'Lập phiếu sửa' để phân công kỹ thuật viên xử lý." />
           ) : (
             <TableWrap label="Danh sách phiếu sửa chữa thiết bị">
-              <table className="min-w-full">
+              <table className="min-w-full border-separate border-spacing-0">
                 <thead className="bg-slate-50">
                   <tr>
                     <Th>Tiêu đề</Th>
@@ -584,7 +585,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
             <Empty text="Chưa có lịch sử sửa chữa cho thiết bị được chọn." hint="Hãy xóa bộ lọc thiết bị hoặc lập phiếu sửa chữa từ danh sách sự cố." />
           ) : (
             <TableWrap label="Lịch sử sửa chữa thiết bị">
-              <table className="min-w-full">
+              <table className="min-w-full border-separate border-spacing-0">
                 <thead className="bg-slate-50">
                   <tr>
                     <Th>Thiết bị</Th>
@@ -828,7 +829,7 @@ export const IncidentsAndRepairsPage: React.FC = () => {
           <Empty text="Chưa có nhật ký bước xử lý cho phiếu này." hint="Nhật ký sẽ ghi nhận từ lúc tạo phiếu, phân công, cập nhật tiến độ đến khi hoàn thành." />
         ) : (
           <TableWrap label="Chi tiết nhật ký xử lý phiếu sửa chữa">
-            <table className="min-w-full text-xs">
+            <table className="min-w-full border-separate border-spacing-0 text-xs">
               <thead className="bg-slate-50">
                 <tr>
                   <Th>Thời gian</Th>

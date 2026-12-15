@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { AlertCircle, Bell, CheckCircle2, ChevronLeft, ChevronRight, Clock, User, X, Zap } from 'lucide-react';
 
 export const fmtMoney = (n: number | string | null | undefined): string => {
   const num = typeof n === 'string' ? parseFloat(n) : (n as number | null | undefined);
@@ -27,7 +27,7 @@ export const cls = (...parts: (string | false | null | undefined)[]): string =>
 type Tone = 'navy' | 'green' | 'amber' | 'red' | 'slate' | 'blue' | 'purple' | 'cyan';
 
 const badgeTones: Record<Tone, string> = {
-  navy: 'bg-blue-50 text-[#0B4F8A]',
+  navy: 'bg-blue-50 text-[#1877F2]',
   green: 'bg-emerald-50 text-emerald-700',
   amber: 'bg-amber-50 text-amber-800',
   red: 'bg-red-50 text-red-700',
@@ -121,19 +121,34 @@ export const moneyTone = (status: string): Tone => {
   return 'amber';
 };
 
-export const PageHeader: React.FC<{ title: string; subtitle?: string; action?: React.ReactNode }> = ({ title, subtitle, action }) => (
-  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-    <div>
-      <h2 className="text-xl font-extrabold text-slate-900">{title}</h2>
-      {subtitle && <p className="text-sm text-slate-600 mt-0.5">{subtitle}</p>}
+export const PageHeader: React.FC<{
+  title: string;
+  subtitle?: string;
+  action?: React.ReactNode;
+  icon?: React.ReactNode;
+}> = ({ title, subtitle, action, icon }) => (
+  <div className="rounded-2xl bg-white border border-slate-200/90 shadow-soft-xs p-5 sm:p-6 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+      {icon && (
+        <div
+          className="w-12 h-12 sm:w-[52px] sm:h-[52px] rounded-2xl bg-[#1877F2] text-white flex items-center justify-center shadow-md shadow-blue-500/20 shrink-0"
+          aria-hidden="true"
+        >
+          {icon}
+        </div>
+      )}
+      <div className="min-w-0">
+        <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">{title}</h1>
+        {subtitle && <p className="text-xs sm:text-sm text-slate-600 mt-1 font-medium">{subtitle}</p>}
+      </div>
     </div>
-    {action}
+    {action && <div className="shrink-0 flex flex-wrap items-center gap-2">{action}</div>}
   </div>
 );
 
 type ButtonExtra = { size?: 'sm' | 'md' };
 
-const FOCUS_RING = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B4F8A]';
+const FOCUS_RING = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1877F2]';
 
 export const PrimaryButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & ButtonExtra> = ({ size, type = 'button', ...props }) => (
   <button
@@ -141,8 +156,8 @@ export const PrimaryButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElemen
     type={type}
     className={cls(
       size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 min-h-[38px] text-sm',
-      'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0B4F8A] text-white font-semibold',
-      'hover:bg-[#0a4481] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
+      'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1877F2] text-white font-semibold shadow-soft-xs',
+      'hover:bg-[#1465D1] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
       FOCUS_RING,
       props.className,
     )}
@@ -195,7 +210,7 @@ export const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = (pro
       aria-describedby={props['aria-describedby'] ?? ctx?.errorId}
       className={cls(
         'w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm text-slate-900',
-        'focus:border-[#0B4F8A] focus:ring-2 focus:ring-[#0B4F8A]/30 placeholder:text-slate-500',
+        'focus:border-[#1877F2] focus:ring-2 focus:ring-[#1877F2]/30 placeholder:text-slate-500',
         FOCUS_RING,
         props.className,
       )}
@@ -213,7 +228,7 @@ export const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement>> = (
       aria-describedby={props['aria-describedby'] ?? ctx?.errorId}
       className={cls(
         'w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm text-slate-900',
-        'focus:border-[#0B4F8A] focus:ring-2 focus:ring-[#0B4F8A]/30',
+        'focus:border-[#1877F2] focus:ring-2 focus:ring-[#1877F2]/30',
         FOCUS_RING,
         props.className,
       )}
@@ -231,7 +246,7 @@ export const Textarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement
       aria-describedby={props['aria-describedby'] ?? ctx?.errorId}
       className={cls(
         'w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm text-slate-900',
-        'focus:border-[#0B4F8A] focus:ring-2 focus:ring-[#0B4F8A]/30 placeholder:text-slate-500',
+        'focus:border-[#1877F2] focus:ring-2 focus:ring-[#1877F2]/30 placeholder:text-slate-500',
         FOCUS_RING,
         props.className,
       )}
@@ -324,7 +339,7 @@ export const Modal: React.FC<{
       {open && (
         <>
           <div className="flex items-center justify-between gap-2 px-5 py-4 border-b border-slate-100">
-            <h2 id={titleId} className="text-base font-bold text-slate-900">{title}</h2>
+            <h1 id={titleId} className="text-base font-bold text-slate-900">{title}</h1>
             <button
               type="button"
               onClick={() => { if (dialogRef.current?.open) dialogRef.current.close(); else onClose(); }}
@@ -342,6 +357,95 @@ export const Modal: React.FC<{
   );
 };
 
+export interface ConfirmDialogProps {
+  open: boolean;
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: 'primary' | 'danger';
+  busy?: boolean;
+  noteLabel?: string;
+  noteValue?: string;
+  notePlaceholder?: string;
+  noteRequired?: boolean;
+  onNoteChange?: (v: string) => void;
+  onConfirm: () => void;
+  onClose: () => void;
+}
+
+export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
+  open,
+  title,
+  message,
+  confirmLabel = 'Xác nhận',
+  cancelLabel = 'Hủy',
+  tone = 'primary',
+  busy = false,
+  noteLabel,
+  noteValue = '',
+  notePlaceholder,
+  noteRequired = false,
+  onNoteChange,
+  onConfirm,
+  onClose,
+}) => {
+  const [noteError, setNoteError] = useState('');
+
+  useEffect(() => {
+    if (!open) {
+      setNoteError('');
+    }
+  }, [open]);
+
+  const handleConfirm = () => {
+    if (noteRequired && !noteValue.trim()) {
+      setNoteError(`Vui lòng nhập ${noteLabel ? noteLabel.toLowerCase() : 'lý do'}.`);
+      return;
+    }
+    setNoteError('');
+    onConfirm();
+  };
+
+  const ConfirmBtn = tone === 'danger' ? DangerButton : PrimaryButton;
+  const showNote = Boolean(noteLabel || onNoteChange);
+
+  return (
+    <Modal
+      open={open}
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <SecondaryButton type="button" autoFocus disabled={busy} onClick={onClose}>
+            {cancelLabel}
+          </SecondaryButton>
+          <ConfirmBtn type="button" disabled={busy} onClick={handleConfirm}>
+            {busy ? 'Đang xử lý...' : confirmLabel}
+          </ConfirmBtn>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <p className="text-sm text-slate-700 leading-relaxed">{message}</p>
+        {showNote && (
+          <Field label={noteLabel || 'Ghi chú'} required={noteRequired} error={noteError || undefined}>
+            <Textarea
+              rows={3}
+              value={noteValue}
+              placeholder={notePlaceholder}
+              onChange={(e) => {
+                if (noteError && e.target.value.trim()) setNoteError('');
+                onNoteChange?.(e.target.value);
+              }}
+            />
+          </Field>
+        )}
+      </div>
+    </Modal>
+  );
+};
+
 export const Th: React.FC<React.ThHTMLAttributes<HTMLTableCellElement>> = ({ scope = 'col', ...props }) => (
   <th
     scope={scope}
@@ -355,7 +459,7 @@ export const Td: React.FC<React.TdHTMLAttributes<HTMLTableCellElement>> = (props
 );
 
 export const Card: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className }) => (
-  <div className={cls('bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden', className)}>
+  <div className={cls('bg-white rounded-2xl border border-slate-200 shadow-soft-xs overflow-hidden', className)}>
     {children}
   </div>
 );
@@ -374,13 +478,17 @@ export const TableWrap: React.FC<{ children: React.ReactNode; label?: string }> 
 );
 
 export const Loading: React.FC<{ text?: string }> = ({ text = 'Đang tải dữ liệu...' }) => (
-  <div role="status" aria-live="polite" className="py-5 px-1 space-y-3">
+  <div role="status" aria-live="polite" className="py-5 px-1 space-y-4">
+    <div className="top-loading-bar" aria-hidden="true" />
     <p className="text-sm font-medium text-slate-600">{text}</p>
-    <div aria-hidden="true" className="space-y-2.5">
-      <div className="h-4 w-2/5 rounded-lg bg-slate-200/75 skeleton-shimmer" />
-      <div className="h-10 w-full rounded-xl bg-slate-200/65 skeleton-shimmer" />
-      <div className="h-10 w-full rounded-xl bg-slate-200/65 skeleton-shimmer" />
-      <div className="h-10 w-4/5 rounded-xl bg-slate-200/65 skeleton-shimmer" />
+    <div aria-hidden="true" className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="h-24 rounded-2xl border border-slate-100 skeleton-shimmer" />
+        <div className="h-24 rounded-2xl border border-slate-100 skeleton-shimmer" />
+        <div className="h-24 rounded-2xl border border-slate-100 skeleton-shimmer" />
+        <div className="h-24 rounded-2xl border border-slate-100 skeleton-shimmer" />
+      </div>
+      <div className="h-56 rounded-2xl border border-slate-100 skeleton-shimmer" />
     </div>
   </div>
 );
@@ -457,21 +565,289 @@ export const Toast: React.FC<{ message: string; onClose: () => void; tone?: 'suc
   </div>
 );
 
-export const Stat: React.FC<{ label: string; value: React.ReactNode; icon?: React.ReactNode; tone?: string }> = ({ label, value, icon, tone = 'text-[#0B4F8A]' }) => (
-  <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 flex flex-col justify-between gap-3 h-full min-w-0">
-    <div className="flex items-start justify-between gap-3">
-      <div className="text-xs font-semibold text-slate-600 leading-snug">{label}</div>
-      {icon && (
-        <div className={cls('w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center shrink-0', tone)} aria-hidden="true">
-          {icon}
+export const Stat: React.FC<{
+  label: string;
+  value: React.ReactNode;
+  icon?: React.ReactNode;
+  tone?: string;
+  iconBg?: string;
+  hint?: string;
+  onClick?: () => void;
+}> = ({ label, value, icon, tone = 'text-[#1877F2]', iconBg = 'bg-[#F0F6FF]', hint, onClick }) => {
+  const inner = (
+    <div className="flex items-center justify-between gap-3 w-full min-w-0">
+      <div className="flex items-center gap-3.5 min-w-0 flex-1">
+        {icon && (
+          <div
+            className={cls(
+              'w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-150',
+              onClick && 'group-hover:scale-105',
+              iconBg,
+              tone,
+            )}
+            aria-hidden="true"
+          >
+            {icon}
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="text-xs sm:text-sm text-slate-600 font-semibold truncate">{label}</div>
+          <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight tabular-nums leading-tight mt-0.5 break-words">
+            {value}
+          </div>
+          {hint && <div className="text-[11px] text-slate-500 font-medium mt-0.5 truncate">{hint}</div>}
         </div>
+      </div>
+      {onClick && (
+        <ChevronRight
+          className="w-5 h-5 text-slate-500 group-hover:text-[#1877F2] group-hover:translate-x-1 transition-all shrink-0"
+          aria-hidden="true"
+        />
       )}
     </div>
-    <div className="text-xl 2xl:text-2xl font-bold tracking-tight text-slate-900 tabular-nums leading-tight break-words">
-      {value}
+  );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className={cls(
+          'bg-white rounded-2xl p-5 border border-slate-100 shadow-sm hover:shadow-md transition-all duration-150 cursor-pointer flex items-center justify-between group text-left w-full h-full min-w-0',
+          FOCUS_RING,
+        )}
+      >
+        {inner}
+      </button>
+    );
+  }
+
+  return (
+    <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm flex items-center justify-between h-full min-w-0">
+      {inner}
+    </div>
+  );
+};
+
+export interface Tv4WelcomeBannerPill {
+  icon?: React.ReactNode;
+  label: string;
+}
+
+export interface Tv4WelcomeBannerProps {
+  fullName: string;
+  roleLabel: string;
+  pills: Tv4WelcomeBannerPill[];
+  subtitle?: string;
+  profileButtonLabel?: string;
+  onViewProfile?: () => void;
+}
+
+export const Tv4WelcomeBanner: React.FC<Tv4WelcomeBannerProps> = ({
+  fullName,
+  roleLabel,
+  pills,
+  subtitle,
+  profileButtonLabel = 'Cập nhật hồ sơ',
+  onViewProfile,
+}) => {
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 12 ? 'Chào buổi sáng' : hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
+  const todayLabel = now.toLocaleDateString('vi-VN', {
+    weekday: 'long',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+  const initial = (fullName || 'S').trim().charAt(0).toUpperCase() || 'S';
+
+  return (
+    <section
+      aria-label="Thông tin chào mừng"
+      className="bg-white rounded-3xl border border-slate-100 shadow-sm relative overflow-hidden"
+    >
+      <div className="absolute inset-y-0 right-0 w-full sm:w-3/5 lg:w-1/2 pointer-events-none select-none overflow-hidden" aria-hidden="true">
+        <div
+          className="w-full h-full bg-cover bg-right bg-no-repeat"
+          style={{
+            backgroundImage: "url('/assets/clean-school-bg.jpg')",
+            backgroundPosition: 'right 20% center',
+          }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-white via-white/80 via-30% to-transparent" />
+      </div>
+
+      <div className="relative z-10 p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 sm:gap-6 max-w-2xl min-w-0">
+          <div
+            className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#1877F2] text-white font-black text-2xl sm:text-3xl flex items-center justify-center ring-4 ring-white shadow-md shrink-0 select-none"
+            aria-hidden="true"
+          >
+            {initial}
+          </div>
+
+          <div className="space-y-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-slate-600 text-xs sm:text-sm font-medium leading-none">
+              <span className="font-bold text-[#1877F2]">{greeting},</span>
+              <span className="text-slate-500" aria-hidden="true">&bull;</span>
+              <span className="capitalize">{todayLabel}</span>
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight leading-tight">
+              {fullName}
+            </h1>
+
+            {subtitle && (
+              <p className="text-xs sm:text-sm text-slate-600 font-medium">{subtitle}</p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F0F6FF] text-xs font-semibold text-[#1877F2] border border-blue-200/70">
+                <span>{roleLabel}</span>
+              </span>
+              {pills.map((pill, idx) => (
+                <span
+                  key={`${pill.label}-${idx}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100/90 text-xs font-semibold text-slate-700 border border-slate-200/70"
+                >
+                  {pill.icon && <span className="text-slate-600 shrink-0" aria-hidden="true">{pill.icon}</span>}
+                  <span>{pill.label}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {onViewProfile && (
+          <div className="shrink-0">
+            <SecondaryButton onClick={onViewProfile}>
+              <User className="w-4 h-4" aria-hidden="true" />
+              <span>{profileButtonLabel}</span>
+            </SecondaryButton>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};
+
+export interface Tv4QuickAction {
+  label: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+  toneClass?: string;
+}
+
+export interface Tv4QuickActionsBarProps {
+  label?: string;
+  actions: Tv4QuickAction[];
+  rightSlot?: React.ReactNode;
+}
+
+export const Tv4QuickActionsBar: React.FC<Tv4QuickActionsBarProps> = ({
+  label = 'Thao tác nhanh:',
+  actions,
+  rightSlot,
+}) => (
+  <div className="bg-white rounded-2xl border border-slate-100 shadow-soft-xs p-3 sm:p-4">
+    <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-600 uppercase tracking-wider px-2">
+          <Zap className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
+          <span>{label}</span>
+        </div>
+        {actions.map((act) => (
+          <button
+            key={act.label}
+            type="button"
+            onClick={act.onClick}
+            className={cls(
+              'px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer',
+              act.toneClass || 'text-[#1877F2] bg-[#F0F6FF] border-blue-200/80 hover:bg-blue-100/70',
+              FOCUS_RING,
+            )}
+          >
+            <span className="shrink-0" aria-hidden="true">{act.icon}</span>
+            <span>{act.label}</span>
+          </button>
+        ))}
+      </div>
+      {rightSlot && <div className="flex items-center gap-2 ml-auto">{rightSlot}</div>}
     </div>
   </div>
 );
+
+export interface Tv4PriorityItem {
+  id: string;
+  text: string;
+  actionLabel: string;
+  onClick: () => void;
+  tone: 'amber' | 'rose' | 'blue';
+}
+
+export interface Tv4PriorityStripProps {
+  title?: string;
+  items: Tv4PriorityItem[];
+}
+
+export const Tv4PriorityStrip: React.FC<Tv4PriorityStripProps> = ({
+  title = 'Việc cần làm ngay',
+  items,
+}) => {
+  if (items.length === 0) return null;
+
+  return (
+    <section
+      aria-label={title}
+      className="bg-white rounded-2xl border border-slate-100 shadow-soft-xs p-4 space-y-2.5"
+    >
+      <div className="text-xs font-extrabold text-slate-800 flex items-center gap-2">
+        <Clock className="w-4 h-4 text-[#1877F2]" aria-hidden="true" />
+        <span>{title} ({items.length})</span>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+        {items.map((item) => {
+          const badgeCls =
+            item.tone === 'amber'
+              ? 'bg-[#FFFBEB] border-amber-200/90 text-amber-900'
+              : item.tone === 'rose'
+              ? 'bg-rose-50 border-rose-200/90 text-rose-900'
+              : 'bg-[#F0F6FF] border-blue-200/90 text-blue-900';
+          const btnCls =
+            item.tone === 'amber'
+              ? 'bg-amber-600 hover:bg-amber-700 text-white focus-visible:outline-amber-700'
+              : item.tone === 'rose'
+              ? 'bg-rose-600 hover:bg-rose-700 text-white focus-visible:outline-rose-700'
+              : 'bg-[#1877F2] hover:bg-[#1465D1] text-white focus-visible:outline-[#1877F2]';
+
+          return (
+            <div
+              key={item.id}
+              className={cls('p-3 rounded-xl border flex items-center justify-between gap-2.5 text-xs', badgeCls)}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Bell className="w-3.5 h-3.5 shrink-0 opacity-85" aria-hidden="true" />
+                <span className="font-semibold line-clamp-2">{item.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={item.onClick}
+                className={cls(
+                  'px-2.5 py-1.5 rounded-lg font-bold text-[11px] flex items-center gap-1 shrink-0 cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2',
+                  btnCls,
+                )}
+              >
+                <span>{item.actionLabel}</span>
+                <ChevronRight className="w-3 h-3" aria-hidden="true" />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+};
 
 export interface PortalTabItem {
   key: string;
@@ -549,7 +925,7 @@ export const PortalTabBar: React.FC<{
             aria-label="Cuộn tab sang trái"
             onClick={() => scrollTabs(-1)}
             className={cls(
-              'shrink-0 mr-1 p-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-xs cursor-pointer transition-colors',
+              'shrink-0 mr-1 p-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-soft-xs cursor-pointer transition-colors',
               FOCUS_RING,
             )}
           >
@@ -581,9 +957,9 @@ export const PortalTabBar: React.FC<{
                   e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                 }}
                 className={cls(
-                  'relative flex-none flex items-center gap-2 px-3 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0B4F8A]',
+                  'relative flex-none flex items-center gap-2 px-3 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1877F2]',
                   selected
-                    ? 'border-[#0B4F8A] text-[#0B4F8A]'
+                    ? 'border-[#1877F2] text-[#1877F2]'
                     : 'border-transparent text-slate-600 hover:text-slate-900',
                 )}
               >
@@ -599,7 +975,7 @@ export const PortalTabBar: React.FC<{
             aria-label="Cuộn tab sang phải"
             onClick={() => scrollTabs(1)}
             className={cls(
-              'shrink-0 ml-1 p-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-xs cursor-pointer transition-colors',
+              'shrink-0 ml-1 p-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-soft-xs cursor-pointer transition-colors',
               FOCUS_RING,
             )}
           >

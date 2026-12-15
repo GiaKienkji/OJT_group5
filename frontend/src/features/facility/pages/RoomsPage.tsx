@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus } from 'lucide-react';
+import { DoorOpen, Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { facilityApi, Room } from '../../../services/tv4Api';
 import {
@@ -120,6 +120,7 @@ export const RoomsPage: React.FC = () => {
   return (
     <div>
       <PageHeader
+        icon={<DoorOpen className="w-6 h-6" />}
         title="Quản lý Phòng học"
         subtitle="Tạo, cập nhật và theo dõi trạng thái các phòng học"
         action={canManage && (
@@ -141,9 +142,9 @@ export const RoomsPage: React.FC = () => {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setStatusFilter(opt.key)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B4F8A] ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1877F2] ${
                     active
-                      ? 'bg-[#0B4F8A] text-white border-[#0B4F8A]'
+                      ? 'bg-[#1877F2] text-white border-[#1877F2]'
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
@@ -166,7 +167,7 @@ export const RoomsPage: React.FC = () => {
           />
         ) : (
           <TableWrap label="Danh sách phòng học">
-            <table className="min-w-full">
+            <table className="min-w-full border-separate border-spacing-0">
               <thead className="bg-slate-50">
                 <tr><Th>Mã phòng</Th><Th>Tên</Th><Th>Loại</Th><Th>Sức chứa</Th><Th>Trạng thái</Th><Th>Hành động</Th></tr>
               </thead>

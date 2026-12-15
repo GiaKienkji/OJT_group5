@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Plus } from 'lucide-react';
+import { ArrowLeftRight, Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
   financeApi,
@@ -383,6 +383,7 @@ export const PaymentsPage: React.FC = () => {
       <PageHeader
         title="Thanh toán & Đối soát"
         subtitle="Ghi nhận thanh toán, nhập sao kê ngân hàng, đối soát và cấp biên nhận PDF"
+        icon={<ArrowLeftRight className="w-6 h-6" />}
         action={
           <div className="flex flex-wrap gap-2">
             {canReconcile && (
@@ -417,8 +418,8 @@ export const PaymentsPage: React.FC = () => {
               tabIndex={selected ? 0 : -1}
               onKeyDown={(e) => handleSubTabKeyDown(idx, e)}
               onClick={() => setSubTab(t.key)}
-              className={`flex-none px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0B4F8A] ${
-                selected ? 'border-[#0B4F8A] text-[#0B4F8A]' : 'border-transparent text-slate-600 hover:text-slate-900'
+              className={`flex-none px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1877F2] ${
+                selected ? 'border-[#1877F2] text-[#1877F2]' : 'border-transparent text-slate-600 hover:text-slate-900'
               }`}
             >
               {t.label}
@@ -457,7 +458,7 @@ export const PaymentsPage: React.FC = () => {
             <Empty text="Chưa có giao dịch thanh toán." hint="Nhấn 'Ghi nhận thanh toán' để nhập phiếu thu cho học sinh." />
           ) : (
             <TableWrap label="Danh sách giao dịch thanh toán">
-              <table className="min-w-full">
+              <table className="min-w-full border-separate border-spacing-0">
                 <thead className="bg-slate-50">
                   <tr>
                     <Th>Học sinh</Th><Th className="text-right">Số tiền</Th><Th>Hình thức</Th><Th>Mã tham chiếu</Th><Th>Ngày</Th><Th>Trạng thái</Th><Th>Hành động</Th>
@@ -534,7 +535,7 @@ export const PaymentsPage: React.FC = () => {
             <Empty text="Chưa có giao dịch ngân hàng nào. Nhấn 'Nhập sao kê ngân hàng' để tải dữ liệu." />
           ) : (
             <TableWrap label="Danh sách sao kê ngân hàng">
-              <table className="min-w-full">
+              <table className="min-w-full border-separate border-spacing-0">
                 <thead className="bg-slate-50">
                   <tr>
                     <Th>Nguồn</Th><Th>Mã GD</Th><Th>Tham chiếu</Th><Th className="text-right">Số tiền</Th><Th>Thời gian</Th><Th>Trạng thái</Th><Th>Hành động</Th>
@@ -604,7 +605,7 @@ export const PaymentsPage: React.FC = () => {
             <Empty text="Không có lịch sử thanh toán." />
           ) : (
             <TableWrap label="Lịch sử thanh toán">
-              <table className="min-w-full">
+              <table className="min-w-full border-separate border-spacing-0">
                 <thead className="bg-slate-50">
                   <tr>
                     <Th>Học sinh</Th><Th className="text-right">Số tiền</Th><Th>Hình thức</Th><Th>Người thu / Duyệt</Th><Th>Ngày</Th><Th>Trạng thái</Th><Th>Biên nhận</Th>

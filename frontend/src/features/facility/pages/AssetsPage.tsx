@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Plus } from 'lucide-react';
+import { Package, Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
   facilityApi,
@@ -282,6 +282,7 @@ export const AssetsPage: React.FC = () => {
   return (
     <div>
       <PageHeader
+        icon={<Package className="w-6 h-6" />}
         title="Danh mục & Hồ sơ Tài sản"
         subtitle="Quản lý danh mục thiết bị, hồ sơ tài sản, gán phòng và theo dõi tình trạng"
         action={
@@ -312,8 +313,8 @@ export const AssetsPage: React.FC = () => {
           tabIndex={tab === 'assets' ? 0 : -1}
           onKeyDown={(e) => handleAssetTabKeyDown(0, e)}
           onClick={() => setTab('assets')}
-          className={`flex-none px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0B4F8A] ${
-            tab === 'assets' ? 'border-[#0B4F8A] text-[#0B4F8A]' : 'border-transparent text-slate-600 hover:text-slate-900'
+          className={`flex-none px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1877F2] ${
+            tab === 'assets' ? 'border-[#1877F2] text-[#1877F2]' : 'border-transparent text-slate-600 hover:text-slate-900'
           }`}
         >
           Hồ sơ thiết bị ({list.length})
@@ -328,8 +329,8 @@ export const AssetsPage: React.FC = () => {
           tabIndex={tab === 'categories' ? 0 : -1}
           onKeyDown={(e) => handleAssetTabKeyDown(1, e)}
           onClick={() => setTab('categories')}
-          className={`flex-none px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0B4F8A] ${
-            tab === 'categories' ? 'border-[#0B4F8A] text-[#0B4F8A]' : 'border-transparent text-slate-600 hover:text-slate-900'
+          className={`flex-none px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1877F2] ${
+            tab === 'categories' ? 'border-[#1877F2] text-[#1877F2]' : 'border-transparent text-slate-600 hover:text-slate-900'
           }`}
         >
           Danh mục thiết bị ({categories.length})
@@ -386,7 +387,7 @@ export const AssetsPage: React.FC = () => {
             )
           ) : (
             <TableWrap label="Danh sách hồ sơ thiết bị">
-              <table className="min-w-full">
+              <table className="min-w-full border-separate border-spacing-0">
                 <thead className="bg-slate-50">
                   <tr>
                     <Th>Mã tài sản</Th><Th>Tên</Th><Th>Danh mục</Th><Th>Serial</Th><Th>Phòng</Th><Th>Trạng thái</Th><Th>Tình trạng</Th><Th>Hành động</Th>
@@ -448,7 +449,7 @@ export const AssetsPage: React.FC = () => {
             <Empty text="Chưa có danh mục thiết bị nào." hint="Nhấn 'Thêm danh mục' để phân loại nhóm thiết bị trường học." />
           ) : (
             <TableWrap label="Danh mục loại thiết bị">
-              <table className="min-w-full">
+              <table className="min-w-full border-separate border-spacing-0">
                 <thead className="bg-slate-50">
                   <tr>
                     <Th>Tên danh mục</Th><Th>Số thiết bị</Th><Th>Trạng thái</Th><Th>Hành động</Th>
@@ -609,7 +610,7 @@ export const AssetsPage: React.FC = () => {
           <Empty text="Chưa có lịch sử thay đổi cho thiết bị này." hint="Mọi thao tác tạo mới, gán phòng và cập nhật tình trạng sẽ được ghi nhận tại đây." />
         ) : (
           <TableWrap label="Lịch sử thay đổi thiết bị">
-            <table className="min-w-full text-xs">
+            <table className="min-w-full border-separate border-spacing-0 text-xs">
               <thead className="bg-slate-50">
                 <tr><Th>Thời gian</Th><Th>Thao tác</Th></tr>
               </thead>

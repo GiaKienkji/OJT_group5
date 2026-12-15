@@ -358,21 +358,53 @@ html.dark .from-white {
 }
 
 /* Safe dark-mode overrides scoped to TV4 portal shells */
+html.dark .tv4-shell {
+  background-color: #0b1120 !important;
+  color: #f8fafc !important;
+}
+
+html.dark .tv4-shell .bg-\[\#F4F7FB\] {
+  background-color: #0b1120 !important;
+}
+
+html.dark .tv4-shell .bg-white\/95 {
+  background-color: rgba(19, 31, 55, 0.95) !important;
+}
+
+html.dark .tv4-shell .bg-white\/70 {
+  background-color: rgba(19, 31, 55, 0.8) !important;
+}
+
+html.dark .tv4-shell .from-white {
+  --tw-gradient-from: #131f37 !important;
+}
+
+html.dark .tv4-shell .via-white\/80 {
+  --tw-gradient-stops: #131f37, rgba(19, 31, 55, 0.85) 30%, transparent !important;
+}
+
 html.dark .tv4-shell th.sticky {
   background-color: #1e293b !important;
   color: #cbd5e1 !important;
 }
 
-html.dark .tv4-shell .text-\[\#0B4F8A\] {
+html.dark .tv4-shell .text-\[\#0B4F8A\],
+html.dark .tv4-shell .text-\[\#1877F2\] {
   color: #7dd3fc !important;
 }
 
-html.dark .tv4-shell .border-\[\#0B4F8A\] {
+html.dark .tv4-shell .border-\[\#0B4F8A\],
+html.dark .tv4-shell .border-\[\#1877F2\] {
   border-color: #38bdf8 !important;
 }
 
 html.dark .tv4-shell .bg-\[\#0B4F8A\] {
   background-color: #0b4f8a !important;
+  color: #ffffff !important;
+}
+
+html.dark .tv4-shell .bg-\[\#1877F2\] {
+  background-color: #1877f2 !important;
   color: #ffffff !important;
 }
 
@@ -382,33 +414,127 @@ html.dark .tv4-shell [role='alert'] {
   color: #e2e8f0;
 }
 
-html.dark .tv4-shell dialog {
+html.dark .tv4-shell dialog:not(.tv4-drawer) {
   background-color: #131f37 !important;
   border-color: rgba(51, 65, 85, 0.85) !important;
 }
 
-html.dark .tv4-shell .bg-emerald-50 {
+html.dark .tv4-shell .bg-emerald-50,
+html.dark .tv4-shell .bg-\[\#F0FDF4\] {
   background-color: rgba(6, 78, 59, 0.45) !important;
   color: #a7f3d0 !important;
 }
 
 html.dark .tv4-shell .bg-amber-50,
-html.dark .tv4-shell .bg-amber-50\/40 {
+html.dark .tv4-shell .bg-amber-50\/40,
+html.dark .tv4-shell .bg-amber-50\/90,
+html.dark .tv4-shell .bg-\[\#FFFBEB\] {
   background-color: rgba(120, 53, 15, 0.45) !important;
   color: #fde68a !important;
 }
 
 html.dark .tv4-shell .bg-red-50,
-html.dark .tv4-shell .bg-red-50\/40 {
+html.dark .tv4-shell .bg-red-50\/40,
+html.dark .tv4-shell .bg-rose-50,
+html.dark .tv4-shell .bg-rose-50\/90 {
   background-color: rgba(127, 29, 29, 0.45) !important;
   color: #fecaca !important;
 }
 
 html.dark .tv4-shell .bg-blue-50,
+html.dark .tv4-shell .bg-blue-50\/90,
+html.dark .tv4-shell .bg-\[\#F0F6FF\],
+html.dark .tv4-shell .bg-indigo-50,
 html.dark .tv4-shell .bg-purple-50,
 html.dark .tv4-shell .bg-cyan-50 {
   background-color: rgba(30, 58, 138, 0.45) !important;
   color: #bfdbfe !important;
+}
+
+/* Native <dialog> swipe/scroll-snap mobile navigation drawer */
+.tv4-drawer {
+  --drawer-width: min(20em, 85dvw, 100dvw - 24px);
+  --drawer-backdrop: 0;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+
+.tv4-drawer::backdrop {
+  background: #000;
+  opacity: calc(var(--drawer-backdrop, 0) / 2);
+  backdrop-filter: none;
+}
+
+.tv4-drawer-scroller {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--drawer-width) 100%;
+  overflow-x: scroll;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+}
+
+.tv4-drawer-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tv4-drawer-scroller {
+    scroll-behavior: smooth;
+  }
+}
+
+.tv4-drawer-scroller::after {
+  content: '';
+  scroll-snap-align: end;
+  scroll-initial-target: nearest;
+}
+
+.tv4-drawer-sheet {
+  height: 100svh;
+  overflow-y: auto;
+  scroll-snap-align: start;
+  scrollbar-width: none;
+}
+
+.tv4-drawer-sheet::-webkit-scrollbar {
+  display: none;
+}
+
+@supports (animation-timeline: scroll()) {
+  .tv4-drawer {
+    timeline-scope: --drawer-fade;
+    animation: tv4-drawer-backdrop-fade linear both;
+    animation-timeline: --drawer-fade;
+  }
+
+  .tv4-drawer-scroller {
+    scroll-timeline: --drawer-fade x;
+  }
+
+  @property --drawer-backdrop {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+
+  @keyframes tv4-drawer-backdrop-fade {
+    0% {
+      --drawer-backdrop: 1;
+    }
+    100% {
+      --drawer-backdrop: 0;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

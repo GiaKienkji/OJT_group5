@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, ShoppingBag } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
   facilityApi, Proposal, Asset,
@@ -175,6 +175,7 @@ export const ProposalsPage: React.FC = () => {
   return (
     <div>
       <PageHeader
+        icon={<ShoppingBag className="w-6 h-6" />}
         title="Đề xuất Mua sắm & Thay thế Thiết bị"
         subtitle="Lập tờ trình mua sắm, đề xuất thay thế thiết bị hỏng và theo dõi phê duyệt của BGH"
         action={
@@ -207,9 +208,9 @@ export const ProposalsPage: React.FC = () => {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setStatusFilter(opt.key)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B4F8A] ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1877F2] ${
                         active
-                          ? 'bg-[#0B4F8A] text-white border-[#0B4F8A]'
+                          ? 'bg-[#1877F2] text-white border-[#1877F2]'
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                       }`}
                     >
@@ -229,7 +230,7 @@ export const ProposalsPage: React.FC = () => {
               />
             ) : (
               <TableWrap label="Danh sách đề xuất mua sắm và thay thế">
-                <table className="min-w-full">
+                <table className="min-w-full border-separate border-spacing-0">
                   <thead className="bg-slate-50">
                     <tr>
                       <Th>Loại đề xuất</Th>

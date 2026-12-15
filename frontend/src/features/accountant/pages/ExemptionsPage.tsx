@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus } from 'lucide-react';
+import { BadgePercent, Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { financeApi, Exemption, FeeAssignment } from '../../../services/tv4Api';
 import { accountantApi } from '../services/accountantApi';
@@ -153,6 +153,7 @@ export const ExemptionsPage: React.FC = () => {
       <PageHeader
         title="Yêu cầu Miễn giảm"
         subtitle="Theo dõi và xử lý yêu cầu miễn giảm khoản thu học sinh"
+        icon={<BadgePercent className="w-6 h-6" />}
         action={
           <div className="flex items-center gap-2">
             <SecondaryButton onClick={load}>Làm mới</SecondaryButton>
@@ -188,7 +189,7 @@ export const ExemptionsPage: React.FC = () => {
           <Empty text="Chưa có yêu cầu miễn giảm nào." hint="Nhấn 'Đề xuất miễn giảm' để gửi hồ sơ xét duyệt miễn giảm cho học sinh." />
         ) : (
           <TableWrap label="Danh sách yêu cầu miễn giảm">
-            <table className="min-w-full">
+            <table className="min-w-full border-separate border-spacing-0">
               <thead className="bg-slate-50">
                 <tr>
                   <Th>Học sinh</Th>
@@ -247,15 +248,17 @@ export const ExemptionsPage: React.FC = () => {
         )}
       </Card>
 
-      <Card className="p-5 space-y-3">
-        <h2 className="text-base font-bold text-slate-900">Hồ sơ Miễn giảm từ Cổng Học sinh &amp; Phụ huynh</h2>
+      <Card className="mt-6">
+        <div className="px-5 py-4 border-b border-slate-100">
+          <h3 className="font-bold text-slate-900">Hồ sơ Miễn giảm từ Cổng Học sinh &amp; Phụ huynh</h3>
+        </div>
         {portalExemptions.length === 0 ? (
           <Empty text="Chưa có hồ sơ miễn giảm gửi từ Học sinh / Phụ huynh" />
         ) : (
-          <TableWrap>
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200">
+          <TableWrap label="Hồ sơ Miễn giảm từ Cổng Học sinh và Phụ huynh">
+            <table className="min-w-full border-separate border-spacing-0">
+              <thead className="bg-slate-50">
+                <tr>
                   <Th>Học sinh</Th>
                   <Th>Chính sách</Th>
                   <Th>Mức giảm</Th>
@@ -264,15 +267,17 @@ export const ExemptionsPage: React.FC = () => {
                   <Th>Thao tác</Th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {portalExemptions.map((req) => (
-                  <tr key={req.id}>
+                  <tr key={req.id} className="hover:bg-slate-50">
                     <Td>
                       <div className="font-semibold text-slate-900">{req.studentName}</div>
-                      <div className="text-xs text-slate-500">{req.studentCode} · {req.className}</div>
+                      <div className="text-xs text-slate-600">{req.studentCode} · {req.className}</div>
                     </Td>
                     <Td>{req.policyTypeName || req.policyType}</Td>
-                    <Td className="font-semibold text-blue-700">{req.discountPercentage}%</Td>
+                    <Td className="font-semibold text-[#1877F2] tabular-nums whitespace-nowrap">
+                      {req.policyType === 'gia_han' ? 'Gia hạn 15 ngày' : `${req.discountPercentage}%`}
+                    </Td>
                     <Td className="max-w-xs text-xs text-slate-600">{req.reason}</Td>
                     <Td>
                       <Badge tone={req.status === 'approved' ? 'green' : req.status === 'rejected' ? 'red' : 'amber'}>
@@ -284,6 +289,7 @@ export const ExemptionsPage: React.FC = () => {
                         <div className="flex gap-1.5">
                           <PrimaryButton
                             type="button"
+                            size="sm"
                             disabled={portalBusyId === req.id}
                             onClick={async () => {
                               setPortalBusyId(req.id);
@@ -305,6 +311,7 @@ export const ExemptionsPage: React.FC = () => {
                           </PrimaryButton>
                           <SecondaryButton
                             type="button"
+                            size="sm"
                             disabled={portalBusyId === req.id}
                             onClick={async () => {
                               setPortalBusyId(req.id);

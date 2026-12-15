@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
 import { facilityApi, financeApi } from '../../services/tv4Api';
 import { ErrorBox, Field, Input, Loading, Modal, PrimaryButton, SecondaryButton } from './ui';
 
@@ -9,6 +10,7 @@ interface ProfileModalProps {
 }
 
 export const ProfileModal: React.FC<ProfileModalProps> = ({ open, onClose, scope }) => {
+  const { updateUserProfile } = useAuth();
   const api = scope === 'finance' ? financeApi : facilityApi;
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -56,8 +58,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ open, onClose, scope
     setSavedNotice('');
     try {
       const updated = await api.updateMe({ fullName: trimmedName, phone: trimmedPhone });
-      setFullName(updated.fullName || trimmedName);
+      const resolvedName = updated.fullName || trimmedName;
+      setFullName(resolvedName);
       setPhone(updated.phone || '');
+      updateUserProfile({ fullName: resolvedName });
       setSavedNotice('Đã cập nhật hồ sơ cá nhân.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Cập nhật hồ sơ thất bại.');

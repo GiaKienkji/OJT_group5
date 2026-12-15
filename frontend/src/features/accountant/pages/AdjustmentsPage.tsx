@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, RotateCcw } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { financeApi, Adjustment, Payment } from '../../../services/tv4Api';
 import {
@@ -175,6 +175,7 @@ export const AdjustmentsPage: React.FC = () => {
       <PageHeader
         title="Điều chỉnh Thanh toán"
         subtitle="Yêu cầu hoàn tiền hoặc điều chỉnh sai sót giao dịch đã xác nhận"
+        icon={<RotateCcw className="w-6 h-6" />}
         action={
           <div className="flex items-center gap-2">
             <SecondaryButton onClick={load}>Làm mới</SecondaryButton>
@@ -207,7 +208,7 @@ export const AdjustmentsPage: React.FC = () => {
           <Empty text="Chưa có yêu cầu điều chỉnh nào." hint="Nhấn 'Yêu cầu điều chỉnh' để gửi đề xuất hoàn tiền hoặc điều chỉnh giao dịch đã xác nhận." />
         ) : (
           <TableWrap label="Danh sách yêu cầu điều chỉnh thanh toán">
-            <table className="min-w-full">
+            <table className="min-w-full border-separate border-spacing-0">
               <thead className="bg-slate-50">
                 <tr>
                   <Th>Giao dịch thanh toán</Th>
