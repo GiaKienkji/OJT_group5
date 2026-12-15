@@ -8,8 +8,11 @@ namespace SOMS.Api.Controllers;
 
 public partial class ParentController
 {
+    private static volatile bool _extendedTablesReady;
+
     private static async Task EnsureExtendedParentTablesAsync(System.Data.Common.DbConnection conn, CancellationToken ct)
     {
+        if (_extendedTablesReady) return;
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
             CREATE TABLE IF NOT EXISTS public.parent_conduct_acks (
@@ -54,6 +57,7 @@ public partial class ParentController
                 created_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );";
         await cmd.ExecuteNonQueryAsync(ct);
+        _extendedTablesReady = true;
     }
 
     // ==================== 1. CONDUCT & DISCIPLINE (FROM public.student_notes) ====================

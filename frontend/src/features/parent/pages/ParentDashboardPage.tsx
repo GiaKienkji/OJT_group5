@@ -50,8 +50,8 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
 
   const [dashboardData, setDashboardData] = useState<ParentDashboardSummary | null>(null);
   const [leaveRequests, setLeaveRequests] = useState<ParentLeaveRequest[]>([]);
-  const [attendanceSummary, setAttendanceSummary] = useState<ChildAttendanceSummary | null>(null);
-  const [gradesSummary, setGradesSummary] = useState<ChildGradesSummary | null>(null);
+  const [attendanceSummary] = useState<ChildAttendanceSummary | null>(null);
+  const [gradesSummary] = useState<ChildGradesSummary | null>(null);
   const [teacherMessages, setTeacherMessages] = useState<ParentTeacherMessage[]>([]);
   const [isLoadingDashboard, setIsLoadingDashboard] = useState<boolean>(true);
   const [isChildDropdownOpen, setIsChildDropdownOpen] = useState(false);
@@ -101,68 +101,23 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
   const [isSubmittingSupport, setIsSubmittingSupport] = useState(false);
   const [supportSuccessMsg, setSupportSuccessMsg] = useState('');
 
-  // Fetch dashboard data whenever selectedChild changes
+  // Fetch dashboard data whenever selectedChild changes (single parallel batch, no redundant API fan-out)
   useEffect(() => {
+    if (!selectedChild?.studentId) return;
     let isMounted = true;
     const loadDashboard = async () => {
       setIsLoadingDashboard(true);
       try {
-        const studentId = selectedChild?.studentId;
-        const [data, leaves] = await Promise.all([
+        const studentId = selectedChild.studentId;
+        const [data, leaves, msgs] = await Promise.all([
           parentApi.getDashboardSummary(studentId),
-          parentApi.getLeaveRequests(studentId).catch(() => [] as ParentLeaveRequest[])
+          parentApi.getLeaveRequests(studentId).catch(() => [] as ParentLeaveRequest[]),
+          parentApi.getTeacherMessages(studentId).catch(() => [] as ParentTeacherMessage[])
         ]);
-        const resolvedId = studentId || data?.selectedChild?.studentId;
-        const todayJs = new Date().getDay();
-        const todayVnWeekday = todayJs === 0 ? 8 : todayJs + 1;
-        const [att, grd, msgs, anns, timetable, exams, fees] = resolvedId
-          ? await Promise.all([
-              parentApi.getChildAttendance(resolvedId).catch(() => null),
-              parentApi.getChildGrades(resolvedId).catch(() => null),
-              parentApi.getTeacherMessages(resolvedId).catch(() => [] as ParentTeacherMessage[]),
-              parentApi.getAnnouncements(resolvedId).catch(() => []),
-              parentApi.getChildTimetable(resolvedId, todayVnWeekday).catch(() => []),
-              parentApi.getChildExams(resolvedId).catch(() => []),
-              parentApi.getChildFees(resolvedId).catch(() => null)
-            ])
-          : [null, null, [] as ParentTeacherMessage[], [], [], [], null];
 
         if (isMounted) {
-          const mergedDashboard: ParentDashboardSummary = { ...data };
-          if ((!mergedDashboard.recentAnnouncements || mergedDashboard.recentAnnouncements.length === 0) && anns.length > 0) {
-            mergedDashboard.recentAnnouncements = anns.slice(0, 3);
-          }
-          if ((!mergedDashboard.todayTimetable || mergedDashboard.todayTimetable.length === 0) && timetable.length > 0) {
-            mergedDashboard.todayTimetable = timetable.map((t) => ({
-              periodNo: t.periodNo,
-              periodLabel: t.periodName || `Tiết ${t.periodNo}`,
-              timeRange: `${t.startTime} – ${t.endTime}`,
-              subjectName: t.subjectName,
-              roomName: t.roomName || 'Chưa xếp phòng'
-            }));
-          }
-          if (exams.length > 0) {
-            const upcoming = exams.filter((e) => e.status === 'upcoming');
-            if (!mergedDashboard.upcomingExamsText || mergedDashboard.upcomingExamsText.startsWith('0 ')) {
-              mergedDashboard.upcomingExamsText = `${upcoming.length} bài sắp tới`;
-            }
-            if (!mergedDashboard.importantEvents || mergedDashboard.importantEvents.length === 0) {
-              mergedDashboard.importantEvents = upcoming.slice(0, 4).map((e, idx) => ({
-                id: e.id,
-                dateFormatted: e.examDate,
-                title: e.examName,
-                isPrimary: idx === 0
-              }));
-            }
-          }
-          if (fees && (!mergedDashboard.outstandingFeeAmount || mergedDashboard.outstandingFeeAmount === 0) && fees.outstandingBalance > 0) {
-            mergedDashboard.outstandingFeeAmount = fees.outstandingBalance;
-            mergedDashboard.outstandingFeeFormatted = `${new Intl.NumberFormat('vi-VN').format(fees.outstandingBalance)}đ`;
-          }
-          setDashboardData(mergedDashboard);
+          setDashboardData(data);
           setLeaveRequests(leaves);
-          setAttendanceSummary(att);
-          setGradesSummary(grd);
           setTeacherMessages(msgs);
         }
       } catch (err) {
@@ -176,7 +131,7 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
     return () => {
       isMounted = false;
     };
-  }, [selectedChild]);
+  }, [selectedChild?.studentId]);
 
   const activeChild = selectedChild || dashboardData?.selectedChild;
   const currentParent = dashboardData?.parent;
