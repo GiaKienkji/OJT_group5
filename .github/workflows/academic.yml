@@ -59,6 +59,10 @@ jobs:
             -f docs/academic/M0-rls-catalog-fixture.sql -f docs/academic/M0-rls-smoke.sql \
             -f docs/academic/M1-M2-api-fixture.sql -f docs/academic/M6-api-fixture.sql
           for migration in supabase/migrations/*.sql; do
+            # The fee ledger requires the finance baseline installed by Tv4PostgresFixture in tv4.yml.
+            if [[ "$migration" == "supabase/migrations/20261214130000_portal_fee_ledger.sql" ]]; then
+              continue
+            fi
             psql -X -1 -v ON_ERROR_STOP=1 -d academic_m0_test -f "$migration"
           done
           psql -X -v ON_ERROR_STOP=1 -d academic_m0_test -f docs/academic/check-data-contract.sql

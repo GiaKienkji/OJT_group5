@@ -2,7 +2,7 @@
 
 Xem [bàn giao phần còn lại của Giáo vụ](TV2-completion.md) để nghiệm thu đổi tiết/dạy thay có phê duyệt, nhập/xuất CSV, báo cáo và demo trên Supabase nhóm.
 
-Module dùng ASP.NET, React và PostgreSQL. Hai migration đã được áp lên Supabase nhóm ngày 19/11/2026. Xem [bàn giao và kiểm thử hosted](hosted-handoff.md) để chạy ứng dụng với database nhóm. Áp toàn bộ migration trong `supabase/migrations` theo thứ tự tên file sau khi dựng baseline. Chạy seed sau migration và chạy lại lần hai để kiểm tra khả năng tái thực hiện. Chuỗi kết nối ASP.NET dùng `ConnectionStrings__DefaultConnection` và giữ ngoài repo. Backend ưu tiên cấu hình môi trường tiến trình hơn file Development `.env`.
+Module dùng ASP.NET, React và PostgreSQL. Hai migration đã được áp lên Supabase nhóm ngày 19/11/2026. Xem [bàn giao và kiểm thử hosted](hosted-handoff.md) để chạy ứng dụng với database nhóm. Với fixture TV2, bỏ qua migration sổ thu phí như lệnh bên dưới và áp các migration còn lại trong `supabase/migrations` theo thứ tự tên file sau khi dựng baseline. Chạy seed sau migration và chạy lại lần hai để kiểm tra khả năng tái thực hiện. Chuỗi kết nối ASP.NET dùng `ConnectionStrings__DefaultConnection` và giữ ngoài repo. Backend ưu tiên cấu hình môi trường tiến trình hơn file Development `.env`.
 
 ## PostgreSQL thử và test backend
 
@@ -10,7 +10,8 @@ Tạo một cluster PostgreSQL 17 riêng trên `127.0.0.1`, một role fixture c
 
 ```powershell
 psql -X -d academic_m0_test -v ON_ERROR_STOP=1 -f docs/academic/M0-rls-catalog-fixture.sql -f docs/academic/M0-rls-smoke.sql -f docs/academic/M1-M2-api-fixture.sql -f docs/academic/M6-api-fixture.sql
-Get-ChildItem supabase/migrations -Filter '*.sql' | Sort-Object Name | ForEach-Object {
+# Riêng database thử TV2 không có schema tài chính. CI TV4 kiểm tra migration sổ thu phí.
+Get-ChildItem supabase/migrations -Filter '*.sql' | Where-Object Name -ne '20261214130000_portal_fee_ledger.sql' | Sort-Object Name | ForEach-Object {
     psql -X -1 -d academic_m0_test -v ON_ERROR_STOP=1 -f $_.FullName
     if ($LASTEXITCODE -ne 0) { throw "Migration failed: $($_.Name)" }
 }
