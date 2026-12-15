@@ -28,7 +28,7 @@ export const ParentHeader: React.FC<ParentHeaderProps> = ({
   onNavigate,
   onOpenMobile,
   profile,
-  unreadCount = 1
+  unreadCount = 0
 }) => {
   const { user, logout, setCurrentDashboard } = useAuth();
   const { selectedChild } = useSelectedChild();
@@ -176,8 +176,8 @@ export const ParentHeader: React.FC<ParentHeaderProps> = ({
                   {liveUnreadCount > 0 && (
                     <button
                       onClick={async () => {
+                        if (!await parentApi.markAllAnnouncementsRead()) return window.alert('Không thể lưu trạng thái đã đọc.');
                         setRecentNotifs(prev => prev.map(n => ({ ...n, isRead: true })));
-                        await parentApi.markAllAnnouncementsRead();
                         window.dispatchEvent(new Event('soms-parent-announcements-updated'));
                       }}
                       className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
@@ -194,8 +194,8 @@ export const ParentHeader: React.FC<ParentHeaderProps> = ({
                       key={item.id}
                       onClick={async () => {
                         if (!item.isRead) {
+                          if (!await parentApi.toggleAnnouncementRead(item.id, true)) return window.alert('Không thể lưu trạng thái đã đọc.');
                           setRecentNotifs(prev => prev.map(n => n.id === item.id ? { ...n, isRead: true } : n));
-                          await parentApi.toggleAnnouncementRead(item.id, true);
                           window.dispatchEvent(new Event('soms-parent-announcements-updated'));
                         }
                         setIsNotifOpen(false);
