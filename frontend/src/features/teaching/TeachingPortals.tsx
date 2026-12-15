@@ -1,3 +1,4 @@
+import { attendanceDays, slotOption, type Slot } from './attendance';
 import { BookOpen, School as SchoolIcon, Users, CalendarDays, ClipboardList, GraduationCap } from 'lucide-react';
 import { Metrics } from './TeachingWorkspace';
 import { FormEvent, useEffect, useState } from 'react';
@@ -93,7 +94,6 @@ type Gradebook = {
   roster: Person[]; assessments: Assessment[];
   grades: { assessmentId: string; studentId: string; score: number | null }[];
 };
-type Slot = { id: string; weekday: number; periodNumber: number; shift: string; startsOn: string; endsOn: string };
 type Mark = { sessionId: string; slotId?: string; date: string; sessionStatus: string; studentId?: string; status?: string; note?: string };
 type Task = { id: string; title: string; status: string; priority: string; latestFeedback?: string };
 type Leave = { id: string; studentName?: string; subject: string; status: string; description?: string;
@@ -338,9 +338,17 @@ function TeachingClass({ page, id, schoolId }: { page: string; id: string; schoo
   const attendance = useData<Mark[]>(page === 'attendance' ? base + '/attendance' : undefined, mutation.revision);
   const exams = useData<Exam[]>(page === 'exams' ? base + '/exams' : undefined);
   const swaps = useData<Swap[]>(page === 'attendance' ? 'teacher/schools/' + schoolId + '/schedule-changes' : undefined, mutation.revision);
-  const [slot, setSlot] = useState('');
-  const [date, setDate] = useState('');
-  const roster = useData<Person[]>(date ? base + '/attendance/roster/' + date : undefined);
+  const [selectedDate, setDate] = useState<string>();
+  const [selectedSlot, setSlot] = useState<string>();
+  const [swapSlot, setSwapSlot] = useState<string>();
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+  const days = attendanceDays(schedule?.data ?? [], today);
+  const date = selectedDate ?? days[0]?.[0];
+  const lessons = days.find(([day]) => day === date)?.[1] ?? [];
+  const slot = selectedSlot ?? lessons[0]?.id;
+  const changeSlot = swapSlot ?? slot ?? schedule?.data?.[0]?.id;
+  const [retry, setRetry] = useState(0);
+  const roster = useData<Person[]>(date && slot ? base + '/attendance/roster/' + date : undefined, retry);
   function submitAssessment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -396,47 +404,71 @@ function TeachingClass({ page, id, schoolId }: { page: string; id: string; schoo
     </section>}
     {page === 'attendance' && <section className="grid gap-3 rounded-xl bg-white p-4">
       <h2 tabIndex={-1} id="tv3-attendance">Điểm danh</h2>
-      <Panel result={schedule}>{slots => <Choose label="Tiết học" value={slot} onChange={setSlot}
-        options={slots.map(row => ({ id: row.id, name: (row.weekday === 7 ? 'Chủ nhật' : 'Thứ ' + (row.weekday + 1))
-          + ' · Tiết ' + row.periodNumber + ' · ' + row.shift }))} />}</Panel>
-      <label>Ngày điểm danh <input className={control} type="date" value={date} onChange={event => setDate(event.target.value)} /></label>
-      {slot && date && <Panel result={attendance}>{marks => <Panel result={roster}>{students => {
+      <Panel result={schedule}>{slots => !slots.length ? <p>Chưa có tiết học được công bố cho phân công này.</p>
+        : !days.length ? <p>Chưa có ngày học nào trong học kỳ đến hôm nay.</p> : <>
+          <Choose label="Ngày điểm danh" value={date ?? ''} onChange={value => {
+            setDate(value); setSlot(undefined); setSwapSlot(undefined);
+          }} options={days.map(([day]) => ({ id: day, name: day.split('-').reverse().join('/') + (day === today ? ' (Hôm nay)' : '') }))} />
+          {date && date !== today && <p>Đang xem ngày {date.split('-').reverse().join('/')} trong lịch đã công bố.</p>}
+          {date && <Choose label="Tiết học" value={slot ?? ''} onChange={value => {
+            setSlot(value); setSwapSlot(undefined);
+          }} options={lessons.map(slotOption)} />}
+        </>}</Panel>
+      {roster?.error && <div role="alert">Không tải được danh sách học sinh.
+        <button type="button" className={button} onClick={() => setRetry(value => value + 1)}>Thử lại</button>
+      </div>}
+      {slot && date && !roster?.error && <Panel result={attendance}>{marks => <Panel result={roster}>{students => {
+        if (!students.length) return <p role="status">Không có học sinh được ghi danh tại lớp vào ngày {date.split('-').reverse().join('/')}. Vui lòng kiểm tra ghi danh với giáo vụ.</p>;
         const saved = marks.filter(mark => mark.date === date && mark.slotId === slot);
         const finalized = saved.some(mark => mark.sessionStatus === 'finalized');
+        const byStudent = new Map(saved.map(mark => [mark.studentId, mark]));
         return <form key={slot + date + mutation.revision} className="grid gap-2" onSubmit={event => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
           const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+          const draft = students.map(student => ({
+            studentId: student.id, status: form.get(student.id), note: byStudent.get(student.id)?.note,
+          })).filter(mark => mark.status);
+          if (!draft.length) {
+            event.currentTarget.reportValidity();
+            return;
+          }
           void mutation.save(base + '/attendance/' + slot + '/' + date, 'PUT', {
             finalize: submitter?.value === 'finalize',
-            marks: students.map(student => ({ studentId: student.id, status: form.get(student.id), note: saved.find(mark => mark.studentId === student.id)?.note })),
+            marks: draft,
           });
         }}>
+          <div className="flex flex-wrap items-center gap-3">Sĩ số: {students.length}
+            {!finalized && <button type="button" className={button} disabled={mutation.busy} onClick={event => {
+              event.currentTarget.form?.querySelectorAll('select').forEach(select => { select.value = 'present'; });
+            }}>Tất cả có mặt</button>}
+          </div>
           {students.map(student => <label key={student.id} className="tv3-student">{student.name}
-            <select className={control} name={student.id} required disabled={finalized} defaultValue={saved.find(mark => mark.studentId === student.id)?.status ?? ''}>
-              <option value="">Chọn trạng thái</option><option value="present">Có mặt</option><option value="late">Đi muộn</option>
+            <select className={control} name={student.id} required disabled={finalized} defaultValue={byStudent.get(student.id)?.status ?? (saved.length ? '' : 'present')}>
+              <option value="" disabled={byStudent.has(student.id)}>Chưa điểm danh</option><option value="present">Có mặt</option><option value="late">Đi muộn</option>
               <option value="absent_excused">Vắng có phép</option><option value="absent_unexcused">Vắng không phép</option>
             </select>
           </label>)}
           {finalized ? <p>Buổi điểm danh đã chốt.</p> : <div className="flex gap-2">
-            <button className={button} disabled={mutation.busy || !students.length}>Lưu nháp</button>
+            <button className={button} formNoValidate disabled={mutation.busy}>Lưu nháp</button>
             <button className={button} value="finalize" disabled={mutation.busy || !students.length}>Chốt điểm danh</button>
           </div>}
         </form>;
       }}</Panel>}</Panel>}
     </section>}
-    {page === 'attendance' && schoolId && slot && <section className="grid gap-3 rounded-xl bg-white p-4">
+    {page === 'attendance' && schoolId && !!schedule?.data?.length && <section className="grid gap-3 rounded-xl bg-white p-4">
       <h2 className="font-bold">Đổi tiết đã chọn</h2>
+      <Choose label="Tiết cần đổi" value={changeSlot ?? ''} onChange={setSwapSlot} options={schedule.data.map(slotOption)} />
       <form className="flex flex-wrap gap-2" onSubmit={event => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
-        void mutation.save('teacher/schools/' + schoolId + '/schedule-changes', 'POST', { slotId: slot, ...Object.fromEntries(form) });
+        void mutation.save('teacher/schools/' + schoolId + '/schedule-changes', 'POST', { slotId: changeSlot, ...Object.fromEntries(form) });
       }}>
         <label>Ngày đề xuất <input className={control} name="proposedDate" type="date" required /></label>
         <input className={control} name="reason" aria-label="Lý do đổi tiết" placeholder="Lý do đổi tiết" required maxLength={2000} />
-        <button className={button} disabled={mutation.busy}>Gửi yêu cầu đổi tiết</button>
+        <button className={button} disabled={mutation.busy || !changeSlot}>Gửi yêu cầu đổi tiết</button>
       </form>
-      <Panel result={swaps}>{rows => rows.filter(row => row.slotId === slot).map(row => <p key={row.id}>{row.proposedDate?.split('-').reverse().join('/')} · {row.reason} · {requestLabels[row.status] ?? row.status}</p>)}</Panel>
+      <Panel result={swaps}>{rows => rows.filter(row => row.slotId === changeSlot).map(row => <p key={row.id}>{row.proposedDate?.split('-').reverse().join('/')} · {row.reason} · {requestLabels[row.status] ?? row.status}</p>)}</Panel>
     </section>}
   </div>;
 }
