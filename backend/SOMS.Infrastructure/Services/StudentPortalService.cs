@@ -3015,337 +3015,8 @@ public partial class StudentPortalService : IStudentPortalService
     public async Task<List<AnnouncementItemDto>> GetAnnouncementsAsync(Guid userId, CancellationToken ct = default)
     {
         await Task.CompletedTask;
-        var list = new List<AnnouncementItemDto>
-        {
-            // 1. Lịch kiểm tra giữa kỳ I đã được cập nhật
-            new()
-            {
-                Id = Guid.Parse("10000000-0000-0000-0000-000000000001"),
-                Title = "Lịch kiểm tra giữa kỳ I đã được cập nhật",
-                Body = "Nhà trường thông báo lịch kiểm tra giữa kỳ I năm học 2025 – 2026 cho toàn thể học sinh khối 11.",
-                Audience = "grade_11",
-                PublishedAt = new DateTime(2026, 11, 8, 14, 26, 0, DateTimeKind.Utc),
-                PublishedDateFormatted = "08/11/2026",
-                PublishedTimeFormatted = "14:26",
-                AuthorName = "Phòng Giáo vụ",
-                Category = "exam",
-                CategoryNameVi = "Kiểm tra – Thi",
-                IsImportant = true,
-                IsRead = false,
-                ViewsCount = 112,
-                Salutation = "Kính gửi: Toàn thể học sinh khối 11,",
-                Intro = "Nhà trường thông báo lịch kiểm tra giữa kỳ I năm học 2025 – 2026 như sau:",
-                TableRows = new List<AnnouncementTableRowDto>
-                {
-                    new() { Col1 = "Ngữ văn", Col2 = "Thứ Hai, 17/11/2025", Col3 = "90 phút", Col4 = "Tự luận" },
-                    new() { Col1 = "Toán", Col2 = "Thứ Ba, 18/11/2025", Col3 = "90 phút", Col4 = "Tự luận" },
-                    new() { Col1 = "Tiếng Anh", Col2 = "Thứ Tư, 19/11/2025", Col3 = "60 phút", Col4 = "Trắc nghiệm + Tự luận" },
-                    new() { Col1 = "Vật lý", Col2 = "Thứ Năm, 20/11/2025", Col3 = "60 phút", Col4 = "Trắc nghiệm" },
-                    new() { Col1 = "Hóa học", Col2 = "Thứ Sáu, 21/11/2025", Col3 = "60 phút", Col4 = "Trắc nghiệm + Tự luận" }
-                },
-                Notes = new List<string>
-                {
-                    "Học sinh có mặt tại phòng kiểm tra trước 15 phút.",
-                    "Mang theo đầy đủ dụng cụ học tập theo quy định.",
-                    "Tuân thủ nghiêm túc nội quy và quy chế kiểm tra của nhà trường."
-                },
-                Attachments = new List<AnnouncementAttachmentDto>
-                {
-                    new() { FileName = "Lich_kiem_tra_Giua_ky_I_2025-2026.pdf", FileSize = "1.2 MB", FileType = "pdf" }
-                }
-            },
-
-            // 2. Kế hoạch hoạt động ngoại khóa tháng 11
-            new()
-            {
-                Id = Guid.Parse("10000000-0000-0000-0000-000000000002"),
-                Title = "Kế hoạch hoạt động ngoại khóa tháng 11",
-                Body = "Đoàn trường tổ chức chuỗi hoạt động văn hóa, văn nghệ và thể thao chào mừng ngày 20/11.",
-                Audience = "school",
-                PublishedAt = new DateTime(2026, 11, 7, 9, 15, 0, DateTimeKind.Utc),
-                PublishedDateFormatted = "07/11/2026",
-                PublishedTimeFormatted = "09:15",
-                AuthorName = "Đoàn trường",
-                Category = "activity",
-                CategoryNameVi = "Hoạt động",
-                IsImportant = true,
-                IsRead = false,
-                ViewsCount = 245,
-                Salutation = "Kính gửi: Toàn thể đoàn viên, thanh niên và học sinh các chi đoàn,",
-                Intro = "Đoàn trường THPT Chuyên “Học Lại” ban hành kế hoạch tổ chức chuỗi hoạt động ngoại khóa tháng 11:",
-                TableRows = new List<AnnouncementTableRowDto>
-                {
-                    new() { Col1 = "Thi đua Hoa điểm 10", Col2 = "01/11 – 18/11/2026", Col3 = "Toàn trường", Col4 = "Cá nhân & Lớp" },
-                    new() { Col1 = "Hội diễn Văn nghệ Tri ân", Col2 = "Thứ Sáu, 14/11/2026", Col3 = "14:00 – 17:00", Col4 = "Hội trường A" },
-                    new() { Col1 = "Giải Bóng đá mini nam nữ", Col2 = "Thứ Bảy, 15/11/2026", Col3 = "07:30 – 11:30", Col4 = "Sân trường" },
-                    new() { Col1 = "Thi Tập san & Báo tường", Col2 = "Hạn nộp 17/11/2026", Col3 = "Văn phòng Đoàn", Col4 = "Tập thể lớp" }
-                },
-                Notes = new List<string>
-                {
-                    "Bí thư chi đoàn hoàn thiện danh sách đăng ký văn nghệ trước 17h00 ngày 10/11.",
-                    "Trang phục thi đấu thể thao đúng điều lệ ban tổ chức giải.",
-                    "Cổ vũ nhiệt tình, văn minh, đảm bảo vệ sinh môi trường sau mỗi sự kiện."
-                },
-                Attachments = new List<AnnouncementAttachmentDto>
-                {
-                    new() { FileName = "Ke_hoach_ngoai_khoa_Thang_11_2026.pdf", FileSize = "2.4 MB", FileType = "pdf" }
-                }
-            },
-
-            // 3. Hướng dẫn nộp học phí học kỳ II
-            new()
-            {
-                Id = Guid.Parse("10000000-0000-0000-0000-000000000003"),
-                Title = "Hướng dẫn nộp học phí học kỳ II",
-                Body = "Phòng Kế toán hướng dẫn phụ huynh và học sinh hoàn tất nghĩa vụ học phí và các khoản thu học kỳ II.",
-                Audience = "school",
-                PublishedAt = new DateTime(2026, 11, 6, 8, 30, 0, DateTimeKind.Utc),
-                PublishedDateFormatted = "06/11/2026",
-                PublishedTimeFormatted = "08:30",
-                AuthorName = "Phòng Kế toán",
-                Category = "important",
-                CategoryNameVi = "Quan trọng",
-                IsImportant = true,
-                IsRead = false,
-                ViewsCount = 420,
-                Salutation = "Kính gửi: Quý Phụ huynh và các em Học sinh toàn trường,",
-                Intro = "Phòng Kế toán nhà trường thông báo kế hoạch và danh mục thu nộp học phí học kỳ II năm học 2025 – 2026:",
-                TableRows = new List<AnnouncementTableRowDto>
-                {
-                    new() { Col1 = "Học phí chính khóa", Col2 = "Học kỳ II", Col3 = "1.800.000 đ", Col4 = "Đến hết 25/11/2026" },
-                    new() { Col1 = "Bảo hiểm Y tế học sinh", Col2 = "Bắt buộc 12 tháng", Col3 = "680.000 đ", Col4 = "Đến hết 20/11/2026" },
-                    new() { Col1 = "Tiền học phẩm chuyên đề", Col2 = "Cả năm", Col3 = "350.000 đ", Col4 = "Đến hết 25/11/2026" },
-                    new() { Col1 = "Quỹ phụ huynh học sinh", Col2 = "Tự nguyện", Col3 = "200.000 đ", Col4 = "Đến hết 30/11/2026" }
-                },
-                Notes = new List<string>
-                {
-                    "Phụ huynh thanh toán trực tiếp qua chuyển khoản hoặc ứng dụng SOMS Pay.",
-                    "Nội dung chuyển khoản: [Mã HS] [Họ và tên] [Lớp] (VD: HS230145 Nguyen Minh Anh 11A1).",
-                    "Hệ thống sẽ tự động gạch nợ và cấp biên lai điện tử trong vòng 24 giờ sau khi nhận thanh toán."
-                },
-                Attachments = new List<AnnouncementAttachmentDto>
-                {
-                    new() { FileName = "Huong_dan_nop_hoc_phi_HK2_2025-2026.pdf", FileSize = "950 KB", FileType = "pdf" }
-                }
-            },
-
-            // 4. Thông báo đăng ký câu lạc bộ học thuật
-            new()
-            {
-                Id = Guid.Parse("10000000-0000-0000-0000-000000000004"),
-                Title = "Thông báo đăng ký câu lạc bộ học thuật",
-                Body = "Mở cổng đăng ký thành viên các câu lạc bộ học thuật: STEM, Tin học trẻ, Tiếng Anh tranh biện và Thiên văn học.",
-                Audience = "school",
-                PublishedAt = new DateTime(2026, 11, 4, 15, 45, 0, DateTimeKind.Utc),
-                PublishedDateFormatted = "04/11/2026",
-                PublishedTimeFormatted = "15:45",
-                AuthorName = "Phòng Giáo vụ",
-                Category = "study",
-                CategoryNameVi = "Học tập",
-                IsImportant = false,
-                IsRead = true,
-                ViewsCount = 180,
-                Salutation = "Kính gửi: Các em học sinh yêu thích nghiên cứu khoa học và học thuật,",
-                Intro = "Nhà trường mở đơn đăng ký tuyển thành viên các câu lạc bộ học thuật năm học 2025 – 2026:",
-                TableRows = new List<AnnouncementTableRowDto>
-                {
-                    new() { Col1 = "CLB STEM & Robotics", Col2 = "Thứ Ba & Thứ Năm", Col3 = "16:30 – 18:00", Col4 = "Phòng Lab Tin học B201" },
-                    new() { Col1 = "CLB Tiếng Anh (NEC)", Col2 = "Thứ Tư & Thứ Bảy", Col3 = "15:30 – 17:00", Col4 = "Phòng Ngoại ngữ A105" },
-                    new() { Col1 = "CLB Thiên văn & Vật lý", Col2 = "Thứ Sáu", Col3 = "17:00 – 18:30", Col4 = "Sân thượng Dãy B" },
-                    new() { Col1 = "CLB Báo chí & Văn học", Col2 = "Sáng Thứ Bảy", Col3 = "08:30 – 10:30", Col4 = "Thư viện Trường" }
-                },
-                Notes = new List<string>
-                {
-                    "Mỗi học sinh được đăng ký tối đa 2 câu lạc bộ để đảm bảo lịch học chính khóa.",
-                    "Thời hạn đóng cổng đăng ký trực tuyến: 23h59 ngày 10/11/2026.",
-                    "Lịch phỏng vấn thành viên mới sẽ được gửi về email học sinh vào ngày 12/11/2026."
-                },
-                Attachments = new List<AnnouncementAttachmentDto>
-                {
-                    new() { FileName = "Don_dang_ky_thanh_vien_CLB_2026.docx", FileSize = "340 KB", FileType = "docx" }
-                }
-            },
-
-            // 5. Kết quả cuộc thi Khoa học kỹ thuật
-            new()
-            {
-                Id = Guid.Parse("10000000-0000-0000-0000-000000000005"),
-                Title = "Kết quả cuộc thi Khoa học kỹ thuật",
-                Body = "Công bố danh sách các dự án xuất sắc đạt giải Vòng chung kết Cuộc thi Sáng tạo KHKT cấp trường năm 2026.",
-                Audience = "school",
-                PublishedAt = new DateTime(2026, 11, 2, 10, 0, 0, DateTimeKind.Utc),
-                PublishedDateFormatted = "02/11/2026",
-                PublishedTimeFormatted = "10:00",
-                AuthorName = "Ban Thi đua – Khen thưởng",
-                Category = "study",
-                CategoryNameVi = "Học tập",
-                IsImportant = false,
-                IsRead = true,
-                ViewsCount = 310,
-                Salutation = "Nhiệt liệt biểu dương tinh thần nghiên cứu sáng tạo của các em học sinh!",
-                Intro = "Hội đồng Ban Giám khảo Cuộc thi Sáng tạo Khoa học Kỹ thuật trường THPT Chuyên “Học Lại” thông báo kết quả chính thức:",
-                TableRows = new List<AnnouncementTableRowDto>
-                {
-                    new() { Col1 = "Giải Nhất", Col2 = "Thiết bị lọc nước thông minh IoT", Col3 = "Nhóm 11A1 (Minh Anh, Tuấn Kiệt)", Col4 = "Cô Lê Thị Mai HD" },
-                    new() { Col1 = "Giải Nhì", Col2 = "Ứng dụng AI phân loại rác thải", Col3 = "Nhóm 11A3 (Quốc Bảo, Hà My)", Col4 = "Thầy Bùi Hoàng Long HD" },
-                    new() { Col1 = "Giải Ba", Col2 = "Mô hình thủy canh tuần hoàn", Col3 = "Nhóm 10A2 (Đức Minh, Bảo Châu)", Col4 = "Cô Nguyễn Mai Trang HD" },
-                    new() { Col1 = "Khuyến khích", Col2 = "Hệ thống cảnh báo cháy sớm", Col3 = "Nhóm 12A1 (Gia Huy, Thùy Linh)", Col4 = "Thầy Lê Viết Nam HD" }
-                },
-                Notes = new List<string>
-                {
-                    "Lễ trao giải sẽ được tổ chức trọng thể tại buổi Lễ Chào cờ đầu tuần ngày 10/11/2026.",
-                    "Dự án đạt Giải Nhất và Giải Nhì sẽ được nhà trường cấp kinh phí hoàn thiện để tham gia Hội thi cấp Thành phố."
-                },
-                Attachments = new List<AnnouncementAttachmentDto>
-                {
-                    new() { FileName = "Quyet_dinh_khen_thuong_KHKT_2026.pdf", FileSize = "1.5 MB", FileType = "pdf" }
-                }
-            }
-        };
-
-        // Thêm các thông báo phụ nhằm đáp ứng đầy đủ số lượng cho các tab danh mục:
-        // Tổng số: 24 (Quan trọng: 5, Học tập: 8, Kiểm tra - Thi: 4, Hoạt động: 5, Đoàn - Đội: 2, Khác: 0)
-        string[] moreTitles = new[]
-        {
-            "Lịch thi thử Tốt nghiệp THPT đợt 1 dành cho khối 12",
-            "Đăng ký tham gia Kỳ thi Học sinh giỏi các môn văn hóa cấp cụm",
-            "Phát động phong trào Nuôi heo đất giúp bạn vượt khó",
-            "Thông báo lịch nghỉ Tết Dương lịch 2027 của nhà trường",
-            "Kế hoạch kiểm tra sức khỏe và khám thị lực định kỳ",
-            "Tập huấn kỹ năng PCCC và sơ cấp cứu ban đầu cho học sinh",
-            "Lễ trao học bổng Khuyến học Nguyễn Trãi - Học kỳ I",
-            "Quy định sử dụng điện thoại và thiết bị điện tử trong giờ học",
-            "Lịch mở cửa Thư viện và phòng tự học buổi tối",
-            "Thông báo danh sách học sinh đạt giải Cuộc thi Hùng biện Tiếng Anh",
-            "Kế hoạch giao lưu thể thao với Trường THPT Chu Văn An",
-            "Lịch sinh hoạt chuyên đề Kỹ năng quản lý thời gian và giảm stress",
-            "Đăng ký mượn sách giáo khoa và tài liệu tham khảo nâng cao",
-            "Thông báo lịch thi nghề phổ thông Tin học và Điện dân dụng",
-            "Kế hoạch tổng dọn vệ sinh khuôn viên trường lớp và trồng cây xanh",
-            "Thông báo bình chọn Cán bộ Đoàn xuất sắc quý IV",
-            "Phổ biến quy chế thi THPT Quốc gia mới của Bộ GD&ĐT",
-            "Khai mạc Triển lãm tranh vẽ Sắc màu tri ân thầy cô",
-            "Lịch kiểm tra bù dành cho học sinh có lý do chính đáng"
-        };
-
-        int index = 6;
-        foreach (var t in moreTitles)
-        {
-            var cat = (index % 5) switch
-            {
-                0 => "exam",
-                1 => "study",
-                2 => "activity",
-                3 => "union",
-                _ => (index <= 8 ? "important" : "study")
-            };
-
-            var catName = cat switch
-            {
-                "exam" => "Kiểm tra – Thi",
-                "study" => "Học tập",
-                "activity" => "Hoạt động",
-                "union" => "Đoàn – Đội",
-                _ => "Quan trọng"
-            };
-
-            var author = cat switch
-            {
-                "exam" => "Hội đồng Khảo thí",
-                "study" => "Phòng Giáo vụ",
-                "activity" => "Ban Văn thể mỹ",
-                "union" => "Đoàn trường",
-                _ => "Ban Giám hiệu"
-            };
-
-            list.Add(new AnnouncementItemDto
-            {
-                Id = Guid.NewGuid(),
-                Title = t,
-                Body = $"Nhà trường thông báo chi tiết về: {t}. Đề nghị các chi đoàn và học sinh nghiêm túc thực hiện.",
-                Audience = "school",
-                PublishedAt = DateTime.UtcNow.AddDays(-(index - 5)),
-                PublishedDateFormatted = DateTime.Now.AddDays(-(index - 5)).ToString("dd/MM/yyyy"),
-                PublishedTimeFormatted = "08:00",
-                AuthorName = author,
-                Category = cat,
-                CategoryNameVi = catName,
-                IsImportant = cat == "important" || index <= 7,
-                IsRead = true,
-                ViewsCount = 50 + index * 12,
-                Salutation = "Kính gửi: Toàn thể cán bộ, giáo viên và học sinh trường THPT Chuyên “Học Lại”,",
-                Intro = $"Ban Giám hiệu nhà trường thông báo kế hoạch thực hiện {t} như sau:",
-                TableRows = new List<AnnouncementTableRowDto>
-                {
-                    new() { Col1 = "Hạng mục 1", Col2 = "Theo kế hoạch", Col3 = "Đúng tiến độ", Col4 = "Nghiêm túc" },
-                    new() { Col1 = "Hạng mục 2", Col2 = "Tại trường", Col3 = "Theo phân công", Col4 = "Hiệu quả" }
-                },
-                Notes = new List<string>
-                {
-                    "Các lớp trưởng và bí thư chi đoàn đôn đốc đoàn viên tham gia đầy đủ.",
-                    "Mọi ý kiến thắc mắc gửi về văn phòng nhà trường để được hỗ trợ kịp thời."
-                },
-                Attachments = new List<AnnouncementAttachmentDto>
-                {
-                    new() { FileName = $"Thong_bao_{index}.pdf", FileSize = "1.1 MB", FileType = "pdf" }
-                }
-            });
-            index++;
-        }
-
-        // Overlay persisted read / acknowledge / RSVP states from DB
-        if (userId != Guid.Empty && list.Count > 0)
-        {
-            try
-            {
-                await EnsureAnnouncementPersistenceTablesAsync(ct);
-                var stateConn = _dbContext.Database.GetDbConnection();
-                if (stateConn.State != ConnectionState.Open) await stateConn.OpenAsync(ct);
-
-                await using var stateCmd = stateConn.CreateCommand();
-                stateCmd.CommandText = @"
-                    SELECT announcement_id, is_read, is_acknowledged, rsvp_status
-                    FROM public.student_announcement_states
-                    WHERE user_id = @userId;";
-                var pStateUser = stateCmd.CreateParameter(); pStateUser.ParameterName = "userId"; pStateUser.Value = userId; stateCmd.Parameters.Add(pStateUser);
-
-                var stateMap = new Dictionary<Guid, (bool IsRead, bool IsAck, string? Rsvp)>();
-                await using var stateRdr = await stateCmd.ExecuteReaderAsync(ct);
-                while (await stateRdr.ReadAsync(ct))
-                {
-                    stateMap[stateRdr.GetGuid(0)] = (
-                        stateRdr.GetBoolean(1),
-                        stateRdr.GetBoolean(2),
-                        stateRdr.IsDBNull(3) ? null : stateRdr.GetString(3)
-                    );
-                }
-
-                foreach (var item in list)
-                {
-                    if (stateMap.TryGetValue(item.Id, out var st))
-                    {
-                        item.IsRead = st.IsRead;
-                        if (st.IsAck) item.IsAcknowledged = true;
-                        if (!string.IsNullOrWhiteSpace(st.Rsvp))
-                        {
-                            item.IsRsvpSubmitted = true;
-                            item.RsvpData = new AnnouncementRsvpDataDto
-                            {
-                                ParticipationType = st.Rsvp,
-                                ActivityName = item.Title
-                            };
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Không thể áp dụng trạng thái thông báo đã lưu từ DB.");
-            }
-        }
-
-        // Nối thông báo thật do Ban Giám Hiệu phát hành từ Supabase (public.school_announcements)
-        try
+        await EnsureAnnouncementPersistenceTablesAsync(ct);
+        var list = new List<AnnouncementItemDto>();
         {
             var conn = _dbContext.Database.GetDbConnection();
             if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
@@ -3353,17 +3024,18 @@ public partial class StudentPortalService : IStudentPortalService
             await using var annCmd = conn.CreateCommand();
             annCmd.CommandText = @"
                 SELECT a.id, a.title, a.content, a.priority, a.sender_name, a.created_at,
-                       EXISTS (
-                           SELECT 1 FROM public.notifications n
-                           WHERE n.user_id = @uId
-                             AND n.payload ->> 'announcementId' = a.id::text
-                             AND n.read_at IS NOT NULL
-                       ) AS is_read
+                       n.read_at IS NOT NULL, (SELECT count(DISTINCT v.user_id)::int FROM public.notifications v
+                     WHERE v.kind='announcement' AND v.payload->>'announcementId'=a.id::text AND v.read_at IS NOT NULL),
+                       COALESCE((n.payload->>'bookmarked')::boolean,false), COALESCE(st.is_acknowledged,false)
                 FROM public.school_announcements a
-                WHERE a.status = 'published'
-                  AND a.target_audience IN ('all', 'students')
-                ORDER BY a.created_at DESC
-                LIMIT 20;";
+                JOIN public.notifications n ON n.kind='announcement' AND n.user_id=@uId
+                    AND n.payload->>'announcementId'=a.id::text
+                LEFT JOIN public.student_announcement_states st ON st.user_id=@uId AND st.announcement_id=a.id
+                WHERE a.status='published' AND a.target_audience IN ('all','students') AND EXISTS (SELECT 1 FROM public.school_memberships sm
+                    WHERE sm.school_id=a.school_id AND sm.user_id=@uId AND sm.role_code='student'
+                      AND sm.status='active' AND (sm.valid_from IS NULL OR sm.valid_from<=CURRENT_DATE)
+                      AND (sm.valid_to IS NULL OR sm.valid_to>=CURRENT_DATE))
+                ORDER BY a.created_at DESC;";
             var pUser = annCmd.CreateParameter();
             pUser.ParameterName = "uId";
             pUser.DbType = DbType.Guid;
@@ -3391,7 +3063,9 @@ public partial class StudentPortalService : IStudentPortalService
                     CategoryNameVi = priority == "urgent" ? "Khẩn cấp" : priority == "important" ? "Quan trọng" : "Thông báo BGH",
                     IsImportant = priority == "urgent" || priority == "important",
                     IsRead = !annRdr.IsDBNull(6) && annRdr.GetBoolean(6),
-                    ViewsCount = 1,
+                    ViewsCount = annRdr.GetInt32(7),
+                    IsBookmarked = annRdr.GetBoolean(8),
+                    IsAcknowledged = annRdr.GetBoolean(9),
                     Salutation = "Kính gửi: Toàn thể học sinh,",
                     Intro = body,
                     Notes = new List<string>()
@@ -3402,11 +3076,6 @@ public partial class StudentPortalService : IStudentPortalService
                 list.InsertRange(0, dbAnnouncements);
             }
         }
-        catch (Exception ex)
-        {
-            _logger.LogDebug(ex, "Không thể tải thông báo BGH từ school_announcements.");
-        }
-
         return list;
     }
 
@@ -3452,76 +3121,33 @@ public partial class StudentPortalService : IStudentPortalService
         }
     }
 
-    public async Task<bool> MarkAnnouncementAsReadAsync(Guid userId, Guid announcementId, CancellationToken ct = default)
+    public Task<bool> MarkAnnouncementAsReadAsync(Guid userId, Guid announcementId, CancellationToken ct = default) =>
+        SaveAnnouncementReadAsync(userId, announcementId, false, ct);
+
+    public Task<bool> AcknowledgeAnnouncementAsync(Guid userId, Guid announcementId, CancellationToken ct = default) =>
+        SaveAnnouncementReadAsync(userId, announcementId, true, ct);
+
+    private async Task<bool> SaveAnnouncementReadAsync(Guid userId, Guid id, bool acknowledge, CancellationToken ct)
     {
-        if (userId == Guid.Empty) return true;
-        try
-        {
-            await EnsureAnnouncementPersistenceTablesAsync(ct);
-            var conn = _dbContext.Database.GetDbConnection();
-            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
-
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = @"
-                INSERT INTO public.student_announcement_states (user_id, announcement_id, is_read, updated_at)
-                VALUES (@userId, @annId, true, now())
-                ON CONFLICT (user_id, announcement_id)
-                DO UPDATE SET is_read = true, updated_at = now();";
-            var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
-            var pAnn = cmd.CreateParameter(); pAnn.ParameterName = "annId"; pAnn.Value = announcementId; cmd.Parameters.Add(pAnn);
-            await cmd.ExecuteNonQueryAsync(ct);
-
-            await using var notifCmd = conn.CreateCommand();
-            notifCmd.CommandText = @"
-                UPDATE public.notifications
-                SET read_at = COALESCE(read_at, now())
-                WHERE user_id = @userId
-                  AND payload ->> 'announcementId' = @annIdStr;";
-            var pnUser = notifCmd.CreateParameter(); pnUser.ParameterName = "userId"; pnUser.Value = userId; notifCmd.Parameters.Add(pnUser);
-            var pnAnn = notifCmd.CreateParameter(); pnAnn.ParameterName = "annIdStr"; pnAnn.Value = announcementId.ToString(); notifCmd.Parameters.Add(pnAnn);
-            await notifCmd.ExecuteNonQueryAsync(ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Không thể lưu trạng thái đã đọc thông báo {AnnouncementId}.", announcementId);
-        }
-        return true;
-    }
-
-    public async Task<bool> AcknowledgeAnnouncementAsync(Guid userId, Guid announcementId, CancellationToken ct = default)
-    {
-        if (userId == Guid.Empty) return true;
-        try
-        {
-            await EnsureAnnouncementPersistenceTablesAsync(ct);
-            var conn = _dbContext.Database.GetDbConnection();
-            if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
-
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = @"
-                INSERT INTO public.student_announcement_states (user_id, announcement_id, is_read, is_acknowledged, updated_at)
-                VALUES (@userId, @annId, true, true, now())
-                ON CONFLICT (user_id, announcement_id)
-                DO UPDATE SET is_read = true, is_acknowledged = true, updated_at = now();";
-            var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
-            var pAnn = cmd.CreateParameter(); pAnn.ParameterName = "annId"; pAnn.Value = announcementId; cmd.Parameters.Add(pAnn);
-            await cmd.ExecuteNonQueryAsync(ct);
-
-            await using var notifCmd = conn.CreateCommand();
-            notifCmd.CommandText = @"
-                UPDATE public.notifications
-                SET read_at = COALESCE(read_at, now())
-                WHERE user_id = @userId
-                  AND payload ->> 'announcementId' = @annIdStr;";
-            var pnUser = notifCmd.CreateParameter(); pnUser.ParameterName = "userId"; pnUser.Value = userId; notifCmd.Parameters.Add(pnUser);
-            var pnAnn = notifCmd.CreateParameter(); pnAnn.ParameterName = "annIdStr"; pnAnn.Value = announcementId.ToString(); notifCmd.Parameters.Add(pnAnn);
-            await notifCmd.ExecuteNonQueryAsync(ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Không thể lưu xác nhận đã đọc thông báo {AnnouncementId}.", announcementId);
-        }
-        return true;
+        await EnsureAnnouncementPersistenceTablesAsync(ct);
+        var changed = await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            WITH delivered AS (
+                UPDATE public.notifications n SET read_at=COALESCE(n.read_at,now())
+                FROM public.school_announcements a
+                WHERE a.id={id} AND n.user_id={userId} AND n.payload->>'announcementId'=a.id::text
+                  AND n.kind IN ('announcement','announcement_reminder') AND a.target_audience IN ('all','students')
+                  AND EXISTS (SELECT 1 FROM public.school_memberships sm
+                    WHERE sm.school_id=a.school_id AND sm.user_id={userId} AND sm.role_code='student'
+                      AND sm.status='active' AND (sm.valid_from IS NULL OR sm.valid_from<=CURRENT_DATE)
+                      AND (sm.valid_to IS NULL OR sm.valid_to>=CURRENT_DATE))
+                RETURNING n.kind
+            )
+            INSERT INTO public.student_announcement_states(user_id,announcement_id,is_read,is_acknowledged,updated_at)
+            SELECT {userId},{id},true,{acknowledge},now() WHERE EXISTS (SELECT 1 FROM delivered WHERE kind='announcement')
+            ON CONFLICT (user_id,announcement_id) DO UPDATE SET is_read=true,
+                is_acknowledged=student_announcement_states.is_acknowledged OR excluded.is_acknowledged,updated_at=now()
+            """,ct);
+        return changed == 1;
     }
 
     public async Task<bool> RsvpAnnouncementAsync(Guid userId, Guid announcementId, AnnouncementRsvpInput input, CancellationToken ct = default)

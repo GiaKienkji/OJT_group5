@@ -99,7 +99,8 @@ export const ParentAnnouncementsPage: React.FC = () => {
         setSelectedItem(refreshed);
       }
     } catch (err) {
-      console.error('Error loading announcements:', err);
+      setAnnouncements([]);
+      showToast('Không thể tải thông báo. Vui lòng thử lại.');
     } finally {
       setIsLoading(false);
     }
@@ -114,19 +115,21 @@ export const ParentAnnouncementsPage: React.FC = () => {
   }, [activeCategory, filterStatus, filterTime, searchKeyword]);
 
   const handleSelectItem = async (item: ParentAnnouncement) => {
+    if (!item.isRead && !await parentApi.toggleAnnouncementRead(item.id, true)) return showToast("Không thể lưu thay đổi.");
     const nextItem = item.isRead ? item : { ...item, isRead: true };
     setSelectedItem(nextItem);
     if (!item.isRead) {
       setAnnouncements((prev) => prev.map((a) => (a.id === item.id ? { ...a, isRead: true } : a)));
-      await parentApi.toggleAnnouncementRead(item.id, true);
+
       window.dispatchEvent(new Event('soms-parent-announcements-updated'));
     }
   };
 
   const handleMarkAllAsRead = async () => {
+    if (!await parentApi.markAllAnnouncementsRead()) return showToast("Không thể lưu thay đổi.");
     setAnnouncements((prev) => prev.map((a) => ({ ...a, isRead: true })));
     if (selectedItem) setSelectedItem({ ...selectedItem, isRead: true });
-    await parentApi.markAllAnnouncementsRead();
+
     window.dispatchEvent(new Event('soms-parent-announcements-updated'));
     showToast('Đã đánh dấu tất cả thông báo là đã đọc!');
   };
@@ -134,9 +137,10 @@ export const ParentAnnouncementsPage: React.FC = () => {
   const handleToggleRead = async (id: string) => {
     const current = announcements.find((a) => a.id === id);
     const nextState = current ? !current.isRead : true;
+    if (!await parentApi.toggleAnnouncementRead(id, nextState)) return showToast("Không thể lưu thay đổi.");
     setAnnouncements((prev) => prev.map((a) => (a.id === id ? { ...a, isRead: nextState } : a)));
     if (selectedItem?.id === id) setSelectedItem({ ...selectedItem, isRead: nextState });
-    await parentApi.toggleAnnouncementRead(id, nextState);
+
     window.dispatchEvent(new Event('soms-parent-announcements-updated'));
     showToast(nextState ? 'Đã đánh dấu đã đọc' : 'Đã chuyển thành chưa đọc');
   };
@@ -145,25 +149,17 @@ export const ParentAnnouncementsPage: React.FC = () => {
     if (e) e.stopPropagation();
     const current = announcements.find((a) => a.id === id);
     const nextState = current ? !current.isStarred : true;
+    if (!await parentApi.toggleAnnouncementStar(id, nextState)) return showToast("Không thể lưu thay đổi.");
     setAnnouncements((prev) => prev.map((a) => (a.id === id ? { ...a, isStarred: nextState } : a)));
     if (selectedItem?.id === id) setSelectedItem({ ...selectedItem, isStarred: nextState });
-    await parentApi.toggleAnnouncementStar(id, nextState);
+
     showToast(nextState ? 'Đã lưu thông báo quan trọng ⭐' : 'Đã bỏ lưu thông báo');
   };
 
   const handleAcknowledge = async (item: ParentAnnouncement) => {
-    const nowStr = new Date().toLocaleString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-    const optimistic = { ...item, isRead: true, isAcknowledged: true, acknowledgedAt: nowStr };
-    setAnnouncements((prev) => prev.map((a) => (a.id === item.id ? optimistic : a)));
-    setSelectedItem(optimistic);
     const updated = await parentApi.acknowledgeAnnouncement(item.id);
-    if (updated) {
+    if (!updated) return showToast("Không thể xác nhận thông báo.");
+    {
       setAnnouncements((prev) => prev.map((a) => (a.id === item.id ? updated : a)));
       setSelectedItem(updated);
     }

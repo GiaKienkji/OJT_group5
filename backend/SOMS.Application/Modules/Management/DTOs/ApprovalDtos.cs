@@ -2,6 +2,7 @@ namespace SOMS.Application.Modules.Management.DTOs;
 
 public class ApprovalRequestItemDto
 {
+    public bool CanDecide { get; set; }
     public Guid Id { get; set; }
     public string RequestCode { get; set; } = string.Empty;
     public string RequestType { get; set; } = string.Empty; // "leave_teacher", "leave_student", "timetable_change", "substitute_teaching", "facility_purchase", "facility_repair"

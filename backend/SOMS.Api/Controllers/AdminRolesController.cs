@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +12,7 @@ namespace SOMS.Api.Controllers;
 [ApiController]
 [Route("api/admin/roles")]
 [Authorize]
-public class AdminRolesController : ControllerBase
+public class AdminRolesController : SchoolScopedController
 {
     private readonly IRolePermissionService _roleService;
     private readonly IAuditLogService _auditLogService;
@@ -22,11 +23,25 @@ public class AdminRolesController : ControllerBase
         _auditLogService = auditLogService;
     }
 
+    public record NewRole(string Code, string NameVi, string? Description);
+
+    [HttpPost]
+    [RequirePermission(PermissionCodes.RolesManage)]
+    public async Task<IActionResult> CreateRole(NewRole role, CancellationToken ct)
+    {
+        if (!SystemAdmin) return Forbid();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(role.Code, "^[a-z][a-z0-9_]{1,49}$") ||
+            string.IsNullOrWhiteSpace(role.NameVi)) return BadRequest();
+        Db.Roles.Add(new SOMS.Domain.Entities.Role { Code = role.Code, NameVi = role.NameVi.Trim(), Description = role.Description });
+        await Db.SaveChangesAsync(ct);
+        return Ok(role);
+    }
+
     [HttpGet]
     [RequirePermission(PermissionCodes.RolesManage)]
     public async Task<IActionResult> GetAllRoles(CancellationToken cancellationToken)
     {
-        var roles = await _roleService.GetAllRolesAsync(cancellationToken);
+        var roles = await _roleService.GetAllRolesAsync(SchoolId, cancellationToken);
         return Ok(roles);
     }
 
@@ -42,6 +57,8 @@ public class AdminRolesController : ControllerBase
     [RequirePermission(PermissionCodes.RolesManage)]
     public async Task<IActionResult> UpdateRolePermissions([FromBody] UpdateRolePermissionsRequest request, CancellationToken cancellationToken)
     {
+        // Role permissions are global. Only the system administrator may change shared roles.
+        if (!SystemAdmin || request.RoleCode == RoleCodes.SystemAdmin) return Forbid();
         var success = await _roleService.UpdateRolePermissionsAsync(request, cancellationToken);
         if (!success) return NotFound(new { message = $"Không tìm thấy vai trò '{request.RoleCode}'." });
 
@@ -52,6 +69,7 @@ public class AdminRolesController : ControllerBase
             entityId: request.RoleCode,
             details: $"Cập nhật danh sách quyền cho vai trò {request.RoleCode} ({request.PermissionCodes.Count} quyền)",
             userId: currentUserId,
+            schoolId: SchoolId,
             ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
             cancellationToken: cancellationToken
         );
@@ -64,6 +82,7 @@ public class AdminRolesController : ControllerBase
     public async Task<IActionResult> AssignRole([FromBody] AssignUserRoleRequest request, CancellationToken cancellationToken)
     {
         var currentUserId = GetCurrentUserId();
+        if (!SystemAdmin || request.SchoolId != SchoolId || !await CanManageAccount(request.UserId, cancellationToken)) return Forbid();
         var success = await _roleService.AssignUserRoleAsync(request, currentUserId, cancellationToken);
         if (!success) return BadRequest(new { message = "Không thể gán vai trò." });
 
@@ -85,6 +104,7 @@ public class AdminRolesController : ControllerBase
     [RequirePermission(PermissionCodes.RolesManage)]
     public async Task<IActionResult> RemoveRole([FromQuery] Guid userId, [FromQuery] Guid schoolId, [FromQuery] string roleCode, CancellationToken cancellationToken)
     {
+        if (!SystemAdmin || !await CanManageAccount(userId, cancellationToken)) return Forbid();
         var success = await _roleService.RemoveUserRoleAsync(userId, schoolId, roleCode, cancellationToken);
         if (!success) return NotFound(new { message = "Không tìm thấy vai trò cần thu hồi." });
 

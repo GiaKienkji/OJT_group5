@@ -54,11 +54,11 @@ public class SystemConfigService : ISystemConfigService
         var s = await _dbContext.Schools.FirstOrDefaultAsync(x => x.Id == schoolId, cancellationToken);
         if (s == null) return null;
 
-        s.Name = request.Name;
+        s.Name = request.Name.Trim();
         s.Level = request.Level?.Trim().ToUpperInvariant() switch
         {
             "THPT" or "HIGH" => "high",
-            "THCS" or "SECONDARY" or "MIDDLE" => "secondary",
+            "THCS" or "SECONDARY" or "MIDDLE" => "middle",
             "TIEU_HOC" or "PRIMARY" => "primary",
             _ => string.IsNullOrWhiteSpace(request.Level) ? s.Level : request.Level.Trim().ToLowerInvariant()
         };
@@ -140,44 +140,30 @@ public class SystemConfigService : ISystemConfigService
                 Ordinal = semester.TermNumber,
                 StartDate = semester.StartDate,
                 EndDate = semester.EndDate,
-                Status = semester.IsCurrent ? "active" : "planned"
+                Status = request.IsActive && semester.IsCurrent ? "active" : "planned"
             });
         }
 
-        await _dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-            if (request.IsActive)
-                await CloseOtherActiveYearsAsync(request.SchoolId, year.Id, cancellationToken);
-
-            _dbContext.AcademicYears.Add(year);
-            await _dbContext.SaveChangesAsync(acceptAllChangesOnSuccess: false, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            _dbContext.ChangeTracker.AcceptAllChanges();
-        });
+        await LockSchoolAsync(request.SchoolId, cancellationToken);
+        if (request.IsActive)
+            await CloseOtherActiveYearsAsync(request.SchoolId, year.Id, cancellationToken);
+        _dbContext.AcademicYears.Add(year);
+        await _dbContext.SaveChangesAsync(cancellationToken);
 
         return ToAcademicYearDto(year);
     }
 
-    public Task<bool> SetActiveAcademicYearAsync(Guid schoolId, Guid academicYearId, CancellationToken cancellationToken = default)
+    // All year and semester writes participate in the controller transaction.
+    private Task LockSchoolAsync(Guid schoolId, CancellationToken ct) =>
+        _dbContext.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM public.schools WHERE id={schoolId} FOR UPDATE").ToListAsync(ct);
+
+    public async Task<bool> SetActiveAcademicYearAsync(Guid schoolId, Guid academicYearId, CancellationToken cancellationToken = default)
     {
-        var years = _dbContext.AcademicYears.Where(year => year.SchoolId == schoolId);
-        return _dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-            var target = years.Where(year => year.Id == academicYearId);
-            if (!await target.AnyAsync(cancellationToken))
-                return false;
-
-            await CloseOtherActiveYearsAsync(schoolId, academicYearId, cancellationToken);
-            var updated = await target.ExecuteUpdateAsync(
-                setters => setters.SetProperty(year => year.Status, "active"), cancellationToken);
-            if (updated == 0)
-                return false;
-
-            await transaction.CommitAsync(cancellationToken);
-            return true;
-        });
+        await LockSchoolAsync(schoolId, cancellationToken);
+        var target = _dbContext.AcademicYears.Where(y => y.SchoolId == schoolId && y.Id == academicYearId);
+        if (!await target.AnyAsync(cancellationToken)) return false;
+        await CloseOtherActiveYearsAsync(schoolId, academicYearId, cancellationToken);
+        return await target.ExecuteUpdateAsync(set => set.SetProperty(y => y.Status, "active"), cancellationToken) == 1;
     }
 
     private Task<int> CloseOtherActiveYearsAsync(Guid schoolId, Guid academicYearId, CancellationToken cancellationToken) =>

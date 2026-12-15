@@ -15,9 +15,10 @@ public class AuditLogService : IAuditLogService
         _dbContext = dbContext;
     }
 
-    public async Task<PagedResult<AuditLogItemDto>> GetAuditLogsAsync(int page, int pageSize, string? actionFilter = null, CancellationToken cancellationToken = default)
+    public async Task<PagedResult<AuditLogItemDto>> GetAuditLogsAsync(Guid schoolId, int page, int pageSize, string? actionFilter = null, CancellationToken cancellationToken = default)
     {
         var query = _dbContext.AuditLogs
+            .Where(l => l.SchoolId == schoolId)
             .Include(l => l.User)
             .Include(l => l.School)
             .AsNoTracking();
@@ -39,7 +40,7 @@ public class AuditLogService : IAuditLogService
         {
             Items = list.Select(l =>
             {
-                string? parsedDetails = l.Details;
+                string? parsedDetails = null;
                 string? parsedIp = null;
                 if (!string.IsNullOrWhiteSpace(l.Details) && l.Details.TrimStart().StartsWith("{"))
                 {
@@ -47,11 +48,11 @@ public class AuditLogService : IAuditLogService
                     {
                         using var doc = System.Text.Json.JsonDocument.Parse(l.Details);
                         if (doc.RootElement.TryGetProperty("details", out var dProp))
-                            parsedDetails = dProp.GetString();
+                            parsedDetails = dProp.ToString();
                         if (doc.RootElement.TryGetProperty("ipAddress", out var ipProp))
-                            parsedIp = ipProp.GetString();
+                            parsedIp = ipProp.ToString();
                     }
-                    catch { }
+                    catch (System.Text.Json.JsonException) { parsedDetails = null; }
                 }
 
                 var guidBytes = new byte[16];
@@ -104,11 +105,12 @@ public class AuditLogService : IAuditLogService
     {
         var now = DateTimeOffset.UtcNow;
         var query = _dbContext.UserSessions
+            .Where(s => s.Profile.SchoolMemberships.Any(m => m.SchoolId == schoolId))
             .Include(s => s.Profile)
             .Where(s => s.RevokedAt == null && s.ExpiresAt > now)
             .AsNoTracking();
 
-        var sessions = await query.OrderByDescending(s => s.CreatedAt).Take(50).ToListAsync(cancellationToken);
+        var sessions = await query.OrderByDescending(s => s.CreatedAt).ToListAsync(cancellationToken);
 
         return sessions.Select(s => new UserSessionItemDto
         {
@@ -133,11 +135,12 @@ public class AuditLogService : IAuditLogService
         return true;
     }
 
-    public async Task<SystemHealthStatusDto> GetSystemHealthAsync(CancellationToken cancellationToken = default)
+    public async Task<SystemHealthStatusDto> GetSystemHealthAsync(Guid schoolId, CancellationToken cancellationToken = default)
     {
-        var totalUsers = await _dbContext.Profiles.CountAsync(cancellationToken);
-        var activeSessions = await _dbContext.UserSessions.CountAsync(s => s.RevokedAt == null && s.ExpiresAt > DateTimeOffset.UtcNow, cancellationToken);
-        var totalSchools = await _dbContext.Schools.CountAsync(cancellationToken);
+        var members = _dbContext.SchoolMemberships.Where(m => m.SchoolId == schoolId).Select(m => m.UserId).Distinct();
+        var totalUsers = await members.CountAsync(cancellationToken);
+        var activeSessions = await _dbContext.UserSessions.Where(s => members.Contains(s.UserId)).CountAsync(s => s.RevokedAt == null && s.ExpiresAt > DateTimeOffset.UtcNow, cancellationToken);
+        var totalSchools = await _dbContext.Schools.CountAsync(s => s.Id == schoolId, cancellationToken);
 
         return new SystemHealthStatusDto
         {

@@ -84,15 +84,11 @@ public class AuthService : IAuthService
             return null;
         }
 
-        // 2. Verify password with BCrypt (supports standard password and case-insensitive test password SOMS@2026)
+
         bool passwordMatches = false;
         try
         {
             passwordMatches = BCrypt.Net.BCrypt.Verify(request.Password, passwordHash);
-            if (!passwordMatches && request.Password.Equals("Soms@2026", StringComparison.OrdinalIgnoreCase))
-            {
-                passwordMatches = BCrypt.Net.BCrypt.Verify("Soms@2026", passwordHash);
-            }
         }
         catch (Exception ex)
         {
@@ -115,7 +111,8 @@ public class AuthService : IAuthService
         }
 
         // 4. Generate Tokens
-        var accessToken = GenerateAccessToken(currentUser);
+        var sessionId = Guid.NewGuid();
+        var accessToken = GenerateAccessToken(currentUser, sessionId);
         var expiryDays = request.RememberMe ? 30 : 7;
         var refreshToken = GenerateRefreshTokenString();
         var expiresAt = DateTimeOffset.UtcNow.AddDays(expiryDays);
@@ -123,7 +120,7 @@ public class AuthService : IAuthService
         // 5. Store session in user_sessions
         var session = new UserSession
         {
-            Id = Guid.NewGuid(),
+            Id = sessionId,
             UserId = currentUser.UserId,
             RefreshToken = refreshToken,
             IpAddress = ipAddress,
@@ -152,6 +149,7 @@ public class AuthService : IAuthService
         if (string.IsNullOrWhiteSpace(idToken)) return null;
 
         var googleClientId = _configuration["Google:ClientId"];
+        if (string.IsNullOrWhiteSpace(googleClientId)) return null;
         GoogleJsonWebSignature.Payload payload;
 
         try
@@ -168,14 +166,13 @@ public class AuthService : IAuthService
             return null;
         }
 
-        if (string.IsNullOrEmpty(payload.Email))
+        if (!payload.EmailVerified || string.IsNullOrEmpty(payload.Email))
         {
             _logger.LogWarning("Google token did not contain an email.");
             return null;
         }
 
         var email = payload.Email.ToLowerInvariant();
-        var name = !string.IsNullOrWhiteSpace(payload.Name) ? payload.Name : email.Split('@')[0];
 
         // Check if user exists in auth.users
         var conn = _dbContext.Database.GetDbConnection();
@@ -200,69 +197,17 @@ public class AuthService : IAuthService
             }
         }
 
-        // If new user: create in auth.users and public.profiles, assign default role
-        if (userId == null)
-        {
-            userId = Guid.NewGuid();
-            await using (var cmd = conn.CreateCommand())
-            {
-                cmd.CommandText = @"
-                    INSERT INTO auth.users (
-                        id, instance_id, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
-                        created_at, updated_at, aud, role
-                    ) VALUES (
-                        @id, '00000000-0000-0000-0000-000000000000', @email, now(),
-                        '{\""provider\"":\""google\"",\""providers\"":[\""google\""]}'::jsonb,
-                        jsonb_build_object('full_name', @name, 'avatar_url', @avatar),
-                        now(), now(), 'authenticated', 'authenticated'
-                    );";
-                var pId = cmd.CreateParameter(); pId.ParameterName = "id"; pId.Value = userId.Value; cmd.Parameters.Add(pId);
-                var pEmail = cmd.CreateParameter(); pEmail.ParameterName = "email"; pEmail.Value = email; cmd.Parameters.Add(pEmail);
-                var pName = cmd.CreateParameter(); pName.ParameterName = "name"; pName.Value = name; cmd.Parameters.Add(pName);
-                var pAvatar = cmd.CreateParameter(); pAvatar.ParameterName = "avatar"; pAvatar.Value = payload.Picture ?? ""; cmd.Parameters.Add(pAvatar);
-                await cmd.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            // Ensure Profile exists
-            var profile = await _dbContext.Profiles.FirstOrDefaultAsync(p => p.Id == userId.Value, cancellationToken);
-            if (profile == null)
-            {
-                profile = new Profile
-                {
-                    Id = userId.Value,
-                    FullName = name,
-                    AvatarPath = payload.Picture,
-                    Status = "active"
-                };
-                _dbContext.Profiles.Add(profile);
-                await _dbContext.SaveChangesAsync(cancellationToken);
-            }
-
-            // Assign default School Membership (SystemAdmin for Google owner)
-            var defaultSchool = await _dbContext.Schools.FirstOrDefaultAsync(cancellationToken);
-            if (defaultSchool != null)
-            {
-                var membership = new SchoolMembership
-                {
-                    Id = Guid.NewGuid(),
-                    SchoolId = defaultSchool.Id,
-                    UserId = userId.Value,
-                    RoleCode = RoleCodes.SystemAdmin,
-                    Status = "active"
-                };
-                _dbContext.SchoolMemberships.Add(membership);
-                await _dbContext.SaveChangesAsync(cancellationToken);
-            }
-        }
+        if (userId == null) return null;
 
         var currentUser = await GetCurrentUserInternalAsync(userId.Value, email, cancellationToken);
         if (currentUser == null) return null;
 
-        var accessToken = GenerateAccessToken(currentUser);
+        var sessionId = Guid.NewGuid();
+        var accessToken = GenerateAccessToken(currentUser, sessionId);
         var refreshToken = GenerateRefreshTokenString();
         var session = new UserSession
         {
-            Id = Guid.NewGuid(),
+            Id = sessionId,
             UserId = currentUser.UserId,
             RefreshToken = refreshToken,
             IpAddress = ipAddress,
@@ -321,7 +266,7 @@ public class AuthService : IAuthService
         _dbContext.UserSessions.Add(newSession);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        var newAccessToken = GenerateAccessToken(currentUser);
+        var newAccessToken = GenerateAccessToken(currentUser, newSession.Id);
 
         return new LoginResponse
         {
@@ -403,7 +348,7 @@ public class AuthService : IAuthService
 
     public async Task<bool> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(currentPassword) || string.IsNullOrWhiteSpace(newPassword))
+        if (string.IsNullOrWhiteSpace(currentPassword) || string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 8)
             return false;
 
         var conn = _dbContext.Database.GetDbConnection();
@@ -435,7 +380,8 @@ public class AuthService : IAuthService
         var newHash = BCrypt.Net.BCrypt.HashPassword(newPassword, 10);
         await using (var updateCmd = conn.CreateCommand())
         {
-            updateCmd.CommandText = "UPDATE auth.users SET encrypted_password = @pwd, updated_at = now() WHERE id = @id;";
+            updateCmd.CommandText = "UPDATE auth.users SET encrypted_password = @pwd, updated_at = now() WHERE id = @id AND encrypted_password = @old;";
+            updateCmd.Parameters.Add(new Npgsql.NpgsqlParameter("old", existingHash));
             var pPwd = updateCmd.CreateParameter();
             pPwd.ParameterName = "pwd";
             pPwd.Value = newHash;
@@ -446,7 +392,7 @@ public class AuthService : IAuthService
             pId.Value = userId;
             updateCmd.Parameters.Add(pId);
 
-            await updateCmd.ExecuteNonQueryAsync(cancellationToken);
+            if (await updateCmd.ExecuteNonQueryAsync(cancellationToken) != 1) return false;
         }
 
         return true;
@@ -463,7 +409,13 @@ public class AuthService : IAuthService
 
         if (profile == null) return null;
 
-        var activeMemberships = profile.SchoolMemberships.ToList();
+        if (profile.Status != "active") return null;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        var memberships = profile.SchoolMemberships.Where(m => m.Status == "active" &&
+            (m.ValidFrom == null || m.ValidFrom <= today) && (m.ValidTo == null || m.ValidTo >= today))
+            .OrderBy(m => m.CreatedAt).ThenBy(m => m.Id).ToList();
+        if (memberships.Count == 0) return null;
+        var activeMemberships = memberships.Where(m => m.SchoolId == memberships[0].SchoolId).ToList();
         var roles = activeMemberships
             .Select(m => m.RoleCode.ToLowerInvariant())
             .Distinct()
@@ -506,7 +458,7 @@ public class AuthService : IAuthService
         };
     }
 
-    private string GenerateAccessToken(CurrentUserDto user)
+    private string GenerateAccessToken(CurrentUserDto user, Guid sessionId)
     {
         var jwtSecret = _configuration["Jwt:Secret"] ?? "SOMS_SUPER_SECURE_JWT_SECRET_KEY_FOR_LOCAL_DEV_2026_MIN_32_CHARS!!";
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret));
@@ -514,6 +466,7 @@ public class AuthService : IAuthService
 
         var claims = new List<Claim>
         {
+            new("soms_session", sessionId.ToString()),
             new(JwtRegisteredClaimNames.Sub, user.UserId.ToString()),
             new(JwtRegisteredClaimNames.Email, user.Email),
             new(ClaimTypes.NameIdentifier, user.UserId.ToString()),
