@@ -10,6 +10,20 @@ namespace SOMS.Api.Controllers;
 
 public partial class ParentController
 {
+    private static volatile bool _parentLeaveWorkflowTableEnsured;
+
+    private static async Task EnsureParentLeaveWorkflowTableAsync(SomsDbContext db, CancellationToken ct)
+    {
+        if (_parentLeaveWorkflowTableEnsured) return;
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS public.parent_leave_workflow (
+                request_id uuid PRIMARY KEY REFERENCES public.workflow_requests(id) ON DELETE CASCADE,
+                class_id uuid NOT NULL REFERENCES public.classes(id),
+                attachment_name text
+            );
+            """, ct);
+        _parentLeaveWorkflowTableEnsured = true;
+    }
     internal static string LeaveUploadDirectory(IWebHostEnvironment env, Guid userId) =>
         Path.Combine(env.ContentRootPath, "private-uploads", "leave-requests", userId.ToString("N"));
 
@@ -34,6 +48,7 @@ public partial class ParentController
     private async Task<IActionResult> SubmitWorkflowLeave(SomsDbContext db, IWebHostEnvironment env, Guid parent,
         CreateParentLeaveRequestDto input, DateOnly start, DateOnly end, CancellationToken ct)
     {
+        await EnsureParentLeaveWorkflowTableAsync(db, ct);
         if (input.AttachmentUrl is not null && LeaveFile(env, parent, input.AttachmentUrl) is null)
             return BadRequest(new { message = "Tệp minh chứng không hợp lệ." });
 
@@ -79,6 +94,7 @@ public partial class ParentController
     private static async Task<List<ParentLeaveRequestDto>> ReadWorkflowLeaves(SomsDbContext db, Guid parent,
         Guid? student, CancellationToken ct, Guid? requestId = null)
     {
+        await EnsureParentLeaveWorkflowTableAsync(db, ct);
         var rows = await db.Database.SqlQuery<WorkflowLeave>($"""
             SELECT r.id AS "Id", r.student_id AS "StudentId", s.full_name AS "StudentName",
                    c.name AS "ClassName", r.starts_on AS "StartsOn", r.ends_on AS "EndsOn",
@@ -127,6 +143,7 @@ public partial class ParentController
         [FromServices] IWebHostEnvironment env, CancellationToken ct)
     {
         if (!TryGetUserId(out var parent)) return Unauthorized();
+        await EnsureParentLeaveWorkflowTableAsync(db, ct);
         var name = await db.Database.SqlQuery<string>($"""
             SELECT p.attachment_name AS "Value" FROM public.parent_leave_workflow p
             JOIN public.workflow_requests r ON r.id = p.request_id AND r.request_type = 'student_leave'
@@ -160,6 +177,7 @@ public partial class ParentController
 
     private async Task<IActionResult?> CancelWorkflowLeave(SomsDbContext db, Guid parent, Guid id, CancellationToken ct)
     {
+        await EnsureParentLeaveWorkflowTableAsync(db, ct);
         if (!await db.Database.SqlQuery<Guid>($"""
             SELECT request_id AS "Value" FROM public.parent_leave_workflow WHERE request_id = {id}
             """).AnyAsync(ct)) return null;
