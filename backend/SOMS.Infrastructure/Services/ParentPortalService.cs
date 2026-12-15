@@ -810,6 +810,9 @@ public class ParentPortalService : IParentPortalService
             var endLocal = TimeZoneInfo.ConvertTime(item.EndsAt, tz);
             var vnWeekday = item.OnDate.DayOfWeek == DayOfWeek.Sunday ? 8 : (int)item.OnDate.DayOfWeek + 1;
             var periodNo = item.PeriodNo ?? 1;
+            var session = string.IsNullOrWhiteSpace(item.Shift)
+                ? (startLocal.Hour >= 12 ? "afternoon" : "morning")
+                : item.Shift.Trim().ToLowerInvariant();
             return new ChildTimetableItemDto
             {
                 Weekday = vnWeekday,
@@ -820,7 +823,8 @@ public class ParentPortalService : IParentPortalService
                 SubjectName = item.SubjectName,
                 SubjectCode = item.SubjectCode ?? string.Empty,
                 TeacherName = item.TeacherName ?? string.Empty,
-                RoomName = item.RoomCode ?? string.Empty
+                RoomName = item.RoomCode ?? string.Empty,
+                Session = session
             };
         }).AsEnumerable();
 
@@ -829,7 +833,12 @@ public class ParentPortalService : IParentPortalService
             items = items.Where(i => i.Weekday == weekday.Value);
         }
 
-        return items.OrderBy(i => i.Weekday).ThenBy(i => i.PeriodNo).ToList();
+        return items
+            .OrderBy(i => i.Weekday)
+            .ThenBy(i => string.Equals(i.Session, "afternoon", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+            .ThenBy(i => i.PeriodNo)
+            .ThenBy(i => i.StartTime, StringComparer.Ordinal)
+            .ToList();
     }
 
     private static short? ParseSemesterOrdinal(string? semester)

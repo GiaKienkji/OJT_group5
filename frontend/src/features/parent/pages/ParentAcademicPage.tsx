@@ -908,7 +908,7 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 className="font-bold text-slate-900 text-base">Thời khóa biểu học tập chi tiết</h3>
-              <p className="text-xs text-slate-500">Lớp {selectedChild?.className} – Áp dụng từ 09/11/2026</p>
+              <p className="text-xs text-slate-500">Lớp {selectedChild?.className} – Năm học {selectedChild?.academicYear || selectedYear}</p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               {onNavigate && (
@@ -947,10 +947,12 @@ export const ParentAcademicPage: React.FC<ParentAcademicPageProps> = ({ onNaviga
                     <span>{dayTitles[w]}</span>
                     <span className="text-[10px] text-slate-400 font-normal">{dayItems.length} tiết</span>
                   </div>
-                  {dayItems.map((item) => (
-                    <div key={item.periodNo} className="bg-white p-2 rounded-lg border border-slate-100 shadow-2xs space-y-0.5">
+                  {dayItems.length === 0 ? (
+                    <div className="text-[11px] text-slate-400 py-3 text-center">Không có tiết</div>
+                  ) : dayItems.map((item) => (
+                    <div key={`${item.weekday}-${item.session || 'morning'}-${item.periodNo}-${item.startTime}`} className="bg-white p-2 rounded-lg border border-slate-100 shadow-2xs space-y-0.5">
                       <div className="flex justify-between text-[10px] text-slate-400">
-                        <span>{item.periodName}</span>
+                        <span>{item.periodName} ({item.session === 'afternoon' ? 'Chiều' : 'Sáng'})</span>
                         <span>{item.startTime}</span>
                       </div>
                       <div className="font-bold text-slate-900 text-xs truncate">{item.subjectName}</div>
