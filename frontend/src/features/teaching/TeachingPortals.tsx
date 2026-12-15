@@ -473,7 +473,13 @@ function TeachingClass({ page, id, schoolId }: { page: string; id: string; schoo
   </div>;
 }
 
+const taskStatuses: Record<string, string> = {
+  todo: 'Chưa thực hiện', in_progress: 'Đang thực hiện',
+  blocked: 'Đang vướng mắc', done: 'Đã hoàn thành',
+};
+
 function TeacherSchool({ id, page }: { page: string; id: string }) {
+  const { setCurrentDashboard } = useAuth();
   const base = 'teacher/schools/' + id;
   const mutation = useMutation();
   const tasks = useData<Task[]>(page === 'tasks' ? base + '/tasks' : undefined, mutation.revision);
@@ -525,11 +531,16 @@ function TeacherSchool({ id, page }: { page: string; id: string }) {
     {page === 'tasks' && <section>
       <h2 tabIndex={-1} id="tv3-tasks">Nhiệm vụ được giao</h2>
       <Panel result={tasks}>{rows => rows.length ? rows.map(task => <div className="flex flex-wrap items-center gap-2" key={task.id}>
-        <span>{task.title} · {task.status}</span>
+        <strong className="w-full">{task.title} · {taskStatuses[task.status] ?? task.status}</strong>
+        {/sổ điểm|nhập điểm|cập nhật điểm/i.test(task.title) &&
+          <button className={button} onClick={() => setCurrentDashboard('/teacher/grades')}>Mở sổ điểm</button>}
+        {/hạnh kiểm|rèn luyện|chủ nhiệm/i.test(task.title) &&
+          <button className={button} onClick={() => setCurrentDashboard('/teacher/class')}>Mở lớp chủ nhiệm</button>}
         {['todo', 'in_progress', 'blocked'].includes(task.status) && <form className="flex flex-wrap gap-2" onSubmit={event => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
           const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+          if (submitter?.value === 'done' && !window.confirm('Xác nhận đã hoàn thành nhiệm vụ “' + task.title + '”?')) return;
           if (submitter) void mutation.save(base + '/tasks/' + task.id + '/progress', 'PUT', {
             status: submitter.value, note: form.get('note'),
           });
@@ -537,6 +548,7 @@ function TeacherSchool({ id, page }: { page: string; id: string }) {
           <input className={control} name="note" aria-label={'Phản hồi nhiệm vụ ' + task.title} placeholder="Phản hồi" maxLength={2000} />
           <button className={button} value="in_progress" disabled={mutation.busy}>Đang thực hiện</button>
           <button className={button} value="blocked" disabled={mutation.busy}>Báo vướng mắc</button>
+          <button className={button} value="done" disabled={mutation.busy}>Xác nhận hoàn thành</button>
         </form>}
       </div>) : <p>Chưa có nhiệm vụ được giao.</p>}</Panel>
     </section>}

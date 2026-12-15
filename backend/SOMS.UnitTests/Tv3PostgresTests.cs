@@ -410,7 +410,7 @@ public sealed class Tv3PostgresTests
             var feedback = new { status = "blocked", note = "  Fixture feedback  " };
             Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PutAsJsonAsync(taskProgress, feedback)).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PutAsJsonAsync(
-                taskProgress, new { status = "done", note = "Invalid state" })).StatusCode);
+                taskProgress, new { status = "invalid", note = "Invalid state" })).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent, (await teacher.PutAsJsonAsync(taskProgress, feedback)).StatusCode);
             var task = Assert.Single((await teacher.GetFromJsonAsync<DepartmentTask[]>(departmentTasks))!);
             Assert.Equal(taskId, task.Id);
@@ -418,6 +418,10 @@ public sealed class Tv3PostgresTests
             Assert.Equal("Fixture feedback", task.LatestFeedback);
             Assert.Equal(dueAt.ToUnixTimeSeconds(), task.DueAt!.Value.ToUnixTimeSeconds());
             Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.GetAsync(departmentTasks)).StatusCode);
+            var completion = new { status = "done", note = "Finished" };
+            Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.PutAsJsonAsync(taskProgress, completion)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await teacher.PutAsJsonAsync(taskProgress, completion)).StatusCode);
+            Assert.Equal("done", Assert.Single((await teacher.GetFromJsonAsync<DepartmentTask[]>(departmentTasks))!).Status);
             Assert.Equal(HttpStatusCode.NoContent, (await teacher.PutAsync(departmentTasks + $"/{taskId}/complete", null)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await teacher.PutAsJsonAsync(taskProgress, feedback)).StatusCode);
             Assert.Equal("done", Assert.Single((await teacher.GetFromJsonAsync<DepartmentTask[]>(departmentTasks))!).Status);
