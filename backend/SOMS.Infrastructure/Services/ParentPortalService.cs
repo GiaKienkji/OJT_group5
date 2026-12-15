@@ -14,6 +14,13 @@ public class ParentPortalService : IParentPortalService
     private readonly AcademicScheduleStore _schedule;
     private readonly TimeProvider _clock;
 
+    private static volatile bool _announcementsTableReady;
+    private static volatile bool _prefsTableReady;
+    private static volatile bool _proceduresTableReady;
+    private static volatile bool _messagingTableReady;
+    private static volatile bool _appointmentsTableReady;
+    private static volatile bool _supportTableReady;
+
     // Default Child IDs for realistic simulation and multi-child support
     public static readonly Guid PrimaryChildId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     public static readonly Guid SecondaryChildId = Guid.Parse("22222222-2222-2222-2222-222222222222");
@@ -526,11 +533,42 @@ public class ParentPortalService : IParentPortalService
                 _logger.LogDebug(ex, "Không thể truy vấn lịch họp phụ huynh cho Dashboard.");
             }
 
-            // 6. Recent announcements (top 3)
+            // 6. Recent announcements (lightweight top-3 query without heavy cross-module fan-out)
             try
             {
-                var anns = await GetAnnouncementsAsync(userId, selectedChild.StudentId, null, null, ct);
-                recentAnnouncements = anns.Take(3).ToList();
+                await EnsureAnnouncementTablesAsync(ct);
+                var conn = _dbContext.Database.GetDbConnection();
+                if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
+                await using var aCmd = conn.CreateCommand();
+                aCmd.CommandText = @"
+                    SELECT a.id, a.title, a.sender, a.published_at_text, a.summary,
+                           a.is_important, COALESCE(s.is_read, a.default_is_read) AS is_read,
+                           a.is_new, a.icon_type, a.category
+                    FROM public.parent_announcements a
+                    LEFT JOIN public.parent_announcement_states s
+                      ON s.announcement_id = a.id AND s.user_id = @uId
+                    WHERE a.student_id IS NULL OR a.student_id = @sId
+                    ORDER BY a.sort_order ASC, a.created_at DESC
+                    LIMIT 3;";
+                var pau = aCmd.CreateParameter(); pau.ParameterName = "uId"; pau.Value = userId; aCmd.Parameters.Add(pau);
+                var pas = aCmd.CreateParameter(); pas.ParameterName = "sId"; pas.Value = selectedChild.StudentId; aCmd.Parameters.Add(pas);
+                await using var aRdr = await aCmd.ExecuteReaderAsync(ct);
+                while (await aRdr.ReadAsync(ct))
+                {
+                    recentAnnouncements.Add(new ParentAnnouncementDto
+                    {
+                        Id = aRdr.GetGuid(0),
+                        Title = aRdr.GetString(1),
+                        Sender = aRdr.GetString(2),
+                        PublishedAt = aRdr.GetString(3),
+                        Summary = aRdr.GetString(4),
+                        IsImportant = aRdr.GetBoolean(5),
+                        IsRead = aRdr.GetBoolean(6),
+                        IsNew = aRdr.GetBoolean(7),
+                        IconType = aRdr.GetString(8),
+                        Category = aRdr.GetString(9)
+                    });
+                }
             }
             catch (Exception ex)
             {
@@ -1572,6 +1610,7 @@ public class ParentPortalService : IParentPortalService
 
     private async Task EnsureAnnouncementTablesAsync(CancellationToken ct = default)
     {
+        if (_announcementsTableReady) return;
         var conn = _dbContext.Database.GetDbConnection();
         if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
@@ -1618,6 +1657,7 @@ public class ParentPortalService : IParentPortalService
             await cmd.ExecuteNonQueryAsync(ct);
         }
 
+        _announcementsTableReady = true;
     }
 
     public async Task<List<ParentAnnouncementDto>> GetAnnouncementsAsync(
@@ -2265,6 +2305,7 @@ public class ParentPortalService : IParentPortalService
 
     private async Task EnsureNotificationPreferencesTableAsync(CancellationToken ct = default)
     {
+        if (_prefsTableReady) return;
         var conn = _dbContext.Database.GetDbConnection();
         if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
@@ -2282,6 +2323,7 @@ public class ParentPortalService : IParentPortalService
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );";
         await cmd.ExecuteNonQueryAsync(ct);
+        _prefsTableReady = true;
     }
 
     public async Task<ParentNotificationPreferencesDto> GetNotificationPreferencesAsync(
@@ -2366,6 +2408,7 @@ public class ParentPortalService : IParentPortalService
 
     private async Task EnsureProcedureTablesAsync(CancellationToken ct = default)
     {
+        if (_proceduresTableReady) return;
         var conn = _dbContext.Database.GetDbConnection();
         if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
@@ -2418,6 +2461,7 @@ public class ParentPortalService : IParentPortalService
                 created_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );";
         await cmd.ExecuteNonQueryAsync(ct);
+        _proceduresTableReady = true;
     }
 
     public async Task<List<ParentLeaveRequestDto>> GetLeaveRequestsAsync(Guid userId, Guid? studentId = null, CancellationToken ct = default)
@@ -3371,6 +3415,7 @@ public class ParentPortalService : IParentPortalService
 
     private async Task EnsureTeacherMessagingTablesAsync(CancellationToken ct = default)
     {
+        if (_messagingTableReady) return;
         var conn = _dbContext.Database.GetDbConnection();
         if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
@@ -3443,6 +3488,7 @@ public class ParentPortalService : IParentPortalService
                 await ins.ExecuteNonQueryAsync(ct);
             }
         }
+        _messagingTableReady = true;
     }
 
     private async Task<List<TeacherConversationDto>> BuildRealTeacherRosterForChildAsync(Guid studentId, CancellationToken ct)
@@ -3805,6 +3851,7 @@ public class ParentPortalService : IParentPortalService
 
     private async Task EnsureTeacherAppointmentsTableAsync(CancellationToken ct = default)
     {
+        if (_appointmentsTableReady) return;
         var conn = _dbContext.Database.GetDbConnection();
         if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
@@ -3826,6 +3873,7 @@ public class ParentPortalService : IParentPortalService
                 created_at TIMESTAMPTZ NOT NULL DEFAULT now()
             );";
         await cmd.ExecuteNonQueryAsync(ct);
+        _appointmentsTableReady = true;
     }
 
     public async Task<List<TeacherAppointmentDto>> GetTeacherAppointmentsAsync(
@@ -3969,6 +4017,7 @@ public class ParentPortalService : IParentPortalService
 
     private async Task EnsureSupportRequestTablesAsync(CancellationToken ct = default)
     {
+        if (_supportTableReady) return;
         var conn = _dbContext.Database.GetDbConnection();
         if (conn.State != ConnectionState.Open) await conn.OpenAsync(ct);
 
@@ -4110,6 +4159,7 @@ public class ParentPortalService : IParentPortalService
                 await insertCmd.ExecuteNonQueryAsync(ct);
             }
         }
+        _supportTableReady = true;
     }
 
     public async Task<List<ParentSupportRequestDto>> GetSupportRequestsAsync(
