@@ -128,7 +128,7 @@ export function LeaveAttachment({ url }: { url: string }) {
   </div>;
 }
 type School = { schoolId: string; name: string };
-type Swap = { id: string; reason: string; proposedDate?: string; status: string };
+type Swap = { id: string; slotId?: string; reason: string; proposedDate?: string; status: string };
 type Notice = { id: string; title: string; message: string; readAt?: string };
 
 export function ParentHomeroomNotices() {
@@ -155,12 +155,12 @@ type Loan = { id: string; name: string; status: string; dueAt?: string };
 type AssetIncident = { id: string; name: string; description: string; status: string };
 type DepartmentRow = { departmentId: string; departmentName: string; staffId: string; teacherName: string; assignmentId?: string; className?: string; subjectName?: string; weeklyPeriods?: number };
 type StaffRequest = Pick<Leave, 'id' | 'subject' | 'status' | 'description' | 'startsOn' | 'endsOn'> & {
-  teacherName?: string; type: string; date?: string; submittedAt?: string;
+  teacherName?: string; slotLabel?: string; comments?: string[]; type: string; date?: string; submittedAt?: string;
 };
 
 const requestLabels: Record<string, string> = {
   submitted: 'Đã gửi', in_review: 'Đang xem xét', approved: 'Đã duyệt',
-  rejected: 'Đã từ chối', cancelled: 'Đã hủy', pending: 'Chờ xử lý',
+  rejected: 'Đã từ chối', cancelled: 'Đã hủy', pending: 'Chờ xử lý', completed: 'Đã hoàn tất', reviewing: 'Đang xem xét',
 };
 const sentTime = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short',
@@ -169,7 +169,7 @@ const sentTime = new Intl.DateTimeFormat('vi-VN', {
 function RequestCard({ item, children }: { item: StaffRequest; children?: React.ReactNode }) {
   const start = item.startsOn ?? item.date;
   const end = item.endsOn;
-  const dateLabel = item.type === 'teacher_leave' ? 'Ngày nghỉ' : 'Ngày đề xuất đổi tiết';
+  const dateLabel = item.type === 'teacher_leave' ? 'Ngày nghỉ' : item.type === 'substitution' ? 'Ngày dạy thay' : 'Ngày đề xuất đổi tiết';
   const day = (value: string) => <time dateTime={value}>{value.split('-').reverse().join('/')}</time>;
   return <article className="tv3-request">
     <div className="flex justify-between">
@@ -180,7 +180,11 @@ function RequestCard({ item, children }: { item: StaffRequest; children?: React.
       <CalendarDays size={18} aria-hidden /> {dateLabel}: {start ? day(start) : 'Chưa có ngày'}
       {start && end && end !== start && <> – {day(end)}</>}
     </div>}
-    {item.description && <p>Lý do: {item.description}</p>}
+    {item.slotLabel && <p>Tiết gốc: {item.slotLabel}</p>}
+    {item.description && item.type !== 'grade_change' && <p>Lý do: {item.description}</p>}
+    {!!item.comments?.length && <div><strong>Lịch sử nhận xét</strong>
+      {item.comments.map((comment, index) => <p key={index}>{comment}</p>)}
+    </div>}
     {item.submittedAt && <small>Gửi lúc <time dateTime={item.submittedAt}>{sentTime.format(new Date(item.submittedAt))}</time></small>}
     {children}
   </article>;
@@ -432,7 +436,7 @@ function TeachingClass({ page, id, schoolId }: { page: string; id: string; schoo
         <input className={control} name="reason" aria-label="Lý do đổi tiết" placeholder="Lý do đổi tiết" required maxLength={2000} />
         <button className={button} disabled={mutation.busy}>Gửi yêu cầu đổi tiết</button>
       </form>
-      <Panel result={swaps}>{rows => rows.map(row => <p key={row.id}>{row.proposedDate} · {row.reason} · {row.status}</p>)}</Panel>
+      <Panel result={swaps}>{rows => rows.filter(row => row.slotId === slot).map(row => <p key={row.id}>{row.proposedDate?.split('-').reverse().join('/')} · {row.reason} · {requestLabels[row.status] ?? row.status}</p>)}</Panel>
     </section>}
   </div>;
 }
@@ -765,7 +769,7 @@ export function DepartmentPortal({ page }: { page: string }) {
   const mutation = useMutation();
   const base = 'department/' + department + '/tasks';
   const tasks = useData<Task[]>(page === 'delegate' && department ? base : undefined, mutation.revision);
-  const requests = useData<StaffRequest[]>(page === 'requests' && department ? 'department/' + department + '/requests' : undefined);
+  const requests = useData<StaffRequest[]>(page === 'requests' && department ? 'department/' + department + '/requests' : undefined, mutation.revision);
   const gradeProgress = useData<GradeProgress[]>(page === 'progress' && department ? 'department/' + department + '/grade-progress' : undefined);
   const [exportError, setExportError] = useState('');
   async function downloadReport() {

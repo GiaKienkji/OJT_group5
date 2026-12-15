@@ -702,7 +702,7 @@ public class ParentPortalService : IParentPortalService
 
         var pUser = cmd.CreateParameter(); pUser.ParameterName = "userId"; pUser.Value = userId; cmd.Parameters.Add(pUser);
         var pStudent = cmd.CreateParameter(); pStudent.ParameterName = "studentId"; pStudent.Value = studentId; cmd.Parameters.Add(pStudent);
-        var pSem = cmd.CreateParameter(); pSem.ParameterName = "semOrdinal"; pSem.Value = semOrdinal.HasValue ? semOrdinal.Value : DBNull.Value; cmd.Parameters.Add(pSem);
+        var pSem = cmd.CreateParameter(); pSem.ParameterName = "semOrdinal"; pSem.DbType = DbType.Int32; pSem.Value = semOrdinal.HasValue ? semOrdinal.Value : DBNull.Value; cmd.Parameters.Add(pSem);
 
         var bySubject = new Dictionary<string, (string Code, string Name, string Teacher, List<(string Kind, double Score, double Weight, string Feedback)> Rows)>(StringComparer.OrdinalIgnoreCase);
 
