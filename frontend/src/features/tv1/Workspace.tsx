@@ -80,6 +80,9 @@ export function Workspace({
     onSelectTab(id, target);
   };
   useEffect(() => {
+    if (currentTab === 'dashboard') window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [currentTab]);
+  useEffect(() => {
     const close = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMenu('');
@@ -117,7 +120,14 @@ export function Workspace({
   const name = user.schoolName || 'Chưa có tên trường';
   const unread = inbox.data?.filter((n) => !n.readAt).length;
   return (
-    <div className={'tv ' + (collapsed ? 'tv-small ' : '') + (drawer ? 'tv-open' : '')}>
+    <div
+      className={
+        'tv ' +
+        (currentTab === 'dashboard' ? (manager ? 'ds-shell ds-manager ' : 'ds-shell ds-admin ') : '') +
+        (collapsed ? 'tv-small ' : '') +
+        (drawer ? 'tv-open' : '')
+      }
+    >
       {drawer && (
         <button className="tv-shade" aria-label="Đóng điều hướng" onClick={() => setDrawer(false)} />
       )}
@@ -172,8 +182,9 @@ export function Workspace({
           <div className="tv-school" title={name}>
             {name}
           </div>
-          <button title="Tìm kiếm (Ctrl + K)" onClick={() => setMenu('search')}>
+          <button className="ds-search" title="Tìm kiếm (Ctrl + K)" onClick={() => setMenu('search')}>
             <Search size={19} />
+            {currentTab === 'dashboard' && <span className="hidden md:inline">Tìm kiếm nhanh…</span>}
           </button>
           <button
             className="relative"
@@ -197,7 +208,7 @@ export function Workspace({
           {menu && (
             <>
               <button className="tv-shade" aria-label="Đóng menu" onClick={() => setMenu('')} />
-              <div className="tv-menu">
+              <div className={menu === 'search' ? 'tv-menu ds-search-menu' : 'tv-menu'}>
                 {menu === 'account' && (
                   <>
                     <strong>{user.fullName}</strong>
@@ -263,9 +274,11 @@ export function Workspace({
           )}
         </header>
         <main>
-          <div className="tv-path">
-            {role}　/　{links.find(([id]) => id === currentTab)?.[1]}
-          </div>
+          {currentTab !== 'dashboard' && (
+            <div className="tv-path">
+              {role}　/　{links.find(([id]) => id === currentTab)?.[1]}
+            </div>
+          )}
           {currentTab !== 'dashboard' && <h1>{links.find(([id]) => id === currentTab)?.[1]}</h1>}
           {syncError && (
             <div role="alert" className="tv-error">

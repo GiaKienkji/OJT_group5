@@ -14,6 +14,41 @@ public class SchoolWorkspaceController : SchoolScopedController
     public record Message(Guid Id, string Title, string MessageText, DateTimeOffset? ReadAt, DateTimeOffset CreatedAt);
     public record Review(string Decision, string Note);
 
+    public record DailyActivity(DateOnly Day, int Events);
+    public record DailyVolume(DateOnly Day, int Requests, int Tasks);
+
+    [HttpGet("activity")]
+    [RequirePermission(PermissionCodes.AuditLogsRead)]
+    public async Task<IActionResult> Activity(CancellationToken ct)
+    {
+        return Ok(await Db.Database.SqlQuery<DailyActivity>($"""
+            SELECT (occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS "Day",
+                   count(*)::int AS "Events"
+            FROM public.audit_logs
+            WHERE school_id = {SchoolId} AND occurred_at >= now() - interval '30 days'
+            GROUP BY 1 ORDER BY 1
+            """).ToListAsync(ct));
+    }
+
+    [HttpGet("operations")]
+    [RequirePermission(PermissionCodes.OperationsView)]
+    public async Task<IActionResult> Operations(CancellationToken ct)
+    {
+        return Ok(await Db.Database.SqlQuery<DailyVolume>($"""
+            SELECT (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS "Day",
+                   count(*) FILTER (WHERE is_request)::int AS "Requests",
+                   count(*) FILTER (WHERE NOT is_request)::int AS "Tasks"
+            FROM (
+                SELECT created_at, true AS is_request FROM public.workflow_requests
+                WHERE school_id = {SchoolId} AND created_at >= now() - interval '30 days'
+                UNION ALL
+                SELECT created_at, false FROM public.tasks
+                WHERE school_id = {SchoolId} AND created_at >= now() - interval '30 days'
+            ) events
+            GROUP BY 1 ORDER BY 1
+            """).ToListAsync(ct));
+    }
+
     public record SearchResult(string Page, string Target, string Label);
 
     [HttpGet("search")]
