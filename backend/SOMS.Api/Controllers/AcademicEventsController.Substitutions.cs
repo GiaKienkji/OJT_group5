@@ -133,18 +133,8 @@ public sealed partial class AcademicEventsController
                 VALUES ({revocation}, {school}, {id}, {substitution.AdjustmentId}, {substitution.OnDate},
                     {ActorId}, {UtcNow}, {reason}, CAST({snapshot} AS jsonb))
                 """, ct);
-            var recipients = await Db.Database.SqlQuery<Guid>($"""
-                SELECT DISTINCT t.user_id AS "Value" FROM public.staff t
-                JOIN public.school_memberships m ON m.school_id = t.school_id AND m.user_id = t.user_id
-                WHERE t.school_id = {school} AND t.id IN ({original}, {substitution.StaffId})
-                  AND m.role_code = 'teacher' AND m.status = 'active'
-                  AND (m.valid_from IS NULL OR m.valid_from <= CURRENT_DATE)
-                  AND (m.valid_to IS NULL OR m.valid_to >= CURRENT_DATE)
-                """).ToArrayAsync(ct);
-            await notifications.PublishInAppAsync(id, recipients, "academic_substitution_cancelled",
-                "Ca dạy thay đã được hủy",
-                $"Lớp {substitution.ClassCode} · {substitution.SubjectName} · {substitution.OnDate:dd/MM/yyyy}. Vui lòng kiểm tra lịch dạy.",
-                System.Text.Json.JsonSerializer.Serialize(new { substitutionId = id, onDate = substitution.OnDate }), ct);
+            await PublishScheduleNotice(school, revocation, substitution.AdjustmentId, substitution.OnDate,
+                [lesson.ClassId], [substitution.StaffId, original], revoked: true, ct);
             await Audit(school, "substitutions", id, "UPDATE", new { status = "cancelled", original }, ct);
             return Ok(substitution with { Status = "cancelled" });
         }, ct);
