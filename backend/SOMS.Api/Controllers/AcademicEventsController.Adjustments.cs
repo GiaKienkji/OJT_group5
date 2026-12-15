@@ -157,6 +157,22 @@ public sealed partial class AcademicEventsController
                     """, ct);
             else
             {
+                if (next == "rejected" && row.SourceRequestId is Guid sourceId)
+                {
+                    await Db.Database.ExecuteSqlInterpolatedAsync($"""
+                        WITH declined AS (
+                            UPDATE public.schedule_change_requests SET status = 'rejected'
+                            WHERE id = {sourceId} AND school_id = {school} AND status IN ('submitted','reviewing','approved')
+                            RETURNING requester_id
+                        )
+                        INSERT INTO public.notifications (user_id, title, message, kind, payload)
+                        SELECT requester_id, 'Yêu cầu điều chỉnh lịch bị từ chối', {reason}, 'academic_schedule_rejected',
+                               jsonb_build_object('requestId', {sourceId})
+                        FROM declined WHERE requester_id IS NOT NULL;
+                        DELETE FROM public.substitutions WHERE id = {sourceId} AND status = 'proposed'
+                          AND original_slot_id = {row.SlotId} AND on_date = {row.OnDate}
+                        """, ct);
+                }
                 var decision = next == "completed" ? "approved" : "rejected";
                 await Db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE public.approval_steps SET status = {decision}, acted_by = {ActorId},

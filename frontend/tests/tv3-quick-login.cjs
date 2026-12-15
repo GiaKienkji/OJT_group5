@@ -38,7 +38,13 @@ async function verifyLeaveDates(teacher, head) {
   await head.getByRole('navigation').getByRole('button', { name: 'Đơn nghỉ & đổi tiết' }).click();
   for (const [start, end] of dates) {
     const row = card(head, start);
-    await row.getByLabel('Nhận xét đơn nghỉ').waitFor();
+    const comment = 'Nhận xét cho ' + start;
+    await row.getByLabel('Nhận xét đơn nghỉ').fill(comment);
+    await row.getByRole('button', { name: 'Gửi nhận xét' }).click();
+    await row.getByText(comment, { exact: false }).waitFor();
+    await head.reload();
+    await head.getByLabel('Tổ chuyên môn', { exact: true }).selectOption({ label: 'Tổ chuyên môn Demo' });
+    await row.getByText(comment, { exact: false }).waitFor();
     for (const page of [teacher, head]) {
       const times = card(page, start).locator('time');
       const values = await times.evaluateAll(nodes => nodes.map(node => node.dateTime));

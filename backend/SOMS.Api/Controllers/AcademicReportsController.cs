@@ -117,8 +117,10 @@ public sealed class AcademicReportsController(SomsDbContext db, TimeProvider clo
             JOIN public.classes c ON c.id = ta.class_id AND c.school_id = {school}
             JOIN public.academic_years y ON y.id = c.academic_year_id AND y.school_id = c.school_id
             JOIN public.subjects s ON s.id = ta.subject_id AND s.school_id = {school}
-            LEFT JOIN public.class_enrollments e ON e.class_id = c.id AND e.enrolled_on <= a.assessed_on
-                AND (e.left_on IS NULL OR e.left_on > a.assessed_on)
+            JOIN public.semesters term ON term.id = ta.semester_id AND term.academic_year_id = y.id
+            CROSS JOIN LATERAL (SELECT COALESCE(a.assessed_on, LEAST({to}, {today}, term.end_date)) AS day) cutoff
+            LEFT JOIN public.class_enrollments e ON e.class_id = c.id AND e.enrolled_on <= cutoff.day
+                AND (e.left_on IS NULL OR e.left_on > cutoff.day)
             LEFT JOIN public.students st ON st.id = e.student_id AND st.school_id = c.school_id
             LEFT JOIN public.grades g ON g.assessment_id = a.id AND g.student_id = st.id
             WHERE (CAST({semesterId} AS uuid) IS NULL OR ta.semester_id = {semesterId})

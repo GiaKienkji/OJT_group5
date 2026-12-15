@@ -2033,8 +2033,86 @@ public partial class StudentPortalService : IStudentPortalService
         }
     }
 
+    private sealed record PublishedMark(string ClassName, string Year, string Term, string? Code,
+        string? Subject, string? Kind, double? Score, double? Weight);
+
+    private async Task<StudentAcademicSummaryDto?> ReadPublishedMarks(Guid userId, string? semester, string? year, CancellationToken ct)
+    {
+        var ordinal = semester?.Trim().ToLowerInvariant() switch
+        {
+            "hk1" or "học kỳ i" or "1" => 1,
+            "hk2" or "học kỳ ii" or "2" => 2,
+            _ => 0
+        };
+        var rows = await _dbContext.Database.SqlQuery<PublishedMark>($"""
+            WITH enrollment AS (
+                SELECT s.id, c.id AS class_id, c.code, y.name, se.id AS term_id, se.name AS term
+                FROM public.students s JOIN public.class_enrollments e ON e.student_id = s.id
+                JOIN public.classes c ON c.id = e.class_id AND c.school_id = s.school_id
+                JOIN public.academic_years y ON y.id = c.academic_year_id AND y.school_id = c.school_id
+                JOIN public.semesters se ON se.academic_year_id = y.id
+                WHERE s.user_id = {userId}
+                  AND (NULLIF({year}::text, '') IS NULL OR y.name = {year})
+                  AND (NULLIF({semester}::text, '') IS NULL OR se.ordinal = {ordinal} OR se.name = {semester})
+                ORDER BY (e.status = 'active') DESC, e.enrolled_on DESC,
+                    (CURRENT_DATE BETWEEN se.start_date AND se.end_date) DESC, se.ordinal
+                LIMIT 1
+            )
+            SELECT e.code AS "ClassName", e.name AS "Year", e.term AS "Term",
+                sb.subject_code AS "Code", sb.subject_name AS "Subject", a.kind AS "Kind",
+                (g.score * 10.0 / NULLIF(a.max_score,0))::float8 AS "Score", a.weight::float8 AS "Weight"
+            FROM enrollment e
+            LEFT JOIN public.teaching_assignments ta ON ta.class_id = e.class_id AND ta.semester_id = e.term_id
+            LEFT JOIN public.assessments a ON a.teaching_assignment_id = ta.id AND a.status IN ('published','locked')
+            LEFT JOIN public.grades g ON g.assessment_id = a.id AND g.student_id = e.id
+            LEFT JOIN public.subjects sb ON sb.id = ta.subject_id
+            ORDER BY sb.subject_name, a.assessed_on, a.id
+            """).ToListAsync(ct);
+        if (rows.Count == 0)
+        {
+            var linked = await _dbContext.Database.SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM public.students WHERE user_id = {userId}
+                """).AnyAsync(ct);
+            if (!linked) return null;
+        }
+        var first = rows.FirstOrDefault();
+        var result = new StudentAcademicSummaryDto
+        {
+            AcademicYear = first?.Year ?? year ?? "", Semester = first?.Term ?? semester ?? "",
+            ClassName = first?.ClassName ?? "", GradeLevel = "", HomeroomTeacher = "", OverallGpa = null,
+            ClassRank = "", GradeRank = "", PassRate = "", AcademicRank = "", ConductRank = ""
+        };
+        foreach (var group in rows.Where(r => r.Score.HasValue).GroupBy(r => r.Code))
+        {
+            var total = group.Sum(r => r.Weight ?? 1);
+            if (total <= 0) continue;
+            var mean = Math.Round(group.Sum(r => r.Score!.Value * (r.Weight ?? 1)) / total, 1);
+            var regular = group.Where(r => r.Kind is "regular" or "other").ToList();
+            var (evaluation, badge) = _gradeCalculationService.EvaluateSubject(mean, false);
+            result.Subjects.Add(new SubjectGradeDto
+            {
+                Stt = result.Subjects.Count + 1, SubjectName = group.First().Subject ?? "", SubjectCode = group.Key ?? "",
+                DdgTx1 = regular.ElementAtOrDefault(0)?.Score?.ToString() ?? "",
+                DdgTx2 = regular.ElementAtOrDefault(1)?.Score?.ToString() ?? "",
+                DdgTx3 = regular.ElementAtOrDefault(2)?.Score?.ToString() ?? "",
+                DdgGk = group.LastOrDefault(r => r.Kind == "midterm")?.Score?.ToString() ?? "",
+                DdgCk = group.LastOrDefault(r => r.Kind == "final")?.Score?.ToString() ?? "",
+                DiemTb = mean.ToString("0.0"), ScoreNumeric = mean, Evaluation = evaluation, EvaluationBadge = badge
+            });
+        }
+        result.TotalSubjects = result.Subjects.Count;
+        result.IsPublished = result.TotalSubjects > 0;
+        result.OverallGpa = _gradeCalculationService.CalculateOverallGpa(result.Subjects.Select(s => s.ScoreNumeric));
+        return result;
+    }
+
     public async Task<StudentAcademicSummaryDto> GetGradesAsync(Guid userId, string? semester = null, string? academicYear = null, CancellationToken ct = default)
     {
+        if (_dbContext.Database.IsNpgsql())
+        {
+            var published = await ReadPublishedMarks(userId, semester, academicYear, ct);
+            if (published != null) return published;
+        }
         var year = string.IsNullOrWhiteSpace(academicYear) ? "2025 – 2026" : academicYear.Trim();
         var sem = string.IsNullOrWhiteSpace(semester) ? "Học kỳ I" : semester.Trim();
 

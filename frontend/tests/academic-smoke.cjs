@@ -87,6 +87,99 @@ async function withAcademicFixture(action) {
   }
 }
 
+// Run last on a disposable Academic fixture. The column remains locked for inspection.
+async function verifyLockedGrade(browser, columnName) {
+  assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
+  const column = await withAcademicFixture(async db => {
+    const result = await db.query(`
+      SELECT a.id, a.teaching_assignment_id, g.student_id, ta.class_id
+      FROM assessments a JOIN grades g ON a.id = g.assessment_id
+      JOIN teaching_assignments ta ON ta.id = a.teaching_assignment_id
+      JOIN classes c ON c.id = ta.class_id
+      WHERE a.name = $1 AND c.code = $2 AND c.school_id = $3 AND g.score = 8.5`,
+      [columnName, secondClass, demoSchoolId]);
+    assert.equal(result.rowCount, 1);
+    await db.query("UPDATE assessments SET status = 'locked' WHERE id = $1", [result.rows[0].id]);
+    return result.rows[0];
+  });
+  const teacher = await login(browser, 'giaovien@tv2-demo.invalid');
+  const principal = await login(browser, 'bgh@tv2-demo.invalid');
+  const headers = { Authorization: 'Bearer ' + await principal.evaluate(() => localStorage.getItem('soms_access_token')) };
+  const failures = [];
+  async function checkPortal(role, path, verify) {
+    const page = await login(browser, role + '@tv2-demo.invalid');
+    try {
+      const token = await page.evaluate(() => localStorage.getItem('soms_access_token'));
+      const response = await page.request.get(new URL('/api/' + path, base).href, {
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      assert.equal(response.status(), 200);
+      verify(await response.json());
+    } catch (error) {
+      failures.push(role + ' ' + path + ' ' + error.message);
+    } finally {
+      await page.close();
+    }
+  }
+  const range = new URLSearchParams({ schoolId: demoSchoolId, classId: column.class_id, from: attendanceDay, to: attendanceDay });
+  await checkPortal('giaovu', 'academic/reports/progress?' + range, body => {
+    const progress = body.grades.find(item => item.id === column.id);
+    assert.deepEqual([progress.entered, progress.expected], [1, 1]);
+  });
+  await checkPortal('hocsinh', 'student/grades', body => {
+    assert.equal(body.className, secondClass);
+    assert.ok(body.subjects.some(item => item.subjectName === subjectName));
+  });
+  for (const query of ['', '?semester=hk1']) {
+    await checkPortal('phuhuynh', 'parent/children/' + column.student_id + '/grades' + query, body => {
+      assert.ok(body.subjects.some(item => item.subjectName === subjectName));
+    });
+  }
+  for (const decision of ['rejected', 'approved']) {
+    await teacher.reload();
+    await teacher.getByRole('navigation').getByRole('button', { name: 'Sổ điểm', exact: true }).click();
+    await teacher.getByLabel('Phân công', { exact: true }).selectOption(column.teaching_assignment_id);
+    const form = teacher.locator('details').filter({ hasText: columnName });
+    await form.locator('summary').click();
+    for (const width of [1440, 768, 390]) {
+      await teacher.setViewportSize({ width, height: 900 });
+      assert.ok(await teacher.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    const score = form.locator('input[name="score"]');
+    assert.equal(Number(await score.inputValue()), 8.5);
+    await score.fill('9');
+    await form.getByLabel('Lý do sửa điểm').fill('Đối chiếu bài thi ' + decision);
+    const submitted = teacher.waitForResponse(r => r.url().endsWith('/requests/grade-change') && r.request().method() === 'POST');
+    await button(form, 'Gửi yêu cầu sửa điểm').click();
+    const response = await submitted;
+    assert.equal(response.status(), 201);
+    const { id } = await response.json();
+    const url = new URL('/api/approvals/' + id, base).href;
+    assert.equal((await principal.request.get(url, { headers })).status(), 200);
+    const result = await principal.request.post(url + '/decision', { headers, data: { decision, note: 'TV3 test' } });
+    assert.equal(result.status(), 200);
+    const saved = await withAcademicFixture(db => db.query(`
+      SELECT w.status, g.score, (SELECT count(*) FROM approval_steps WHERE request_id = w.id) AS steps
+      FROM workflow_requests w JOIN grades g ON g.student_id = w.student_id
+      WHERE w.id = $1 AND w.request_type = 'grade_change' AND g.assessment_id = $2`, [id, column.id]));
+    assert.equal(saved.rowCount, 1);
+    const row = saved.rows[0];
+    console.log('TV3 #40', decision, result.status(), row);
+    assert.equal(row.status, decision);
+    assert.equal(Number(row.steps), 1);
+    const repeated = await principal.request.post(url + '/decision', { headers, data: { decision, note: 'TV3 repeat' } });
+    assert.equal(repeated.status(), 409);
+    const audit = await withAcademicFixture(db => db.query(
+      'SELECT note FROM workflow_events WHERE request_id = $1 AND event_type = $2', [id, decision]));
+    assert.equal(audit.rowCount, 1);
+    assert.match(audit.rows[0].note, /"originalScore":\s*8\.5/);
+    assert.match(audit.rows[0].note, /"proposedScore":\s*9/);
+    const expected = decision === 'approved' ? 9 : 8.5;
+    if (Number(row.score) !== expected) failures.push(decision + ' expected ' + expected + ', got ' + row.score);
+  }
+  assert.equal(failures.length, 0, failures.join('\n'));
+}
+
 async function linkAttendanceGuardian() {
   await withAcademicFixture(async db => {
     const guardianId = '60760000-0000-0000-0000-000000000061';
@@ -884,6 +977,7 @@ async function run() {
     assert.ok(classesCsv.includes(secondClass));
     assert.ok(!classesCsv.includes(firstClass));
     console.log('CSV danh sách lớp giữ từ khóa đã áp dụng khi ô tìm kiếm được sửa.');
+    if (process.env.SOMS_TEST_LOCKED_GRADE === '1') await verifyLockedGrade(browser, 'Kiểm tra smoke ' + code);
   } catch (error) {
     console.error(error.message);
     if (page) {

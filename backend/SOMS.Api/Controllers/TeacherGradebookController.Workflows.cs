@@ -86,11 +86,13 @@ public sealed partial class TeacherGradebookController
             reason = input.Reason.Trim()
         });
         var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            WITH request AS (
             INSERT INTO public.workflow_requests
                 (id, school_id, requester_id, request_type, subject, description,
                  staff_id, student_id, status, submitted_at)
             SELECT {id}, {schoolId}, {ActorId}, 'grade_change', 'Yêu cầu chỉnh sửa điểm',
-                   {details}, {staff.StaffId}, g.student_id, 'submitted', now()
+                   (CAST({details} AS jsonb) || jsonb_build_object('originalScore', g.score))::text,
+                   {staff.StaffId}, g.student_id, 'submitted', now()
             FROM public.grades g
             JOIN public.assessments a ON a.id = g.assessment_id
             JOIN public.teaching_assignments ta ON ta.id = a.teaching_assignment_id AND ta.staff_id = {staff.StaffId}
@@ -99,6 +101,10 @@ public sealed partial class TeacherGradebookController
             WHERE a.id = {input.AssessmentId} AND g.student_id = {input.StudentId}
               AND a.status = 'locked' AND {input.ProposedScore} BETWEEN 0 AND a.max_score
             ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
+            RETURNING id
+            )
+            INSERT INTO public.approval_steps (request_id, step_no, assigned_role_code, status)
+            SELECT id, 1, 'school_management', 'pending' FROM request
             """, ct);
         return inserted == 0 ? BadRequest("Không tìm thấy điểm đã khóa hợp lệ trong phân công.")
             : StatusCode(201, new { id });

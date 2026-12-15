@@ -29,6 +29,7 @@ public sealed partial class DepartmentTeachingController
 
         var id = Guid.NewGuid();
         var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            WITH proposal AS (
             INSERT INTO public.substitutions (id, original_slot_id, on_date, substitute_staff_id, status)
             SELECT {id}, {slot.Id}, {input.Date}, st.id, 'proposed'
             FROM public.staff st
@@ -56,6 +57,22 @@ public sealed partial class DepartmentTeachingController
                     AND other.period_id = {slot.PeriodId} AND sub.status = 'confirmed'
               )
             ON CONFLICT (original_slot_id, on_date) DO NOTHING
+            RETURNING id, original_slot_id, on_date, substitute_staff_id
+            ), source AS (
+                INSERT INTO public.schedule_change_requests
+                    (id, school_id, requester_id, slot_id, request_type, proposed_date, reason, status)
+                SELECT p.id, {department.SchoolId}, {ActorId}, p.original_slot_id, 'substitution', p.on_date,
+                       concat('Đề xuất dạy thay · ', {slot.Label}, ' · ', teacher.full_name), 'submitted'
+                FROM proposal p JOIN public.staff teacher ON teacher.id = p.substitute_staff_id
+                RETURNING id, reason
+            )
+            INSERT INTO public.notifications (user_id, title, message, kind, payload)
+            SELECT DISTINCT m.user_id, 'Đề xuất dạy thay', source.reason, 'academic_substitution_proposal',
+                   jsonb_build_object('requestId', source.id)
+            FROM source JOIN public.school_memberships m ON m.school_id = {department.SchoolId}
+            WHERE m.role_code = 'academic_affairs' AND m.status = 'active'
+              AND (m.valid_from IS NULL OR m.valid_from <= CURRENT_DATE)
+              AND (m.valid_to IS NULL OR m.valid_to >= CURRENT_DATE)
             """, ct);
         if (affected == 0 && !await db.Database.SqlQuery<Guid>($"""
             SELECT id AS "Value" FROM public.substitutions WHERE id = {id}
