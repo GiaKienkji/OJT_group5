@@ -56,6 +56,27 @@ function restoredDashboard(user: CurrentUser) {
     return '/academic/teachers';
   if (window.location.pathname === '/academic/students' && user.permissions.includes('students.manage'))
     return '/academic/students';
+  if (window.location.pathname.startsWith('/accountant')) {
+    const canAccessAccountant =
+      user.roles.some((r) => ['accountant', 'system_admin'].includes(r.toLowerCase())) ||
+      [
+        'finance.manage',
+        'fee_categories.manage',
+        'fee_campaigns.manage',
+        'debts.track',
+        'payments.record',
+        'payments.reconcile',
+      ].some((p) => user.permissions.includes(p));
+    if (canAccessAccountant) return window.location.pathname;
+  }
+  if (window.location.pathname.startsWith('/facilities')) {
+    const canAccessFacilities =
+      user.roles.some((r) => ['facility_staff', 'system_admin'].includes(r.toLowerCase())) ||
+      ['rooms.manage', 'assets.manage', 'repairs.manage', 'facilities.approve_purchase'].some((p) =>
+        user.permissions.includes(p),
+      );
+    if (canAccessFacilities) return window.location.pathname;
+  }
   return window.location.pathname === '/academic/classes' && user.permissions.includes('classes.manage')
     ? '/academic/classes'
     : user.defaultDashboard;

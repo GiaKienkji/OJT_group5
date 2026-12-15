@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Wallet,
   CheckCircle2,
@@ -15,648 +15,1003 @@ import {
   Layers,
   Download,
   Bell,
-  BarChart3,
-  AlertTriangle
 } from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
+import {
+  PageHeader,
+  Stat,
+  Card,
+  CardHeader,
+  TableWrap,
+  Th,
+  Td,
+  Badge,
+  Modal,
+  ConfirmDialog,
+  PrimaryButton,
+  SecondaryButton,
+  DangerButton,
+  Input,
+  Select,
+  Textarea,
+  Field,
+  Loading,
+  ErrorBox,
+  Empty,
+  Toast,
+  useToast,
+  PortalTabBar,
+  fmtMoney,
+  statusTone,
+  statusLabel,
+} from '../../shared/ui';
 import { accountantApi } from '../services/accountantApi';
 import {
   AccountantFeeCategory,
   AccountantFeeOverview,
-  AccountantFeePlan
+  AccountantFeePlan,
+  AccountantStudentFeeRecord,
 } from '../types/accountant.types';
 import { StudentFeeExemptionRequest } from '../../student/types/student.types';
 
+type FeesTabKey = 'records' | 'exemptions' | 'plans';
+
+interface NewPlanFormState {
+  feeCategoryId: string;
+  title: string;
+  academicYear: string;
+  semester: string;
+  gradeLevel: string;
+  standardAmount: string;
+  dueDate: string;
+  description: string;
+}
+
+type PlanFieldErrors = Partial<Record<keyof NewPlanFormState, string>>;
+
+const DEFAULT_PLAN_FORM = (feeCategoryId = ''): NewPlanFormState => ({
+  feeCategoryId,
+  title: '',
+  academicYear: '2025 – 2026',
+  semester: 'Học kỳ I',
+  gradeLevel: 'Toàn trường',
+  standardAmount: '500000',
+  dueDate: '2026-12-15',
+  description: '',
+});
+
 export const AccountantFeesDashboard: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'records' | 'exemptions' | 'plans'>('records');
+  const { user } = useAuth();
+  const { toast, showToast, clearToast } = useToast();
+
+  const [activeTab, setActiveTab] = useState<FeesTabKey>('records');
   const [overview, setOverview] = useState<AccountantFeeOverview | null>(null);
   const [exemptions, setExemptions] = useState<StudentFeeExemptionRequest[]>([]);
   const [categories, setCategories] = useState<AccountantFeeCategory[]>([]);
   const [plans, setPlans] = useState<AccountantFeePlan[]>([]);
+
   const [isLoading, setIsLoading] = useState(true);
-  const [actionAlert, setActionAlert] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
 
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [exemptionStatusFilter, setExemptionStatusFilter] = useState('all');
 
-  // Create Plan Form
-  const [showNewPlanForm, setShowNewPlanForm] = useState(false);
-  const [isCreatingPlan, setIsCreatingPlan] = useState(false);
+  // Reminders
   const [isSendingReminders, setIsSendingReminders] = useState(false);
-  const [newPlan, setNewPlan] = useState({
-    feeCategoryId: '',
-    title: '',
-    academicYear: '2025 – 2026',
-    semester: 'Học kỳ I',
-    gradeLevel: 'Khối 11',
-    standardAmount: 500000,
-    dueDate: '2026-12-15',
-    description: ''
-  });
 
-  const formatVND = (amount: number) => `${amount.toLocaleString('vi-VN')}đ`;
+  // Manual Cash Payment ConfirmDialog
+  const [cashDialog, setCashDialog] = useState<{
+    record: AccountantStudentFeeRecord;
+    note: string;
+  } | null>(null);
+  const [isConfirmingCash, setIsConfirmingCash] = useState(false);
 
-  const showToast = (msg: string) => {
-    setActionAlert(msg);
-    setTimeout(() => setActionAlert(null), 4500);
-  };
+  // Exemption Review ConfirmDialog
+  const [reviewDialog, setReviewDialog] = useState<{
+    request: StudentFeeExemptionRequest;
+    approve: boolean;
+    note: string;
+  } | null>(null);
+  const [isReviewingExemption, setIsReviewingExemption] = useState(false);
 
-  const loadData = async () => {
-    setIsLoading(true);
-    try {
-      const [ov, ex, cats, pl] = await Promise.all([
-        accountantApi.getOverview({ status: statusFilter, search: searchTerm }),
-        accountantApi.getAllExemptions(exemptionStatusFilter),
-        accountantApi.getCategories(),
-        accountantApi.getFeePlans()
-      ]);
-      setOverview(ov);
-      setExemptions(ex);
-      setCategories(cats);
-      setPlans(pl);
-      if (cats.length > 0 && !newPlan.feeCategoryId) {
-        setNewPlan(prev => ({ ...prev, feeCategoryId: cats[0].id }));
+  // Create Plan Modal
+  const [createPlanOpen, setCreatePlanOpen] = useState(false);
+  const [isCreatingPlan, setIsCreatingPlan] = useState(false);
+  const [newPlan, setNewPlan] = useState<NewPlanFormState>(() => DEFAULT_PLAN_FORM());
+  const [planFieldErrors, setPlanFieldErrors] = useState<PlanFieldErrors>({});
+  const [planSubmitError, setPlanSubmitError] = useState('');
+
+  const planFormRef = useRef<HTMLFormElement>(null);
+
+  const loadData = useCallback(
+    async (overrides?: { status?: string; search?: string; exemptionStatus?: string }) => {
+      const nextStatus = overrides?.status ?? statusFilter;
+      const nextSearch = overrides?.search ?? searchTerm;
+      const nextExemptionStatus = overrides?.exemptionStatus ?? exemptionStatusFilter;
+
+      setIsLoading(true);
+      setLoadError('');
+      try {
+        const [ov, ex, cats, pl] = await Promise.all([
+          accountantApi.getOverview({ status: nextStatus, search: nextSearch }),
+          accountantApi.getAllExemptions(nextExemptionStatus),
+          accountantApi.getCategories(),
+          accountantApi.getFeePlans(),
+        ]);
+        setOverview(ov);
+        setExemptions(ex);
+        setCategories(cats);
+        setPlans(pl);
+        if (cats.length > 0) {
+          setNewPlan((prev) => (prev.feeCategoryId ? prev : { ...prev, feeCategoryId: cats[0].id }));
+        }
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error ? err.message : 'Không thể tải dữ liệu thu học phí. Vui lòng thử lại.';
+        setLoadError(message);
+      } finally {
+        setIsLoading(false);
       }
-    } catch (err) {
-      console.error('Lỗi tải dữ liệu Kế toán:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    },
+    [statusFilter, searchTerm, exemptionStatusFilter],
+  );
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [statusFilter, exemptionStatusFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    loadData();
+    void loadData();
   };
 
-  const handleManualCashPay = async (recordId: string, title: string) => {
-    if (!window.confirm(`Xác nhận đã thu tiền mặt tại quầy cho khoản "${title}" và xuất biên lai điện tử?`)) {
-      return;
-    }
+  const handleResetRecordFilters = () => {
+    setSearchTerm('');
+    setStatusFilter('all');
+    void loadData({ status: 'all', search: '' });
+  };
+
+  const handleConfirmManualCashPay = async () => {
+    if (!cashDialog) return;
+    setIsConfirmingCash(true);
+    setActionError('');
     try {
-      const updated = await accountantApi.confirmManualPayment(recordId, 'Thu trực tiếp tại Phòng Kế toán');
-      showToast(`Đã gạch nợ thành công "${title}" (Biên lai: ${updated.receiptCode}).`);
+      const note = cashDialog.note.trim() || 'Thu trực tiếp tại Phòng Kế toán';
+      const updated = await accountantApi.confirmManualPayment(cashDialog.record.id, note);
+      const itemTitle = cashDialog.record.title;
+      setCashDialog(null);
+      showToast(
+        `Đã gạch nợ thành công "${itemTitle}"${updated.receiptCode ? ` (Biên lai: ${updated.receiptCode})` : ''}.`,
+        'success',
+      );
       await loadData();
-    } catch (err: any) {
-      alert(err?.message || 'Không thể gạch nợ lúc này.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể gạch nợ lúc này.';
+      setCashDialog(null);
+      setActionError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsConfirmingCash(false);
     }
   };
 
-  const handleReviewExemption = async (id: string, approve: boolean) => {
-    const notes = window.prompt(
-      approve ? 'Nhập ghi chú phê duyệt hồ sơ NĐ 81:' : 'Nhập lý do từ chối hồ sơ:',
-      approve ? 'Hồ sơ minh chứng hợp lệ theo Nghị định 81/2021/NĐ-CP.' : 'Hồ sơ chưa đầy đủ giấy tờ xác minh.'
-    );
-    if (notes === null) return;
+  const openReviewDialog = (request: StudentFeeExemptionRequest, approve: boolean) => {
+    setActionError('');
+    setReviewDialog({
+      request,
+      approve,
+      note: approve ? 'Hồ sơ minh chứng hợp lệ theo Nghị định 81/2021/NĐ-CP.' : '',
+    });
+  };
 
+  const handleConfirmReviewExemption = async () => {
+    if (!reviewDialog) return;
+    const { request, approve, note } = reviewDialog;
+    setIsReviewingExemption(true);
+    setActionError('');
     try {
-      const res = await accountantApi.reviewExemption(id, {
+      const reviewerName = 'Phòng Kế toán - ' + (user?.schoolName || 'Trường THPT Chuyên SOMS');
+      const res = await accountantApi.reviewExemption(request.id, {
         approve,
-        reviewerName: 'Phòng Kế toán – Trường THPT Chuyên “Học Lại”',
-        reviewNotes: notes
+        reviewerName,
+        reviewNotes: note.trim(),
       });
-      showToast(res.message);
+      setReviewDialog(null);
+      showToast(res.message, 'success');
       await loadData();
-    } catch (err: any) {
-      alert(err?.message || 'Không thể xử lý hồ sơ.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể xử lý hồ sơ miễn giảm.';
+      setReviewDialog(null);
+      setActionError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsReviewingExemption(false);
     }
   };
 
   const handleSendReminders = async () => {
     setIsSendingReminders(true);
+    setActionError('');
     try {
       const res = await accountantApi.sendReminders();
-      showToast(res.message);
-    } catch (err: any) {
-      alert(err?.message || 'Không thể gửi nhắc nợ tự động.');
+      showToast(res.message, 'success');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể gửi nhắc nợ tự động.';
+      setActionError(msg);
+      showToast(msg, 'error');
     } finally {
       setIsSendingReminders(false);
     }
   };
 
+  const openCreatePlanModal = () => {
+    setPlanFieldErrors({});
+    setPlanSubmitError('');
+    setNewPlan(DEFAULT_PLAN_FORM(categories[0]?.id || ''));
+    setCreatePlanOpen(true);
+  };
+
+  const updatePlanField = <K extends keyof NewPlanFormState>(field: K, value: NewPlanFormState[K]) => {
+    setNewPlan((prev) => ({ ...prev, [field]: value }));
+    if (planFieldErrors[field]) {
+      setPlanFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+    }
+    if (planSubmitError) setPlanSubmitError('');
+  };
+
   const handleCreatePlan = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPlan.title.trim() || newPlan.standardAmount <= 0) {
-      alert('Vui lòng nhập đầy đủ tên đợt thu và số tiền.');
+    const errors: PlanFieldErrors = {};
+    const parsedAmount = Number(newPlan.standardAmount);
+
+    if (!newPlan.feeCategoryId) {
+      errors.feeCategoryId = 'Vui lòng chọn danh mục khoản thu.';
+    }
+    if (!newPlan.title.trim()) {
+      errors.title = 'Vui lòng nhập tên đợt thu.';
+    }
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      errors.standardAmount = 'Vui lòng nhập mức thu hợp lệ lớn hơn 0đ.';
+    }
+    if (!newPlan.academicYear.trim()) {
+      errors.academicYear = 'Vui lòng nhập năm học.';
+    }
+    if (!newPlan.dueDate) {
+      errors.dueDate = 'Vui lòng chọn hạn nộp.';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setPlanFieldErrors(errors);
+      const firstInvalidField = Object.keys(errors)[0];
+      const control = planFormRef.current?.elements.namedItem(firstInvalidField);
+      if (control instanceof HTMLElement) {
+        control.focus();
+      }
       return;
     }
+
     setIsCreatingPlan(true);
+    setPlanSubmitError('');
     try {
       await accountantApi.createFeePlan({
-        ...newPlan,
-        dueDate: new Date(newPlan.dueDate).toISOString()
+        feeCategoryId: newPlan.feeCategoryId,
+        title: newPlan.title.trim(),
+        academicYear: newPlan.academicYear.trim(),
+        semester: newPlan.semester,
+        gradeLevel: newPlan.gradeLevel,
+        standardAmount: parsedAmount,
+        dueDate: new Date(newPlan.dueDate).toISOString(),
+        description: newPlan.description.trim() || undefined,
       });
-      setShowNewPlanForm(false);
-      setNewPlan(prev => ({ ...prev, title: '', description: '' }));
-      showToast('Đã phát hành đợt thu mới và đồng bộ công nợ cho học sinh.');
+      setCreatePlanOpen(false);
+      setNewPlan(DEFAULT_PLAN_FORM(categories[0]?.id || ''));
+      showToast('Đã phát hành đợt thu mới và đồng bộ công nợ cho học sinh.', 'success');
       await loadData();
-    } catch (err: any) {
-      alert(err?.message || 'Không thể tạo đợt thu mới.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể tạo đợt thu mới.';
+      setPlanSubmitError(msg);
+      showToast(msg, 'error');
     } finally {
       setIsCreatingPlan(false);
     }
   };
 
+  const pendingExemptionsCount = overview?.pendingExemptionsCount ?? 0;
+
+  const tabs = useMemo(
+    () => [
+      {
+        key: 'records',
+        label: 'Công nợ & Gạch nợ tại quầy',
+        icon: <Banknote className="w-4 h-4" aria-hidden="true" />,
+      },
+      {
+        key: 'exemptions',
+        label:
+          pendingExemptionsCount > 0
+            ? `Duyệt hồ sơ Miễn giảm (NĐ 81) (${pendingExemptionsCount})`
+            : 'Duyệt hồ sơ Miễn giảm (NĐ 81)',
+        icon: <ShieldCheck className="w-4 h-4" aria-hidden="true" />,
+      },
+      {
+        key: 'plans',
+        label: 'Đợt thu & Biểu phí',
+        icon: <Layers className="w-4 h-4" aria-hidden="true" />,
+      },
+    ],
+    [pendingExemptionsCount],
+  );
+
+  const records = overview?.records ?? [];
+  const hasRecordFilters = Boolean(searchTerm.trim()) || statusFilter !== 'all';
+
   return (
     <div className="space-y-6">
-      {actionAlert && (
-        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{actionAlert}</span>
-        </div>
-      )}
+      {toast && <Toast message={toast.message} tone={toast.tone} onClose={clearToast} />}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-            <span>Tổng phải thu</span>
-            <Wallet className="w-4 h-4 text-blue-600" />
-          </div>
-          <div className="text-xl font-black text-slate-900">
-            {overview ? formatVND(overview.totalExpected) : '—'}
-          </div>
-          <div className="text-[11px] text-slate-400 mt-1">{overview?.totalRecordsCount ?? 0} khoản thu phát hành</div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-            <span>Đã thu thực tế</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          </div>
-          <div className="text-xl font-black text-emerald-600">
-            {overview ? formatVND(overview.totalCollected) : '—'}
-          </div>
-          <div className="text-[11px] text-slate-400 mt-1">{overview?.paidRecordsCount ?? 0} khoản đã hoàn tất</div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-            <span>Công nợ còn lại</span>
-            <Clock className="w-4 h-4 text-rose-600" />
-          </div>
-          <div className="text-xl font-black text-rose-600">
-            {overview ? formatVND(overview.totalOutstanding) : '—'}
-          </div>
-          <div className="text-[11px] text-slate-400 mt-1">Chờ thanh toán / gạch nợ</div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-            <span>Hồ sơ NĐ 81 chờ duyệt</span>
-            <ShieldCheck className="w-4 h-4 text-amber-600" />
-          </div>
-          <div className="text-xl font-black text-amber-600">
-            {overview?.pendingExemptionsCount ?? 0} hồ sơ
-          </div>
-          <div className="text-[11px] text-slate-400 mt-1">Miễn giảm chính sách</div>
-        </div>
-      </div>
-
-      {/* Phase 3: Tiến độ thu theo danh mục & Công cụ tự động hóa */}
-      {overview && overview.categoryBreakdown && overview.categoryBreakdown.length > 0 && (
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-[#0B4F8A]" />
-              <h3 className="font-bold text-slate-900 text-sm">Tiến độ thu chi theo danh mục</h3>
-              {overview.overdueRecordsCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[11px] font-bold flex items-center gap-1">
-                  <AlertTriangle className="w-3 h-3" />
-                  <span>{overview.overdueRecordsCount} khoản quá hạn</span>
-                </span>
+      <PageHeader
+        icon={<Banknote className="w-6 h-6" />}
+        title="Thu học phí Cổng Học sinh & Phụ huynh"
+        subtitle="Theo dõi công nợ đồng bộ, gạch nợ tại quầy, duyệt miễn giảm NĐ 81 và phát hành đợt thu"
+        action={
+          <>
+            <SecondaryButton onClick={handleSendReminders} disabled={isSendingReminders}>
+              {isSendingReminders ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Bell className="w-4 h-4" aria-hidden="true" />
               )}
-            </div>
+              <span>{isSendingReminders ? 'Đang gửi nhắc nợ...' : 'Gửi nhắc nợ tự động'}</span>
+            </SecondaryButton>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleSendReminders}
-                disabled={isSendingReminders}
-                className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                {isSendingReminders ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Bell className="w-3.5 h-3.5" />}
-                <span>Gửi nhắc nợ tự động</span>
-              </button>
-
-              <a
-                href={accountantApi.getExportCsvUrl({ status: statusFilter, search: searchTerm })}
-                download
-                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Xuất báo cáo Excel (CSV)</span>
-              </a>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-            {overview.categoryBreakdown.map((cat) => {
-              const pct = cat.totalExpected > 0
-                ? Math.min(100, Math.round((cat.totalCollected / cat.totalExpected) * 100))
-                : 0;
-              return (
-                <div key={cat.category} className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-800">{cat.categoryLabel}</span>
-                    <span className="font-black text-[#0B4F8A]">{pct}%</span>
-                  </div>
-                  <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#0B4F8A] rounded-full transition-all duration-300"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>Đã thu: {formatVND(cat.totalCollected)}</span>
-                    <span>Còn: {formatVND(cat.totalOutstanding)}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-        <button
-          onClick={() => setActiveTab('records')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors ${
-            activeTab === 'records'
-              ? 'bg-[#0B4F8A] text-white'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <Banknote className="w-4 h-4" />
-          <span>Công nợ &amp; Gạch nợ tại quầy</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('exemptions')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors ${
-            activeTab === 'exemptions'
-              ? 'bg-[#0B4F8A] text-white'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <ShieldCheck className="w-4 h-4" />
-          <span>Duyệt hồ sơ Miễn giảm (NĐ 81)</span>
-          {(overview?.pendingExemptionsCount ?? 0) > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[10px] font-black">
-              {overview?.pendingExemptionsCount}
-            </span>
-          )}
-        </button>
-
-        <button
-          onClick={() => setActiveTab('plans')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors ${
-            activeTab === 'plans'
-              ? 'bg-[#0B4F8A] text-white'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <Layers className="w-4 h-4" />
-          <span>Đợt thu &amp; Biểu phí</span>
-        </button>
-      </div>
-
-      {isLoading ? (
-        <div className="p-12 bg-white rounded-2xl border border-slate-200 flex flex-col items-center justify-center gap-2 text-slate-500 text-xs">
-          <Loader2 className="w-6 h-6 animate-spin text-[#0B4F8A]" />
-          <span>Đang đồng bộ dữ liệu kế toán...</span>
-        </div>
-      ) : activeTab === 'records' ? (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 flex-1 min-w-[220px] max-w-md">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Tìm học sinh, khoản thu, mã biên lai..."
-                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-100"
-                />
-              </div>
-              <button
-                type="submit"
-                className="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 cursor-pointer"
-              >
-                Tìm
-              </button>
-            </form>
-
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white"
+            <a
+              href={accountantApi.getExportCsvUrl({ status: statusFilter, search: searchTerm })}
+              download
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold shadow-soft-xs transition-colors whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
             >
-              <option value="all">Tất cả trạng thái</option>
-              <option value="unpaid">Chưa thanh toán</option>
-              <option value="pending">Chưa đến hạn</option>
-              <option value="paid">Đã thanh toán</option>
-            </select>
-          </div>
+              <Download className="w-4 h-4" aria-hidden="true" />
+              <span>Xuất CSV</span>
+            </a>
+          </>
+        }
+      />
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500 font-bold">
-                  <th className="py-2.5 px-3">Học sinh</th>
-                  <th className="py-2.5 px-3">Khoản thu</th>
-                  <th className="py-2.5 px-3">Học kỳ</th>
-                  <th className="py-2.5 px-3 text-right">Phải nộp</th>
-                  <th className="py-2.5 px-3 text-right">Miễn giảm</th>
-                  <th className="py-2.5 px-3">Trạng thái</th>
-                  <th className="py-2.5 px-3">Biên lai</th>
-                  <th className="py-2.5 px-3 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {(overview?.records ?? []).map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-3 font-semibold text-slate-900">{r.studentName}</td>
-                    <td className="py-3 px-3">
-                      <div className="font-bold text-slate-800 flex items-center gap-1.5">
-                        <span>{r.title}</span>
-                        {r.isOverdue && (
-                          <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">
-                            Quá hạn
-                          </span>
-                        )}
-                        {!r.isOverdue && r.isDueSoon && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-bold">
-                            Sắp đến hạn
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-slate-400">Hạn: {r.dueDateFormatted}</div>
-                    </td>
-                    <td className="py-3 px-3 text-slate-600">{r.semester} ({r.academicYear})</td>
-                    <td className="py-3 px-3 text-right font-bold text-slate-900">{formatVND(r.finalAmount)}</td>
-                    <td className="py-3 px-3 text-right text-emerald-700 font-semibold">
-                      {r.discountAmount > 0 ? `-${formatVND(r.discountAmount)}` : '0đ'}
-                    </td>
-                    <td className="py-3 px-3">
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                          r.status === 'paid'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : r.status === 'pending'
-                            ? 'bg-slate-100 text-slate-600'
-                            : 'bg-rose-50 text-rose-700'
-                        }`}
-                      >
-                        {r.statusTextVi}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 font-mono text-[11px] text-slate-600">
-                      {r.receiptCode || '—'}
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {r.status !== 'paid' ? (
-                        <button
-                          onClick={() => handleManualCashPay(r.id, r.title)}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
-                        >
-                          Thu tiền mặt
-                        </button>
-                      ) : (
-                        <span className="text-[11px] text-slate-400">Đã đối soát</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : activeTab === 'exemptions' ? (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-slate-900 text-sm">
-              Danh sách hồ sơ miễn giảm học phí (NĐ 81/2021/NĐ-CP)
-            </h3>
-            <select
-              value={exemptionStatusFilter}
-              onChange={(e) => setExemptionStatusFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white"
-            >
-              <option value="all">Tất cả hồ sơ</option>
-              <option value="pending">Chờ duyệt</option>
-              <option value="approved">Đã phê duyệt</option>
-              <option value="rejected">Từ chối</option>
-            </select>
-          </div>
+      {actionError && <ErrorBox message={actionError} />}
 
-          {exemptions.length === 0 ? (
-            <div className="p-8 text-center text-slate-400 text-xs">Không có hồ sơ nào phù hợp.</div>
-          ) : (
-            <div className="space-y-3">
-              {exemptions.map((req) => (
-                <div key={req.id} className="p-4 rounded-2xl border border-slate-200 space-y-2 text-xs">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="font-bold text-slate-900 flex items-center gap-2">
-                        <span>{req.studentName} ({req.studentCode} - {req.className})</span>
-                        <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold text-[10px]">
-                          Giảm {req.discountPercentage}%
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
-                        {req.policyTypeName} &bull; {req.academicYear} ({req.semester})
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {req.status === 'pending' ? (
-                        <>
-                          <button
-                            onClick={() => handleReviewExemption(req.id, true)}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span>Phê duyệt &amp; Cấn trừ</span>
-                          </button>
-                          <button
-                            onClick={() => handleReviewExemption(req.id, false)}
-                            className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                            <span>Từ chối</span>
-                          </button>
-                        </>
-                      ) : (
-                        <span
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                            req.status === 'approved'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-rose-50 text-rose-700'
-                          }`}
-                        >
-                          {req.statusTextVi}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 space-y-1 text-slate-700">
-                    <div><strong>Căn cứ:</strong> {req.reason}</div>
-                    {req.attachmentFileName && (
-                      <div className="flex items-center gap-1.5 text-[11px]">
-                        <FileText className="w-3.5 h-3.5 text-blue-500" />
-                        <span>Minh chứng: </span>
-                        {req.attachmentUrl && req.attachmentUrl.startsWith('/uploads/') ? (
-                          <a
-                            href={req.attachmentUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-bold text-blue-600 hover:underline inline-flex items-center gap-1"
-                          >
-                            <span>{req.attachmentFileName}</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        ) : (
-                          <strong>{req.attachmentFileName}</strong>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+      {isLoading && !overview ? (
+        <Loading text="Đang đồng bộ dữ liệu thu học phí..." />
+      ) : loadError && !overview ? (
+        <ErrorBox message={loadError} onRetry={() => void loadData()} />
       ) : (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-slate-900 text-sm">Đợt thu &amp; Biểu phí năm học</h3>
-            <button
-              onClick={() => setShowNewPlanForm(!showNewPlanForm)}
-              className="px-3.5 py-2 rounded-xl bg-[#0B4F8A] hover:bg-blue-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Phát hành đợt thu mới</span>
-            </button>
+        <>
+          {loadError && <ErrorBox message={loadError} onRetry={() => void loadData()} />}
+
+          {/* Row 1: KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4">
+            <Stat
+              label="Tổng phải thu"
+              value={overview ? fmtMoney(overview.totalExpected) : '-'}
+              icon={<Wallet className="w-5 h-5" />}
+              iconBg="bg-blue-50"
+              tone="text-[#1877F2]"
+              hint={`${overview?.totalRecordsCount ?? 0} khoản thu phát hành`}
+            />
+            <Stat
+              label="Đã thu thực tế"
+              value={overview ? fmtMoney(overview.totalCollected) : '-'}
+              icon={<CheckCircle2 className="w-5 h-5" />}
+              iconBg="bg-emerald-50"
+              tone="text-emerald-700"
+              hint={`${overview?.paidRecordsCount ?? 0} khoản đã hoàn tất`}
+            />
+            <Stat
+              label="Công nợ còn lại"
+              value={overview ? fmtMoney(overview.totalOutstanding) : '-'}
+              icon={<Clock className="w-5 h-5" />}
+              iconBg="bg-rose-50"
+              tone="text-rose-700"
+              hint={
+                overview && overview.overdueRecordsCount > 0
+                  ? `${overview.overdueRecordsCount} khoản quá hạn`
+                  : 'Chờ thanh toán / gạch nợ'
+              }
+            />
+            <Stat
+              label="Hồ sơ NĐ 81 chờ duyệt"
+              value={`${pendingExemptionsCount} hồ sơ`}
+              icon={<ShieldCheck className="w-5 h-5" />}
+              iconBg="bg-amber-50"
+              tone="text-amber-700"
+              hint="Mở danh sách xét duyệt miễn giảm"
+              onClick={() => setActiveTab('exemptions')}
+            />
           </div>
 
-          {showNewPlanForm && (
-            <form onSubmit={handleCreatePlan} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Danh mục khoản thu</label>
-                  <select
-                    value={newPlan.feeCategoryId}
-                    onChange={(e) => setNewPlan(prev => ({ ...prev, feeCategoryId: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  >
-                    {categories.map(c => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Tên đợt thu *</label>
-                  <input
-                    type="text"
-                    value={newPlan.title}
-                    onChange={(e) => setNewPlan(prev => ({ ...prev, title: e.target.value }))}
-                    placeholder="VD: Tiền ôn thi chuyên đề HKII"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Mức thu (VNĐ) *</label>
-                  <input
-                    type="number"
-                    min={1000}
-                    step={1000}
-                    value={newPlan.standardAmount}
-                    onChange={(e) => setNewPlan(prev => ({ ...prev, standardAmount: Number(e.target.value) }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  />
-                </div>
+          {/* Row 2: Category Breakdown */}
+          {overview && overview.categoryBreakdown && overview.categoryBreakdown.length > 0 && (
+            <Card>
+              <CardHeader
+                title="Tiến độ thu chi theo danh mục"
+                action={
+                  overview.overdueRecordsCount > 0 ? (
+                    <Badge tone="red">{overview.overdueRecordsCount} khoản quá hạn</Badge>
+                  ) : undefined
+                }
+              />
+              <div className="p-5 grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-3.5">
+                {overview.categoryBreakdown.map((cat) => {
+                  const pct =
+                    cat.totalExpected > 0
+                      ? Math.min(100, Math.round((cat.totalCollected / cat.totalExpected) * 100))
+                      : 0;
+                  return (
+                    <div
+                      key={cat.category}
+                      className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-slate-800 truncate">{cat.categoryLabel}</span>
+                        <span className="font-black text-[#1877F2] tabular-nums shrink-0">{pct}%</span>
+                      </div>
+                      <div
+                        className="w-full h-2 bg-slate-200 rounded-full overflow-hidden"
+                        role="progressbar"
+                        aria-valuenow={pct}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label={`Tiến độ thu ${cat.categoryLabel}`}
+                      >
+                        <div
+                          className="h-full bg-[#1877F2] rounded-full transition-all duration-300"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
+                        <span>Đã thu: {fmtMoney(cat.totalCollected)}</span>
+                        <span>Còn: {fmtMoney(cat.totalOutstanding)}</span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Năm học</label>
-                  <input
-                    type="text"
-                    value={newPlan.academicYear}
-                    onChange={(e) => setNewPlan(prev => ({ ...prev, academicYear: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Học kỳ</label>
-                  <select
-                    value={newPlan.semester}
-                    onChange={(e) => setNewPlan(prev => ({ ...prev, semester: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  >
-                    <option value="Học kỳ I">Học kỳ I</option>
-                    <option value="Học kỳ II">Học kỳ II</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Hạn nộp</label>
-                  <input
-                    type="date"
-                    value={newPlan.dueDate}
-                    onChange={(e) => setNewPlan(prev => ({ ...prev, dueDate: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowNewPlanForm(false)}
-                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-200 font-semibold"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreatingPlan}
-                  className="px-4 py-2 rounded-xl bg-[#0B4F8A] text-white font-bold hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
-                >
-                  {isCreatingPlan ? 'Đang phát hành...' : 'Xác nhận phát hành'}
-                </button>
-              </div>
-            </form>
+            </Card>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {plans.map((p) => (
-              <div key={p.id} className="p-4 rounded-2xl border border-slate-200 flex items-center justify-between text-xs">
-                <div>
-                  <div className="font-bold text-slate-900">{p.title}</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    {p.categoryName} &bull; {p.semester} ({p.academicYear}) &bull; Hạn: {p.dueDateFormatted}
+          {/* Sub-tabs */}
+          <PortalTabBar
+            tabs={tabs}
+            activeKey={activeTab}
+            onChange={(key) => setActiveTab(key as FeesTabKey)}
+            ariaLabel="Quản lý thu học phí Cổng Học sinh và Phụ huynh"
+            idPrefix="acc-fees"
+          />
+
+          <div
+            role="tabpanel"
+            id={`acc-fees-panel-${activeTab}`}
+            aria-labelledby={`acc-fees-tab-${activeTab}`}
+          >
+            {isLoading ? (
+              <Loading text="Đang cập nhật dữ liệu..." />
+            ) : activeTab === 'records' ? (
+              <Card>
+                <CardHeader
+                  title="Công nợ & Gạch nợ tại quầy"
+                  action={
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+                      <search className="flex-1 sm:flex-initial">
+                        <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
+                          <label htmlFor="acc-fees-search" className="sr-only">
+                            Tìm học sinh, khoản thu hoặc mã biên lai
+                          </label>
+                          <div className="relative flex-1 sm:w-64">
+                            <Search
+                              className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                              aria-hidden="true"
+                            />
+                            <Input
+                              id="acc-fees-search"
+                              type="search"
+                              name="search"
+                              value={searchTerm}
+                              onChange={(e) => setSearchTerm(e.target.value)}
+                              placeholder="Tìm học sinh, khoản thu, biên lai..."
+                              className="pl-9"
+                            />
+                          </div>
+                          <PrimaryButton type="submit">Tìm</PrimaryButton>
+                        </form>
+                      </search>
+
+                      <div className="sm:w-48">
+                        <label htmlFor="acc-fees-status-filter" className="sr-only">
+                          Lọc theo trạng thái thanh toán
+                        </label>
+                        <Select
+                          id="acc-fees-status-filter"
+                          value={statusFilter}
+                          onChange={(e) => setStatusFilter(e.target.value)}
+                        >
+                          <option value="all">Tất cả trạng thái</option>
+                          <option value="unpaid">Chưa thanh toán</option>
+                          <option value="pending">Chưa đến hạn</option>
+                          <option value="paid">Đã thanh toán</option>
+                        </Select>
+                      </div>
+                    </div>
+                  }
+                />
+
+                {records.length === 0 ? (
+                  <Empty
+                    text="Không có khoản thu nào phù hợp."
+                    hint={
+                      hasRecordFilters
+                        ? 'Thử thay đổi từ khóa tìm kiếm hoặc chọn Tất cả trạng thái.'
+                        : 'Phát hành đợt thu mới ở tab Đợt thu & Biểu phí để đồng bộ công nợ cho học sinh.'
+                    }
+                    action={
+                      hasRecordFilters ? (
+                        <SecondaryButton onClick={handleResetRecordFilters}>Xóa bộ lọc</SecondaryButton>
+                      ) : (
+                        <PrimaryButton onClick={() => setActiveTab('plans')}>
+                          Mở Đợt thu &amp; Biểu phí
+                        </PrimaryButton>
+                      )
+                    }
+                  />
+                ) : (
+                  <TableWrap label="Bảng công nợ và gạch nợ tại quầy">
+                    <table className="min-w-full border-separate border-spacing-0">
+                      <thead>
+                        <tr>
+                          <Th>Học sinh</Th>
+                          <Th>Khoản thu</Th>
+                          <Th>Học kỳ</Th>
+                          <Th className="text-right">Phải nộp</Th>
+                          <Th className="text-right">Miễn giảm</Th>
+                          <Th>Trạng thái</Th>
+                          <Th>Biên lai</Th>
+                          <Th className="text-right">Thao tác</Th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {records.map((r) => (
+                          <tr key={r.id} className="hover:bg-slate-50/70">
+                            <Td className="font-semibold text-slate-900 whitespace-nowrap">
+                              {r.studentName}
+                            </Td>
+                            <Td>
+                              <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
+                                <span>{r.title}</span>
+                                {r.isOverdue && <Badge tone="red">Quá hạn</Badge>}
+                                {!r.isOverdue && r.isDueSoon && <Badge tone="amber">Sắp đến hạn</Badge>}
+                              </div>
+                              <div className="text-xs text-slate-600 mt-0.5">
+                                Hạn: {r.dueDateFormatted}
+                              </div>
+                            </Td>
+                            <Td className="text-slate-600 whitespace-nowrap">
+                              {r.semester} ({r.academicYear})
+                            </Td>
+                            <Td className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                              {fmtMoney(r.finalAmount)}
+                            </Td>
+                            <Td className="text-right text-emerald-700 font-semibold tabular-nums whitespace-nowrap">
+                              {r.discountAmount > 0 ? `-${fmtMoney(r.discountAmount)}` : '0đ'}
+                            </Td>
+                            <Td>
+                              <Badge tone={statusTone(r.status)}>
+                                {r.statusTextVi || statusLabel(r.status)}
+                              </Badge>
+                            </Td>
+                            <Td className="font-mono text-xs text-slate-700 whitespace-nowrap">
+                              {r.receiptCode || '-'}
+                            </Td>
+                            <Td className="text-right whitespace-nowrap">
+                              {r.status !== 'paid' ? (
+                                <PrimaryButton
+                                  size="sm"
+                                  onClick={() => setCashDialog({ record: r, note: '' })}
+                                >
+                                  Thu tiền mặt
+                                </PrimaryButton>
+                              ) : (
+                                <span className="text-xs font-medium text-slate-600">Đã đối soát</span>
+                              )}
+                            </Td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </TableWrap>
+                )}
+              </Card>
+            ) : activeTab === 'exemptions' ? (
+              <Card>
+                <CardHeader
+                  title="Danh sách hồ sơ miễn giảm học phí (NĐ 81/2021/NĐ-CP)"
+                  action={
+                    <div className="sm:w-48">
+                      <label htmlFor="acc-exemptions-status-filter" className="sr-only">
+                        Lọc trạng thái hồ sơ miễn giảm
+                      </label>
+                      <Select
+                        id="acc-exemptions-status-filter"
+                        value={exemptionStatusFilter}
+                        onChange={(e) => setExemptionStatusFilter(e.target.value)}
+                      >
+                        <option value="all">Tất cả hồ sơ</option>
+                        <option value="pending">Chờ duyệt</option>
+                        <option value="approved">Đã phê duyệt</option>
+                        <option value="rejected">Từ chối</option>
+                      </Select>
+                    </div>
+                  }
+                />
+
+                {exemptions.length === 0 ? (
+                  <Empty
+                    text="Không có hồ sơ miễn giảm nào phù hợp."
+                    hint={
+                      exemptionStatusFilter !== 'all'
+                        ? 'Thử chọn Tất cả hồ sơ để xem toàn bộ danh sách đã tiếp nhận.'
+                        : 'Hồ sơ miễn giảm do học sinh hoặc phụ huynh gửi từ Cổng Học sinh sẽ hiển thị tại đây.'
+                    }
+                    action={
+                      exemptionStatusFilter !== 'all' ? (
+                        <SecondaryButton onClick={() => setExemptionStatusFilter('all')}>
+                          Xem tất cả hồ sơ
+                        </SecondaryButton>
+                      ) : undefined
+                    }
+                  />
+                ) : (
+                  <div className="p-5 space-y-3.5">
+                    {exemptions.map((req) => (
+                      <article
+                        key={req.id}
+                        className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="font-bold text-sm text-slate-900">
+                                {req.studentName} ({req.studentCode} - {req.className})
+                              </h4>
+                              <Badge tone="navy">Giảm {req.discountPercentage}%</Badge>
+                            </div>
+                            <p className="text-xs text-slate-600">
+                              {req.policyTypeName} - {req.academicYear} ({req.semester})
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {req.status === 'pending' ? (
+                              <>
+                                <PrimaryButton
+                                  size="sm"
+                                  onClick={() => openReviewDialog(req, true)}
+                                >
+                                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>Phê duyệt &amp; Cấn trừ</span>
+                                </PrimaryButton>
+                                <DangerButton
+                                  size="sm"
+                                  onClick={() => openReviewDialog(req, false)}
+                                >
+                                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>Từ chối</span>
+                                </DangerButton>
+                              </>
+                            ) : (
+                              <Badge tone={statusTone(req.status)}>
+                                {req.statusTextVi || statusLabel(req.status)}
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70 space-y-1.5 text-xs text-slate-700">
+                          <div>
+                            <strong className="text-slate-900">Căn cứ:</strong> {req.reason}
+                          </div>
+                          {req.attachmentFileName && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <FileText className="w-3.5 h-3.5 text-[#1877F2]" aria-hidden="true" />
+                              <span>Minh chứng:</span>
+                              {req.attachmentUrl && req.attachmentUrl.startsWith('/uploads/') ? (
+                                <a
+                                  href={req.attachmentUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-semibold text-[#1877F2] hover:underline inline-flex items-center gap-1 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1877F2]"
+                                >
+                                  <span>{req.attachmentFileName}</span>
+                                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                                </a>
+                              ) : (
+                                <strong className="text-slate-900">{req.attachmentFileName}</strong>
+                              )}
+                            </div>
+                          )}
+                          {req.reviewNotes && (
+                            <div className="pt-1 border-t border-slate-200/70 text-slate-600">
+                              <strong className="text-slate-800">Ghi chú xét duyệt:</strong>{' '}
+                              {req.reviewNotes}
+                              {req.reviewedBy ? ` (${req.reviewedBy})` : ''}
+                            </div>
+                          )}
+                        </div>
+                      </article>
+                    ))}
                   </div>
-                </div>
-                <div className="text-right">
-                  <div className="font-black text-[#0B4F8A] text-sm">{formatVND(p.standardAmount)}</div>
-                  <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">
-                    Đang áp dụng
-                  </span>
-                </div>
-              </div>
-            ))}
+                )}
+              </Card>
+            ) : (
+              <Card>
+                <CardHeader
+                  title="Đợt thu & Biểu phí năm học"
+                  action={
+                    <PrimaryButton onClick={openCreatePlanModal}>
+                      <Plus className="w-4 h-4" aria-hidden="true" />
+                      <span>Phát hành đợt thu mới</span>
+                    </PrimaryButton>
+                  }
+                />
+
+                {plans.length === 0 ? (
+                  <Empty
+                    text="Chưa có đợt thu nào được phát hành."
+                    hint="Tạo đợt thu mới để thiết lập mức thu theo năm học và tự động đồng bộ công nợ cho học sinh."
+                    action={
+                      <PrimaryButton onClick={openCreatePlanModal}>
+                        <Plus className="w-4 h-4" aria-hidden="true" />
+                        <span>Phát hành đợt thu mới</span>
+                      </PrimaryButton>
+                    }
+                  />
+                ) : (
+                  <TableWrap label="Danh sách đợt thu và biểu phí năm học">
+                    <table className="min-w-full border-separate border-spacing-0">
+                      <thead>
+                        <tr>
+                          <Th>Tên đợt thu</Th>
+                          <Th>Danh mục</Th>
+                          <Th>Học kỳ / Năm học</Th>
+                          <Th>Phạm vi</Th>
+                          <Th className="text-right">Mức thu</Th>
+                          <Th>Hạn nộp</Th>
+                          <Th>Trạng thái</Th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {plans.map((p) => (
+                          <tr key={p.id} className="hover:bg-slate-50/70">
+                            <Td className="font-semibold text-slate-900">{p.title}</Td>
+                            <Td className="text-slate-700 whitespace-nowrap">{p.categoryName}</Td>
+                            <Td className="text-slate-600 whitespace-nowrap">
+                              {p.semester} ({p.academicYear})
+                            </Td>
+                            <Td className="text-slate-600 whitespace-nowrap">
+                              {p.gradeLevel || 'Toàn trường'}
+                            </Td>
+                            <Td className="text-right font-bold text-[#1877F2] tabular-nums whitespace-nowrap">
+                              {fmtMoney(p.standardAmount)}
+                            </Td>
+                            <Td className="tabular-nums whitespace-nowrap text-slate-700">
+                              {p.dueDateFormatted}
+                            </Td>
+                            <Td>
+                              <Badge tone={p.isActive ? 'green' : 'slate'}>
+                                {p.isActive ? 'Đang áp dụng' : 'Ngưng áp dụng'}
+                              </Badge>
+                            </Td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </TableWrap>
+                )}
+              </Card>
+            )}
           </div>
-        </div>
+        </>
       )}
+
+      {/* Manual Cash Payment ConfirmDialog */}
+      <ConfirmDialog
+        open={Boolean(cashDialog)}
+        title="Xác nhận thu tiền mặt"
+        message={
+          cashDialog
+            ? `Xác nhận đã thu tiền mặt tại quầy cho học sinh ${cashDialog.record.studentName} - khoản "${cashDialog.record.title}" (${fmtMoney(cashDialog.record.finalAmount)}) và xuất biên lai điện tử?`
+            : ''
+        }
+        confirmLabel="Xác nhận thu tiền"
+        tone="primary"
+        busy={isConfirmingCash}
+        noteLabel="Ghi chú thu tiền (không bắt buộc)"
+        noteValue={cashDialog?.note ?? ''}
+        notePlaceholder="VD: Thu trực tiếp tại Phòng Kế toán"
+        noteRequired={false}
+        onNoteChange={(value) => setCashDialog((prev) => (prev ? { ...prev, note: value } : null))}
+        onConfirm={() => void handleConfirmManualCashPay()}
+        onClose={() => {
+          if (!isConfirmingCash) setCashDialog(null);
+        }}
+      />
+
+      {/* Exemption Review ConfirmDialog */}
+      <ConfirmDialog
+        open={Boolean(reviewDialog)}
+        title={
+          reviewDialog?.approve
+            ? 'Phê duyệt hồ sơ miễn giảm (NĐ 81)'
+            : 'Từ chối hồ sơ miễn giảm (NĐ 81)'
+        }
+        message={
+          reviewDialog
+            ? reviewDialog.approve
+              ? `Xác nhận phê duyệt hồ sơ miễn giảm ${reviewDialog.request.discountPercentage}% cho học sinh ${reviewDialog.request.studentName} (${reviewDialog.request.studentCode} - ${reviewDialog.request.className}) và tự động cấn trừ vào công nợ?`
+              : `Xác nhận từ chối hồ sơ miễn giảm ${reviewDialog.request.discountPercentage}% của học sinh ${reviewDialog.request.studentName} (${reviewDialog.request.studentCode} - ${reviewDialog.request.className})?`
+            : ''
+        }
+        confirmLabel={reviewDialog?.approve ? 'Phê duyệt & Cấn trừ' : 'Xác nhận từ chối'}
+        tone={reviewDialog?.approve ? 'primary' : 'danger'}
+        busy={isReviewingExemption}
+        noteLabel={reviewDialog?.approve ? 'Ghi chú phê duyệt' : 'Lý do từ chối'}
+        noteValue={reviewDialog?.note ?? ''}
+        notePlaceholder={
+          reviewDialog?.approve
+            ? 'VD: Hồ sơ minh chứng hợp lệ theo Nghị định 81/2021/NĐ-CP.'
+            : 'Nhập lý do từ chối hồ sơ (bắt buộc)...'
+        }
+        noteRequired={reviewDialog ? !reviewDialog.approve : false}
+        onNoteChange={(value) => setReviewDialog((prev) => (prev ? { ...prev, note: value } : null))}
+        onConfirm={() => void handleConfirmReviewExemption()}
+        onClose={() => {
+          if (!isReviewingExemption) setReviewDialog(null);
+        }}
+      />
+
+      {/* Create New Fee Plan Modal */}
+      <Modal
+        open={createPlanOpen}
+        title="Phát hành đợt thu mới"
+        onClose={() => {
+          if (!isCreatingPlan) setCreatePlanOpen(false);
+        }}
+        footer={
+          <>
+            <SecondaryButton
+              type="button"
+              disabled={isCreatingPlan}
+              onClick={() => setCreatePlanOpen(false)}
+            >
+              Hủy
+            </SecondaryButton>
+            <PrimaryButton type="submit" form="create-plan-form" disabled={isCreatingPlan}>
+              {isCreatingPlan ? 'Đang phát hành...' : 'Xác nhận phát hành'}
+            </PrimaryButton>
+          </>
+        }
+      >
+        <form
+          id="create-plan-form"
+          ref={planFormRef}
+          onSubmit={(e) => void handleCreatePlan(e)}
+          noValidate
+          className="space-y-4"
+        >
+          {planSubmitError && <ErrorBox message={planSubmitError} />}
+
+          <Field label="Danh mục khoản thu" required error={planFieldErrors.feeCategoryId}>
+            <Select
+              name="feeCategoryId"
+              value={newPlan.feeCategoryId}
+              onChange={(e) => updatePlanField('feeCategoryId', e.target.value)}
+            >
+              {categories.length === 0 ? (
+                <option value="">Chưa có danh mục khoản thu</option>
+              ) : (
+                categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))
+              )}
+            </Select>
+          </Field>
+
+          <Field label="Tên đợt thu" required error={planFieldErrors.title}>
+            <Input
+              name="title"
+              type="text"
+              autoFocus
+              value={newPlan.title}
+              onChange={(e) => updatePlanField('title', e.target.value)}
+              placeholder="VD: Tiền ôn thi chuyên đề HKII"
+            />
+          </Field>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label="Mức thu (VNĐ)" required error={planFieldErrors.standardAmount}>
+              <Input
+                name="standardAmount"
+                type="number"
+                inputMode="numeric"
+                min={1000}
+                step={1000}
+                value={newPlan.standardAmount}
+                onChange={(e) => updatePlanField('standardAmount', e.target.value)}
+              />
+            </Field>
+
+            <Field label="Hạn nộp" required error={planFieldErrors.dueDate}>
+              <Input
+                name="dueDate"
+                type="date"
+                value={newPlan.dueDate}
+                onChange={(e) => updatePlanField('dueDate', e.target.value)}
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Field label="Năm học" required error={planFieldErrors.academicYear}>
+              <Input
+                name="academicYear"
+                type="text"
+                value={newPlan.academicYear}
+                onChange={(e) => updatePlanField('academicYear', e.target.value)}
+              />
+            </Field>
+
+            <Field label="Học kỳ" required>
+              <Select
+                name="semester"
+                value={newPlan.semester}
+                onChange={(e) => updatePlanField('semester', e.target.value)}
+              >
+                <option value="Học kỳ I">Học kỳ I</option>
+                <option value="Học kỳ II">Học kỳ II</option>
+                <option value="Cả năm">Cả năm</option>
+              </Select>
+            </Field>
+
+            <Field label="Phạm vi áp dụng">
+              <Select
+                name="gradeLevel"
+                value={newPlan.gradeLevel}
+                onChange={(e) => updatePlanField('gradeLevel', e.target.value)}
+              >
+                <option value="Toàn trường">Toàn trường</option>
+                <option value="Khối 10">Khối 10</option>
+                <option value="Khối 11">Khối 11</option>
+                <option value="Khối 12">Khối 12</option>
+              </Select>
+            </Field>
+          </div>
+
+          <Field label="Mô tả chi tiết">
+            <Textarea
+              name="description"
+              rows={2}
+              value={newPlan.description}
+              onChange={(e) => updatePlanField('description', e.target.value)}
+              placeholder="Ghi chú nội dung thu dành cho phụ huynh và học sinh (không bắt buộc)..."
+            />
+          </Field>
+        </form>
+      </Modal>
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Wallet } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { financeApi, FeeAssignment, FeeAssignmentFilters, FeeCampaign, LookupResult } from '../../../services/tv4Api';
 import {
@@ -137,6 +138,7 @@ export const ChargesPage: React.FC = () => {
       <PageHeader
         title="Khoản thu & Công nợ"
         subtitle={debtsOnly ? 'Danh sách học sinh còn nợ phải thu' : 'Danh sách tất cả khoản thu đã gán'}
+        icon={<Wallet className="w-6 h-6" />}
         action={
           canTrackDebts && (
             <SecondaryButton onClick={() => setDebtsOnly(!debtsOnly)}>
@@ -206,7 +208,7 @@ export const ChargesPage: React.FC = () => {
           />
         ) : (
           <TableWrap label="Danh sách khoản thu và công nợ học sinh">
-            <table className="min-w-full">
+            <table className="min-w-full border-separate border-spacing-0">
               <thead className="bg-slate-50">
                 <tr>
                   <Th>Học sinh</Th><Th>Lớp</Th><Th>Khoản phí</Th><Th>Chiến dịch</Th>

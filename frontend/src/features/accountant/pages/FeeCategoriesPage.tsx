@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus } from 'lucide-react';
+import { FolderKanban, Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { financeApi, FeeCategory } from '../../../services/tv4Api';
 import {
@@ -97,6 +97,7 @@ export const FeeCategoriesPage: React.FC = () => {
       <PageHeader
         title="Danh mục Khoản thu"
         subtitle="Quản lý mã và tên các khoản học phí"
+        icon={<FolderKanban className="w-6 h-6" />}
         action={canManage ? (
           <PrimaryButton
             onClick={() => {
@@ -124,7 +125,7 @@ export const FeeCategoriesPage: React.FC = () => {
           <Empty text="Chưa có danh mục khoản thu nào." hint="Nhấn 'Thêm danh mục' để tạo mã khoản học phí đầu tiên." />
         ) : (
           <TableWrap label="Danh sách danh mục khoản thu">
-            <table className="min-w-full">
+            <table className="min-w-full border-separate border-spacing-0">
               <thead className="bg-slate-50">
                 <tr><Th>Mã</Th><Th>Tên</Th><Th>Trạng thái</Th><Th>Hành động</Th></tr>
               </thead>

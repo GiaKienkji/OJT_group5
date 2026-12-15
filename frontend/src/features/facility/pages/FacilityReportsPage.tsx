@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { BarChart3 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
   facilityApi, Room, AssetCategory,
@@ -100,6 +101,7 @@ export const FacilityReportsPage: React.FC = () => {
   return (
     <div>
       <PageHeader
+        icon={<BarChart3 className="w-6 h-6" />}
         title="Báo cáo & Xuất dữ liệu CSVC"
         subtitle="Tổng hợp dữ liệu kiểm kê tài sản, lịch sử bảo trì và xuất tệp Excel/PDF"
       />

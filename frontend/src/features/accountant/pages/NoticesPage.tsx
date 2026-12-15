@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus } from 'lucide-react';
+import { Bell, Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { financeApi, FeeCampaign, Notice } from '../../../services/tv4Api';
 import {
@@ -109,6 +109,7 @@ export const NoticesPage: React.FC = () => {
       <PageHeader
         title="Thông báo Học phí"
         subtitle="Soạn và gửi thông báo thu phí tới phụ huynh theo chiến dịch"
+        icon={<Bell className="w-6 h-6" />}
         action={
           canManage && (
             <PrimaryButton onClick={() => { setTitle(''); setMessage(''); setFormError(''); setOpen(true); }}>
@@ -133,7 +134,7 @@ export const NoticesPage: React.FC = () => {
           <Empty text="Chưa có thông báo cho chiến dịch này." hint="Nhấn 'Soạn thông báo' để tạo thông báo học phí gửi phụ huynh." />
         ) : (
           <TableWrap label="Danh sách thông báo học phí">
-            <table className="min-w-full">
+            <table className="min-w-full border-separate border-spacing-0">
               <thead className="bg-slate-50">
                 <tr><Th>Tiêu đề</Th><Th>Nội dung</Th><Th>Ngày tạo</Th><Th>Trạng thái</Th><Th>Hành động</Th></tr>
               </thead>

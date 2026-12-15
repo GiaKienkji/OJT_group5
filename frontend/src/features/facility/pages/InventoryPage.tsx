@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus } from 'lucide-react';
+import { ClipboardCheck, Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
   facilityApi, Inventory, InventoryDetail, Asset, Room,
@@ -169,6 +169,7 @@ export const InventoryPage: React.FC = () => {
   return (
     <div>
       <PageHeader
+        icon={<ClipboardCheck className="w-6 h-6" />}
         title="Kiểm kê Tài sản Định kỳ"
         subtitle="Đối chiếu số lượng thực tế, tình trạng tài sản và phát hiện bất thường"
         action={
@@ -188,7 +189,7 @@ export const InventoryPage: React.FC = () => {
           <Empty text="Chưa có đợt kiểm kê nào được thực hiện." hint="Nhấn 'Tạo đợt kiểm kê mới' để đối chiếu tài sản thực tế theo từng phòng." />
         ) : (
           <TableWrap label="Danh sách đợt kiểm kê tài sản">
-            <table className="min-w-full">
+            <table className="min-w-full border-separate border-spacing-0">
               <thead className="bg-slate-50">
                 <tr>
                   <Th>Tên đợt kiểm kê</Th>
@@ -227,7 +228,7 @@ export const InventoryPage: React.FC = () => {
           </Field>
           <div className="flex-1 overflow-y-auto border border-slate-200 rounded-xl">
             <TableWrap label="Bảng ghi nhận kiểm kê thiết bị">
-              <table className="min-w-full text-xs">
+              <table className="min-w-full border-separate border-spacing-0 text-xs">
                 <thead className="bg-slate-50 sticky top-0">
                   <tr>
                     <Th>Có mặt</Th>
@@ -246,7 +247,7 @@ export const InventoryPage: React.FC = () => {
                           aria-label={`Có mặt ${o.assetCode} - ${o.assetName}`}
                           checked={o.present}
                           onChange={(e) => updateObs(idx, { present: e.target.checked })}
-                          className="rounded text-[#0B4F8A] focus:ring-[#0B4F8A]"
+                          className="rounded text-[#1877F2] focus:ring-[#1877F2]"
                         />
                       </Td>
                       <Td>
@@ -322,7 +323,7 @@ export const InventoryPage: React.FC = () => {
           </div>
           <div className="flex-1 overflow-y-auto border border-slate-200 rounded-xl">
             <TableWrap label="Chi tiết đối chiếu kiểm kê">
-              <table className="min-w-full text-xs">
+              <table className="min-w-full border-separate border-spacing-0 text-xs">
                 <thead className="bg-slate-50 sticky top-0">
                   <tr>
                     <Th>Thiết bị</Th>

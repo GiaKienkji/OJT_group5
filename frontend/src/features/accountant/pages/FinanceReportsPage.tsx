@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { DollarSign, Wallet, CheckCircle2 } from 'lucide-react';
+import { BarChart3, DollarSign, Wallet, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
   financeApi, LookupResult, FinanceReportResponse,
@@ -149,6 +149,7 @@ export const FinanceReportsPage: React.FC = () => {
       <PageHeader
         title="Báo cáo Thu chi & Công nợ"
         subtitle="Báo cáo thu theo lớp, theo kỳ, tổng hợp công nợ và xuất file Excel/PDF"
+        icon={<BarChart3 className="w-6 h-6" />}
       />
 
       {toast && <Toast message={toast.message} onClose={clearToast} tone={toast.tone} />}
@@ -254,9 +255,9 @@ export const FinanceReportsPage: React.FC = () => {
 
       {reportSummary && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6">
-          <Stat label="Tổng phải thu" value={fmtMoney(reportSummary.totalDue)} icon={<DollarSign className="w-5 h-5" />} />
-          <Stat label="Tổng đã thu" value={fmtMoney(reportSummary.totalPaid)} icon={<CheckCircle2 className="w-5 h-5" />} tone="text-emerald-600" />
-          <Stat label="Tổng còn nợ" value={fmtMoney(reportSummary.totalDebt)} icon={<Wallet className="w-5 h-5" />} tone="text-red-600" />
+          <Stat label="Tổng phải thu" value={fmtMoney(reportSummary.totalDue)} icon={<DollarSign className="w-6 h-6" />} iconBg="bg-blue-50" tone="text-[#1877F2]" />
+          <Stat label="Tổng đã thu" value={fmtMoney(reportSummary.totalPaid)} icon={<CheckCircle2 className="w-6 h-6" />} iconBg="bg-emerald-50" tone="text-emerald-600" />
+          <Stat label="Tổng còn nợ" value={fmtMoney(reportSummary.totalDebt)} icon={<Wallet className="w-6 h-6" />} iconBg="bg-rose-50" tone="text-rose-600" />
         </div>
       )}
 
@@ -276,7 +277,7 @@ export const FinanceReportsPage: React.FC = () => {
             <Empty text="Không có bản ghi phù hợp điều kiện lọc." hint="Hãy mở rộng khoảng thời gian hoặc đặt lại bộ lọc Năm học / Lớp." />
           ) : (
             <TableWrap label="Bảng xem trước báo cáo tài chính">
-              <table className="min-w-full text-xs">
+              <table className="min-w-full text-xs border-separate border-spacing-0">
                 <thead className="bg-slate-50">
                   <tr>
                     <Th>Mã HS</Th>
@@ -295,7 +296,7 @@ export const FinanceReportsPage: React.FC = () => {
                   {rows.slice(0, 100).map((row, idx) => {
                     const statusVal = String(row.status ?? '');
                     return (
-                      <tr key={String(row.id ?? idx)} className="hover:bg-slate-50 border-t border-slate-100">
+                      <tr key={String(row.id ?? idx)} className="hover:bg-slate-50">
                         <Td className="font-mono text-xs">{String(row.studentCode ?? '-')}</Td>
                         <Td className="font-semibold text-slate-900">{String(row.studentName ?? '-')}</Td>
                         <Td>{String(row.className ?? '-')}</Td>

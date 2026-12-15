@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus } from 'lucide-react';
+import { BadgePercent, Plus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { financeApi, Exemption, FeeAssignment } from '../../../services/tv4Api';
 import {
@@ -147,6 +147,7 @@ export const ExemptionsPage: React.FC = () => {
       <PageHeader
         title="Yêu cầu Miễn giảm"
         subtitle="Theo dõi và xử lý yêu cầu miễn giảm khoản thu học sinh"
+        icon={<BadgePercent className="w-6 h-6" />}
         action={
           <div className="flex items-center gap-2">
             <SecondaryButton onClick={load}>Làm mới</SecondaryButton>
@@ -182,7 +183,7 @@ export const ExemptionsPage: React.FC = () => {
           <Empty text="Chưa có yêu cầu miễn giảm nào." hint="Nhấn 'Đề xuất miễn giảm' để gửi hồ sơ xét duyệt miễn giảm cho học sinh." />
         ) : (
           <TableWrap label="Danh sách yêu cầu miễn giảm">
-            <table className="min-w-full">
+            <table className="min-w-full border-separate border-spacing-0">
               <thead className="bg-slate-50">
                 <tr>
                   <Th>Học sinh</Th>
