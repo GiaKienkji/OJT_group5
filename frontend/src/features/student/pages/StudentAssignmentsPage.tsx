@@ -33,7 +33,7 @@ const DEFAULT_ASSIGNMENTS: AssignmentItem[] = [
     title: 'Bài tập Chương 3: Đạo hàm và Ứng dụng tiếp tuyến',
     subjectName: 'Toán',
     teacherName: 'Thầy Trần Quốc Huy',
-    deadline: '2026-12-12',
+    deadline: '2026-12-18',
     dueTime: '23:59',
     description: 'Hoàn thành bài 1 đến bài 6 trang 84 SGK. Chụp ảnh bài làm rõ nét hoặc nộp file PDF có trình bày đầy đủ các bước giải.',
     submissionType: 'online',
@@ -46,7 +46,7 @@ const DEFAULT_ASSIGNMENTS: AssignmentItem[] = [
     title: 'Unit 5 Writing: Essay on Global Warming Solutions (250 words)',
     subjectName: 'Tiếng Anh',
     teacherName: 'Cô Phạm Minh Thư',
-    deadline: '2026-12-10',
+    deadline: '2026-12-17',
     dueTime: '21:00',
     description: 'Viết bài luận tiếng Anh khoảng 220–250 từ nêu 3 giải pháp thiết thực cho học sinh THPT nhằm giảm phát thải khí nhà kính.',
     submissionType: 'online',
@@ -58,33 +58,24 @@ const DEFAULT_ASSIGNMENTS: AssignmentItem[] = [
     title: 'Báo cáo thực hành: Đo bước sóng ánh sáng bằng giao thoa khe Y-âng',
     subjectName: 'Vật lý',
     teacherName: 'Thầy Nguyễn Văn An',
-    deadline: '2026-12-14',
+    deadline: '2026-12-20',
     dueTime: '17:00',
     description: 'Tổng hợp bảng số liệu đo tại phòng thí nghiệm, tính sai số tuyệt đối, sai số tỉ đối và rút ra nhận xét.',
     submissionType: 'online',
-    submissionMethod: 'file',
-    isSubmitted: true,
-    submittedAt: '2026-12-08T14:20:00Z',
-    submissionFileName: 'Bao_cao_TH_VatLy_GiaoThoa.pdf',
-    submissionFileSize: '1.4 MB',
-    studentNote: 'Em đã bổ sung đầy đủ biểu đồ và phần tính sai số.'
+    submissionMethod: 'all',
+    isSubmitted: false
   },
   {
     id: 'hw-van-01',
     title: 'Phân tích vẻ đẹp nhân vật Chí Phèo trong tác phẩm cùng tên',
     subjectName: 'Ngữ văn',
     teacherName: 'Cô Lê Thị Mai',
-    deadline: '2026-12-05',
+    deadline: '2026-12-16',
     dueTime: '22:00',
     description: 'Viết bài văn nghị luận văn học hoàn chỉnh, chú ý phân tích diễn biến tâm lý sau khi gặp Thị Nở.',
     submissionType: 'online',
     submissionMethod: 'all',
-    isSubmitted: true,
-    submittedAt: '2026-12-04T20:15:00Z',
-    submissionFileName: 'Nghi_luan_Chi_Pheo.docx',
-    submissionFileSize: '420 KB',
-    grade: 9.0,
-    teacherFeedback: 'Lập luận chặt chẽ, dẫn chứng chọn lọc tinh tế, hành văn giàu cảm xúc. Rất đáng khen!'
+    isSubmitted: false
   },
   {
     id: 'hw-tin-01',
@@ -156,40 +147,44 @@ export const StudentAssignmentsPage: React.FC = () => {
   const [studentNote, setStudentNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    const loadFromTimetable = async () => {
-      try {
-        const timetable = await studentApi.getTimetable();
-        if (!active) return;
-        const fromApi: AssignmentItem[] = [];
-        (timetable || []).forEach((slot: any) => {
-          if (slot.homework) {
-            fromApi.push({
-              ...slot.homework,
-              subjectName: slot.subjectName || 'Môn học',
-              teacherName: slot.teacherName || 'Giáo viên bộ môn',
-              isFromApi: true
-            });
-          }
-        });
-        if (fromApi.length > 0) {
-          setAssignments((prev) => {
-            const apiIds = new Set(fromApi.map((a) => a.id));
-            const remaining = prev.filter((p) => !apiIds.has(p.id));
-            return [...fromApi, ...remaining];
-          });
-        }
-      } catch {
-        // Keep local / default assignments
-      } finally {
-        if (active) setIsLoading(false);
+  const loadAssignmentsFromDb = async () => {
+    try {
+      const rows = await studentApi.getStudentHomeworkList();
+      if (Array.isArray(rows) && rows.length > 0) {
+        const mapped: AssignmentItem[] = rows.map((r: any) => ({
+          id: r.id,
+          title: r.title,
+          subjectName: r.subjectName || 'Môn học',
+          teacherName: r.teacherName || 'Giáo viên bộ môn',
+          deadline: r.deadline,
+          dueTime: r.dueTime || '23:59',
+          description: r.description || '',
+          submissionType: r.submissionType || 'online',
+          submissionMethod: r.submissionMethod || 'all',
+          notes: r.notes || undefined,
+          isSubmitted: !!r.isSubmitted,
+          submittedAt: r.submittedAt || undefined,
+          submissionFileName: r.submissionFileName || undefined,
+          submissionFileSize: r.submissionFileSize || undefined,
+          submissionFileUrl: r.submissionFileUrl || undefined,
+          submissionText: r.submissionText || undefined,
+          submissionLinkUrl: r.submissionLink || undefined,
+          studentNote: r.studentNote || undefined,
+          grade: r.grade !== null && r.grade !== undefined ? Number(r.grade) : undefined,
+          teacherFeedback: r.teacherFeedback || undefined,
+          isFromApi: true
+        }));
+        setAssignments(mapped);
       }
-    };
-    loadFromTimetable();
-    return () => {
-      active = false;
-    };
+    } catch {
+      // Keep local / default assignments if offline
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadAssignmentsFromDb();
   }, []);
 
   useEffect(() => {
@@ -298,7 +293,15 @@ export const StudentAssignmentsPage: React.FC = () => {
       };
 
       if (selectedHw.isFromApi) {
-        await studentApi.submitHomework(payload);
+        await studentApi.submitStudentHomeworkDb(selectedHw.id, {
+          submissionMethod: submitMode,
+          submissionFileName: uploadedFileName,
+          submissionFileSize: uploadedFileSize,
+          submissionFileUrl: uploadedFileUrl,
+          submissionText: submitMode === 'text' ? submitText.trim() : undefined,
+          submissionLink: submitMode === 'link' ? submitLink.trim() : undefined,
+          studentNote: studentNote.trim() || undefined
+        });
       }
 
       const updated: AssignmentItem = {
@@ -327,7 +330,7 @@ export const StudentAssignmentsPage: React.FC = () => {
     setIsSubmitting(true);
     try {
       if (hw.isFromApi) {
-        await studentApi.unsubmitHomework(hw.id);
+        await studentApi.unsubmitStudentHomeworkDb(hw.id);
       }
       const updated: AssignmentItem = {
         ...hw,

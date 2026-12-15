@@ -124,7 +124,7 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({ onNa
 
   const quickActions = [
     { label: 'Đóng học phí VietQR', icon: QrCode, route: '/student/fees', color: 'text-blue-600 bg-blue-50 border-blue-100 hover:bg-blue-100/70' },
-    { label: 'Xin nghỉ phép', icon: CalendarCheck2, route: '/student/attendance', color: 'text-emerald-600 bg-emerald-50 border-emerald-100 hover:bg-emerald-100/70' },
+    { label: 'Chuyên cần & Đơn nghỉ', icon: CalendarCheck2, route: '/student/attendance', color: 'text-emerald-600 bg-emerald-50 border-emerald-100 hover:bg-emerald-100/70' },
     { label: 'Thời khóa biểu', icon: Calendar, route: '/student/timetable', color: 'text-indigo-600 bg-indigo-50 border-indigo-100 hover:bg-indigo-100/70' },
     { label: 'Bảng điểm What-If', icon: BarChart3, route: '/student/grades', color: 'text-amber-600 bg-amber-50 border-amber-100 hover:bg-amber-100/70' },
     { label: 'Hỗ trợ & Trợ lý AI', icon: Headphones, route: '/student/support', color: 'text-purple-600 bg-purple-50 border-purple-100 hover:bg-purple-100/70' }

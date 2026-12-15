@@ -14,7 +14,7 @@ using static SOMS.UnitTests.FinanceServiceTests;
 namespace SOMS.UnitTests;
 
 [Collection("TV4 PostgreSQL")]
-public sealed class Tv4HttpTests
+public sealed partial class Tv4HttpTests
 {
     private readonly Tv4PostgresFixture _db;
     public Tv4HttpTests(Tv4PostgresFixture db) => _db = db;

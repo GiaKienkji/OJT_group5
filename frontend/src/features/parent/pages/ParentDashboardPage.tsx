@@ -113,16 +113,53 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
           parentApi.getLeaveRequests(studentId).catch(() => [] as ParentLeaveRequest[])
         ]);
         const resolvedId = studentId || data?.selectedChild?.studentId;
-        const [att, grd, msgs] = resolvedId
+        const todayJs = new Date().getDay();
+        const todayVnWeekday = todayJs === 0 ? 8 : todayJs + 1;
+        const [att, grd, msgs, anns, timetable, exams, fees] = resolvedId
           ? await Promise.all([
               parentApi.getChildAttendance(resolvedId).catch(() => null),
               parentApi.getChildGrades(resolvedId).catch(() => null),
-              parentApi.getTeacherMessages(resolvedId).catch(() => [] as ParentTeacherMessage[])
+              parentApi.getTeacherMessages(resolvedId).catch(() => [] as ParentTeacherMessage[]),
+              parentApi.getAnnouncements(resolvedId).catch(() => []),
+              parentApi.getChildTimetable(resolvedId, todayVnWeekday).catch(() => []),
+              parentApi.getChildExams(resolvedId).catch(() => []),
+              parentApi.getChildFees(resolvedId).catch(() => null)
             ])
-          : [null, null, [] as ParentTeacherMessage[]];
+          : [null, null, [] as ParentTeacherMessage[], [], [], [], null];
 
         if (isMounted) {
-          setDashboardData(data);
+          const mergedDashboard: ParentDashboardSummary = { ...data };
+          if ((!mergedDashboard.recentAnnouncements || mergedDashboard.recentAnnouncements.length === 0) && anns.length > 0) {
+            mergedDashboard.recentAnnouncements = anns.slice(0, 3);
+          }
+          if ((!mergedDashboard.todayTimetable || mergedDashboard.todayTimetable.length === 0) && timetable.length > 0) {
+            mergedDashboard.todayTimetable = timetable.map((t) => ({
+              periodNo: t.periodNo,
+              periodLabel: t.periodName || `Tiết ${t.periodNo}`,
+              timeRange: `${t.startTime} – ${t.endTime}`,
+              subjectName: t.subjectName,
+              roomName: t.roomName || 'Chưa xếp phòng'
+            }));
+          }
+          if (exams.length > 0) {
+            const upcoming = exams.filter((e) => e.status === 'upcoming');
+            if (!mergedDashboard.upcomingExamsText || mergedDashboard.upcomingExamsText.startsWith('0 ')) {
+              mergedDashboard.upcomingExamsText = `${upcoming.length} bài sắp tới`;
+            }
+            if (!mergedDashboard.importantEvents || mergedDashboard.importantEvents.length === 0) {
+              mergedDashboard.importantEvents = upcoming.slice(0, 4).map((e, idx) => ({
+                id: e.id,
+                dateFormatted: e.examDate,
+                title: e.examName,
+                isPrimary: idx === 0
+              }));
+            }
+          }
+          if (fees && (!mergedDashboard.outstandingFeeAmount || mergedDashboard.outstandingFeeAmount === 0) && fees.outstandingBalance > 0) {
+            mergedDashboard.outstandingFeeAmount = fees.outstandingBalance;
+            mergedDashboard.outstandingFeeFormatted = `${new Intl.NumberFormat('vi-VN').format(fees.outstandingBalance)}đ`;
+          }
+          setDashboardData(mergedDashboard);
           setLeaveRequests(leaves);
           setAttendanceSummary(att);
           setGradesSummary(grd);
@@ -218,7 +255,15 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
 
     setIsSubmittingMessage(true);
     try {
-      await parentApi.sendTeacherMessage(activeChild.studentId, messageText);
+      const convs = await parentApi.getTeacherConversations(activeChild.studentId).catch(() => []);
+      const homeroom = convs[0];
+      await parentApi.sendTeacherMessage(
+        activeChild.studentId,
+        messageText,
+        homeroom?.teacherId || '',
+        homeroom?.teacherName,
+        homeroom?.role
+      );
       setMessageSuccessMsg('Đã gửi tin nhắn thành công tới Giáo viên chủ nhiệm!');
       setMessageText('');
       setTimeout(() => {
@@ -564,7 +609,9 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
                 </div>
                 <div className="text-xs text-slate-500 font-medium mt-2">Kết quả học tập</div>
                 <div className="text-2xl font-black text-blue-600 mt-1">
-                  {dashboardData?.academicPerformance || 'Khá'}
+                  {dashboardData?.academicPerformance && dashboardData.academicPerformance !== 'Chưa có dữ liệu'
+                    ? dashboardData.academicPerformance
+                    : (gradesSummary?.subjects?.length ? gradesSummary.academicRank : 'Chưa có dữ liệu')}
                 </div>
               </div>
               <button
@@ -585,7 +632,9 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
                 </div>
                 <div className="text-xs text-slate-500 font-medium mt-2">Chuyên cần</div>
                 <div className="text-2xl font-black text-emerald-600 mt-1">
-                  {dashboardData?.attendanceRate || '97,8%'}
+                  {dashboardData?.attendanceRate && dashboardData.attendanceRate !== '0%' && dashboardData.attendanceRate !== 'Chưa có dữ liệu'
+                    ? dashboardData.attendanceRate
+                    : (attendanceSummary && attendanceSummary.totalSessions > 0 ? `${attendanceSummary.attendanceRate}%` : 'Chưa có dữ liệu')}
                 </div>
               </div>
               <button
@@ -607,7 +656,7 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
                 <div className="text-xs text-slate-500 font-medium mt-2">Khoản thu</div>
                 <div className="text-[11px] text-slate-400 font-normal">Còn phải nộp</div>
                 <div className="text-xl sm:text-2xl font-black text-orange-600 mt-0.5">
-                  {dashboardData?.outstandingFeeFormatted || '350.000đ'}
+                  {dashboardData?.outstandingFeeFormatted || '0đ'}
                 </div>
               </div>
               <button
@@ -628,7 +677,7 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
                 </div>
                 <div className="text-xs text-slate-500 font-medium mt-2">Lịch kiểm tra</div>
                 <div className="text-lg sm:text-xl font-black text-purple-600 mt-1">
-                  {dashboardData?.upcomingExamsText || '2 bài sắp tới'}
+                  {dashboardData?.upcomingExamsText || '0 bài sắp tới'}
                 </div>
               </div>
               <button
@@ -660,24 +709,30 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
 
                 {/* Timetable Period Items */}
                 <div className="divide-y divide-slate-100 mt-2">
-                  {dashboardData?.todayTimetable?.map((period) => (
-                    <div key={period.periodNo} className="py-2.5 flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-3">
-                        <span className="px-2.5 py-0.5 bg-blue-100 text-blue-700 font-bold rounded-md">
-                          {period.periodLabel}
-                        </span>
+                  {dashboardData?.todayTimetable && dashboardData.todayTimetable.length > 0 ? (
+                    dashboardData.todayTimetable.map((period) => (
+                      <div key={period.periodNo} className="py-2.5 flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-3">
+                          <span className="px-2.5 py-0.5 bg-blue-100 text-blue-700 font-bold rounded-md">
+                            {period.periodLabel}
+                          </span>
+                          <span className="text-slate-500 font-medium">
+                            {period.timeRange}
+                          </span>
+                          <span className="font-bold text-slate-800 text-sm">
+                            {period.subjectName}
+                          </span>
+                        </div>
                         <span className="text-slate-500 font-medium">
-                          {period.timeRange}
-                        </span>
-                        <span className="font-bold text-slate-800 text-sm">
-                          {period.subjectName}
+                          {period.roomName}
                         </span>
                       </div>
-                      <span className="text-slate-500 font-medium">
-                        {period.roomName}
-                      </span>
+                    ))
+                  ) : (
+                    <div className="py-8 text-center text-xs text-slate-400">
+                      Hôm nay chưa có lịch tiết học nào được công bố.
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
 
@@ -714,43 +769,49 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
 
                 {/* Announcements Items */}
                 <div className="space-y-3 mt-3">
-                  {dashboardData?.recentAnnouncements?.map((ann) => (
-                    <div 
-                      key={ann.id}
-                      onClick={() => onNavigate('/parent/announcements')}
-                      className="flex items-start gap-3 p-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer group"
-                    >
-                      {/* Icon */}
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        ann.iconType === 'megaphone'
-                          ? 'bg-rose-100 text-rose-600'
-                          : ann.iconType === 'document'
-                          ? 'bg-blue-100 text-blue-600'
-                          : 'bg-emerald-100 text-emerald-600'
-                      }`}>
-                        {ann.iconType === 'megaphone' && <Megaphone className="w-4 h-4" />}
-                        {ann.iconType === 'document' && <FileText className="w-4 h-4" />}
-                        {ann.iconType === 'book' && <BookOpen className="w-4 h-4" />}
-                      </div>
-
-                      {/* Content */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="text-xs font-bold text-slate-900 group-hover:text-blue-600 transition-colors truncate">
-                            {ann.title}
-                          </h4>
-                          {ann.isNew && (
-                            <span className="px-1.5 py-0.2 bg-rose-100 text-rose-600 text-[10px] font-bold rounded-md shrink-0">
-                              Mới
-                            </span>
-                          )}
+                  {dashboardData?.recentAnnouncements && dashboardData.recentAnnouncements.length > 0 ? (
+                    dashboardData.recentAnnouncements.map((ann) => (
+                      <div 
+                        key={ann.id}
+                        onClick={() => onNavigate('/parent/announcements')}
+                        className="flex items-start gap-3 p-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer group"
+                      >
+                        {/* Icon */}
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                          ann.iconType === 'megaphone'
+                            ? 'bg-rose-100 text-rose-600'
+                            : ann.iconType === 'document'
+                            ? 'bg-blue-100 text-blue-600'
+                            : 'bg-emerald-100 text-emerald-600'
+                        }`}>
+                          {ann.iconType === 'megaphone' && <Megaphone className="w-4 h-4" />}
+                          {ann.iconType === 'document' && <FileText className="w-4 h-4" />}
+                          {ann.iconType !== 'megaphone' && ann.iconType !== 'document' && <BookOpen className="w-4 h-4" />}
                         </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                          {ann.summary || ann.publishedAt}
-                        </p>
+
+                        {/* Content */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <h4 className="text-xs font-bold text-slate-900 group-hover:text-blue-600 transition-colors truncate">
+                              {ann.title}
+                            </h4>
+                            {ann.isNew && (
+                              <span className="px-1.5 py-0.2 bg-rose-100 text-rose-600 text-[10px] font-bold rounded-md shrink-0">
+                                Mới
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                            {ann.summary || ann.publishedAt}
+                          </p>
+                        </div>
                       </div>
+                    ))
+                  ) : (
+                    <div className="py-8 text-center text-xs text-slate-400">
+                      Hiện chưa có thông báo mới nào.
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
             </div>
@@ -895,7 +956,9 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
                   </div>
                   <p className="text-xs text-slate-700 leading-relaxed line-clamp-3">
                     {latestTeacherMessage?.message ||
-                      `Em ${activeChild?.fullName || 'học sinh'} đang duy trì tốt nề nếp học tập (GPA: ${gradesSummary?.overallGpa?.toFixed(2) ?? '—'}).`}
+                      (gradesSummary && gradesSummary.subjects.length > 0
+                        ? `Em ${activeChild?.fullName || 'học sinh'} đạt học lực ${gradesSummary.academicRank} (GPA: ${gradesSummary.overallGpa.toFixed(1)}).`
+                        : `Hiện chưa có nhận xét mới từ ${activeChild?.homeroomTeacher || 'giáo viên chủ nhiệm'}.`)}
                   </p>
                 </div>
               </>
@@ -936,8 +999,9 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
             </h3>
 
             {/* Vertical timeline items */}
+            {dashboardData?.importantEvents && dashboardData.importantEvents.length > 0 ? (
             <div className="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
-              {dashboardData?.importantEvents?.map((ev, index) => {
+              {dashboardData.importantEvents.map((ev, index) => {
                 const evKey = `${activeChild?.studentId || 'child'}-${ev.id || index}`;
                 const rsvp = eventRsvps[evKey];
                 return (
@@ -984,6 +1048,11 @@ export const ParentDashboardPage: React.FC<ParentDashboardPageProps> = ({ onNavi
                 );
               })}
             </div>
+            ) : (
+              <div className="py-6 text-center text-xs text-slate-400">
+                Hiện chưa có sự kiện hoặc lịch kiểm tra sắp tới.
+              </div>
+            )}
           </div>
 
           {/* B2. SINH HOẠT HỌC ĐƯỜNG (Bán trú & Xe đưa đón) */}

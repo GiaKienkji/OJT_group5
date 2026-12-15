@@ -25,9 +25,11 @@ export const SelectedChildProvider: React.FC<{ children: React.ReactNode }> = ({
   const loadChildren = useCallback(async () => {
     setIsLoading(true);
     setError(null);
+    setError(null);
     try {
       const data = await parentApi.getChildren();
       setChildrenList(data);
+      if (!data.length) setSelectedChildState(null);
 
       const savedChildId = localStorage.getItem(SELECTED_CHILD_KEY);
       const matched = data.find(c => c.studentId === savedChildId);

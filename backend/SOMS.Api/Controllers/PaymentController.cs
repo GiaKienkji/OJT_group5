@@ -40,75 +40,35 @@ public class PaymentController : ControllerBase
             return Ok(new { success = true, message = "Webhook endpoint active." });
         }
 
-        var code = payload.TryGetProperty("code", out var codeEl) ? codeEl.GetString() : null;
-        var signature = payload.TryGetProperty("signature", out var sigEl) ? sigEl.GetString() : null;
+        if (!_payOsClient.IsConfigured)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Chưa cấu hình PayOS." });
 
-        if (!payload.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+        if (payload.ValueKind != JsonValueKind.Object ||
+            !payload.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object ||
+            !payload.TryGetProperty("signature", out var sig) || sig.ValueKind != JsonValueKind.String)
+            return Unauthorized(new { success = false, message = "Thiếu thông báo PayOS đã ký." });
+
+        if (!_payOsClient.VerifyWebhookSignature(data, sig.GetString()!))
         {
-            // PayOS gửi request ping kiểm tra khi bấm "Xác thực Webhook"
-            return Ok(new { success = true, message = "Webhook verified." });
+            _logger.LogWarning("PayOS webhook signature verification failed.");
+            return Unauthorized(new { success = false, message = "Chữ ký PayOS không hợp lệ." });
         }
 
-        long orderCode = 0;
-        if (data.TryGetProperty("orderCode", out var ocEl) && ocEl.ValueKind == JsonValueKind.Number)
-        {
-            ocEl.TryGetInt64(out orderCode);
-        }
-
-        // Bỏ qua đơn hàng test mặc định 123 của PayOS khi xác thực URL webhook
-        if (orderCode == 123 || orderCode <= 0)
-        {
-            return Ok(new { success = true, message = "PayOS test webhook acknowledged." });
-        }
-
-        // Bắt buộc kiểm tra chữ ký HMAC-SHA256 từ PayOS khi đã cấu hình ChecksumKey
-        if (_payOsClient.IsConfigured)
-        {
-            if (string.IsNullOrWhiteSpace(signature) || !_payOsClient.VerifyWebhookSignature(data, signature))
-            {
-                _logger.LogWarning("PayOS Webhook: Thiếu hoặc sai chữ ký HMAC cho orderCode {OrderCode}.", orderCode);
-                return Unauthorized(new { success = false, message = "Chữ ký PayOS webhook không hợp lệ." });
-            }
-        }
-
-        if (!string.Equals(code, "00", StringComparison.OrdinalIgnoreCase))
-        {
-            return Ok(new { success = false, message = "Giao dịch PayOS không thành công." });
-        }
-
-        decimal amount = 0;
-        if (data.TryGetProperty("amount", out var amtEl) && amtEl.ValueKind == JsonValueKind.Number)
-        {
-            amtEl.TryGetDecimal(out amount);
-        }
-
-        var description = data.TryGetProperty("description", out var descEl) ? descEl.GetString() : null;
-        var reference = data.TryGetProperty("reference", out var refEl) ? refEl.GetString() : null;
+        if (!data.TryGetProperty("orderCode", out var order) || order.ValueKind != JsonValueKind.Number ||
+            !order.TryGetInt64(out var orderCode) || orderCode <= 0)
+            return BadRequest(new { success = false, message = "Mã giao dịch không hợp lệ." });
+        if (orderCode == 123) return Ok(new { success = true });
+        if (!data.TryGetProperty("code", out var code) || code.ValueKind != JsonValueKind.String || code.GetString() != "00")
+            return Ok(new { success = false, message = "PayOS chưa xác nhận thanh toán thành công." });
+        if (!data.TryGetProperty("amount", out var paid) || paid.ValueKind != JsonValueKind.Number ||
+            !paid.TryGetDecimal(out var amount) || amount <= 0 ||
+            !data.TryGetProperty("reference", out var reference) || reference.ValueKind != JsonValueKind.String)
+            return BadRequest(new { success = false, message = "Thông tin thanh toán PayOS không hợp lệ." });
 
         var processed = await _studentPortalService.ProcessPaymentWebhookAsync(new PaymentWebhookDto
         {
-            OrderCode = orderCode,
-            Amount = amount,
-            Description = description ?? $"SOMS{orderCode}",
-            Reference = reference ?? $"PAYOS-{orderCode}"
-        }, cancellationToken);
-
-        if (processed)
-        {
-            StudentController.BroadcastStudentEvent(
-                null,
-                "payment_completed",
-                "Thanh toán học phí thành công",
-                $"Giao dịch PayOS #{orderCode} đã được đối soát tự động & xuất biên lai điện tử.",
-                "/student/fees");
-
-            ParentController.BroadcastParentEvent(
-                null,
-                "payment_completed",
-                "Thanh toán học phí thành công",
-                $"Giao dịch PayOS #{orderCode} đã được đối soát tự động & xuất biên lai điện tử.",
-                "/parent/fees");
-        }
+            OrderCode = orderCode, Amount = amount, Reference = reference.GetString()
+        }, cancellationToken, "payos");
 
         return Ok(new
         {
@@ -116,7 +76,7 @@ public class PaymentController : ControllerBase
             orderCode,
             message = processed
                 ? "Gạch nợ học phí và phát hành biên lai điện tử thành công."
-                : "Không tìm thấy giao dịch tương ứng hoặc đã hết hạn."
+                : "Giao dịch chưa được ghi nhận. Vui lòng kiểm tra đối soát."
         });
     }
 }

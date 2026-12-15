@@ -30,7 +30,7 @@ const emptyImportRow = (): ImportRow => ({
   transactionId: `TX-${Date.now().toString().slice(-6)}`,
   reference: '',
   amount: '',
-  transactionAt: new Date().toISOString().slice(0, 16),
+  transactionAt: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16),
   description: '',
 });
 
@@ -56,6 +56,7 @@ export const PaymentsPage: React.FC = () => {
   const [studentId, setStudentId] = useState('');
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<'cash' | 'bank_transfer' | 'gateway'>('cash');
+  const [externalReference, setExternalReference] = useState('');
   const [allocations, setAllocations] = useState<{ chargeId: string; amount: string }[]>([{ chargeId: '', amount: '' }]);
   const [paymentFormError, setPaymentFormError] = useState('');
 
@@ -194,12 +195,14 @@ export const PaymentsPage: React.FC = () => {
         studentId,
         amount: amt,
         paymentMethod: method,
+        externalReference: method === 'bank_transfer' ? externalReference.trim() || undefined : undefined,
         allocations: allocs.map((a) => ({ chargeId: a.chargeId, amount: Number(a.amount) })),
       });
       setOpen(false);
       setStudentId('');
       setAmount('');
       setMethod('cash');
+      setExternalReference('');
       setAllocations([{ chargeId: '', amount: '' }]);
       await loadAll();
       showToast('Đã ghi nhận thanh toán.');
@@ -388,7 +391,7 @@ export const PaymentsPage: React.FC = () => {
               </SecondaryButton>
             )}
             {canRecord && (
-              <PrimaryButton onClick={() => { setStudentId(''); setAmount(''); setMethod('cash'); setAllocations([{ chargeId: '', amount: '' }]); setPaymentFormError(''); setOpen(true); }}>
+              <PrimaryButton onClick={() => { setStudentId(''); setAmount(''); setMethod('cash'); setExternalReference(''); setAllocations([{ chargeId: '', amount: '' }]); setPaymentFormError(''); setOpen(true); }}>
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 Ghi nhận thanh toán
               </PrimaryButton>
@@ -673,6 +676,11 @@ export const PaymentsPage: React.FC = () => {
               {methods.map((m) => (<option key={m.value} value={m.value}>{m.label}</option>))}
             </Select>
           </Field>
+          {method === 'bank_transfer' && (
+            <Field label="Mã tham chiếu trên sao kê">
+              <Input value={externalReference} maxLength={100} onChange={(e) => setExternalReference(e.target.value)} />
+            </Field>
+          )}
           <fieldset className="space-y-2">
             <legend className="block text-xs font-semibold text-slate-700 mb-1">
               Phân bổ vào các khoản thu <span className="text-red-600" aria-hidden="true">*</span>
@@ -689,7 +697,7 @@ export const PaymentsPage: React.FC = () => {
                     <option value="">Chọn khoản thu còn nợ</option>
                     {studentCharges.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.feeName} (Nợ {fmtMoney(c.balance)})
+                        {c.campaignName} · {c.feeName} (Nợ {fmtMoney(c.balance)})
                       </option>
                     ))}
                   </Select>

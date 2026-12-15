@@ -3,6 +3,8 @@ import { AlertTriangle, BookOpen, CalendarDays, CalendarRange, ChartNoAxesColumn
   Clock3, ListChecks, School as SchoolIcon, UsersRound, Zap } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { academicRequest, AcademicYear, School } from '../services/classApi';
+import { AcademicStudentRequestsPanel } from './AcademicStudentRequestsPanel';
+import { AcademicSupportTicketsPanel } from './AcademicSupportTicketsPanel';
 
 type Semester = { id: string; name: string; academicYearId: string };
 type ClassOption = { id: string; code: string; academicYearId: string };
@@ -182,6 +184,8 @@ export function AcademicDashboardSummary() {
         </dl>
       </section>
     </>}
+    <AcademicStudentRequestsPanel />
+    <AcademicSupportTicketsPanel />
   </section>;
 }
 

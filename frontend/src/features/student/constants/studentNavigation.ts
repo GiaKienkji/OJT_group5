@@ -12,7 +12,6 @@ import {
   BookOpenCheck,
   Library,
   MessageSquare,
-  Trophy,
   LucideIcon
 } from 'lucide-react';
 
@@ -96,13 +95,6 @@ export const STUDENT_NAV_ITEMS: StudentNavItem[] = [
     route: '/student/messages',
     icon: MessageSquare,
     description: 'Trao đổi trực tiếp với GVCN và GV bộ môn'
-  },
-  {
-    id: 'clubs',
-    title: 'CLB & Ngoại khóa',
-    route: '/student/clubs',
-    icon: Trophy,
-    description: 'Đăng ký câu lạc bộ, lịch sinh hoạt và điểm rèn luyện'
   },
   {
     id: 'fees',

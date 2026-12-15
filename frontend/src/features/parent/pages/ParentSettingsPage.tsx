@@ -85,17 +85,28 @@ export const ParentSettingsPage: React.FC = () => {
     };
   }, []);
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    setIsSavingProfile(true);
     try {
-      localStorage.setItem(
-        PROFILE_OVERRIDE_KEY,
-        JSON.stringify({ fullName, phone, email, address, occupation })
-      );
-    } catch {
-      // ignore
+      await parentApi.updateMyProfile({ fullName: fullName.trim(), phone: phone.trim() });
+      try {
+        localStorage.setItem(
+          PROFILE_OVERRIDE_KEY,
+          JSON.stringify({ fullName: fullName.trim(), phone: phone.trim(), email, address, occupation })
+        );
+      } catch {
+        // ignore
+      }
+      showToast('Đã cập nhật thông tin liên hệ của Phụ huynh vào hệ thống!');
+    } catch (err: any) {
+      showToast(err?.message || 'Không thể lưu thông tin lúc này. Vui lòng thử lại.');
+    } finally {
+      setIsSavingProfile(false);
     }
-    showToast('Đã lưu thông tin liên hệ của Phụ huynh!');
   };
 
   const handleSavePreferences = async () => {
@@ -105,13 +116,13 @@ export const ParentSettingsPage: React.FC = () => {
       setPrefs(saved);
       showToast('Đã cập nhật cấu hình kênh nhận thông báo!');
     } catch {
-      showToast('Đã lưu tạm cấu hình thông báo trên thiết bị.');
+      showToast('Không thể lưu cấu hình thông báo lên máy chủ.');
     } finally {
       setIsSavingPrefs(false);
     }
   };
 
-  const handleChangePassword = (e: React.FormEvent) => {
+  const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPasswordError(null);
     if (!currentPassword || !newPassword) {
@@ -126,10 +137,18 @@ export const ParentSettingsPage: React.FC = () => {
       setPasswordError('Xác nhận mật khẩu mới không khớp.');
       return;
     }
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    showToast('Đã cập nhật mật khẩu tài khoản Phụ huynh thành công!');
+    setIsChangingPassword(true);
+    try {
+      await parentApi.changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      showToast('Đã cập nhật mật khẩu tài khoản Phụ huynh thành công!');
+    } catch (err: any) {
+      setPasswordError(err?.message || 'Mật khẩu hiện tại không đúng hoặc không thể cập nhật.');
+    } finally {
+      setIsChangingPassword(false);
+    }
   };
 
   return (
@@ -242,10 +261,11 @@ export const ParentSettingsPage: React.FC = () => {
           <div className="flex justify-end pt-2">
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+              disabled={isSavingProfile}
+              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <Save className="w-4 h-4" />
-              <span>Lưu thay đổi</span>
+              <span>{isSavingProfile ? 'Đang lưu...' : 'Lưu thay đổi'}</span>
             </button>
           </div>
         </form>
@@ -345,9 +365,10 @@ export const ParentSettingsPage: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold cursor-pointer"
+              disabled={isChangingPassword}
+              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold cursor-pointer"
             >
-              Cập nhật mật khẩu
+              {isChangingPassword ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
             </button>
           </form>
 

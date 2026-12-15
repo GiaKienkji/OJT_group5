@@ -11,7 +11,8 @@ public sealed record ExemptionInput(decimal Amount, string Reason);
 public sealed record NoticeInput(string Title, string Message);
 public sealed record ReminderInput(string Channel, string? Message, Guid RequestKey);
 public sealed record PaymentAllocationInput(Guid ChargeId, decimal Amount);
-public sealed record RecordPaymentInput(Guid StudentId, decimal Amount, string PaymentMethod, DateTimeOffset? PaidAt, List<PaymentAllocationInput> Allocations);
+public sealed record RecordPaymentInput(Guid StudentId, decimal Amount, string PaymentMethod, DateTimeOffset? PaidAt,
+    List<PaymentAllocationInput> Allocations, string? ExternalReference = null);
 public sealed record BankTransactionInput(string TransactionId, string Reference, decimal Amount, DateTimeOffset TransactionAt, string? Description);
 public sealed record BankImportInput(string Source, List<BankTransactionInput> Transactions);
 public sealed record BankMatchInput(Guid BankTransactionId, Guid PaymentId);

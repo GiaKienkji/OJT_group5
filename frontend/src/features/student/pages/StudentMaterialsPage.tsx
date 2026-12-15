@@ -172,6 +172,22 @@ export const StudentMaterialsPage: React.FC = () => {
   const [selectedType, setSelectedType] = useState<'all' | MaterialType | 'bookmarked'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [previewItem, setPreviewItem] = useState<StudyMaterial | null>(null);
+  const [remoteMaterials, setRemoteMaterials] = useState<StudyMaterial[]>([]);
+
+  useEffect(() => {
+    const token = localStorage.getItem('soms_access_token');
+    const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '');
+    fetch(`${apiBase}/campus/materials`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((rows: StudyMaterial[] | null) => {
+        if (Array.isArray(rows)) setRemoteMaterials(rows);
+      })
+      .catch(() => {});
+  }, []);
+
+  const allMaterials = useMemo(() => [...remoteMaterials, ...STUDY_MATERIALS], [remoteMaterials]);
 
   useEffect(() => {
     try {
@@ -181,10 +197,10 @@ export const StudentMaterialsPage: React.FC = () => {
     }
   }, [bookmarks]);
 
-  const subjects = useMemo(() => Array.from(new Set(STUDY_MATERIALS.map((m) => m.subject))), []);
+  const subjects = useMemo(() => Array.from(new Set(allMaterials.map((m) => m.subject))), [allMaterials]);
 
   const filtered = useMemo(() => {
-    return STUDY_MATERIALS.filter((m) => {
+    return allMaterials.filter((m) => {
       if (selectedSubject !== 'all' && m.subject !== selectedSubject) return false;
       if (selectedType === 'bookmarked' && !bookmarks.includes(m.id)) return false;
       if (selectedType !== 'all' && selectedType !== 'bookmarked' && m.type !== selectedType) return false;
@@ -199,7 +215,7 @@ export const StudentMaterialsPage: React.FC = () => {
       }
       return true;
     });
-  }, [selectedSubject, selectedType, searchQuery, bookmarks]);
+  }, [allMaterials, selectedSubject, selectedType, searchQuery, bookmarks]);
 
   const toggleBookmark = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();

@@ -206,13 +206,9 @@ export const parentApi = {
   },
 
   async getChildren(): Promise<LinkedChild[]> {
-    try {
-      const res = await fetch('/api/parent/children', { headers: getAuthHeaders() });
-      if (res.ok) return await res.json();
-    } catch {
-      // Fallback
-    }
-    return MOCK_CHILDREN;
+    const res = await fetch('/api/parent/children', { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Không tải được danh sách học sinh liên kết.');
+    return res.json();
   },
 
   async getChildDetail(studentId: string): Promise<ChildProfileDetail> {
@@ -487,37 +483,28 @@ export const parentApi = {
     };
   },
 
-  async getChildAttendance(studentId: string, semester?: string): Promise<ChildAttendanceSummary> {
+  async getChildAttendance(studentId: string, semester?: string, academicYear?: string): Promise<ChildAttendanceSummary> {
     try {
-      const url = `/api/parent/children/${studentId}/attendance${semester ? `?semester=${semester}` : ''}`;
+      const params = new URLSearchParams();
+      if (semester) params.set('semester', semester);
+      if (academicYear) params.set('academicYear', academicYear);
+      const query = params.toString();
+      const url = `/api/parent/children/${studentId}/attendance${query ? `?${query}` : ''}`;
       const res = await fetch(url, { headers: getAuthHeaders() });
       if (res.ok) return await res.json();
     } catch {
       // Fallback
     }
-    const isPrimary = studentId !== '22222222-2222-2222-2222-222222222222';
     return {
-      academicYear: '2025 – 2026',
-      semester: semester || 'Học kỳ I',
-      totalSessions: 181,
-      presentCount: isPrimary ? 177 : 179,
-      excusedAbsenceCount: isPrimary ? 3 : 1,
-      unexcusedAbsenceCount: isPrimary ? 1 : 0,
-      lateArrivalCount: isPrimary ? 2 : 1,
-      attendanceRate: isPrimary ? 97.8 : 99.4,
-      recentRecords: isPrimary
-        ? [
-            { date: '14/11/2026', session: 'Sáng', status: 'absent', statusTextVi: 'Vắng học', reason: 'Ốm, có giấy xin phép' },
-            { date: '12/11/2026', session: 'Sáng', status: 'late', statusTextVi: 'Đi muộn', reason: 'Vào lớp lúc 07:15' },
-            { date: '11/11/2026', session: 'Cả ngày', status: 'present', statusTextVi: 'Có mặt', reason: '-' },
-            { date: '10/11/2026', session: 'Cả ngày', status: 'present', statusTextVi: 'Có mặt', reason: '-' },
-            { date: '09/11/2026', session: 'Cả ngày', status: 'present', statusTextVi: 'Có mặt', reason: '-' }
-          ]
-        : [
-            { date: '14/11/2026', session: 'Sáng', status: 'present', statusTextVi: 'Có mặt', reason: '-' },
-            { date: '13/11/2026', session: 'Sáng', status: 'present', statusTextVi: 'Có mặt', reason: '-' },
-            { date: '10/11/2026', session: 'Sáng', status: 'excused', statusTextVi: 'Nghỉ có phép', reason: 'Khám răng định kỳ có đơn' }
-          ]
+      academicYear: academicYear || '',
+      semester: semester || 'Cả năm',
+      totalSessions: 0,
+      presentCount: 0,
+      excusedAbsenceCount: 0,
+      unexcusedAbsenceCount: 0,
+      lateArrivalCount: 0,
+      attendanceRate: 0,
+      recentRecords: []
     };
   },
 
@@ -576,7 +563,8 @@ export const parentApi = {
       body: JSON.stringify({ feeIds, paymentMethod })
     });
     if (!res.ok) {
-      throw new Error('Không thể khởi tạo phiên thanh toán VietQR.');
+      const error = await res.json().catch(() => null);
+      throw new Error(error?.message || 'Không thể khởi tạo phiên thanh toán VietQR.');
     }
     return await res.json();
   },
@@ -803,235 +791,27 @@ export const parentApi = {
   },
 
   async openChildReceiptPrint(studentId: string, receiptCode: string): Promise<void> {
-    const url = `/api/parent/children/${studentId}/fees/receipts/${encodeURIComponent(receiptCode)}/print`;
+    const target = window.open('', '_blank');
     try {
-      const res = await fetch(url, { headers: getAuthHeaders() });
-      if (res.ok) {
-        const html = await res.text();
-        const blob = new Blob([html], { type: 'text/html; charset=utf-8' });
-        const blobUrl = URL.createObjectURL(blob);
-        window.open(blobUrl, '_blank', 'width=920,height=960,scrollbars=yes,status=no,toolbar=no');
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
-        return;
-      }
+      const url = `/api/parent/children/${studentId}/fees/receipts/${encodeURIComponent(receiptCode)}/print`;
+      const response = await fetch(url, { headers: getAuthHeaders() });
+      if (!response.ok || !target) throw new Error("Không mở được biên nhận.");
+      const preview = URL.createObjectURL(await response.blob());
+      target.opener = null;
+      target.location.replace(preview);
+      setTimeout(() => URL.revokeObjectURL(preview), 60000);
     } catch {
-      // Fallback to direct URL if fetch fails
+      target?.close();
     }
-    window.open(url, '_blank', 'width=920,height=960,scrollbars=yes,status=no,toolbar=no');
   },
 
   async getChildFees(studentId: string, academicYear?: string, semester?: string): Promise<ChildFeeSummary> {
-    try {
-      const params = new URLSearchParams();
-      if (academicYear) params.set('academicYear', academicYear);
-      if (semester) params.set('semester', semester);
-      const query = params.toString();
-      const url = `/api/parent/children/${studentId}/fees${query ? `?${query}` : ''}`;
-      const res = await fetch(url, { headers: getAuthHeaders() });
-      if (res.ok) return await res.json();
-    } catch {
-      // Fallback
-    }
-    const isPrimary = studentId !== '22222222-2222-2222-2222-222222222222';
-    if (isPrimary) {
-      return {
-        totalAssigned: 3250000,
-        totalPaid: 2900000,
-        outstandingBalance: 350000,
-        nearestDueDate: '20/11/2026',
-        feeItems: [
-          {
-            id: '50000000-0000-0000-0000-000000000001',
-            feeName: 'Học phí',
-            category: 'Học phí chính khóa',
-            amount: 1200000,
-            paidAmount: 1200000,
-            dueDate: '20/09/2026',
-            status: 'paid',
-            statusTextVi: 'Đã thanh toán',
-            receiptNumber: 'BL-2026-0915',
-            paidDate: '15/09/2026'
-          },
-          {
-            id: '50000000-0000-0000-0000-000000000002',
-            feeName: 'Bảo hiểm y tế (BHYT)',
-            category: 'Bảo hiểm bắt buộc',
-            amount: 563000,
-            paidAmount: 563000,
-            dueDate: '30/09/2026',
-            status: 'paid',
-            statusTextVi: 'Đã thanh toán',
-            receiptNumber: 'BL-2026-0916',
-            paidDate: '15/09/2026'
-          },
-          {
-            id: '50000000-0000-0000-0000-000000000003',
-            feeName: 'Bảo hiểm tai nạn',
-            category: 'Bảo hiểm tự nguyện',
-            amount: 100000,
-            paidAmount: 100000,
-            dueDate: '30/09/2026',
-            status: 'paid',
-            statusTextVi: 'Đã thanh toán',
-            receiptNumber: 'BL-2026-0917',
-            paidDate: '15/09/2026'
-          },
-          {
-            id: '50000000-0000-0000-0000-000000000004',
-            feeName: 'Quỹ hoạt động lớp',
-            category: 'Quỹ lớp & Phong trào',
-            amount: 300000,
-            paidAmount: 200000,
-            dueDate: '20/11/2026',
-            status: 'partially_paid',
-            statusTextVi: 'Chưa hoàn tất'
-          },
-          {
-            id: '50000000-0000-0000-0000-000000000005',
-            feeName: 'Học liệu, tài liệu',
-            category: 'Tài liệu học tập',
-            amount: 250000,
-            paidAmount: 100000,
-            dueDate: '20/11/2026',
-            status: 'partially_paid',
-            statusTextVi: 'Chưa hoàn tất'
-          },
-          {
-            id: '50000000-0000-0000-0000-000000000006',
-            feeName: 'Hoạt động trải nghiệm',
-            category: 'Hoạt động ngoại khóa',
-            amount: 150000,
-            paidAmount: 0,
-            dueDate: '20/11/2026',
-            status: 'unpaid',
-            statusTextVi: 'Chưa thanh toán'
-          }
-        ],
-        paymentHistory: [
-          {
-            id: 'h1',
-            date: '10/10/2026',
-            title: 'Thanh toán: Quỹ hoạt động lớp',
-            amount: 100000,
-            receiptNumber: 'BL-2026-1010'
-          },
-          {
-            id: 'h2',
-            date: '15/09/2026',
-            title: 'Thanh toán: Học phí',
-            amount: 1200000,
-            receiptNumber: 'BL-2026-0915'
-          },
-          {
-            id: 'h3',
-            date: '15/09/2026',
-            title: 'Thanh toán: BHYT',
-            amount: 563000,
-            receiptNumber: 'BL-2026-0916'
-          }
-        ],
-        receipts: [
-          {
-            id: 'r1',
-            receiptNumber: 'BL-2026-0915',
-            title: 'Biên lai thanh toán học phí',
-            paidDate: '15/09/2026',
-            amount: 1200000,
-            payerName: 'Trần Thị Lan',
-            studentName: 'Nguyễn Minh Anh',
-            className: '11A1',
-            downloadUrl: '/receipts/BL-2026-0915.pdf'
-          },
-          {
-            id: 'r2',
-            receiptNumber: 'BL-2026-0916',
-            title: 'Biên lai Bảo hiểm y tế (BHYT)',
-            paidDate: '15/09/2026',
-            amount: 563000,
-            payerName: 'Trần Thị Lan',
-            studentName: 'Nguyễn Minh Anh',
-            className: '11A1',
-            downloadUrl: '/receipts/BL-2026-0916.pdf'
-          },
-          {
-            id: 'r3',
-            receiptNumber: 'BL-2026-0917',
-            title: 'Biên lai Bảo hiểm tai nạn',
-            paidDate: '15/09/2026',
-            amount: 100000,
-            payerName: 'Trần Thị Lan',
-            studentName: 'Nguyễn Minh Anh',
-            className: '11A1',
-            downloadUrl: '/receipts/BL-2026-0917.pdf'
-          }
-        ]
-      };
-    } else {
-      return {
-        totalAssigned: 2800000,
-        totalPaid: 2800000,
-        outstandingBalance: 0,
-        nearestDueDate: '15/12/2026',
-        feeItems: [
-          {
-            id: '50000000-0000-0000-0000-000000000007',
-            feeName: 'Học phí THCS Học kỳ I',
-            category: 'Học phí chính khóa',
-            amount: 2000000,
-            paidAmount: 2000000,
-            dueDate: '15/10/2025',
-            status: 'paid',
-            statusTextVi: 'Đã thanh toán',
-            receiptNumber: 'BL-THCS-0912',
-            paidDate: '12/10/2025'
-          },
-          {
-            id: '50000000-0000-0000-0000-000000000008',
-            feeName: 'Bảo hiểm y tế',
-            category: 'Bảo hiểm',
-            amount: 563000,
-            paidAmount: 563000,
-            dueDate: '30/09/2025',
-            status: 'paid',
-            statusTextVi: 'Đã thanh toán',
-            receiptNumber: 'BL-THCS-1002',
-            paidDate: '25/09/2025'
-          },
-          {
-            id: '50000000-0000-0000-0000-000000000009',
-            feeName: 'Quỹ Đội & Hoạt động Đoàn thể',
-            category: 'Phong trào',
-            amount: 237000,
-            paidAmount: 237000,
-            dueDate: '15/11/2025',
-            status: 'paid',
-            statusTextVi: 'Đã thanh toán',
-            receiptNumber: 'BL-THCS-1201',
-            paidDate: '10/11/2025'
-          }
-        ],
-        paymentHistory: [
-          {
-            id: 'h4',
-            date: '12/10/2025',
-            title: 'Thanh toán: Học phí THCS',
-            amount: 2000000,
-            receiptNumber: 'BL-THCS-0912'
-          }
-        ],
-        receipts: [
-          {
-            id: 'r4',
-            receiptNumber: 'BL-THCS-0912',
-            title: 'Biên lai học phí THCS',
-            paidDate: '12/10/2025',
-            amount: 2000000,
-            studentName: 'Nguyễn Hải Đăng',
-            className: '8A2'
-          }
-        ]
-      };
-    }
+    const params = new URLSearchParams();
+    if (academicYear) params.set('academicYear', academicYear);
+    if (semester) params.set('semester', semester);
+    const response = await fetch(`/api/parent/children/${studentId}/fees?${params}`, { headers: getAuthHeaders() });
+    if (!response.ok) throw new Error("Không tải được khoản thu của học sinh.");
+    return response.json();
   },
 
   async toggleAnnouncementRead(id: string, isRead?: boolean): Promise<ParentAnnouncement | null> {
@@ -1378,45 +1158,30 @@ export const parentApi = {
   async sendTeacherMessage(
     studentId: string,
     message: string,
-    teacherId = 't1',
+    teacherId = '',
     teacherName?: string,
     teacherRole?: string,
     attachment?: { attachmentName: string; attachmentSize: string; attachmentUrl: string }
   ): Promise<ParentTeacherMessage> {
-    try {
-      const res = await fetch('/api/parent/messages', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          studentId,
-          message,
-          teacherId,
-          teacherName,
-          teacherRole,
-          attachmentName: attachment?.attachmentName,
-          attachmentSize: attachment?.attachmentSize,
-          attachmentUrl: attachment?.attachmentUrl
-        })
-      });
-      if (res.ok) return await res.json();
-    } catch {
-      // Fallback
+    const res = await fetch('/api/parent/messages', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        studentId,
+        message,
+        teacherId,
+        teacherName,
+        teacherRole,
+        attachmentName: attachment?.attachmentName,
+        attachmentSize: attachment?.attachmentSize,
+        attachmentUrl: attachment?.attachmentUrl
+      })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => null);
+      throw new Error(err?.message || 'Không thể gửi tin nhắn tới giáo viên.');
     }
-    const isPrimary = studentId !== '22222222-2222-2222-2222-222222222222';
-    return {
-      id: String(Date.now()),
-      studentId,
-      teacherId,
-      teacherName: teacherName || (isPrimary ? 'Cô Lê Thu Hà' : 'Thầy Hoàng Văn Phúc'),
-      teacherRole: teacherRole || (isPrimary ? 'GVCN Lớp 11A1' : 'GVCN Lớp 8A2'),
-      senderRole: 'parent',
-      message,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      isRead: true,
-      attachmentName: attachment?.attachmentName,
-      attachmentSize: attachment?.attachmentSize,
-      attachmentUrl: attachment?.attachmentUrl
-    };
+    return await res.json();
   },
 
   async uploadTeacherMessageAttachment(
@@ -1628,51 +1393,16 @@ export const parentApi = {
   },
 
   async createSupportRequest(input: CreateSupportRequestInput): Promise<ParentSupportRequest> {
-    try {
-      const res = await fetch('/api/parent/support-requests', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(input)
-      });
-      if (res.ok) return await res.json();
-    } catch {
-      // Fallback
+    const res = await fetch('/api/parent/support-requests', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(input)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => null);
+      throw new Error(err?.message || 'Không thể gửi yêu cầu hỗ trợ.');
     }
-
-    const typeViMap: Record<string, string> = {
-      info: 'Hỗ trợ thông tin học sinh',
-      academic: 'Thắc mắc về học tập',
-      fee: 'Hỗ trợ khoản thu',
-      issue: 'Phản ánh vấn đề',
-      suggestion: 'Góp ý nhà trường'
-    };
-
-    const nextCode = `HT000${Math.floor(57 + Math.random() * 10)}`;
-    const now = new Date();
-    const dayStr = String(now.getDate()).padStart(2, '0');
-    const monthStr = String(now.getMonth() + 1).padStart(2, '0');
-    const hoursStr = String(now.getHours()).padStart(2, '0');
-    const minsStr = String(now.getMinutes()).padStart(2, '0');
-
-    return {
-      id: String(Date.now()),
-      requestCode: nextCode,
-      requestType: input.requestType,
-      requestTypeTextVi: typeViMap[input.requestType] || 'Hỗ trợ chung',
-      subject: input.subject,
-      description: input.description,
-      status: 'processing',
-      statusTextVi: 'Đang xử lý',
-      createdAt: `${dayStr}/${monthStr}/${now.getFullYear()}`,
-      attachmentName: input.attachmentName,
-      responseNote: 'Nhà trường đã tiếp nhận yêu cầu của quý phụ huynh và đang chuyển tiếp bộ phận phụ trách xử lý.',
-      progressSteps: [
-        { stepName: 'Đã tiếp nhận', timestamp: `${dayStr}/${monthStr} – ${hoursStr}:${minsStr}`, state: 'completed' },
-        { stepName: 'Đang xử lý', timestamp: `${dayStr}/${monthStr} – ${hoursStr}:${minsStr}`, state: 'active' },
-        { stepName: 'Phản hồi', timestamp: `(Dự kiến: ${dayStr}/${monthStr})`, state: 'pending' },
-        { stepName: 'Hoàn tất', timestamp: null, state: 'pending' }
-      ]
-    };
+    return await res.json();
   },
 
   async addSupportReply(requestId: string, input: CreateSupportReplyInput): Promise<ParentSupportRequest> {
@@ -1733,5 +1463,180 @@ export const parentApi = {
       throw new Error(err?.message || 'Không thể lưu đánh giá.');
     }
     return await res.json();
+  },
+
+  async getChildConduct(studentId: string, academicYear?: string): Promise<{
+    academicYear: string;
+    totalScore: number;
+    rank: string;
+    meritCount: number;
+    demeritCount: number;
+    unackedCount: number;
+    records: Array<{
+      id: string;
+      date: string;
+      type: 'merit' | 'demerit' | 'counselor';
+      title: string;
+      category: string;
+      pointsDelta: number;
+      recordedBy: string;
+      detail: string;
+      parentAcknowledged: boolean;
+    }>;
+  }> {
+    const params = new URLSearchParams();
+    if (academicYear) params.set('academicYear', academicYear);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`/api/parent/children/${studentId}/conduct${qs}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Không tải được sổ rèn luyện của học sinh.');
+    return await res.json();
+  },
+
+  async acknowledgeChildConduct(studentId: string, noteId: string): Promise<void> {
+    const res = await fetch(`/api/parent/children/${studentId}/conduct/${noteId}/acknowledge`, {
+      method: 'PUT',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) throw new Error('Không thể xác nhận thông tin rèn luyện.');
+  },
+
+  async getChildHomework(studentId: string): Promise<Array<{
+    id: string;
+    title: string;
+    subject: string;
+    className: string;
+    teacher: string;
+    dueDate: string;
+    dueTime: string;
+    description: string;
+    status: 'pending' | 'submitted';
+    submittedAt?: string | null;
+    grade?: number | null;
+    teacherFeedback?: string | null;
+    isReminded: boolean;
+  }>> {
+    const res = await fetch(`/api/parent/children/${studentId}/homework`, { headers: getAuthHeaders() });
+    if (!res.ok) return [];
+    return await res.json();
+  },
+
+  async remindChildHomework(studentId: string, assignmentId: string, title?: string): Promise<void> {
+    const res = await fetch(`/api/parent/children/${studentId}/homework/${encodeURIComponent(assignmentId)}/remind`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ title })
+    });
+    if (!res.ok) throw new Error('Không thể gửi nhắc nhở bài tập.');
+  },
+
+  async getChildHealthProfile(studentId: string): Promise<{
+    bloodType: string;
+    allergies: string;
+    medicalConditions: string;
+    healthInsuranceCode: string;
+    emergencyContact: string;
+    note: string;
+  }> {
+    const res = await fetch(`/api/parent/children/${studentId}/health-profile`, { headers: getAuthHeaders() });
+    if (!res.ok) {
+      return {
+        bloodType: 'Chưa cập nhật',
+        allergies: 'Không có',
+        medicalConditions: 'Không có',
+        healthInsuranceCode: '',
+        emergencyContact: '',
+        note: 'Chưa có thông tin đặc biệt về sức khỏe.'
+      };
+    }
+    return await res.json();
+  },
+
+  async updateChildHealthProfile(
+    studentId: string,
+    input: {
+      bloodType: string;
+      allergies: string;
+      medicalConditions: string;
+      healthInsuranceCode: string;
+      emergencyContact: string;
+      note: string;
+    }
+  ): Promise<void> {
+    const res = await fetch(`/api/parent/children/${studentId}/health-profile`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(input)
+    });
+    if (!res.ok) throw new Error('Không thể lưu hồ sơ y tế.');
+  },
+
+  async getChildProfileUpdates(studentId: string): Promise<Array<{
+    id: string;
+    code: string;
+    fieldLabel: string;
+    oldValue: string;
+    newValue: string;
+    reason: string;
+    status: 'pending' | 'approved';
+    createdAt: string;
+  }>> {
+    const res = await fetch(`/api/parent/children/${studentId}/profile-updates`, { headers: getAuthHeaders() });
+    if (!res.ok) return [];
+    return await res.json();
+  },
+
+  async createChildProfileUpdate(
+    studentId: string,
+    input: {
+      fieldKey: string;
+      fieldLabel: string;
+      oldValue: string;
+      newValue: string;
+      reason: string;
+    }
+  ): Promise<{
+    id: string;
+    code: string;
+    fieldLabel: string;
+    oldValue: string;
+    newValue: string;
+    reason: string;
+    status: 'pending' | 'approved';
+    createdAt: string;
+  }> {
+    const res = await fetch(`/api/parent/children/${studentId}/profile-updates`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(input)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => null);
+      throw new Error(err?.message || 'Không thể gửi yêu cầu điều chỉnh hồ sơ.');
+    }
+    return await res.json();
+  },
+
+  async updateMyProfile(input: { fullName: string; phone?: string; avatarPath?: string }): Promise<void> {
+    const res = await fetch('/api/auth/profile', {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(input)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => null);
+      throw new Error(err?.message || 'Không thể cập nhật thông tin tài khoản.');
+    }
+  },
+
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const res = await fetch('/api/auth/change-password', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ currentPassword, newPassword })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => null);
+      throw new Error(err?.message || 'Mật khẩu hiện tại không đúng hoặc không thể cập nhật.');
+    }
   }
 };

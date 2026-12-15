@@ -86,12 +86,19 @@ export const accountantApi = {
     return handleResponse<{ success: boolean; message: string }>(res);
   },
 
-  getExportCsvUrl(params?: { status?: string; search?: string }): string {
+  async exportCsv(params?: { status?: string; search?: string }): Promise<void> {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
     if (params?.search) qs.set('search', params.search);
     const queryStr = qs.toString() ? `?${qs.toString()}` : '';
-    return `/api/accountant/fees/export${queryStr}`;
+    const response = await fetch('/api/accountant/fees/export' + queryStr, { headers: getAuthHeaders() });
+    if (!response.ok) throw new Error("Không xuất được báo cáo.");
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Bao_cao_cong_no_SOMS.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   },
 
   async sendReminders(): Promise<FeeReminderResult> {

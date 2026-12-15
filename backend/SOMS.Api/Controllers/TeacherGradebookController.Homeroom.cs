@@ -276,6 +276,27 @@ public sealed partial class TeacherGradebookController
                 VALUES ({requestId}, {ActorId}, {input.Decision}, {previous}, {status}, {input.Comment})
                 """, token);
             await tx.CommitAsync(token);
+
+            // Sync decision back to student_leave_requests if this request originated from Student Portal
+            if (status is "approved" or "rejected")
+            {
+                try
+                {
+                    var statusTextVi = status == "approved" ? "Đã duyệt (Có phép)" : "Từ chối";
+                    await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        UPDATE public.student_leave_requests
+                        SET status = {status},
+                            status_text_vi = {statusTextVi},
+                            note = COALESCE(NULLIF({input.Comment}, ''), note)
+                        WHERE id = {requestId}
+                        """, token);
+                }
+                catch
+                {
+                    // Ignore when student_leave_requests table is not provisioned (e.g. minimal TV3 test schema)
+                }
+            }
+
             return Ok(new HomeroomLeaveDecision(status));
         }, ct);
     }

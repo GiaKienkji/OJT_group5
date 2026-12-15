@@ -81,19 +81,37 @@ export const ProcedureDetailModal: React.FC<ProcedureDetailModalProps> = ({
 
   useEffect(() => {
     if (!item) return;
-    try {
-      const saved = localStorage.getItem(`soms_procedure_supplements_${item.id}`);
-      setSupplements(saved ? JSON.parse(saved) : []);
-    } catch {
-      setSupplements([]);
-    }
+    let cancelled = false;
+    const token = localStorage.getItem('soms_access_token');
+    const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '');
+    fetch(`${apiBase}/procedures/${encodeURIComponent(item.id)}/supplements`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    })
+      .then(res => (res.ok ? res.json() : []))
+      .then(rows => {
+        if (cancelled || !Array.isArray(rows)) return;
+        setSupplements(
+          rows.map((r: any) => ({
+            note: r.note,
+            file: r.fileName || undefined,
+            url: r.fileUrl || undefined,
+            time: r.createdAt || ''
+          }))
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setSupplements([]);
+      });
     setActionMsg(null);
     setConfirmCancel(false);
+    return () => {
+      cancelled = true;
+    };
   }, [item?.id]);
 
   if (!item) return null;
 
-  const canCancelOnline = item.category === 'grade' || item.category === 'exam';
+  const canCancelOnline = true;
 
   const timelineSteps = [
     {
@@ -157,23 +175,35 @@ export const ProcedureDetailModal: React.FC<ProcedureDetailModalProps> = ({
         uploadedUrl = uploaded.url;
         uploadedName = uploaded.fileName || supplementFileObj.name;
       }
-      const nextEntry = {
-        note: supplementNote.trim() || 'Bổ sung tệp minh chứng',
-        file: uploadedName,
-        url: uploadedUrl,
-        time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-      };
-      const nextList = [...supplements, nextEntry];
-      setSupplements(nextList);
-      try {
-        localStorage.setItem(`soms_procedure_supplements_${item.id}`, JSON.stringify(nextList));
-      } catch {
-        // Ignore storage quota error
+      const token = localStorage.getItem('soms_access_token');
+      const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '');
+      const saveRes = await fetch(`${apiBase}/procedures/${encodeURIComponent(item.id)}/supplements`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          note: supplementNote.trim() || 'Bổ sung tệp minh chứng',
+          fileName: uploadedName,
+          fileUrl: uploadedUrl
+        })
+      });
+      const saved = await saveRes.json().catch(() => ({}));
+      if (!saveRes.ok) {
+        throw new Error(saved.error || `Không thể lưu bổ sung (${saveRes.status})`);
       }
+      const nextEntry = {
+        note: saved.note || supplementNote.trim() || 'Bổ sung tệp minh chứng',
+        file: saved.fileName || uploadedName,
+        url: saved.fileUrl || uploadedUrl,
+        time: saved.createdAt || new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+      };
+      setSupplements(prev => [nextEntry, ...prev]);
       setSupplementNote('');
       setSupplementFile('');
       setSupplementFileObj(null);
-      setActionMsg(uploadedUrl ? 'Đã tải lên tệp minh chứng và lưu thông tin bổ sung vào hồ sơ.' : 'Đã lưu thông tin bổ sung vào hồ sơ.');
+      setActionMsg(uploadedUrl ? 'Đã tải lên tệp minh chứng và lưu bổ sung vào cơ sở dữ liệu.' : 'Đã lưu thông tin bổ sung vào cơ sở dữ liệu.');
     } catch (err: any) {
       setActionMsg(err?.message || 'Không thể tải tệp đính kèm lên lúc này. Vui lòng thử lại.');
     } finally {
@@ -190,10 +220,15 @@ export const ProcedureDetailModal: React.FC<ProcedureDetailModalProps> = ({
     setIsCancelling(true);
     setActionMsg(null);
     try {
-      if (item.category === 'grade') {
-        await studentApi.cancelGradeDispute(item.rawId);
-      } else if (item.category === 'exam') {
-        await studentApi.cancelExamPostponement(item.rawId);
+      const token = localStorage.getItem('soms_access_token');
+      const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '');
+      const res = await fetch(`${apiBase}/procedures/${encodeURIComponent(item.category)}/${encodeURIComponent(item.rawId)}`, {
+        method: 'DELETE',
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(payload.error || payload.message || `Không thể hủy hồ sơ (${res.status})`);
       }
       onCancelled(item.id);
       onClose();

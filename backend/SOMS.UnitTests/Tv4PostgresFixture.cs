@@ -66,6 +66,7 @@ public sealed class Tv4PostgresFixture : IAsyncLifetime
         if ((await Rows("SELECT table_name FROM information_schema.tables WHERE table_schema IN ('public','tv4','auth') AND table_type='BASE TABLE'")).Count != 0)
             throw new InvalidOperationException("Disposable integration database must be empty before fixture install.");
         _started = true; await Sql(fixture); await Sql(migration);
+        await Sql(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "portal_fee_ledger.sql")));
         await Seed();
     }
     public async Task<int> Sql(string sql, params (string, object?)[] parameters)
@@ -107,6 +108,7 @@ public sealed class Tv4PostgresFixture : IAsyncLifetime
     {
         if (!_started) return;
         await Sql("DROP SCHEMA IF EXISTS tv4 CASCADE;");
+        await Sql("DROP TABLE IF EXISTS public.student_fee_exemption_requests,public.electronic_receipts,public.payment_transactions,public.student_fee_records,public.fee_plans,public.fee_categories;");
         var tables = new[] { "user_sessions", "notifications", "audit_logs", "workflow_events", "approval_steps", "workflow_requests", "maintenance_jobs", "asset_incidents", "asset_loans", "assets", "rooms", "payment_adjustments", "payment_allocations", "payments", "student_charges", "fee_campaigns", "fee_types", "student_guardians", "guardians", "class_enrollments", "students", "classes", "grade_levels", "semesters", "academic_years", "staff", "departments", "school_memberships", "role_permissions", "permissions", "roles", "profiles", "schools" };
         foreach (var table in tables) await Sql("DROP TABLE IF EXISTS public.\"" + table + "\" CASCADE");
         await Sql("DROP SCHEMA IF EXISTS auth CASCADE;");

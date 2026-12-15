@@ -42,81 +42,10 @@ export const ParentMessagesPage: React.FC = () => {
   // Active sub-tab in left column: 'messages' | 'appointments'
   const [activeTab, setActiveTab] = useState<'messages' | 'appointments'>('messages');
 
-  // Teacher conversations list
-  const [teachersList, setTeachersList] = useState<TeacherConversationItem[]>([
-    {
-      teacherId: 't1',
-      teacherName: 'Cô Lê Thu Hà (GVCN)',
-      subject: 'Ngữ văn',
-      role: 'Giáo viên chủ nhiệm – Lớp 11A1',
-      avatarUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200&h=200&fit=crop&crop=face',
-      lastMessage: 'Dạ em cảm ơn cô, gia đình sẽ theo dõi...',
-      lastMessageTime: '09:24',
-      unreadCount: 2,
-      isOnline: true,
-      phoneNumber: '0987 654 321',
-      email: 'gv.lethuha@nguyentrai.edu.vn',
-      officeRoom: 'Phòng Tổ chuyên môn A201'
-    },
-    {
-      teacherId: 't2',
-      teacherName: 'Thầy Nguyễn Văn Minh (Toán)',
-      subject: 'Toán học',
-      role: 'Giáo viên bộ môn Toán',
-      avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&h=200&fit=crop&crop=face',
-      lastMessage: 'Bài tập tuần này em đã nắm được rồi ạ.',
-      lastMessageTime: 'Hôm qua',
-      unreadCount: 0,
-      isOnline: true,
-      phoneNumber: '0912 888 999',
-      email: 'gv.nguyenvanminh@nguyentrai.edu.vn',
-      officeRoom: 'Phòng Tổ Toán A104'
-    },
-    {
-      teacherId: 't3',
-      teacherName: 'Cô Phạm Thị Mai (Ngữ văn)',
-      subject: 'Ngữ văn',
-      role: 'Giáo viên bộ môn Ngữ văn',
-      avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=face',
-      lastMessage: 'Cô gửi tài liệu ôn tập cho các bạn lớp...',
-      lastMessageTime: '10/11',
-      unreadCount: 0,
-      isOnline: true,
-      phoneNumber: '0934 555 666',
-      email: 'gv.phamthimai@nguyentrai.edu.vn',
-      officeRoom: 'Phòng Tổ Văn A202'
-    },
-    {
-      teacherId: 't4',
-      teacherName: 'Thầy Trần Quốc Bảo (Vật lí)',
-      subject: 'Vật lí',
-      role: 'Giáo viên bộ môn Vật lí',
-      avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&h=200&fit=crop&crop=face',
-      lastMessage: 'Kết quả bài kiểm tra giữa kỳ đã có ạ.',
-      lastMessageTime: '08/11',
-      unreadCount: 0,
-      isOnline: true,
-      phoneNumber: '0978 111 222',
-      email: 'gv.tranquocbao@nguyentrai.edu.vn',
-      officeRoom: 'Phòng Thí nghiệm Lý B101'
-    },
-    {
-      teacherId: 't5',
-      teacherName: 'Cô Nguyễn Thị Trang (Tiếng Anh)',
-      subject: 'Tiếng Anh',
-      role: 'Giáo viên bộ môn Tiếng Anh',
-      avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200&h=200&fit=crop&crop=face',
-      lastMessage: 'Mời phụ huynh xem kế hoạch hoạt động...',
-      lastMessageTime: '05/11',
-      unreadCount: 0,
-      isOnline: true,
-      phoneNumber: '0983 444 333',
-      email: 'gv.nguyenthitrang@nguyentrai.edu.vn',
-      officeRoom: 'Phòng Ngoại ngữ A301'
-    }
-  ]);
+  // Teacher conversations list (loaded dynamically from real class assignments)
+  const [teachersList, setTeachersList] = useState<TeacherConversationItem[]>([]);
 
-  const [selectedTeacherId, setSelectedTeacherId] = useState<string>('t1');
+  const [selectedTeacherId, setSelectedTeacherId] = useState<string>('');
   const [teacherSearch, setTeacherSearch] = useState('');
   const [mobileTab, setMobileTab] = useState<'teachers' | 'chat'>('teachers');
 
@@ -128,7 +57,10 @@ export const ParentMessagesPage: React.FC = () => {
 
   // Appointment form & list
   const [appointments, setAppointments] = useState<TeacherAppointment[]>([]);
-  const [aptDate, setAptDate] = useState('2026-11-22');
+  const [aptDate, setAptDate] = useState(() => {
+    const tomorrow = new Date(Date.now() + 86400000);
+    return tomorrow.toISOString().split('T')[0];
+  });
   const [aptTime, setAptTime] = useState('16:30 – 17:00');
   const [aptFormat, setAptFormat] = useState('Trực tiếp tại trường (Phòng A201)');
   const [aptContent, setAptContent] = useState('');
@@ -165,9 +97,11 @@ export const ParentMessagesPage: React.FC = () => {
           parentApi.getTeacherAppointments(selectedChild.studentId)
         ]);
         if (isMounted) {
-          if (convs.length > 0) {
-            setTeachersList(convs);
-            setSelectedTeacherId(convs[0].teacherId);
+          setTeachersList(convs);
+          setSelectedTeacherId(convs.length > 0 ? convs[0].teacherId : '');
+          if (convs.length === 0) {
+            setMessages([]);
+            setIsLoading(false);
           }
           setAppointments(apts);
         }
@@ -238,7 +172,17 @@ export const ParentMessagesPage: React.FC = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const currentTeacher = teachersList.find(t => t.teacherId === selectedTeacherId) || teachersList[0];
+  const currentTeacher: TeacherConversationItem = teachersList.find(t => t.teacherId === selectedTeacherId) || teachersList[0] || {
+    teacherId: '',
+    teacherName: selectedChild?.homeroomTeacher ? `${selectedChild.homeroomTeacher} (GVCN)` : 'Chưa phân công giáo viên',
+    subject: 'Chủ nhiệm',
+    role: selectedChild?.className ? `Giáo viên chủ nhiệm – ${selectedChild.className}` : 'Giáo viên phụ trách',
+    avatarUrl: '',
+    lastMessage: '',
+    lastMessageTime: '',
+    unreadCount: 0,
+    isOnline: false
+  };
 
   const handleUploadMessageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -263,7 +207,7 @@ export const ParentMessagesPage: React.FC = () => {
   // Send message handler (persisted to DB)
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if ((!inputText.trim() && !pendingAttachment) || !selectedChild || isSending) return;
+    if ((!inputText.trim() && !pendingAttachment) || !selectedChild || !currentTeacher.teacherId || isSending) return;
 
     const textToSend = inputText.trim() || `Đã gửi tệp đính kèm: ${pendingAttachment?.attachmentName}`;
     const attToSend = pendingAttachment || undefined;
@@ -306,7 +250,7 @@ export const ParentMessagesPage: React.FC = () => {
   // Create appointment handler (persisted to DB)
   const handleCreateAppointment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedChild || !aptContent.trim()) return;
+    if (!selectedChild || !currentTeacher.teacherId || !aptContent.trim()) return;
     try {
       const created = await parentApi.createTeacherAppointment({
         studentId: selectedChild.studentId,

@@ -2,6 +2,12 @@ import { BookOpen, School as SchoolIcon, Users, CalendarDays, ClipboardList, Gra
 import { Metrics } from './TeachingWorkspace';
 import { FormEvent, useEffect, useState } from 'react';
 import { ScheduleNotices } from '../academic/pages/ScheduleNotices';
+import { TeacherHomeworkPanel } from './TeacherHomeworkPanel';
+import { TeacherExamAttendancePanel } from './TeacherExamAttendancePanel';
+import { TeacherStudentRequestsPanel } from './TeacherStudentRequestsPanel';
+import { TeacherStudentMessagesPanel } from './TeacherStudentMessagesPanel';
+import { TeacherParentConnectPanel } from './TeacherParentConnectPanel';
+import { TeacherMaterialsPanel } from './TeacherMaterialsPanel';
 import { useAuth } from '../../context/AuthContext';
 
 const control = 'rounded border border-slate-300 bg-white px-3 py-2';
@@ -688,13 +694,23 @@ export function TeacherPortal({ page }: { page: string }) {
     {(overview || page === 'inbox') && school && hasPermission('teaching_schedule.view') && <ScheduleNotices schoolId={school} />}
     {teaching && selected && <TeachingClass key={assignment} page={page} id={assignment} schoolId={selected.schoolId} />}
     {schoolPage && school && <TeacherSchool key={school} page={page} id={school} />}
+    {(overview || page === 'grades') && <>
+      <TeacherHomeworkPanel />
+      <TeacherMaterialsPanel />
+    </>}
+    {page === 'exams' && <TeacherExamAttendancePanel />}
+    {(page === 'class' || page === 'leave') && <TeacherStudentRequestsPanel />}
     {page === 'inbox' && <section>
       <h2 id="tv3-inbox">Thông báo nhà trường</h2>
       <Panel result={schools}>{rows => rows.length
         ? <TeacherNotifications />
         : <p role="status">{inboxUnavailable}</p>}</Panel>
     </section>}
-    {page === 'chat' && <HomeroomChat mode="teacher" />}
+    {page === 'chat' && <>
+      <TeacherStudentMessagesPanel />
+      <TeacherParentConnectPanel />
+      <HomeroomChat mode="teacher" />
+    </>}
   </div>;
 }
 

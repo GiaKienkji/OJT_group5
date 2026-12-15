@@ -50,30 +50,30 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
         backgroundRepeat: 'no-repeat'
       }}
     >
-      {/* Brand & Logo Header without dividing line */}
-      <div className={`h-20 flex shrink-0 transition-all duration-300 ${
+      {/* Brand & Logo Header */}
+      <div className={`flex shrink-0 transition-all duration-300 ${
         isCollapsed 
-          ? 'flex-col items-center justify-center gap-1.5 px-2' 
-          : 'items-center justify-between px-4'
+          ? 'flex-col items-center justify-center gap-2.5 px-2 py-3.5 border-b border-white/10' 
+          : 'h-20 items-center justify-between px-4'
       }`}>
         <div 
           onClick={() => handleItemClick('/student/dashboard')}
-          className="flex items-center gap-3 cursor-pointer group min-w-0"
+          className={`flex items-center cursor-pointer group min-w-0 ${isCollapsed ? 'justify-center' : 'gap-3'}`}
           title="Trang chủ SOMS"
         >
           <div className={`${
-            isCollapsed ? 'w-9 h-9' : 'w-10 h-10'
+            isCollapsed ? 'w-10 h-10' : 'w-10 h-10'
           } rounded-xl bg-blue-500/25 border border-white/20 backdrop-blur-xs text-white flex items-center justify-center shadow-inner shrink-0 group-hover:bg-blue-500/35 transition-all`}>
             <GraduationCap className={`${isCollapsed ? 'w-5 h-5' : 'w-6 h-6'} text-white`} />
           </div>
-          <div className={`min-w-0 transition-all duration-300 ease-in-out ${
-            isCollapsed ? 'opacity-0 w-0 max-w-0 overflow-hidden pointer-events-none' : 'opacity-100 max-w-[150px]'
-          }`}>
-            <div className="font-black text-white tracking-wider text-xl leading-none">SOMS</div>
-            <div className="text-[11px] text-blue-200/80 truncate mt-1" title={displaySchool}>
-              {displaySchool}
+          {!isCollapsed && (
+            <div className="min-w-0 max-w-[150px]">
+              <div className="font-black text-white tracking-wider text-xl leading-none">SOMS</div>
+              <div className="text-[11px] text-blue-200/80 truncate mt-1" title={displaySchool}>
+                {displaySchool}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Mobile Close Button */}
@@ -87,14 +87,15 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
 
         {/* Single Desktop Collapse / Expand Toggle Button */}
         <button
+          type="button"
           onClick={onToggleCollapse}
-          className={`hidden md:flex items-center justify-center rounded-xl text-white/80 hover:text-white hover:bg-white/20 active:scale-95 transition-all duration-200 cursor-pointer ${
+          className={`hidden md:flex items-center justify-center rounded-lg text-white/90 hover:text-white hover:bg-white/25 active:scale-95 transition-all duration-200 cursor-pointer shrink-0 ${
             isCollapsed 
-              ? 'w-9 h-6 bg-white/15 border border-white/20 shadow-xs' 
+              ? 'w-10 h-7 bg-white/15 border border-white/25 shadow-xs' 
               : 'p-1.5 hover:bg-white/15 shadow-2xs'
           }`}
-          title={isCollapsed ? 'Phóng ra (Mở rộng thanh bên)' : 'Thu gọn thanh bên'}
-          aria-label={isCollapsed ? 'Phóng ra (Mở rộng thanh bên)' : 'Thu gọn thanh bên'}
+          title={isCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+          aria-label={isCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
         >
           {isCollapsed ? (
             <ChevronRight className="w-4 h-4 text-white" />
@@ -125,19 +126,19 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
               key={item.id}
               onClick={() => handleItemClick(item.route)}
               title={isCollapsed ? item.title : undefined}
-              className={`w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-300 ease-in-out cursor-pointer text-left relative overflow-hidden group ${
+              className={`w-full flex items-center py-2.5 rounded-xl font-medium text-sm transition-all duration-300 ease-in-out cursor-pointer text-left relative overflow-hidden group ${
                 isActive
                   ? 'bg-[#1877F2] text-white font-semibold shadow-md shadow-blue-950/40'
                   : 'text-blue-100/85 hover:text-white hover:bg-white/10'
-              } ${isCollapsed ? 'justify-center px-0' : ''}`}
+              } ${isCollapsed ? 'justify-center px-0' : 'gap-3.5 px-3.5'}`}
             >
               <Icon className={`w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110 ${isActive ? 'text-white' : 'text-blue-200 group-hover:text-white'}`} />
               
-              <span className={`truncate transition-all duration-300 ease-in-out ${
-                isCollapsed ? 'opacity-0 w-0 max-w-0 pointer-events-none' : 'flex-1 opacity-100 max-w-[160px]'
-              }`}>
-                {item.title}
-              </span>
+              {!isCollapsed && (
+                <span className="flex-1 truncate">
+                  {item.title}
+                </span>
+              )}
 
               {!isCollapsed && badgeToDisplay && (
                 <span className="min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-black flex items-center justify-center shrink-0 shadow-xs transition-opacity duration-300">
